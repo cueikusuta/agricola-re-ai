@@ -83,6 +83,20 @@ pub struct WorkerPlacementRecord {
     /// Whether `space` is one of the 14 Round 1–14 action space cards.
     #[serde(default)]
     pub is_round_space_card: bool,
+    /// placement.newborn@1 — per-placement newborn attribution: how many
+    /// newborns (新生児) the adult worker's placement action created on this
+    /// placement. `0` for `is_newborn` pseudo-records (their birth is counted
+    /// on the adult placement that produced them). Skipped when zero so
+    /// pre-attribution saves and at-least-one-worker games stay byte-identical;
+    /// kept out of `PublicStateHashMaterialV5` and bound through the save
+    /// integrity stamp + logged-action replay instead (see
+    /// `Game::load_json`).
+    #[serde(default, skip_serializing_if = "newborns_created_is_zero")]
+    pub newborns_created: u8,
+}
+
+fn newborns_created_is_zero(value: &u8) -> bool {
+    *value == 0
 }
 
 /// Per-round public ledger tracking worker origins, newborn returns, work-phase
@@ -151,6 +165,7 @@ impl ReturningHomeRoundLedger {
             is_newborn: false,
             is_accumulation_space: is_any_accumulation_space(space, players, card_mode),
             is_round_space_card: is_round_action_space_card(space),
+            newborns_created: 0,
         });
     }
 
@@ -163,7 +178,42 @@ impl ReturningHomeRoundLedger {
             is_newborn: true,
             is_accumulation_space: false,
             is_round_space_card: is_round_action_space_card(space),
+            newborns_created: 0,
         });
+    }
+
+    /// placement.newborn@1 — the single update funnel for per-placement
+    /// newborn attribution. Attributes `count` newborns (新生児) created by
+    /// the owner's placement action at `space` ("which placement's action
+    /// added how many newborns") to that placement's
+    /// [`WorkerPlacementRecord`], and records each newborn as a returning
+    /// person alongside, so both representations move in lock-step.
+    ///
+    /// Every placement-finalization path funnels here: the work-phase commit
+    /// (`Game::record_work_phase_commit`, covering every worker-placement
+    /// commit site) and the late-birth resume path
+    /// (`crate::model::pending_resume`) where a placement already committed
+    /// produces a newborn afterwards. Attribution lands on the owner's most
+    /// recent committed placement at `space` — the placement whose action is
+    /// finalizing; actions serialize, so no later placement at the same space
+    /// can exist yet. A `count` of zero is a no-op; births without a matching
+    /// adult placement still record the returning newborns (existing
+    /// behaviour) but have nothing to attribute to.
+    pub fn attribute_newborns_to_placement(&mut self, owner: usize, space: Space, count: u8) {
+        if count == 0 {
+            return;
+        }
+        if let Some(record) = self
+            .placements
+            .iter_mut()
+            .rev()
+            .find(|rec| rec.owner == owner && rec.space == space && !rec.is_newborn)
+        {
+            record.newborns_created = record.newborns_created.saturating_add(count);
+        }
+        for _ in 0..count {
+            self.record_newborn_placement(owner, space);
+        }
     }
 
     /// Accumulate positive supply deltas gained by `player` during a work-phase action.
@@ -354,6 +404,24 @@ impl<'a> ReturningHomeContext<'a> {
             .iter()
             .filter(|rec| rec.owner == player && rec.space == space)
             .count()
+    }
+
+    /// placement.newborn@1 — newborns (新生児) attributed to `player`'s
+    /// placements at `space` this round: how many newborns each placement's
+    /// action created there
+    /// ([`WorkerPlacementRecord::newborns_created`], funnelled through
+    /// [`ReturningHomeRoundLedger::attribute_newborns_to_placement`]). This is
+    /// the "simultaneously returned newborns" count for A035 水泳教室's
+    /// returning-home gain (spec case `A035-normal`: two newborns on the
+    /// Fishing space grant 2 × 2 = 4 bonus points).
+    pub fn placement_newborns_at(&self, player: usize, space: Space) -> usize {
+        self.public
+            .returning_home
+            .placements
+            .iter()
+            .filter(|rec| rec.owner == player && !rec.is_newborn && rec.space == space)
+            .map(|rec| usize::from(rec.newborns_created))
+            .sum()
     }
 
     /// Whether ANY player had a person return from `space` this round.
@@ -660,6 +728,18 @@ pub enum ReturningHomeOp {
         cost: BTreeMap<Good, u32>,
         effect: WorkerlessSpaceEffect,
     },
+    /// A035 水泳教室 (Swimming Class): `points_per_newborn` bonus points per
+    /// newborn (新生児) attributed to the owner's placements at `space` this
+    /// round (placement.newborn@1). Resolved at execution so the count
+    /// observes the committed placement ledger (spec case `A035-normal`:
+    /// two newborns on the Fishing space grant 2 × 2 = 4 bonus points; a
+    /// placement with zero attributed newborns grants nothing, matching the
+    /// spec case `A035-not-triggered`). Appended at the enum tail so
+    /// existing `op`-tagged serde payloads stay byte-identical.
+    GainPointsPerNewbornFromSpace {
+        space: Space,
+        points_per_newborn: i32,
+    },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -715,29 +795,48 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                 continue;
             };
             for (order, effect) in card.effects.iter().enumerate() {
-                let CardEffect::ReturningHomeGainIf {
-                    condition,
-                    good,
-                    amount,
-                } = effect
-                else {
-                    continue;
-                };
-                if condition.stage() == stage {
-                    effects.push(ScheduledHomeEffect {
-                        stage,
-                        owner,
-                        card_id: card_id.clone(),
-                        effect_order: order as u16,
-                        max_per_round: None,
-                        worker_index: None,
-                        op: ReturningHomeOp::GainIf {
+                let op = match effect {
+                    CardEffect::ReturningHomeGainIf {
+                        condition,
+                        good,
+                        amount,
+                    } => {
+                        if condition.stage() != stage {
+                            continue;
+                        }
+                        ReturningHomeOp::GainIf {
                             condition: *condition,
                             good: *good,
                             amount: *amount,
-                        },
-                    });
-                }
+                        }
+                    }
+                    CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                        space,
+                        points_per_newborn,
+                    } => {
+                        // A035 水泳教室: fixed `DuringReturningHome` timing
+                        // ("各ラウンドの帰宅フェイズに…戻したら"). The printed
+                        // "simultaneously returned newborns" count is read at
+                        // execution from the placement.newborn@1 attribution.
+                        if stage != ReturningHomeStage::DuringReturningHome {
+                            continue;
+                        }
+                        ReturningHomeOp::GainPointsPerNewbornFromSpace {
+                            space: *space,
+                            points_per_newborn: *points_per_newborn,
+                        }
+                    }
+                    _ => continue,
+                };
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: None,
+                    worker_index: None,
+                    op,
+                });
             }
         }
     }
@@ -1243,6 +1342,30 @@ fn execute_sorted_queue(
                 }
                 let supply = &mut game.public.players[effect.owner].supply;
                 supply.gain(*good, *amount);
+                game.public
+                    .returning_home
+                    .increment_stage_use(&effect.card_id, effect.stage);
+                already_applied_count += 1;
+            }
+            ReturningHomeOp::GainPointsPerNewbornFromSpace {
+                space,
+                points_per_newborn,
+            } => {
+                // A035 水泳教室: 2 bonus points per newborn (新生児) whose
+                // placement at the accumulation space 漁 returned home this
+                // round. The count is read at execution from the
+                // placement.newborn@1 attribution, so "simultaneously
+                // returned" is exactly the newborns the Fishing placements'
+                // actions created; zero attributed newborns grant nothing
+                // (spec case `A035-not-triggered`).
+                let ctx = ReturningHomeContext::from_game(game, stage, effect.worker_index);
+                let count = ctx.placement_newborns_at(effect.owner, *space);
+                if count == 0 {
+                    continue;
+                }
+                let points =
+                    points_per_newborn.saturating_mul(i32::try_from(count).unwrap_or(i32::MAX));
+                game.public.players[effect.owner].bonus_points += points;
                 game.public
                     .returning_home
                     .increment_stage_use(&effect.card_id, effect.stage);
