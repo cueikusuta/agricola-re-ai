@@ -71,8 +71,8 @@ mod tests {
     use crate::card_events::{dispatch_play, dispatch_start_round};
     use crate::cards::{
         apply_minor_choice, can_play, validate_minor_choice, verified_band_a_cards,
-        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardSet, CardState,
-        PostPlayDestination, RoundSpaceTargets,
+        verified_band_b_cards, CardEffect, CardKind, CardSet, CardState, PostPlayDestination,
+        RoundSpaceTargets,
     };
     use crate::model::{Good, Player, RoundSpacePayload};
 
