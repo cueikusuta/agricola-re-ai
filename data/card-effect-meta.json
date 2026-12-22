@@ -527,6 +527,11 @@
       "tag": "after_worker_optional_buy_specific_animal"
     },
     {
+      "variant": "AfterWorkerOptionalDiscardForBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_discard_for_building_resource"
+    },
+    {
       "variant": "AfterWorkerOptionalExchange",
       "phase": "after",
       "tag": "after_worker_optional_exchange"
@@ -1375,6 +1380,11 @@
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
+    },
+    {
+      "variant": "RoundEndGainFromVegetables",
+      "phase": "after",
+      "tag": "round_end_gain_from_vegetables"
     },
     {
       "variant": "RoundEndGainIfBoardWoodEmpty",

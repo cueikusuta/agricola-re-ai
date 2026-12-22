@@ -2825,7 +2825,21 @@ pub enum CardEffect {
     /// flag is read by the harvest route. Appended at the enum tail so
     /// existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    ///
+    /// Kept immediately after `WorkPhaseEndOfferSow` (its position on
+    /// `main`) during the D079 merge so main-side saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical.
     NextHarvestFamilyGrowthWithRoom,
+    /// D079 Carrot Museum: at the end of each round in `rounds`, gain one
+    /// stone per vegetable field still growing vegetables and one wood per
+    /// vegetable in the owner's supply. The round set is part of the effect
+    /// (not a generic round-end scan), so non-listed round ends grant
+    /// nothing. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    RoundEndGainFromVegetables {
+        rounds: RoundFilter,
+    },
     /// A035 水泳教室 (Swimming Class), 帰宅フェイズの新生児ボーナス
     /// (printed, ledger `card_text`): 「各ラウンドの帰宅フェイズに累積スペース
     /// 「漁」の人物を戻したら、同時に戻した新生児1人につきボーナス2点を得る。」
