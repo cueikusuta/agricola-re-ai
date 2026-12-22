@@ -52,9 +52,27 @@ pub struct ChainPosition {
 #[serde(rename_all = "snake_case")]
 pub enum ChainStep {
     AfterHarvestBake,
+    AfterBakeBread,
     AfterClayConstruction,
     AfterWorker,
     AfterCardPlay,
+    AfterMinorFromHand,
+    /// All card dispatch has finished; commit the placement and continue the round.
+    FinishPlacement,
+}
+
+/// Which stage of the pre-work interruption chain (`Continuation::BeforeWork`)
+/// will run next after the current pre-work pending decision resolves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BeforeWorkStage {
+    /// Acting player's own space-based pre-work triggers.
+    #[default]
+    Actor,
+    /// Acting player's own `before_bake_bread` optional triggers (e.g., D066 陶磁器).
+    ActorBake,
+    /// Other players' pre-work triggers, scanned in seat order starting from `next_owner`.
+    OtherPlayers,
 }
 
 /// Where the post-work chain paused: which dispatcher step, which phase
@@ -85,6 +103,20 @@ pub struct PlacementSnapshot {
     pub animal_accumulations: BTreeMap<crate::model::Space, u32>,
 }
 
+// The internally tagged Continuation buffers the player's map keys as
+// strings. Let JSON decode the snapshot again so numeric keys (notably
+// round_space_deliveries) get the same validation as on the live board.
+fn deserialize_previous_player<'de, D>(deserializer: D) -> Result<Player, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    if !deserializer.is_human_readable() {
+        return Player::deserialize(deserializer);
+    }
+    let snapshot = serde_json::Value::deserialize(deserializer)?;
+    serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -95,6 +127,7 @@ pub struct WorkCompletion {
     pub action: Action,
     /// Pre-action snapshot of the acting player. The clay-construction
     /// trigger compares against it, so it must survive the pause.
+    #[serde(deserialize_with = "deserialize_previous_player")]
     pub previous_player: Player,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement: Option<PlacementSnapshot>,
@@ -105,6 +138,10 @@ pub struct WorkCompletion {
     pub harvest_plans: Option<Vec<FeedingPlan>>,
     /// Explicit breeding plans, same contract as `harvest_plans`.
     pub breeding_plans: Option<Vec<BreedingPlan>>,
+    /// The worker detail did not contain the D095 oven purchase's baking plan:
+    /// retain just the fact that it baked before any later card pause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub site_manager_baked: bool,
     /// Pre-action state hash for the work event's `before` field when the
     /// game records events; empty string otherwise.
     pub logged_before: String,
@@ -135,9 +172,16 @@ pub enum Continuation {
     /// the paused work action (`completion.action`) and its post-work chain.
     BeforeWork {
         player: usize,
+        #[serde(default)]
+        stage: BeforeWorkStage,
+        #[serde(default)]
+        next_owner: usize,
+        #[serde(default)]
         next_card_index: usize,
         completion: Box<WorkCompletion>,
     },
+    /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
+    ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
@@ -234,8 +278,13 @@ pub enum PendingKind {
     ImprovementAction {
         /// Source card ID.
         source_card: String,
-        /// Available improvements with their indices and costs.
+        /// Available major improvements with their market indices and costs.
         available_improvements: Vec<ImprovementOption>,
+        /// Available minor improvements in the owner's hand. A023 grants the
+        /// printed Major or Minor Improvement action; these follow the major
+        /// candidates in the shared `improvement_index` choice space.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        available_minors: Vec<MinorImprovementOption>,
         /// The space that triggered this effect.
         trigger_space: crate::model::Space,
         /// Whether the improvement must cost at least 1 stone.
@@ -265,6 +314,20 @@ pub enum PendingKind {
     RoundSpace {
         round: u8,
         entries: Vec<crate::model::RoundSpaceDelivery>,
+    },
+    /// Immediately before executing a work/bake action, the actor may pay
+    /// `pay_amount` of `pay_good` to gain `gain_amount` of `gain_good`
+    /// (e.g., D066 陶磁器).
+    BeforeWorkerExchange {
+        source_card: String,
+        pay_good: Good,
+        pay_amount: u32,
+        gain_good: Good,
+        gain_amount: u32,
+        /// Headless one-shot `apply` default: true only when the actor needs
+        /// the bought grain to execute Grain Utilization with 0 grain in hand.
+        #[serde(default)]
+        auto_take: bool,
     },
     /// A149 House Artist: choose an ordered sequence of room sites for the
     /// additional Build Rooms action. `valid_sites` includes cells reachable
@@ -314,7 +377,9 @@ pub enum PendingKind {
     /// an exclusive follow-up action at normal cost.
     HarvestDecisionWindow(Box<crate::harvest_window_and_adjacency::HarvestDecisionWindowPayload>),
     /// D003: legal choices for one optional planting.
-    FurrowsSow { options: Vec<crate::engine::Plant> },
+    FurrowsSow {
+        options: Vec<crate::engine::Plant>,
+    },
     /// A wood-for-reed option is affordable. Never spend wood as a default.
     RenovationPayment {
         source_card: String,
@@ -326,6 +391,116 @@ pub enum PendingKind {
     HarvestFeedingPlans,
     /// Confirm birth destinations for the actual post-feeding board.
     HarvestBreedingPlans,
+    /// E138 家畜の専門家 (Livestock Expert): choose 1 livestock species and
+    /// immediately gain animals of that species equal to its pre-effect
+    /// count. Appended at the enum tail so existing saves keep their
+    /// variant bytes.
+    ChooseAnimalDouble {
+        source_card: String,
+        options: Vec<(crate::model::Animal, u32)>,
+    },
+    /// D095: the purchase is required when an option exists.
+    SiteManagerPurchase {
+        options: Vec<SiteManagerOption>,
+    },
+    FinalHarvestBonus {
+        card_id: String,
+        maximum: u32,
+    },
+    /// A095 釣り師 (Angler): the granted "Major or Minor Improvement" action.
+    /// Like [`PendingKind::ImprovementAction`] (A023), this decision offers
+    /// majors standing in the improvement market and minor improvements in
+    /// the owner's hand (minors are `CardDefinition`s, not market entries).
+    /// A023 additionally filters either kind by its required stone payment.
+    /// `None` (an explicit decline) is a legal answer only when
+    /// `declinable` is set — the spec's `optional: false` action is
+    /// mandatory, but an action with no legal candidate must still resolve
+    /// without pausing (A023 precedent). Appended at the enum tail so
+    /// pre-A095 saves keep loading.
+    MajorOrMinorImprovementAction {
+        /// Source card ID (`"A095"`, or `"C072"` for its play-time grant).
+        source_card: String,
+        /// Majors from the market and minors from the owner's hand, in offer
+        /// order. The chosen position addresses this list; the entry itself
+        /// names its improvement by stable ID / hand card ID, so a stale
+        /// decision can never play a different improvement.
+        options: Vec<MajorOrMinorOption>,
+        /// The space that triggered this effect.
+        trigger_space: crate::model::Space,
+        /// Whether an empty answer (decline) is accepted.
+        declinable: bool,
+    },
+    /// A115 森林官 (Chief Forester): the granted "Sow" action for exactly one
+    /// field. `options` lists every legal (field, crop) planting the owner
+    /// can pay for at offer time, each named by its farm cell; the resolver
+    /// re-runs the canonical `engine::sow` on the named cell, so a stale or
+    /// tampered decision is refused instead of silently planting elsewhere.
+    /// The printed action is mandatory (spec `optional: false`) and an action
+    /// with no legal candidate resolves without pausing (A023/A095
+    /// precedent), so there is no decline channel. Appended at the enum tail
+    /// so pre-A115 saves keep loading.
+    SowOneField {
+        /// Source card ID (always `"A115"`).
+        source_card: String,
+        /// Offered plantings in offer order. The resolution addresses this
+        /// list by position, so a stale decision can never plant something
+        /// the offer did not contain.
+        options: Vec<crate::engine::Plant>,
+        /// The wood accumulation space that triggered the effect.
+        trigger_space: crate::model::Space,
+    },
+    /// Optional return of built farm stables back to supply (e.g., E076 Timber
+    /// Pile; `docs/vocab-design/fence-stable-livestock-six-cards.md` D-4 / §5.5).
+    /// `valid_sites` holds the farm cell indices carrying stables when the
+    /// decision was created; an empty resolution declines the effect.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    ReturnStables {
+        source_card: String,
+        valid_sites: Vec<usize>,
+        max: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gain_per_stable: Option<(Good, u32)>,
+    },
+    /// Reusable `operation: spend_resource` decision: the owner may choose one
+    /// of the pre-evaluated affordable `options` (by index) or decline (`None`
+    /// when `optional == true`). Appended at the enum tail so pre-SpendResource
+    /// saves keep loading.
+    SpendResource {
+        source_card: String,
+        options: Vec<crate::cards::ResolvedSpendOption>,
+        optional: bool,
+    },
+    /// E115 種の下僕 (Seed Servant): an additional Bake Bread / Sow action
+    /// granted after the owner uses a matching action space
+    /// (`CardEffect::GrantActionAfterSpace`). The handler only opens this
+    /// decision when the granted action is currently performable; the
+    /// owner accepts it with a matching `Detail` or declines it when
+    /// `optional`. Appended at the enum tail so pre-E115 saves keep loading.
+    GrantedAction {
+        /// Source card ID that granted the action (e.g. `"E115"`).
+        source_card: String,
+        /// The granted action kind.
+        action: crate::turn_flow_ops::GrantedActionKind,
+        /// The action space whose use triggered this decision.
+        trigger_space: crate::model::Space,
+        /// Whether the owner may decline the granted action.
+        optional: bool,
+    },
+    /// E015 釘入れかご (Nail Basket): after the owner uses one of the
+    /// printed wood accumulation spaces, the owner may pay 1 stone from
+    /// supply onto that space and take a Build Fences action
+    /// (`CardEffect::AfterWorkerSpacePlaceStoneBuildFences`). The handler
+    /// only opens this decision when the stone is payable and the farm is
+    /// fenceable; the owner answers with a Build Fences `Detail` or
+    /// declines (`detail: None` — the printed "may"). Appended at the
+    /// enum tail so pre-E015 saves keep loading.
+    AfterWorkerPlaceStoneBuildFences {
+        /// Source card ID that opened this decision (always `"E015"`).
+        source_card: String,
+        /// The wood accumulation space whose use triggered the decision;
+        /// the stone is placed onto this space.
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -352,6 +527,48 @@ pub struct ImprovementOption {
     pub cost: BTreeMap<Good, u32>,
     /// Whether this improvement costs at least 1 stone.
     pub costs_stone: bool,
+}
+
+/// An affordable minor improvement in the owner's hand, offered by A023.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinorImprovementOption {
+    /// ID of the card in the owner's hand.
+    pub card_id: String,
+    /// Effective cost at the time the action was offered.
+    pub cost: BTreeMap<Good, u32>,
+}
+
+/// A legal D095 market purchase and its exact payment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteManagerOption {
+    pub improvement: crate::model::Improvement,
+    pub mode: crate::engine::PurchaseMode,
+    pub plan: crate::model::CostSubstitutionPlan,
+    pub cost: BTreeMap<Good, u32>,
+}
+
+/// One candidate of a [`PendingKind::MajorOrMinorImprovementAction`] (A095).
+/// A major improvement names the market entry by its STABLE `Improvement::id()`
+/// (never by a market position: the market shrinks as improvements are bought,
+/// so a stored position could name a different card); a minor improvement names
+/// the hand card by ID. The engine re-resolves both against the live state at
+/// resolution time, so a tampered or stale decision is refused instead of
+/// silently playing something else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MajorOrMinorOption {
+    /// A major improvement standing in the market, with the cost the owner
+    /// would pay right now (discounts applied).
+    Major {
+        improvement_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
+    /// A minor improvement in the owner's hand, with the cost the owner would
+    /// pay right now (discounts applied).
+    Minor {
+        card_id: String,
+        cost: BTreeMap<Good, u32>,
+    },
 }
 
 /// A pending decision awaiting resolution.
@@ -406,6 +623,17 @@ pub enum PendingResolution {
     ImprovementAction {
         improvement_index: usize,
     },
+    /// A095: chosen candidate position in the offered `options` list, or
+    /// `None` to decline (legal only for a declinable decision).
+    MajorOrMinorImprovementAction {
+        option: Option<usize>,
+    },
+    /// A115: chosen planting position in the offered `options` list. The
+    /// granted one-field sow is mandatory and the handler only offers payable
+    /// candidates, so there is no decline position.
+    SowOneField {
+        option: usize,
+    },
     /// A024: confirmed to take the bake bread action.
     BakeBread {
         confirmed: bool,
@@ -419,6 +647,11 @@ pub enum PendingResolution {
     RoundSpace {
         entry: usize,
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for `BeforeWorkerExchange`: whether to perform the exchange
+    /// before the action executes.
+    BeforeWorkerExchange {
+        take: bool,
     },
     /// A149 House Artist: ordered farm-cell indices for rooms built during the
     /// additional action. Empty declines the optional action; sites are
@@ -436,6 +669,14 @@ pub enum PendingResolution {
     },
     AfterBakeBreadOptionalExchange {
         confirmed: bool,
+    },
+    /// Resolution for `PendingKind::ChooseAnimalDouble` (E138): the chosen
+    /// species and an optional explicit `AnimalPlan` (defaults to the
+    /// derived auto plan when `None`).
+    ChooseAnimalDouble {
+        animal: crate::model::Animal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animal_plan: Option<crate::engine::AnimalPlan>,
     },
     /// Resolution for `PendingKind::HarvestDecisionWindow` (Issue #871).
     HarvestDecisionWindow {
@@ -465,9 +706,226 @@ pub enum PendingResolution {
     HarvestBreedingPlans {
         plans: Vec<crate::breeding::BreedingPlan>,
     },
+    SiteManagerPurchase {
+        option_index: usize,
+        baking: Vec<crate::engine::BakeAllocation>,
+    },
+    FinalHarvestBonus {
+        count: u32,
+    },
+    /// Optional return of built farm stables back to supply (D-4 / §5.5).
+    ReturnStables {
+        site_indices: Vec<usize>,
+    },
+    /// Resolution for [`PendingKind::SpendResource`]: `Some(i)` executes
+    /// `options[i]`; `None` declines when `optional == true`.
+    SpendResource {
+        option_index: Option<usize>,
+    },
+    /// Resolution for [`PendingKind::GrantedAction`]: `None` declines the
+    /// optional granted action, `Some(detail)` executes it through the
+    /// canonical engine baking / sow helpers.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceStoneBuildFences`]:
+    /// `None` declines the optional effect (nothing is paid or built);
+    /// `Some(detail)` pays 1 stone onto the trigger space and executes the
+    /// Build Fences construction through the canonical fencing helpers.
+    AfterWorkerPlaceStoneBuildFences {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
+        detail: Option<crate::engine::Detail>,
+    },
+}
+
+/// Optional single-field offers this Web editor can present. The formal engine
+/// still validates the selected farm cell and payment at resolution time.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum OwnerPlowSource {
+    SeedAlmanac,
+    MolePlow,
+    ReclamationPlow,
+}
+
+impl OwnerPlowSource {
+    pub(crate) fn offer(pending: &PendingDecision) -> Option<(Self, &[usize])> {
+        let PendingKind::PlowFields {
+            source_card,
+            valid_sites,
+            amount: 1,
+            once_per_game,
+            trigger_space,
+            cost,
+        } = &pending.kind
+        else {
+            return None;
+        };
+        if valid_sites.is_empty() {
+            return None;
+        }
+        let source = match (source_card.as_str(), cost, trigger_space, once_per_game) {
+            ("E018", Some(crate::field_sow_special_ops::SEED_ALMANAC_PAYMENT), _, false) => {
+                Self::SeedAlmanac
+            }
+            ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
+                Self::ReclamationPlow
+            }
+            _ => return None,
+        };
+        Some((source, valid_sites))
+    }
 }
 
 impl PendingDecision {
+    /// A B109 occupation hook produces its offer while executing the action,
+    /// before the engine has a completed action and state hash to stamp it.
+    pub(crate) fn is_b109_occupation_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "B109"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("after_worker_optional")
+                    && payload.get("action").and_then(serde_json::Value::as_str)
+                        == Some("optional_food_per_occupation")
+        )
+    }
+
+    /// The batch policy may decline C142's voluntary bundle. Check both the
+    /// source and the dispatch context; an unrelated custom choice still has
+    /// no default. Interactive callers continue to receive the decision.
+    pub(crate) fn b166_purchase(&self) -> Option<(u32, Vec<crate::engine::AnimalPlan>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B166" || payload.get("type")?.as_str()? != "b166_cattle_purchase" {
+            return None;
+        }
+        let cost = u32::try_from(payload.get("cost")?.as_u64()?).ok()?;
+        let options = serde_json::from_value(payload.get("options")?.clone()).ok()?;
+        Some((cost, options))
+    }
+
+    pub(crate) fn is_stock_protector_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if crate::returning_home::is_night_school_offer(self) {
+            return Some(crate::returning_home::night_school_decline());
+        }
+        if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+
+        if self.b166_purchase().is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"option":null}),
+            });
+        }
+
+        if crate::round_boundary::acquirer_offer(self).is_some() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "choice": "decline" }),
+            });
+        }
+        if self.is_b109_occupation_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        if matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "C142")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("after_worker_optional_bundle_gain")
+        {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "confirmed": false }),
+            });
+        }
+        // A019 手押し鋤: the free round-start plow offer keeps the engine's
+        // deterministic auto-placement on the one-shot headless path.
+        // `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`), so the default accepts the
+        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // Without the stored cell (no legal cell at queue time) the decision
+        // falls through to the shared decline default below; the reservation
+        // is consumed once either way. Interactive callers never reach this
+        // method.
+        if let PendingKind::RoundSpace { entries, .. } = &self.kind {
+            let cell = self
+                .context
+                .get("a019_default_cell")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|cell| usize::try_from(cell).ok());
+            if let Some(cell) = cell {
+                let entry = entries.iter().position(|entry| {
+                    entry.card_id == "A019"
+                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
+                        && matches!(
+                            entry.action,
+                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
+                        )
+                });
+                if let Some(entry) = entry {
+                    return Some(PendingResolution::RoundSpace {
+                        entry,
+                        detail: Some(crate::engine::Detail::Plow { cell }),
+                    });
+                }
+            }
+        }
+        // Animal-placement decisions carry a fully derived `auto_plan` in
+        // their context (see `auto_animal_plan`); the one-shot headless path
+        // takes it, so simulations and the seeded benchmarks never stall on
+        // a mandatory animal placement. Interactive callers still receive
+        // the decision.
+        if matches!(&self.kind, PendingKind::ChooseAnimalPlacement { .. }) {
+            if let Some(plan) = self
+                .context
+                .get("auto_plan")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<crate::engine::AnimalPlan>(v).ok())
+            {
+                return Some(PendingResolution::ChooseAnimalPlacement { plan });
+            }
+        }
+        self.kind.default_resolution()
+    }
+
+    pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
+        if matches!(&self.continuation, Continuation::HarvestWindow(cont)
+            if cont.paused_stage == crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase)
+        {
+            if let PendingKind::Custom {
+                source_card,
+                payload,
+            } = &self.kind
+            {
+                if source_card == "B082" && payload["type"] == "asset_value_purchase" {
+                    return payload.get("options");
+                }
+            }
+        }
+        None
+    }
+
+    pub(crate) fn is_b060_fishing_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B060"
+                && payload.get("type").and_then(serde_json::Value::as_str) == Some("after_worker_optional")
+                && payload.get("action").and_then(serde_json::Value::as_str) == Some("pay_to_schedule_food")
+                && payload.get("space").and_then(serde_json::Value::as_str) == Some("fishing"))
+    }
+
     pub(crate) fn is_a149_room_offer(&self) -> bool {
         matches!(
             &self.kind,
@@ -504,11 +962,25 @@ impl PendingKind {
     /// and the re-run hash stay exact.
     ///
     /// Returns `None` for decisions that genuinely need a player choice
-    /// (gain selection, payment selection, trigger order, animal
-    /// placement): those keep the precise "cannot represent an interrupt"
-    /// error on the one-shot path.
+    /// (payment selection, animal placement): those keep the precise
+    /// "cannot represent an interrupt" error on the one-shot path.
+    /// Choose-gain decisions have a default since PR #1892: their options are
+    /// the printed free gains, so the first one is always a legal answer.
+    /// ChooseTriggerOrder has a default since the m7 seeded-benchmark fix: a
+    /// resumed post-work chain can re-derive a simultaneous-trigger group
+    /// (e.g. A024 + C058 after Farmland) mid-transaction, and the one-shot
+    /// path resolves it in offer order — the same order the dispatcher's own
+    /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B082" && payload["type"] == "asset_value_purchase" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"purchase":null}),
+                })
+            }
             // A015: the handler only lists legal stable sites; take the first.
             Self::BuildStable { .. } => Some(PendingResolution::BuildStable {
                 site_index: Some(0),
@@ -520,13 +992,36 @@ impl PendingKind {
             Self::PlowFields { amount, .. } => Some(PendingResolution::PlowFields {
                 site_indices: (0..*amount as usize).collect(),
             }),
-            // A023/A139: only currently payable improvements are offered;
+            // A023/A139: only currently payable improvements are offered
+            // (A023's hand minors follow its market-major candidates);
             // choose the first in headless play.
             Self::ImprovementAction { .. } => Some(PendingResolution::ImprovementAction {
                 improvement_index: 0,
             }),
+            Self::SiteManagerPurchase { options } if !options.is_empty() => {
+                Some(PendingResolution::SiteManagerPurchase {
+                    option_index: 0,
+                    baking: Vec::new(),
+                })
+            }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            // E115: the granted Bake Bread / Sow action is optional
+            // (spec `optional: true`), so the one-shot headless path
+            // declines it and headless runs never stall — or spend grain /
+            // a field — on a granted action. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
+            }
+            // E015 釘入れかご: the printed "may" is DECLINED on the
+            // one-shot headless path (E115/B016 precedent), so simulations
+            // never pay stone or build fences without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceStoneBuildFences { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -539,6 +1034,86 @@ impl PendingKind {
                 entry: 0,
                 detail: None,
             }),
+            Self::BeforeWorkerExchange { auto_take, .. } => {
+                Some(PendingResolution::BeforeWorkerExchange { take: *auto_take })
+            }
+            // The headless policy can decline these known optional payments
+            // without choosing a resource or spending anything. Other cards sharing these
+            // payload shapes keep their interactive interrupt contract.
+            // A108 キノコ探し (Mushroom Collector) rides the same optional
+            // after-worker exchange shape (C126 vocabulary); the
+            // one-shot headless path declines the printed "may" exchange so
+            // simulations never spend wood without a decision (B017
+            // precedent). Interactive callers confirm the exchange and the
+            // A108 resolution arm returns the wood to the used space.
+            // A056 かご joins the decline list like B017/B060: it is an
+            // optional wood-accumulation-space exchange, so headless one-shot
+            // `apply` / AI simulations must never stall on it (the interactive
+            // path still offers the owner the choice).
+            Self::Custom {
+                source_card,
+                payload,
+            } if matches!(
+                (
+                    source_card.as_str(),
+                    payload.get("type").and_then(serde_json::Value::as_str)
+                ),
+                (
+                    "B017"
+                        | "B060"
+                        | "B147"
+                        | "A108"
+                        | "A056"
+                        | "A034"
+                        | "C082"
+                        | "A138",
+                    Some("after_worker_optional")
+                ) | ("D092", Some("optional_family_growth_penalty"))
+                    | ("A093", Some("optional_family_growth_after_room"))
+                    // A164 柴刈り and E166 肉焼き名人: optional resource-for-animal
+                    // exchanges are DECLINED on the one-shot headless path,
+                    // matching the B017/B060 "may pay" family above.
+                    | ("A164", Some("after_worker_optional_animal_exchange"))
+                    | ("E166", Some("e166_roastmaster"))
+                    | ("D125", Some("buy_building_resource"))
+                    | ("A168" | "A147", Some("optional_buy_animal"))
+            ) =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
+            // A137 川辺の羊飼い (Riverside Shepherd): the take costs nothing and
+            // moves one standing item to the owner, so the one-shot headless
+            // path takes it — like the free renovation default below.
+            // Interactive and search policies still receive the optional
+            // decision and may decline.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A137"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional_take_other_accumulation") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // D125 リソース購入 (optional building-resource buy): the printed
+            // 「may」 purchase spends food, so the one-shot headless path
+            // DECLINES it — the B017 "never spend without a decision"
+            // precedent. `good: "none"` is the resolution arm's explicit
+            // no-op (model.rs `buy_building_resource`). Without this default
+            // the m7 seeded benchmark aborts a ClayPit/Forest/Copse/Grove/
+            // Hollow work action with "action paused on a pending decision".
+            Self::Custom { payload, .. }
+                if payload.get("type").and_then(|v| v.as_str())
+                    == Some("buy_building_resource") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "good": "none" }),
+                })
+            }
             // Optional bakery exchanges decline on the one-shot AI path.
             Self::BeforeBakeBreadOptionalExchange { .. } => {
                 Some(PendingResolution::BeforeBakeBreadOptionalExchange { confirmed: false })
@@ -557,11 +1132,80 @@ impl PendingKind {
             }),
             // No player input: decline rather than choose a crop or field.
             Self::FurrowsSow { .. } => Some(PendingResolution::FurrowsSow { planting: None }),
+            Self::FinalHarvestBonus { .. } => {
+                Some(PendingResolution::FinalHarvestBonus { count: 0 })
+            }
+            // Optional stable return (e.g., E076): decline on the one-shot
+            // headless path (matches B016's decline default per §5.5).
+            Self::ReturnStables { .. } => Some(PendingResolution::ReturnStables {
+                site_indices: Vec::new(),
+            }),
             Self::HarvestDecisionWindow(payload) if payload.offer.optional => {
                 Some(PendingResolution::HarvestDecisionWindow {
                     choice: crate::harvest_window_and_adjacency::HarvestDecisionChoice::Decline,
                     chosen_follow_up: None,
                     sites: Vec::new(),
+                })
+            }
+            // E138: on the one-shot headless path, pick the offered species
+            // yielding the highest immediate value (cattle > boar > sheep per
+            // head), breaking ties in canonical species order.
+            Self::ChooseAnimalDouble { options, .. } => options
+                .iter()
+                .enumerate()
+                .max_by_key(|(idx, (animal, count))| {
+                    let per_head = match animal {
+                        crate::model::Animal::Sheep => 4u64,
+                        crate::model::Animal::Boar => 5u64,
+                        crate::model::Animal::Cattle => 6u64,
+                    };
+                    (u64::from(*count) * per_head, std::cmp::Reverse(*idx))
+                })
+                .map(|(_, (animal, _))| PendingResolution::ChooseAnimalDouble {
+                    animal: *animal,
+                    animal_plan: None,
+                }),
+            // A095: the mandatory "Major or Minor Improvement" action grants
+            // one improvement. The handler only ever offers candidates the
+            // owner can actually pay for, so the ONE-SHOT headless path takes
+            // the first candidate (the A023 precedent). A decline is not the
+            // headless default: the printed action is not optional, so a
+            // legal candidate must be taken. An empty list never reaches this
+            // method (the handler resolves it without pausing).
+            Self::MajorOrMinorImprovementAction { .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
+            }
+            // A115: the mandatory one-field sow has no decline channel and
+            // the handler only ever offers payable plantings, so the ONE-SHOT
+            // headless path takes the first candidate in offer order (the
+            // A095/A023 precedent). An empty list never reaches this method
+            // (the handler resolves it without pausing).
+            Self::SowOneField { .. } => Some(PendingResolution::SowOneField { option: 0 }),
+            // Optional spend_resource defaults to decline on the one-shot
+            // headless path so MCTS/headless simulations never spend resources
+            // unexpectedly or stall; mandatory spend takes option 0.
+            Self::SpendResource {
+                options, optional, ..
+            } => {
+                if *optional {
+                    Some(PendingResolution::SpendResource { option_index: None })
+                } else if !options.is_empty() {
+                    Some(PendingResolution::SpendResource {
+                        option_index: Some(0),
+                    })
+                } else {
+                    None
+                }
+            }
+            // #270 simultaneous card triggers (e.g. A024 + C058 firing together
+            // after Farmland): the one-shot headless path resolves them in the
+            // canonical offer order (the A023/A095 first-candidate precedent),
+            // so the m7 seeded benchmark never aborts on a trigger-order
+            // interrupt. Interactive callers still receive the choice, and the
+            // chosen order travels as a real `pending_resolution` event.
+            Self::ChooseTriggerOrder { triggers, .. } => {
+                Some(PendingResolution::ChooseTriggerOrder {
+                    chosen_order: (0..triggers.len()).collect(),
                 })
             }
             _ => None,
@@ -592,6 +1236,10 @@ impl PendingDecision {
     /// Validate that the provided resolution matches this decision's kind.
     pub fn validate_resolution(&self, resolution: &PendingResolution) -> Result<(), String> {
         match (&self.kind, resolution) {
+            (
+                PendingKind::BeforeWorkerExchange { .. },
+                PendingResolution::BeforeWorkerExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::RoundSpace { entries, .. },
                 PendingResolution::RoundSpace { entry, .. },
@@ -693,17 +1341,67 @@ impl PendingDecision {
             (
                 PendingKind::ImprovementAction {
                     available_improvements,
+                    available_minors,
                     ..
                 },
                 PendingResolution::ImprovementAction { improvement_index },
             ) => {
-                if *improvement_index < available_improvements.len() {
+                if *improvement_index < available_improvements.len() + available_minors.len() {
                     Ok(())
                 } else {
                     Err("invalid improvement index".into())
                 }
             }
+            (
+                PendingKind::MajorOrMinorImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // A chosen candidate must be one the decision offered (the
+                // engine maps the position back to the market entry / hand card
+                // it was built from, so the list is never stale by index).
+                // Declining is legal only when the decision says so: A095's
+                // printed action is mandatory, but an action with no legal
+                // candidate resolves without a decision at all.
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid major-or-minor improvement index".into()),
+                }
+            }
+            (
+                PendingKind::SowOneField { options, .. },
+                PendingResolution::SowOneField { option },
+            ) => {
+                // A115: the chosen planting must be one the decision offered.
+                // The engine maps the position back to the named farm cell and
+                // re-validates the empty-field and payment checks through the
+                // canonical sow at resolution time.
+                if *option < options.len() {
+                    Ok(())
+                } else {
+                    Err("invalid sow option index".into())
+                }
+            }
+            (
+                PendingKind::SiteManagerPurchase { options },
+                PendingResolution::SiteManagerPurchase { option_index, .. },
+            ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
+            }
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::RenovationPayment { .. },
@@ -723,6 +1421,30 @@ impl PendingDecision {
                 } else {
                     Err("planting was not offered by Furrows".into())
                 }
+            }
+            (
+                PendingKind::ReturnStables {
+                    valid_sites, max, ..
+                },
+                PendingResolution::ReturnStables { site_indices },
+            ) => {
+                if site_indices.is_empty() {
+                    return Ok(());
+                }
+                if site_indices.len() > *max as usize {
+                    return Err("cannot return more stables than the card limit".into());
+                }
+                let mut seen = vec![false; valid_sites.len()];
+                for &idx in site_indices {
+                    if idx >= valid_sites.len() {
+                        return Err("invalid site index for return stables".into());
+                    }
+                    if seen[idx] {
+                        return Err("duplicate site index for return stables".into());
+                    }
+                    seen[idx] = true;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
@@ -758,6 +1480,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::FinalHarvestBonus { maximum, .. },
+                PendingResolution::FinalHarvestBonus { count },
+            ) if count <= maximum => Ok(()),
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
@@ -871,6 +1597,67 @@ impl PendingDecision {
                     Some(_) => {}
                 }
                 Ok(())
+            }
+            (
+                PendingKind::ChooseAnimalDouble { options, .. },
+                PendingResolution::ChooseAnimalDouble {
+                    animal,
+                    animal_plan,
+                },
+            ) => {
+                if !options.iter().any(|(a, _)| a == animal) {
+                    return Err("chosen animal not in available options".into());
+                }
+                if let Some(plan) = animal_plan {
+                    if plan.animal != *animal {
+                        return Err("choose_animal_double animal_plan species mismatch".into());
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::BeforeBakeBreadOptionalExchange { .. },
+                PendingResolution::BeforeBakeBreadOptionalExchange { .. },
+            )
+            | (
+                PendingKind::AfterBakeBreadOptionalExchange { .. },
+                PendingResolution::AfterBakeBreadOptionalExchange { .. },
+            ) => Ok(()),
+            (
+                PendingKind::SpendResource {
+                    options, optional, ..
+                },
+                PendingResolution::SpendResource { option_index },
+            ) => match option_index {
+                None if *optional => Ok(()),
+                None => Err("cannot decline mandatory spend_resource decision".into()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid spend_resource option index".into()),
+            },
+            (
+                PendingKind::AfterWorkerPlaceStoneBuildFences { .. },
+                PendingResolution::AfterWorkerPlaceStoneBuildFences { detail },
+            ) => {
+                fn is_fencing(detail: &crate::engine::Detail) -> bool {
+                    match detail {
+                        crate::engine::Detail::Fence { .. }
+                        | crate::engine::Detail::FenceDetailed { .. } => true,
+                        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+                            is_fencing(detail)
+                        }
+                        _ => false,
+                    }
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be a Build Fences
+                    // construction; the exact regions/occupancy/cost are
+                    // re-checked by the canonical fencing builder at
+                    // resolution time.
+                    Some(detail) if is_fencing(detail) => Ok(()),
+                    Some(_) => Err("E015 resolution must be a Build Fences detail".into()),
+                }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
@@ -986,6 +1773,294 @@ mod tests {
 
         assert_eq!(opt1, opt2);
         assert_ne!(opt1, opt3);
+    }
+
+    /// Regression for B063's before-payment Lessons exchange: when the owner
+    /// holds grain, the interactive path pauses before the occupation cost and
+    /// the one-shot `apply` path uses the safe decline default when the fee is
+    /// already affordable. Both paths must land on the same state hash.
+    #[test]
+    fn b063_lessons_exchange_headless_decline_matches_interactive_decline() {
+        use crate::cards::{
+            verified_b_afterworker_simple_cards, verified_basic_card_set, CardKind,
+        };
+        use crate::engine::{Action, Detail};
+        use crate::model::Space;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|c| c.id == "B063"),
+        );
+        // Sort the preset pools and pin the played occupation (B107) to the
+        // front, so the hand split cannot depend on the preset's definition
+        // order, which differs per branch (the B067 headless-test pattern).
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "B063")
+            .map(|c| c.id.clone())
+            .collect();
+        minors.sort();
+        let mut occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        occs.sort();
+        let pinned = "B107".to_owned();
+        occs.retain(|id| *id != pinned);
+        occs.insert(0, pinned);
+        let mut p0_hand = vec!["B063".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand = Vec::new();
+        p1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Wood, 5);
+        game.public.players[0].supply.set(Good::Food, 5);
+        // Play B063 itself so the owner has it in play for later Lessons uses.
+        // MeetingPlace accepts minor improvements from round 1 (same path as
+        // the B067/B033 game tests); the MajorImprovement round space is only
+        // revealed in some seeds, so it is not reliably legal here.
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B063".into(),
+            },
+        })
+        .expect("playing B063 succeeds");
+        // Opponent filler so seat 0 acts again with its second worker (same
+        // turn-order pattern as the A055 game test).
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("opponent filler succeeds");
+        game.public.players[0].supply.set(Good::Grain, 1);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B107".into(),
+            },
+        };
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless B063 declines the optional exchange");
+        assert!(!headless.has_pending());
+        assert_eq!(
+            headless.public.players[0].supply.grain, 1,
+            "a decline pays no grain"
+        );
+        assert_eq!(
+            headless.public.players[0].supply.get(Good::Food),
+            food_before,
+            "a decline receives no food"
+        );
+
+        game.apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+            .expect("the interactive Lessons play pauses for the printed choice");
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .expect("declining B063 resumes the Lessons play");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
+    }
+
+    /// B063's pre-cost answer is applied before the occupation fee, and the
+    /// resulting work action remains byte-replayable. Declining is legal when
+    /// the player can already afford the fee; with no food the headless path
+    /// takes the exchange so Lessons remains payable.
+    #[test]
+    fn b063_preoccupation_exchange_funds_cost_and_replays() {
+        use crate::cards::{
+            verified_b_afterworker_simple_cards, verified_basic_card_set,
+            verified_simple_occupations, CardKind,
+        };
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Good, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let ready = || {
+            let mut set = verified_basic_card_set(2).unwrap();
+            set.definitions.extend(
+                verified_b_afterworker_simple_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "B063"),
+            );
+            if set.definition("A110").is_none() {
+                set.definitions.extend(
+                    verified_simple_occupations(2)
+                        .into_iter()
+                        .filter(|card| card.id == "A110"),
+                );
+            }
+            let mut minors: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B063")
+                .map(|card| card.id.clone())
+                .collect();
+            minors.sort();
+            let mut occupations: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::Occupation)
+                .map(|card| card.id.clone())
+                .collect();
+            occupations.sort();
+            occupations.retain(|id| id != "B107" && id != "A110");
+            let mut p0 = vec!["B063".to_owned(), "B107".to_owned(), "A110".to_owned()];
+            p0.extend(minors.iter().take(6).cloned());
+            p0.extend(occupations.iter().take(5).cloned());
+            let mut p1: Vec<_> = minors.iter().skip(6).take(7).cloned().collect();
+            p1.extend(occupations.iter().skip(5).take(7).cloned());
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config::default(),
+                set,
+                vec![p0, p1],
+                0,
+            )
+            .unwrap();
+            game.public.players[0].supply.set(Good::Wood, 5);
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B063".into(),
+                },
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+            game.apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B107".into(),
+                },
+            })
+            .unwrap();
+            // Forest is seat 1's second round-1 worker, so the round boundary
+            // runs inside this apply: round 2 opens with the start player
+            // (seat 0; no automatic marker rotation and seat 0 holds the
+            // marker). Copse would be illegal here — it is an additional
+            // action space and `Config::default()` keeps those disabled.
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+            assert_eq!(game.public.round, 2);
+            assert_eq!(game.public.active_player, 0);
+            game
+        };
+
+        let action = Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A110".into(),
+            },
+        };
+
+        let mut headless = ready();
+        // The supply edits below — and ready()'s wood grant before the first
+        // logged action (it funds B063's 2-wood play cost) — are test-only
+        // out-of-band changes with no log event, so a whole-log replay cannot
+        // reproduce the recorded prestate of the final work action. Rebuild
+        // the game, mirror every edit at its log position, and replay each
+        // event through the recorded path (the episode_data.rs pattern).
+        let setup_event_count = headless.log.events.len();
+        headless.public.players[0].supply.set(Good::Food, 0);
+        headless.public.players[0].supply.set(Good::Grain, 1);
+        headless
+            .apply(action.clone())
+            .expect("exchange funds the fee");
+        assert_eq!(headless.public.players[0].supply.grain, 0);
+        assert_eq!(headless.public.players[0].supply.food, 3);
+        assert!(headless.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A110"));
+        let mut replay = Game::with_cards_and_hands_with_start_player(
+            headless.config.clone(),
+            (*headless.card_set).clone(),
+            headless.log.initial_hands.clone().expect("drafted hands"),
+            headless
+                .log
+                .initial_start_player_override
+                .expect("start player override"),
+        )
+        .expect("replay base game");
+        replay.public.players[0].supply.set(Good::Wood, 5);
+        for index in 0..setup_event_count {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("setup prefix replay");
+        }
+        replay.public.players[0].supply.set(Good::Food, 0);
+        replay.public.players[0].supply.set(Good::Grain, 1);
+        for index in setup_event_count..headless.log.events.len() {
+            replay
+                .apply_recorded_at(&headless.log.events, index, false)
+                .expect("pre-cost exchange and occupation payment replay");
+        }
+        assert_eq!(replay.state_hash(), headless.state_hash());
+        assert_eq!(replay.integrity_hash(), headless.integrity_hash());
+
+        let mut interactive = ready();
+        interactive.public.players[0].supply.set(Good::Food, 0);
+        interactive.public.players[0].supply.set(Good::Grain, 1);
+        assert!(matches!(
+            interactive
+                .apply_with_plans(
+                    action.clone(),
+                    None,
+                    None,
+                    &crate::harvest::SimpleHarvestDetails,
+                )
+                .unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(matches!(
+            interactive.pending().map(|pending| &pending.kind),
+            Some(PendingKind::BeforeWorkerExchange { source_card, .. }) if source_card == "B063"
+        ));
+        interactive
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
+            .expect("accepted exchange precedes the fee");
+        assert_eq!(interactive.state_hash(), headless.state_hash());
+
+        let mut declining = ready();
+        declining.public.players[0].supply.set(Good::Food, 1);
+        declining.public.players[0].supply.set(Good::Grain, 1);
+        assert!(matches!(
+            declining
+                .apply_with_plans(action, None, None, &crate::harvest::SimpleHarvestDetails)
+                .unwrap(),
+            Transition::Paused(_)
+        ));
+        declining
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .expect("decline still pays the affordable fee");
+        assert_eq!(declining.public.players[0].supply.grain, 1);
+        assert_eq!(declining.public.players[0].supply.food, 0);
     }
 
     /// End-to-end PendingDecision lifecycle: create -> save -> load -> resume,
@@ -1876,15 +2951,22 @@ mod tests {
         use crate::engine::Action;
         use crate::model::Space;
 
+        // The probe must queue a decision with NO headless default so the
+        // one-shot refusal contract below stays exercised. `ChooseGain`
+        // itself now takes the first printed free gain on the one-shot path
+        // (the E122/E105/B156 mandatory-choice precedent, needed by the m7
+        // seeded benchmark), so a non-empty offer would be auto-resolved
+        // with `Ok` instead of refused. An empty offer list keeps returning
+        // `None` via the `!options.is_empty()` guard in
+        // `PendingKind::default_resolution`, which is exactly the
+        // "genuinely needs a player choice" shape this regression guards.
         let probe = CardDefinition {
             use_limit: None,
             id: "PROBE".into(),
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::PendingProbe {
-                options: vec![(Good::Food, 2)],
-            }],
+            effects: vec![CardEffect::PendingProbe { options: vec![] }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         };
         let set = CardSet {
@@ -1994,6 +3076,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },
@@ -2084,6 +3167,7 @@ mod tests {
                     placement: None,
                     harvest_plans: None,
                     breeding_plans: None,
+                    site_manager_baked: false,
                     logged_before: String::new(),
                 }),
             },
@@ -2148,6 +3232,58 @@ mod tests {
             }
             other => panic!("expected ChooseTriggerOrder, got: {other:?}"),
         }
+    }
+
+    /// The m7 seeded-benchmark fix: ChooseTriggerOrder has a headless default
+    /// that resolves the group in offer order, so a one-shot `apply` whose
+    /// resumed post-work chain re-derives a simultaneous-trigger group
+    /// (A024 + C058 after Farmland) no longer aborts. The interactive path
+    /// still receives the choice; replay re-derives the same default, so the
+    /// recorded `pending_resolution` event stays hash-stable.
+    #[test]
+    fn choose_trigger_order_headless_default_is_offer_order() {
+        let kind = PendingKind::ChooseTriggerOrder {
+            phase: TriggerPhase::After,
+            site: EventKind::WorkerPlaced,
+            triggers: vec![
+                (
+                    "A024".into(),
+                    1,
+                    "AfterWorkerSpaceBakeBread { spaces: [Farmland, Cultivation] }".into(),
+                ),
+                (
+                    "C058".into(),
+                    1,
+                    "AfterWorkerGainIfStockAtMost { matcher: Wood, good: Wood, max: 5 }".into(),
+                ),
+            ],
+        };
+        let resolution = kind
+            .default_resolution()
+            .expect("trigger order must resolve headlessly after the m7 fix");
+        match resolution {
+            PendingResolution::ChooseTriggerOrder { chosen_order } => {
+                assert_eq!(chosen_order, vec![0, 1], "offer order must be identity");
+            }
+            other => panic!("expected ChooseTriggerOrder resolution, got: {other:?}"),
+        }
+        // The default must stay a legal answer for the same decision.
+        let decision = PendingDecision::new(
+            1,
+            0,
+            kind,
+            "hash".into(),
+            serde_json::json!({ "phase": "After" }),
+        );
+        let PendingResolution::ChooseTriggerOrder { chosen_order } = decision
+            .headless_default_resolution()
+            .expect("decision-level default exists")
+        else {
+            panic!("expected ChooseTriggerOrder resolution");
+        };
+        decision
+            .validate_resolution(&PendingResolution::ChooseTriggerOrder { chosen_order })
+            .expect("the identity order must validate against the pending");
     }
 
     /// PhaseTriggerData deserializes with legacy `event_kind` field only.
@@ -2233,5 +3369,113 @@ mod tests {
         let trigger: crate::card_events::PhaseTriggerData = serde_json::from_str(json).unwrap();
         assert_eq!(trigger.site, EventKind::WorkerPlaced);
         assert_eq!(trigger.event_kind, EventKind::WorkerPlaced);
+    }
+
+    /// Regression (E136 PR #901 m7 seeded benchmark): a C082 owner's Day
+    /// Laborer with enough food pauses the post-work chain for its optional
+    /// building-resource exchange. The one-shot `apply` contract used by batch
+    /// runs, AI policies and seeded benchmarks cannot represent that pause, so
+    /// the whole action aborted with "action paused on a pending decision".
+    /// The headless default declines the exchange, while the interactive path
+    /// keeps the real decision; both answers must land on the same state hash.
+    /// The distinct test name avoids collision with the sibling B063 test.
+    #[test]
+    fn headless_day_laborer_declines_c082_general_store_exchange() {
+        use crate::cards::{verified_band_c_cards, verified_basic_card_set, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::harvest::SimpleHarvestDetails;
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        let c082 = verified_band_c_cards()
+            .into_iter()
+            .find(|c| c.id == "C082")
+            .unwrap();
+        let replace_idx = set
+            .definitions
+            .iter()
+            .position(|c| c.kind == CardKind::MinorImprovement)
+            .unwrap();
+        set.definitions[replace_idx] = c082;
+        let minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "C082")
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["C082".to_owned()];
+        p0_hand.extend(minors.iter().take(6).cloned());
+        p0_hand.extend(occs.iter().take(7).cloned());
+        let mut p1_hand: Vec<String> = minors.iter().skip(6).take(7).cloned().collect();
+        p1_hand.extend(occs.iter().skip(7).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config::default(),
+            set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .unwrap();
+        // C082's play cost (1 wood + 1 clay) and its 2-food exchange cost.
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C082".into(),
+            },
+        })
+        .expect("playing C082 succeeds");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let pre = game.public.players[0].supply.clone();
+        let action = Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        };
+
+        let mut headless = game.clone();
+        headless
+            .apply(action.clone())
+            .expect("headless C082 declines the optional exchange");
+        assert!(!headless.has_pending());
+        let stock = &headless.public.players[0].supply;
+        assert_eq!(
+            stock.get(Good::Food),
+            pre.get(Good::Food) + 2,
+            "the Day Laborer gain still applies"
+        );
+        assert_eq!(
+            stock.get(Good::Stone),
+            pre.get(Good::Stone),
+            "a decline receives no stone"
+        );
+        assert_eq!(
+            stock.get(Good::Wood) + stock.get(Good::Clay) + stock.get(Good::Reed),
+            pre.get(Good::Wood) + pre.get(Good::Clay) + pre.get(Good::Reed),
+            "a decline pays and receives no other building resource"
+        );
+
+        let transition = game
+            .apply_with_plans(action, None, None, &SimpleHarvestDetails)
+            .expect("the interactive Day Laborer pauses for the printed choice");
+        assert!(matches!(transition, Transition::Paused(_)));
+        assert!(game.pending.is_some());
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({ "confirmed": false }),
+        })
+        .expect("declining C082 resumes the Day Laborer");
+        assert_eq!(
+            game.state_hash(),
+            headless.state_hash(),
+            "declined interactive play and the headless default agree"
+        );
     }
 }

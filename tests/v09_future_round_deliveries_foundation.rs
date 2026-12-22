@@ -201,7 +201,7 @@ fn after_worker_space_stacks_deliveries_across_rounds() {
         cost: vec![],
         points: 0,
         effects: vec![CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            space: Space::DayLaborer,
+            spaces: vec![Space::DayLaborer],
             targets: RoundSpaceTargets::NextN(3),
             payloads: vec![
                 RoundSpacePayload::Good {
@@ -496,7 +496,7 @@ fn save_load_replay_and_v5_state_hash_invariance() {
         cost: vec![],
         points: 0,
         effects: vec![CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-            space: Space::DayLaborer,
+            spaces: vec![Space::DayLaborer],
             targets: RoundSpaceTargets::NextN(3),
             payloads: vec![
                 RoundSpacePayload::Good {

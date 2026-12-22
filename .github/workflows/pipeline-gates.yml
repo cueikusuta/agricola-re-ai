@@ -31,11 +31,3 @@ jobs:
         run: python3 scripts/card_verification_blockers.py
       - name: Card catalog audit
         run: python3 scripts/validate_card_catalog.py --report "$RUNNER_TEMP/card-catalog-audit-report.json"
-      - name: Save catalog audit report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pipeline-gates-card-catalog-report
-          path: ${{ runner.temp }}/card-catalog-audit-report.json
-          if-no-files-found: ignore
-          retention-days: 7

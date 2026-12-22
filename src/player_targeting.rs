@@ -353,7 +353,7 @@ pub const fn ceil_div(numerator: u32, divisor: u32) -> u32 {
 
 /// Evaluate a per-entity threshold table across `values` and sum the resulting
 /// points, optionally capped at `cap` (`per_entity_threshold_sum`, e.g. `C099`
-/// ガーデンデザイナー and `D029` 畜糞用くまで).
+/// ガーデンデザイナー). D029 instead checks exact counts per species.
 ///
 /// `thresholds` contains `(min_value, points)` pairs; for each entity value,
 /// the highest `points` whose `min_value <= value` is awarded (or `0` if none).
@@ -426,6 +426,50 @@ pub fn negate_unused_space_penalty(
     let negated = limit.min(affordable);
     let spent = (negated as u32).saturating_mul(cost_per_space);
     (negated, spent)
+}
+
+/// Commit `D132` 隠れ農夫's scoring-time exemption: the owner pays 1 food per
+/// requested unused farm space (「好きな数だけ、農場スペース1につき食料1を
+/// 支払ってよい。それらのスペースはマイナス点にならない」) and the paid
+/// spaces stop counting in the scoring `unused` category.
+///
+/// `sites` names the owner's own farm cells to exempt. Every site must be one
+/// of the owner's currently unused SCORING spaces — the exact set the -1
+/// penalty reads (`Tile::Empty`, no stable, no B038 future-site exemption) —
+/// so a used space or another player's space can never be bought off.
+/// Duplicates collapse. The commitment is capped by the food actually held,
+/// so an over-generous request pays for the affordable prefix (partial
+/// payment) instead of failing. The exemption count is recorded ONCE on
+/// [`Player::unused_space_food_exemptions`]; scoring then reads the record,
+/// which keeps re-aggregated or re-viewed scores from charging again.
+/// Returns the number of spaces actually exempted (and food actually paid).
+pub fn commit_unused_space_food_exemption(
+    player: &mut Player,
+    sites: &[usize],
+) -> Result<usize, String> {
+    if !player.played_cards.iter().any(|id| id == "D132") {
+        return Err("unused-space exemption requires the printed card D132".into());
+    }
+    let requested: BTreeSet<usize> = sites.iter().copied().collect();
+    let unused = crate::cards::unused_scoring_space_indices(player);
+    for site in &requested {
+        if !unused.contains(site) {
+            return Err(
+                "exemption target must be one of the owner's own unused farm spaces".into(),
+            );
+        }
+    }
+    let (negated, spent) = negate_unused_space_penalty(
+        unused.len(),
+        player.supply.get(Good::Food),
+        1,
+        Some(requested.len()),
+    );
+    player.supply.pay(Good::Food, spent)?;
+    player.unused_space_food_exemptions = player
+        .unused_space_food_exemptions
+        .saturating_add(negated as u32);
+    Ok(negated)
 }
 
 /// Point adjustment relative to Agricola's standard 3 points per family member

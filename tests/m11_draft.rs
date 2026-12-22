@@ -4,7 +4,7 @@
 //! official card IDs and must never be registered as verified cards.
 use agricola_re_ai::draft::{
     cpu_choice, cpu_pick, CardKind, Direction, DraftMode, DraftPhase, DraftPool, DraftRuleset,
-    DraftSetup, DraftState,
+    DraftSetup, DraftState, DRAFT_10_7_CLOCKWISE_RULESET_ID, LEGACY_OFFICIAL_4P_10_7_RULESET_ID,
 };
 
 fn pool(occ: usize, minor: usize) -> DraftPool {
@@ -314,4 +314,55 @@ fn draft_starter_is_randomized_by_seed_and_old_direction_is_rejected() {
         forged_direction.validate_invariants().is_err(),
         "a restored draft cannot silently re-enable counterclockwise passing"
     );
+}
+
+/// Issue #155 (2026-12-18) decided conventions are the engine defaults: a
+/// caller that states no ruleset input can still start drafts for 2/3/4
+/// players (same circular rule, no per-count exceptions), with occupations
+/// drafted first in 7-7 and the canonical ruleset id.
+#[test]
+fn decided_conventions_start_drafts_without_explicit_ruleset_input() {
+    for players in [2usize, 3, 4] {
+        let mut seven_seven = setup(DraftMode::Draft77, players, 770 + players as u64);
+        seven_seven.ruleset = DraftRuleset::default();
+        seven_seven.pool = pool(7 * players, 7 * players);
+        let state = seven_seven.start().unwrap();
+        assert_eq!(state.ruleset.id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
+        assert_eq!(state.ruleset.direction_occupation, Direction::Right);
+        assert_eq!(state.ruleset.direction_minor, Direction::Right);
+        assert!(state.ruleset.occupation_phase_first);
+        // (1) 7-7 phase order default: occupations are drafted first.
+        assert_eq!(state.active_kind, Some(CardKind::Occupation));
+
+        // (2)/(3) The simultaneous 10-7 default starts for every player count.
+        let mut ten_seven = setup(
+            DraftMode::Draft10_7Simultaneous,
+            players,
+            1070 + players as u64,
+        );
+        ten_seven.ruleset = DraftRuleset::default();
+        ten_seven.pool = pool(10 * players, 10 * players);
+        let state = ten_seven.start().unwrap();
+        assert_eq!(state.ruleset.id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
+    }
+}
+
+/// (4) Saves carrying the former ruleset id stay readable: the deserialized
+/// ruleset keeps its historical id and can still start a draft.
+#[test]
+fn legacy_issue_155_ruleset_id_remains_readable() {
+    let legacy_json = serde_json::json!({
+        "id": LEGACY_OFFICIAL_4P_10_7_RULESET_ID,
+        "direction_occupation": "right",
+        "direction_minor": "right",
+        "occupation_phase_first": true,
+    })
+    .to_string();
+    let ruleset: DraftRuleset = serde_json::from_str(&legacy_json).unwrap();
+    assert_eq!(ruleset.id, LEGACY_OFFICIAL_4P_10_7_RULESET_ID);
+
+    let mut legacy_setup = setup(DraftMode::Draft10_7Simultaneous, 4, 155);
+    legacy_setup.ruleset = ruleset;
+    legacy_setup.pool = pool(40, 40);
+    legacy_setup.start().unwrap();
 }

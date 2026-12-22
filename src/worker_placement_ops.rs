@@ -60,6 +60,14 @@ impl SpaceOccupancyLedger {
         }
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.occupants.is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.occupants.clear();
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -70,6 +78,19 @@ impl SpaceOccupancyLedger {
 
     pub fn occupant_count(&self, space: Space) -> usize {
         self.occupants_of(space).len()
+    }
+
+    pub(crate) fn count_player_workers_on(
+        &self,
+        player: usize,
+        matches_space: impl Fn(Space) -> bool,
+    ) -> usize {
+        self.occupants
+            .iter()
+            .filter(|(space, _)| matches_space(**space))
+            .flat_map(|(_, tokens)| tokens)
+            .filter(|token| token.player == player)
+            .count()
     }
 
     /// Places a worker on `space`. Rejects placement on an already-occupied space

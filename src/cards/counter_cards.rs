@@ -30,6 +30,10 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B021".to_owned(),
             kind: minor,
+            // Printed cost per spec `play.cost` (wood 3) and the ledger `cost`
+            // column (wood:3): three wood, no reed. The former reed 1 + wood 2
+            // definition disagreed with the printed body (hard finding
+            // `cost-differs-from-spec`) and was corrected here.
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
@@ -59,7 +63,7 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             id: "B048".to_owned(),
             kind: minor,
             cost: vec![(Good::Stone, 1)],
-            points: 1,
+            points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
@@ -100,7 +104,7 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "B055".to_owned(),
             kind: minor,
-            cost: vec![],
+            cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
@@ -164,7 +168,7 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "C075".to_owned(),
             kind: minor,
-            cost: vec![(Good::Food, 2)],
+            cost: vec![],
             points: 0,
             effects: vec![
                 CardEffect::StartRoundGainFromCard {
@@ -200,7 +204,7 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "C120".to_owned(),
             kind: CardKind::Occupation,
-            cost: vec![],
+            cost: vec![(Good::Food, 1)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
@@ -296,7 +300,7 @@ pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "D020".to_owned(),
             kind: minor,
-            cost: vec![(Good::Wood, 3)],
+            cost: vec![(Good::Wood, 2), (Good::Stone, 1)],
             points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
@@ -389,7 +393,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E031".to_owned(),
             kind: minor,
-            cost: vec![],
+            cost: vec![(Good::Reed, 1)],
             points: 0,
             effects: vec![CardEffect::AfterAnyImprovementPlaceOnCard {
                 good: Good::Reed,
@@ -405,7 +409,7 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             id: "E038".to_owned(),
             kind: minor,
             cost: vec![],
-            points: 1,
+            points: 0,
             effects: vec![
                 CardEffect::AfterWorkerPlaceOnCard {
                     space: Space::Fishing,
@@ -419,8 +423,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
-        // E051 鯨油 (Whale Oil): each Fishing, place 1 food on card from supply;
-        // before playing an occupation, gain all food from card.
+        // E051 鯨油 (Whale Oil): each Fishing, place 1 food on the card from general supply;
+        // before paying to play an occupation, gain that much food without removing counters.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
             use_limit: None,
@@ -434,7 +438,9 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
                     good: Good::Food,
                     amount: 1,
                 },
-                CardEffect::OnPlayOccupationGainAllFromCard { good: Good::Food },
+                CardEffect::Passive {
+                    rule: super::PassiveRule::BeforeOccupationCostCopyFoodCounter,
+                },
             ],
         },
         // E052 小部屋 (Cubbyhole): each room built, place 1 food per room on card;
@@ -461,8 +467,8 @@ pub fn verified_band_e_counter_cards() -> Vec<CardDefinition> {
             use_limit: None,
             id: "E056".to_owned(),
             kind: minor,
-            cost: vec![(Good::Clay, 1)],
-            points: 1,
+            cost: vec![],
+            points: 0,
             effects: vec![
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
