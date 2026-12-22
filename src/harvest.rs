@@ -182,6 +182,9 @@ pub struct FeedingPlan {
     /// `integrity_hash` still verifies on load (the PR #327 pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a059_exchange: bool,
+    /// E132: optionally convert one grain + vegetable pair before feeding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e132_exchange: bool,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -215,6 +218,7 @@ impl Default for FeedingPlan {
             e112_leave_crop_fields: vec![],
             b165_grain_fields: vec![],
             a059_exchange: false,
+            e132_exchange: false,
             spend_choices: BTreeMap::new(),
         }
     }
@@ -404,7 +408,8 @@ pub(crate) fn final_bonus_exchange_rule<'a>(
             CardEffect::HarvestFinalBonusExchange { rule }
                 if rule.card_id == card_id
                     && rule.phase == HarvestBonusPhase::AfterFinalHarvest
-                    && rule.cap == HarvestExchangeCap::UpToFamilySize =>
+                    && (rule.cap == HarvestExchangeCap::UpToFamilySize
+                        || (card_id == "E132" && rule.cap == HarvestExchangeCap::Fixed(3))) =>
             {
                 Some(rule)
             }
@@ -917,6 +922,7 @@ impl Game {
                 crate::cards::SpendResourceTrigger::HarvestFeeding,
             )?;
         }
+        self.apply_e132_feeding_choices(feeding)?;
         self.pay_feeding_costs(feeding)
     }
 
@@ -936,7 +942,26 @@ impl Game {
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
         }
+        self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)
+    }
+
+    fn apply_e132_feeding_choices(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+            if !plan.e132_exchange || player.c108_next_harvest_skip.armed {
+                continue;
+            }
+            if !player.played_cards.iter().any(|id| id == "E132")
+                || final_bonus_exchange_rule(&self.card_set, "E132").is_none()
+            {
+                return Err("E132 exchange requires a played E132".into());
+            }
+            crate::scoring_and_pair_ops::apply_e132_vegetable_lover_harvest(
+                true,
+                &mut player.supply,
+            )?;
+        }
+        Ok(())
     }
 
     fn pay_feeding_costs(&mut self, plans: &[FeedingPlan]) -> Result<()> {
