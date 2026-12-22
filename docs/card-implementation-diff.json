@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 556,
-    "default_registry_cards": 544,
-    "code_definitions": 558,
+    "code_cards": 558,
+    "default_registry_cards": 546,
+    "code_definitions": 560,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 525,
+    "cards_with_findings": 527,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 512,
+    "cards_with_informational_findings_only": 514,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 200,
+      "effect-hook-differs-from-spec": 202,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -25,8 +25,8 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 504,
-      "spec-cost-not-comparable": 12,
+      "preliminary-says-unimplemented": 506,
+      "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -91,6 +91,7 @@
       "A056",
       "A057",
       "A058",
+      "A061",
       "A062",
       "A064",
       "A065",
@@ -192,6 +193,7 @@
       "B041",
       "B043",
       "B044",
+      "B046",
       "B047",
       "B049",
       "B051",
@@ -3901,6 +3903,70 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/a058.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A061",
+      "name_ja": "箕",
+      "name_en": "Winnowing Fan",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_field_phase"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a061"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a061.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -10713,6 +10779,63 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B046",
+      "name_ja": "会館",
+      "name_en": "Club House",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": null,
+      "cost_spec_comparable": false,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b046"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b046.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec",
+        "spec-cost-not-comparable"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -32738,10 +32861,12 @@
       "per_card_a010",
       "per_card_a053",
       "per_card_a058",
+      "per_card_a061",
       "per_card_a071",
       "per_card_a099",
       "per_card_b014",
       "per_card_b044",
+      "per_card_b046",
       "per_card_d009",
       "scoring",
       "verified_after_worker_space_cards",
