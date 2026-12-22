@@ -2899,6 +2899,20 @@ pub enum CardEffect {
     AfterWorkerOptionalDiscardForBuildingResource {
         amount: u32,
     },
+    /// A058 アスパラガスナイフ (Asparagus Knife): at the end of each
+    /// non-harvest round in rounds 8, 10 and 12 (the printed
+    /// 「帰宅フェイズ」; `crate::field_crop_ops::A058_ROUNDS`), the owner may
+    /// take 1 vegetable from one of their planted vegetable fields and
+    /// immediately exchange it for 3 food and 1 bonus point. Like B053's
+    /// round-end exchange, the round-end dispatcher cannot pause
+    /// (`pause_permitted: false`), so the optional offer resolves
+    /// deterministically through the shared A058 helper; the exchange is the
+    /// value-dominant use of the vegetable (3 food + 1 point against one
+    /// field vegetable) and it declines when no planted vegetable field
+    /// exists. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    NonHarvestRoundEndTakeVegetableFromFieldExchange,
     /// A070 掘り取り機 (Lifting Machine): at the end of each round without a
     /// harvest, the owner may move 1 vegetable from exactly ONE own planted
     /// vegetable field to their personal supply; the move never counts as a

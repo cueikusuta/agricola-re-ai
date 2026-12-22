@@ -101,6 +101,141 @@ mod tests {
     }
 
     #[test]
+    fn d036_sheep_used_in_an_ordinary_harvest_forfeits_the_bonus_and_replays() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, AnimalPlan, Detail};
+        use crate::model::{Config, Game, RoundCard, Space};
+
+        fn work(game: &mut Game, player: usize, space: Space, detail: Detail) {
+            assert_eq!(game.public.active_player, player);
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).expect("legal work");
+        }
+
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("D036").is_some(), "normal two-player pool");
+        let mut hands = vec![vec!["D036".to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut cards = set
+                .definitions
+                .iter()
+                .filter(|card| card.id != "D036" && card.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let (config, mut game) = (1..=128)
+            .find_map(|seed| {
+                let config = Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                };
+                let game = Game::with_cards_and_hands_with_start_player(
+                    config.clone(),
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .expect("valid ordinary deal");
+                (game.public.revealed.as_slice() == [RoundCard::MajorImprovement]
+                    && game.hidden_round_deck.last() == Some(&RoundCard::SheepMarket))
+                .then_some((config, game))
+            })
+            .expect("first-stage deck with major improvement, then sheep");
+
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D036".to_owned(),
+            },
+        );
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        work(&mut game, 1, Space::ReedBank, Detail::None);
+        assert_eq!(game.public.round, 2);
+        work(&mut game, 0, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 1);
+        work(
+            &mut game,
+            1,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, 1)),
+        );
+        work(
+            &mut game,
+            0,
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: crate::model::Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        );
+        work(&mut game, 1, Space::Forest, Detail::None);
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 1);
+        work(
+            &mut game,
+            0,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                pet: true,
+                ..AnimalPlan::discard_all(Animal::Sheep, 0)
+            }),
+        );
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.players[0].supply.food, 2);
+        assert_eq!(game.public.players[0].sheep_gained_excluding_breeding, 1);
+        assert_eq!(end_game_bonus(&set, &game.public.players[0]), 3);
+
+        for cook in [false, true] {
+            let mut branch = game.clone();
+            let first = if cook { Space::Forest } else { Space::DayLaborer };
+            let other = if cook { Space::ReedBank } else { Space::Forest };
+            work(&mut branch, 0, first, Detail::None);
+            work(&mut branch, 1, other, Detail::None);
+            work(&mut branch, 0, Space::ClayPit, Detail::None);
+            work(&mut branch, 1, Space::Fishing, Detail::None);
+            assert_eq!(branch.public.round, 5, "ordinary R4 harvest completed");
+
+            let assert_result = |game: &Game| {
+                let player = &game.public.players[0];
+                assert_eq!(player.animal_count(Animal::Sheep), u32::from(!cook));
+                assert_eq!(player.sheep_gained_excluding_breeding, 1);
+                assert_eq!(player.begging, 0);
+                assert_eq!(player.sheep_converted_to_food, cook);
+                assert!(!game.public.players[1].sheep_converted_to_food);
+                assert_eq!(
+                    crate::score::score_with_cards(player, &set).categories["card_bonus"],
+                    if cook { 0 } else { 3 }
+                );
+            };
+            assert_result(&branch);
+            let restored = Game::load_json(&branch.save_json().expect("save")).expect("load");
+            assert_result(&restored);
+            let replay = Game::replay_with_setup_and_start_player(
+                config.clone(),
+                set.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &branch.log.events,
+            )
+            .expect("replay without the saved player state");
+            assert_result(&replay);
+        }
+    }
+
+    #[test]
     fn d036_scores_nothing_while_unplayed() {
         let set = set_with_d036();
         let mut p = Player::new(0, 0);
