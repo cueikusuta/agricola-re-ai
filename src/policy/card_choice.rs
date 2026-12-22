@@ -1284,6 +1284,12 @@ fn card_priority(
                                 // this heuristic cannot read; valued like a small
                                 // one-shot gain.
                                 CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => 4,
+                                // B146 イリュージョニスト: one building resource per use,
+                                // at the discount of the other optional payments because
+                                // every use also costs a hand card.
+                                CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount } => {
+                                    card_good_value(Good::Wood) * i64::from(*amount) * horizon / 4
+                                }
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,

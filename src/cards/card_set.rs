@@ -157,6 +157,7 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
