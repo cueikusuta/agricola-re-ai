@@ -98,6 +98,7 @@
       "A066",
       "A068",
       "A069",
+      "A070",
       "A071",
       "A076",
       "A077",
@@ -4465,6 +4466,73 @@
       "implemented": true,
       "files": [
         "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A070",
+      "name_ja": "掘り取り機",
+      "name_en": "Lifting Machine",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumFields"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a070"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a070.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -32990,6 +33058,7 @@
       "per_card_a053",
       "per_card_a059",
       "per_card_a061",
+      "per_card_a070",
       "per_card_a071",
       "per_card_a099",
       "per_card_b014",

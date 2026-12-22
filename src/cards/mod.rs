@@ -2899,6 +2899,18 @@ pub enum CardEffect {
     AfterWorkerOptionalDiscardForBuildingResource {
         amount: u32,
     },
+    /// A070 掘り取り機 (Lifting Machine): at the end of each round without a
+    /// harvest, the owner may move 1 vegetable from exactly ONE own planted
+    /// vegetable field to their personal supply; the move never counts as a
+    /// field phase (printed 「（これは畑フェイズではない）」). The printed choice
+    /// of whether to move, and which field, resolves deterministically to
+    /// the lowest-index qualifying field (the same deterministic
+    /// substitution family as A003's ID-sorted-first policy); with no
+    /// planted vegetable field the offer declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    NonHarvestRoundEndMoveFieldVegetableToSupply,
 }
 
 impl CardEffect {

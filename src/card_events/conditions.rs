@@ -527,7 +527,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::NonHarvestRoundEndFoodDebt => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::NonHarvestRoundEndBakeBread => {
+        CardEffect::NonHarvestRoundEndBakeBread
+        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::RoundEndGainFromVegetables { .. } => {
@@ -1202,6 +1203,22 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundEnd
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
+        }
+        // A070 掘り取り機: the printed lift offer only exists at the end of
+        // a non-harvest round AND while the owner still has a planted
+        // vegetable field to lift from; otherwise the round end declines.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && player.farm.iter().any(|cell| {
+                    matches!(
+                        cell.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining: 1..,
+                        }
+                    )
+                })
         }
         // D079 Carrot Museum: the printed round set is enforced here, so
         // the handler only reads the two scaled counts.
