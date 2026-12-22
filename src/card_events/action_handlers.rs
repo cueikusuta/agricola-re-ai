@@ -525,6 +525,47 @@ pub(super) fn handle_non_harvest_round_end_take_vegetable_from_field_exchange(
     Ok(EffectResult::Resolved)
 }
 
+/// A070 掘り取り機 (Lifting Machine): at the end of a non-harvest round the
+/// owner lifts 1 vegetable from exactly one own planted vegetable field
+/// into their personal supply; the move never counts as a field phase. The
+/// printed player choice (whether to lift, and which field) is substituted
+/// deterministically: lift whenever a source exists, from the lowest-index
+/// planted vegetable field (the same substitution family as A003's
+/// ID-sorted-first policy); without a source the offer declines. The
+/// non-harvest round gate is re-checked here so the handler stays correct
+/// for every call site, mirroring B053/D064. The mechanical move itself
+/// rides the existing card helper
+/// `crate::field_crop_ops::apply_a070_digging_machine`.
+pub(super) fn handle_non_harvest_round_end_move_field_vegetable_to_supply(
+    ctx: &mut DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let index = ctx.player.farm.iter().position(|cell| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1..,
+            }
+        )
+    });
+    let Some(index) = index else {
+        return Ok(EffectResult::Resolved);
+    };
+    let round = ctx.round;
+    let player = &mut *ctx.player;
+    crate::field_crop_ops::apply_a070_digging_machine(
+        round,
+        &mut player.farm,
+        &mut player.supply,
+        index,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 pub(super) fn grant_goods_and_points(

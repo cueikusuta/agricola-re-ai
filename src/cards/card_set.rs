@@ -558,7 +558,9 @@ impl CardSet {
                             .unwrap_or(1)
                             .clamp(1, 30),
                         CardEffect::NonHarvestRoundEndBakeBread
-                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | CardEffect::NonHarvestRoundEndFoodDebt
+                        // A070: the move lifts a printed single vegetable.
+                        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => 1,
                         // A058 アスパラガスナイフ: the printed exchange grants
                         // 3 food (the 1 bonus point is not a supply resource);
                         // the taken vegetable leaves a field, not the supply.

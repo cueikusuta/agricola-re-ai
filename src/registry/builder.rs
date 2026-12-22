@@ -455,12 +455,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family / B053 / D064 / A058: fires at the round-end dispatch.
+                // C084 ライ麦飼料 family / B053 / D064 / A058 / A070: fires at
+                // the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                 | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
-                | crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                | crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
+                | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
                     EventKind::RoundEnd
                 }
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
@@ -1038,11 +1040,15 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
-                        // C084 / B053 / D064: non-harvest round-end effects.
+                        // C084 / B053 / D064 / A070: non-harvest round-end
+                        // effects (A070 moves a printed single vegetable).
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                        | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                            1
+                        }
                         // A058 アスパラガスナイフ: the printed exchange grants
                         // 3 food; the 1 bonus point is not a supply resource.
                         crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
