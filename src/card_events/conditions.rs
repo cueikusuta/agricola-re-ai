@@ -454,6 +454,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
@@ -943,6 +944,17 @@ fn worker_condition_holds(
         // placement gate as the sibling Bake Bread / Sow grants.
         CardEffect::GrantActionAfterSpace { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // E015 釘入れかご: only the owner's OWN use of a printed wood
+        // accumulation space opens the offer. The after-worker scan only
+        // walks the actor's played cards (actor == card_owner by
+        // construction), and the explicit guard keeps that contract in the
+        // condition itself so a future dispatcher change cannot silently
+        // offer another seat's nail basket.
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
