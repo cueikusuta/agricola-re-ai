@@ -683,6 +683,10 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // B146 イリュージョニスト: the same spaces as E140.
+                crate::cards::CardEffect::AfterWorkerOptionalDiscardForBuildingResource {
+                    ..
+                } => EventKind::WorkerPlaced,
                 // E026 日時計: the end-of-work-phase sow offer fires at the
                 // end of the work phase, once per allowed round (rounds 7
                 // and 9 only).
@@ -807,6 +811,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::BeforePayOccupationCostOptionalExchange {
                             give_amount: amount,
                             ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerOptionalDiscardForBuildingResource {
+                            amount,
                         }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
