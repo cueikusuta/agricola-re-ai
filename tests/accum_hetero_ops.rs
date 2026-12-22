@@ -11,10 +11,10 @@
 
 use agricola_re_ai::accum_hetero_ops::{
     animal_on_space, collect_all_goods_on_space, good_on_space, has_extra_goods,
-    leave_good_on_space, move_good_across_pair, place_animal_on_space, place_good_on_pair_other,
-    place_good_on_space, remove_good_from_space_to_supply, return_native_to_space_leaving,
-    space_stock, take_animal_from_space, take_good_from_space, take_up_to_good_from_space,
-    ItemSource, SpacePair,
+    leave_bundle_on_space, leave_good_on_space, move_good_across_pair, place_animal_on_space,
+    place_good_on_pair_other, place_good_on_space, remove_good_from_space_to_supply,
+    return_native_to_space_leaving, space_stock, take_animal_from_space, take_good_from_space,
+    take_up_to_good_from_space, ItemSource, SpacePair,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Animal, Config, Game, Good, Space};
@@ -373,4 +373,102 @@ fn animal_place_and_direct_take_validate_species_and_bounds() {
         .public
         .animal_accumulations
         .contains_key(&Space::SheepMarket));
+}
+
+#[test]
+fn stock_at_capacity_cannot_charge_for_leaving_or_returning_a_good() {
+    for good in [Good::Wood, Good::Clay] {
+        let mut g = two_player_game();
+        g.public.players[0].supply.set(good, 1);
+        if good == Good::Wood {
+            g.public.accumulations.insert(Space::Forest, u32::MAX);
+        } else {
+            g.public
+                .space_extra_goods
+                .entry(Space::Forest)
+                .or_default()
+                .insert(good, u32::MAX);
+        }
+        let before = serde_json::to_vec(&g.public).unwrap();
+        assert!(leave_good_on_space(&mut g.public, 2, 0, Space::Forest, good, 1).is_err());
+        assert_eq!(serde_json::to_vec(&g.public).unwrap(), before);
+    }
+}
+
+#[test]
+fn later_full_stock_keeps_an_entire_return_bundle_unchanged() {
+    let mut g = two_player_game();
+    g.public.players[0].supply.wood = 1;
+    g.public.players[0].supply.clay = 1;
+    g.public
+        .space_extra_goods
+        .entry(Space::Forest)
+        .or_default()
+        .insert(Good::Clay, u32::MAX);
+    let before = serde_json::to_vec(&g.public).unwrap();
+    let payment = [(Good::Wood, 1), (Good::Clay, 1)].into_iter().collect();
+    assert!(leave_bundle_on_space(&mut g.public, 2, 0, Space::Forest, &payment).is_err());
+    assert_eq!(serde_json::to_vec(&g.public).unwrap(), before);
+}
+
+#[test]
+fn full_supply_refuses_exact_and_up_to_direct_takes_without_draining_stock() {
+    for exact in [false, true] {
+        let mut g = two_player_game();
+        g.public.players[0].supply.clay = u32::MAX;
+        g.public
+            .space_extra_goods
+            .entry(Space::Forest)
+            .or_default()
+            .insert(Good::Clay, 1);
+        let before = serde_json::to_vec(&g.public).unwrap();
+        let take = if exact {
+            take_good_from_space
+        } else {
+            take_up_to_good_from_space
+        };
+        assert!(take(&mut g.public, 2, 0, Space::Forest, Good::Clay, 1).is_err());
+        assert_eq!(serde_json::to_vec(&g.public).unwrap(), before);
+    }
+}
+
+#[test]
+fn moving_heterogeneous_stock_to_a_full_destination_does_not_drain_source() {
+    use agricola_re_ai::accum_hetero_ops::move_good_between_spaces;
+    let mut g = two_player_game();
+    for (space, count) in [(Space::Forest, 1), (Space::ReedBank, u32::MAX)] {
+        g.public
+            .space_extra_goods
+            .entry(space)
+            .or_default()
+            .insert(Good::Clay, count);
+    }
+    let before = serde_json::to_vec(&g.public).unwrap();
+    assert!(move_good_between_spaces(
+        &mut g.public,
+        2,
+        Space::Forest,
+        Space::ReedBank,
+        Good::Clay,
+        1,
+    )
+    .is_err());
+    assert_eq!(serde_json::to_vec(&g.public).unwrap(), before);
+}
+
+#[test]
+fn direct_take_can_fill_the_supply_to_its_exact_limit() {
+    let mut g = two_player_game();
+    g.public.players[0].supply.clay = u32::MAX - 1;
+    g.public
+        .space_extra_goods
+        .entry(Space::Forest)
+        .or_default()
+        .insert(Good::Clay, 1);
+    assert_eq!(
+        take_up_to_good_from_space(&mut g.public, 2, 0, Space::Forest, Good::Clay, 2).unwrap(),
+        1
+    );
+    assert_eq!(g.public.players[0].supply.clay, u32::MAX);
+    assert!(!has_extra_goods(&g.public, Space::Forest));
 }

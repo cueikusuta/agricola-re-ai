@@ -22,6 +22,8 @@
 //! - the granted action through the real engine: playing a hand minor, buying
 //!   a market major, the refusal to decline (spec `optional: false`), and an
 //!   out-of-range candidate;
+//! - the granted Minor threading the real `PublicState::card_accumulations`
+//!   (issue #2121: an on-play card counter must not be dropped on resume);
 //! - the headless one-shot path (`Game::apply` takes the deterministic default
 //!   and records a real `pending_resolution` event) and save/load/replay
 //!   around both the completed and the paused decision.
@@ -60,6 +62,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
         cost: match kind {
             CardKind::Occupation => vec![],
             CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            // Fillers are only built for the two deck kinds; MultiType (D025)
+            // prints no goods cost.
+            CardKind::MultiType => vec![],
         },
         points: 0,
         effects: vec![],
@@ -732,6 +737,138 @@ fn a095_granted_action_plays_a_hand_minor() {
     assert!(
         game.public.used.contains(&Space::Fishing),
         "the underlying placement still completes"
+    );
+    game.validate().expect("the resolved game must stay valid");
+}
+
+/// Issue #2121: the granted Minor must thread the REAL
+/// `PublicState::card_accumulations`.
+///
+/// The resume path used to call the base `dispatch_play`, which builds a
+/// throwaway accumulation map and drops it on return, so a minor whose on-play
+/// effect places a counter on itself (`OnPlayPlaceOnCard`, the B021 干し草小屋
+/// family) lost that placement even though every other card-play path threads
+/// `public.card_accumulations`. Fixed-seed regression: seat 0's granted action
+/// plays a free counter minor and the counter must land in the public map.
+#[test]
+fn a095_granted_action_minor_keeps_card_accumulations() {
+    const COUNTER_MINOR: &str = "A095COUNTERMINOR";
+
+    let mut definitions = vec![
+        a095(),
+        CardDefinition {
+            use_limit: None,
+            id: COUNTER_MINOR.to_string(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayPlaceOnCard {
+                good: Good::Food,
+                amount: 4,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+    ];
+    // Same shape as `game_set`: A095 plus one free minor plus 13 fillers of
+    // each kind is exactly the 14-per-kind floor `CardSet::validate` needs.
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        for index in 0..13 {
+            definitions.push(filler_card(kind, index));
+        }
+    }
+    let set = CardSet { definitions };
+    set.validate(2)
+        .expect("the counter-minor game set must be valid");
+
+    let occupations = |range: std::ops::Range<usize>| -> Vec<String> {
+        range
+            .map(|index| filler_card(CardKind::Occupation, index).id)
+            .collect()
+    };
+    let minors = |range: std::ops::Range<usize>| -> Vec<String> {
+        range
+            .map(|index| filler_card(CardKind::MinorImprovement, index).id)
+            .collect()
+    };
+    let mut seat0 = vec!["A095".to_string()];
+    seat0.extend(occupations(0..6));
+    seat0.push(COUNTER_MINOR.to_string());
+    seat0.extend(minors(0..6));
+    assert_eq!(
+        seat0.len(),
+        14,
+        "seat 0 deals seven occupations and seven minors"
+    );
+    let mut seat1 = occupations(6..13);
+    seat1.extend(minors(6..13));
+    assert_eq!(
+        seat1.len(),
+        14,
+        "seat 1 deals seven occupations and seven minors"
+    );
+
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 7,
+            additional_action_space_enabled: false,
+        },
+        set,
+        vec![seat0, seat1],
+        0,
+    )
+    .expect("the counter-minor game must set up");
+    assert_eq!(game.public.round, 1, "round 1 has the 1-food Fishing pile");
+
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A095".to_string(),
+        },
+    })
+    .expect("A095 must be playable at Lessons");
+    opponent_places(&mut game);
+
+    let transition = seat0_takes_fishing(&mut game, true);
+    let Transition::Paused(pending) = transition else {
+        panic!("A095 must pause on its granted improvement action: {transition:?}");
+    };
+    assert_eq!(pending.player, 0, "the owner decides");
+    let position = pending_options(&game)
+        .iter()
+        .position(|option| is_hand_minor(option, COUNTER_MINOR))
+        .expect("the free counter minor must be offered");
+    assert!(
+        !game
+            .public
+            .card_accumulations
+            .get(&0)
+            .is_some_and(|by_card| by_card.contains_key(COUNTER_MINOR)),
+        "no counter exists on the granted minor before the decision resolves"
+    );
+
+    let transition = game
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(position),
+        })
+        .expect("resolving the granted action must succeed");
+    assert_eq!(transition, Transition::Completed);
+    assert!(game.pending.is_none(), "the decision is consumed");
+    assert!(
+        game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == COUNTER_MINOR),
+        "the chosen minor must move to the played area"
+    );
+    assert_eq!(
+        game.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|by_card| by_card.get(COUNTER_MINOR))
+            .and_then(|by_good| by_good.get(&Good::Food)),
+        Some(&4),
+        "the on-play counter must land in the REAL public card_accumulations (#2121)"
     );
     game.validate().expect("the resolved game must stay valid");
 }

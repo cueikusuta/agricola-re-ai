@@ -99,7 +99,9 @@
       "A154-other-accumulation",
       "A154-food-without-accumulation",
       "A154-meeting-place",
-      "A154-not-sow"
+      "A154-not-sow",
+      "A154-after-event-ordering",
+      "A154-every-use"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-15",

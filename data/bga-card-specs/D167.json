@@ -43,22 +43,70 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "wood",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "On play: gain 1 wood."
+    },
+    {
+      "trigger": "returning_home_phase",
+      "conditions": [
+        {
+          "predicate": "round_has_no_harvest",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "breed_animal",
+            "animal_types": 1,
+            "exact_types_count": 1,
+            "counts_as_breeding_phase": false
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_round",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "End of each round without a harvest (R1,2,3,5,6,8,10,12): breed exactly one animal type. Not a breeding phase. No grain cost (unlike A084/C084). Eligibility mirrors the normal breeding conditions: at least 2 animals of the type and room for one more (same-species pasture with free capacity, an empty pasture with capacity, a free stable, or a free pet slot). One species is bred per use. The engine resolves the printed 'may' greedily (breeds when able) because the round-end dispatch site cannot carry a player decision; species are chosen in sheep -> boar -> cattle order. Resolution semantics fixed by parent card t_e19fcf17 (shared A084/C084/D167 helper); not a breeding phase, so no breeding-phase triggers fire. A birth still counts as an animal acquisition, so A153/B154 re-evaluate (once-per-game guard applies)."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 非収穫ラウンド終了時トリガー（end_of_non_harvest_round）での任意1種家畜繁殖（breed_one_animal_type、繁殖フェイズ扱いではない）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D167-on-play-wood",
       "D167-non-harvest-round-breeding"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に木1獲得。収穫のないラウンドの終了時に、2頭以上所有する家畜1種のみ繁殖できる（通常の繁殖フェイズとは別扱い）。残課題は語彙・基盤不足のみ。"
+    "implementation_status": "tested",
+    "notes": "解釈確定（Compendium v4.1）: プレイ時に木1獲得。収穫のないラウンドの終了時に、2頭以上所有する家畜1種のみ繁殖できる（通常の繁殖フェイズとは別扱い）。実装は main の共有ヘルパ（non_harvest_round_end_ops の breed_single_species_outside_phase / breeding::special_breed_one、A084/C084/D167 ファミリー）で行われ、ラウンド終了ディスパッチ（dispatch_round_end、収穫のないラウンドのみ）から発火する。出産は家畜の取得でもあるため A153/B154 の取得後ボーナスを再評価する（breeding::special_breed_one 経由の出産後に award_animal_acquisition_bonuses を呼ぶ）。種の選択は羊→猪→牛の固定順。テスト: tests/t_da381e3f_non_harvest_round_end.rs（D167 出産・収穫ラウンド不発火・A153 再評価）。"
   }
 }

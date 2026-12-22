@@ -6,15 +6,64 @@
       "id": "A156-normal",
       "scope": "effect_only",
       "setup": {
-        "other_player_uses": "forest",
         "food": 1
       },
       "action": {
+        "other_player_uses": "reed_bank",
         "give": true
       },
       "expected": {
         "food_delta": -1,
-        "wood_delta": 1
+        "other_food_delta": 1,
+        "reed_delta": 1
+      }
+    },
+    {
+      "id": "A156-stone",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "other_player_uses": "western_quarry",
+        "give": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "other_food_delta": 1,
+        "stone_delta": 1
+      }
+    },
+    {
+      "id": "A156-sheep",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "other_player_uses": "sheep_market",
+        "give": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "other_food_delta": 1,
+        "sheep_gained": 1
+      }
+    },
+    {
+      "id": "A156-pig",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "other_player_uses": "pig_market",
+        "give": true
+      },
+      "expected": {
+        "food_delta": -1,
+        "other_food_delta": 1,
+        "boar_gained": 1
       }
     },
     {
@@ -24,11 +73,80 @@
         "food": 1
       },
       "action": {
+        "other_player_uses": "reed_bank",
         "give": false
       },
       "expected": {
-        "food_delta": 0
+        "food_delta": 0,
+        "other_food_delta": 0,
+        "reed_delta": 0
       }
+    },
+    {
+      "id": "A156-no-food",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "other_player_uses": "reed_bank",
+        "give": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "other_food_delta": 0,
+        "reed_delta": 0
+      }
+    },
+    {
+      "id": "A156-self",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "owner_uses": "reed_bank"
+      },
+      "expected": {
+        "food_delta": 0,
+        "other_food_delta": 0,
+        "reed_delta": 0
+      }
+    },
+    {
+      "id": "A156-not-scoped",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "other_player_uses": "forest",
+        "give": true
+      },
+      "expected": {
+        "food_delta": 0,
+        "other_food_delta": 0,
+        "wood_delta": 0
+      },
+      "notes": "Forest is a wood accumulation space, not in the printed scope."
+    },
+    {
+      "id": "A156-every-use",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2
+      },
+      "action": {
+        "other_player_uses": "reed_bank",
+        "give": true,
+        "uses": 2
+      },
+      "expected": {
+        "food_delta": -2,
+        "other_food_delta": 2,
+        "reed_delta": 2
+      },
+      "notes": "frequency: every_use — each successive use grants once."
     }
   ]
 }

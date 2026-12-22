@@ -64,7 +64,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
         for id in [
-            "A090", "A151", "A152", "B097", "B135", "C064", "C003", "D160", "E160",
+            "A090", "A151", "B097", "B135", "C064", "C003", "D160", "E160",
         ] {
             assert!(
                 registry.get_by_external(id).is_some(),
@@ -78,6 +78,12 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
         assert!(
             set.definition("B106").is_some(),
             "keep the live round-start card"
+        );
+        assert!(registry.get_by_external("A152").is_some());
+        assert_eq!(
+            set.definition("A152").is_some(),
+            players == 4,
+            "the implemented returning-home card is dealt only at 4p"
         );
     }
 }
@@ -122,5 +128,58 @@ fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
         assert!(card_set_for_game(players, true)
             .definition("D027")
             .is_none());
+    }
+}
+
+#[test]
+fn a037_empty_definition_is_catalogued_without_entering_new_deals() {
+    use agricola_re_ai::card_pool::Eligibility;
+    use agricola_re_ai::model::Good;
+    use agricola_re_ai::registry::build_default_registry;
+
+    let registry = build_default_registry().unwrap();
+    let card = registry
+        .get_by_external("A037")
+        .expect("retain the existing Bucksaw definition");
+    assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+    assert_eq!(card.points, 0);
+    assert!(card.effects.is_empty());
+
+    for players in 2..=4 {
+        assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
+        let new_set = card_set_for_game(players, true);
+        assert!(new_set.definition("A037").is_none());
+        let config = Config {
+            players,
+            seed: 23,
+            ..Config::default()
+        };
+        let fresh = Game::with_cards(config.clone(), new_set.clone()).unwrap();
+        assert!(!fresh.cards.hands.iter().flatten().any(|id| id == "A037"));
+
+        // Restore the one removed definition in original registry order to
+        // reproduce the old deal independently of the new pool filter.
+        let mut old_set = new_set;
+        old_set.definitions.push(card.to_card_definition());
+        old_set
+            .definitions
+            .sort_by_key(|def| registry.card_id(&def.id).unwrap());
+        let old_game = (0..128)
+            .map(|seed| {
+                Game::with_cards(
+                    Config {
+                        seed,
+                        ..config.clone()
+                    },
+                    old_set.clone(),
+                )
+                .unwrap()
+            })
+            .find(|game| game.cards.hands.iter().flatten().any(|id| id == "A037"))
+            .expect("the old deal can contain Bucksaw");
+        let saved = old_game.save_json().unwrap();
+        let loaded = Game::load_json(&saved).unwrap();
+        assert_eq!(loaded.cards.hands, old_game.cards.hands);
+        assert_eq!(loaded.save_json().unwrap(), saved);
     }
 }
