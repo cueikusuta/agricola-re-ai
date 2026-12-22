@@ -588,6 +588,10 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+                        // B027 工具箱: the build offer grants no good; the
+                        // resource-amount sanity check has nothing to
+                        // measure and reports the neutral unit.
+                        | CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {

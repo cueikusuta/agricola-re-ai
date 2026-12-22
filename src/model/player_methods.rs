@@ -818,6 +818,19 @@ impl Player {
     pub fn occupied_stables(&self) -> usize {
         self.farm.iter().filter(|c| c.stable).count()
     }
+    /// B027 工具箱 (Toolbox) trigger predicate: whether at least one room,
+    /// stable, or fence was built since the pre-action snapshot `before`.
+    /// All three constructions only ever grow the measured counters within
+    /// one action (rooms are never demolished, stables only return to supply
+    /// through the explicit ReturnStables decline, fences only grow the edge
+    /// set), so a counter that grew over the action means the action built
+    /// that construction; fence pieces merely paid to cards (`fences_paid`)
+    /// do not count because they build nothing.
+    pub fn built_room_stable_or_fence_since(&self, before: &Player) -> bool {
+        self.rooms() > before.rooms()
+            || self.occupied_stables() > before.occupied_stables()
+            || self.fences.len() > before.fences.len()
+    }
     pub fn animal_count(&self, kind: Animal) -> u32 {
         let in_pastures: u32 = self
             .pastures

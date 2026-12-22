@@ -221,6 +221,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                     ..
                 } => EventKind::WorkerPlaced,
+                // B027 工具箱: the named-major build offer follows the
+                // worker placement whose action built a room/stable/fence.
+                crate::cards::CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // A115 森林官: the granted one-field sow follows the worker
                 // placement.
                 crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
@@ -1535,6 +1540,8 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                             ..
                         }
+                        // B027 工具箱 grants a build offer, not goods either.
+                        | crate::cards::CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. }
                         // A115 森林官's granted sow grants no good either.
                         | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         // D126 畑の耕作者: the effect places tokens on the card

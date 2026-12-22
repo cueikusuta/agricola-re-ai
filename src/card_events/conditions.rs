@@ -456,6 +456,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+        | CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
@@ -958,6 +959,17 @@ fn worker_condition_holds(
         // closed there, the B015 guard).
         CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
+        }
+        // B027 工具箱: fires on every own worker placement of the work
+        // phase; whether the action built at least one room, stable or
+        // fence is judged from the pre-action snapshot (missing snapshot
+        // fails closed in the handler too, the B015 guard).
+        CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.built_room_stable_or_fence_since(prev)
+                })
         }
         // E015 釘入れかご: only the owner's OWN use of a printed wood
         // accumulation space opens the offer. The after-worker scan only

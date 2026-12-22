@@ -323,6 +323,10 @@ pub fn apply_on_play_effects_legacy(
             // A074: post-worker scheduling effect like A043, just with a
             // good parameter; the legacy play projection does nothing too.
             CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
+            // B027: the named-major build offer is an after-worker decision
+            // (`PendingKind::MajorOrMinorImprovementAction`, the A095
+            // executor); the legacy play projection does nothing too.
+            CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so

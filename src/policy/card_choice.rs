@@ -826,6 +826,15 @@ fn card_priority(
                                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                                     ..
                                 } => horizon * 5,
+                                // B027 工具箱: a granted build offer limited
+                                // to the named converters (Joinery /
+                                // Pottery / Basketmaker's Workshop). It is
+                                // worth an improvement the owner still has
+                                // to pay for, so it is valued like the
+                                // unconditional improvement action above.
+                                CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {
+                                    horizon * 5
+                                }
                                 // C072 収穫祭計画: an immediate field phase (a
                                 // crop per planted field plus field-phase
                                 // bonuses) followed by the same granted

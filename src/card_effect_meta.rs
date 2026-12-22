@@ -353,6 +353,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_accumulation_at_most_grant_improvement_action",
         ),
+        CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_build_grant_named_major_improvement",
+        ),
         CardEffect::AfterWorkerAccumulationCountGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_accumulation_count_gain")
         }

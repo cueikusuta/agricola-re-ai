@@ -200,6 +200,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+        | CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
@@ -1294,6 +1295,12 @@ fn resolve_after_worker(
                 *min_spaces,
                 trigger_data,
             )?
+        }
+        // B027 工具箱: after a turn that built at least one room, stable
+        // or fence, offer one optional named-major build (A095 executor
+        // narrowed to Joinery / Pottery / Basketmaker's Workshop).
+        CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { allowed } => {
+            handle_b027_build_grant_named_major_improvement(ctx, card_id, allowed, trigger_data)?
         }
         // E015 釘入れかご
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {

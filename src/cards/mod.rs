@@ -2999,6 +2999,28 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// B027 工具箱 (Toolbox): after each of the owner's own work-phase turns
+    /// in which at least one room, stable, or fence was built, the owner MAY
+    /// build one of the printed named majors — Joinery / Pottery /
+    /// Basketmaker's Workshop — from the improvement market at its normal
+    /// cost (printed: 「労働フェイズに部屋か、厩か、柵を1つ以上建設するたびに
+    /// その手番の後で、大きい進歩の『家具製作所』『製陶所』『カゴ製作所』の
+    /// うち1つを建設できる」, spec trigger `after_own_turn` + `built_this_turn`).
+    /// One qualifying turn grants exactly one optional build (`frequency:
+    /// every_use`), never one per built piece. The build is the shared
+    /// `PendingKind::MajorOrMinorImprovementAction` decision (the A095
+    /// executor) narrowed to the named market majors: only affordable named
+    /// majors still standing in the market are offered, the owner may decline
+    /// (`declinable: true`, printed できる), and a missing pre-action
+    /// snapshot fails closed (the B015 guard).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerBuildGrantNamedMajorImprovement {
+        /// The named majors the granted build may choose from (printed:
+        /// Joinery / Pottery / Basketmaker's Workshop, spec `options`).
+        allowed: [Improvement; 3],
+    },
 }
 
 impl CardEffect {
@@ -3743,6 +3765,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // on-play projection intentionally does nothing here.
             CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
+            // B027 工具箱: the named-major build offer is an after-worker
+            // decision (`PendingKind::MajorOrMinorImprovementAction`, the
+            // A095 executor), so the on-play projection intentionally does
+            // nothing here.
+            CardEffect::AfterWorkerBuildGrantNamedMajorImprovement { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

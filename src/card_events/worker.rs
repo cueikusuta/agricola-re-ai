@@ -2768,6 +2768,97 @@ fn farmyard_unused(cell: &crate::model::Cell) -> bool {
     matches!(cell.tile, crate::model::Tile::Empty) && !cell.stable
 }
 
+// B027 工具箱 (Toolbox): after each of the owner's own work-phase turns in
+// which at least one room, stable, or fence was built, the owner MAY build
+// one of the printed named majors — Joinery / Pottery / Basketmaker's
+// Workshop — from the improvement market at its normal cost (ledger
+// card_text: 労働フェイズに部屋か、厩か、柵を1つ以上建設するたびにその手番の
+// 後で、大きい進歩の「家具製作所」「製陶所」「カゴ製作所」のうち1つを建設できる).
+//
+// Two authorities shape this handler:
+// - the build condition is judged per action from the pre-action player
+//   snapshot the after-worker dispatcher threads
+//   (`PhaseTriggerData::previous_player`): one qualifying action grants
+//   exactly one offer (`frequency: every_use`), never one per built piece.
+//   A missing snapshot fails closed (B015 guard) instead of guessing;
+// - the granted build is the shared `PendingKind::MajorOrMinorImprovementAction`
+//   decision (the A095 executor) narrowed to the named majors: only the
+//   printed majors still standing in the market and affordable right now are
+//   offered (an action offer lists only performable candidates, the A023/A095
+//   precedent), the purchase itself re-resolves the market entry by stable ID
+//   and pays the printed cost (`PurchaseMode::Pay`), and the printed できる
+//   makes the offer declinable.
+pub(super) fn handle_b027_build_grant_named_major_improvement(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    allowed: &[crate::model::Improvement; 3],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    // Without the pre-action snapshot whether the action built anything is
+    // unknowable; resolve with no offer rather than guessing (B015 guard).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !ctx.player.built_room_stable_or_fence_since(previous) {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // Candidate majors: the printed named ones still standing in the market
+    // that the owner can pay for right now (discounts included), mirroring
+    // the A095 candidate gate. The resolution re-resolves the entry by its
+    // stable ID, so a shrinking market never shifts the choice.
+    let options: Vec<crate::pending::MajorOrMinorOption> = allowed
+        .iter()
+        .copied()
+        .filter_map(|improvement| {
+            if !ctx.improvement_market.contains(&improvement) {
+                return None;
+            }
+            if !crate::engine::affordable(ctx.player, improvement) {
+                return None;
+            }
+            let cost: BTreeMap<Good, u32> = crate::engine::major_cost(ctx.player, improvement)
+                .into_iter()
+                .collect();
+            Some(crate::pending::MajorOrMinorOption::Major {
+                improvement_id: improvement.id().to_string(),
+                cost,
+            })
+        })
+        .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        // Nothing legal to build (or the headless path cannot pause): the
+        // optional offer resolves without a decision instead of stalling.
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::MajorOrMinorImprovementAction {
+        source_card: card_id.to_string(),
+        options,
+        trigger_space: space,
+        // The printed できる makes the offer optional: the owner may
+        // decline, and the resolution arm accepts the decline only because
+        // this flag is set.
+        declinable: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "named_major_build": true,
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // E015 釘入れかご (Nail Basket): after the owner uses one of the printed
 // wood accumulation spaces (Forest / Copse / Grove), they may place 1 stone
 // from supply onto that space (for the next player to take) and take a
