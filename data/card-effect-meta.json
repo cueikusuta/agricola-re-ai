@@ -527,6 +527,11 @@
       "tag": "after_worker_optional_buy_specific_animal"
     },
     {
+      "variant": "AfterWorkerOptionalDiscardForBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_discard_for_building_resource"
+    },
+    {
       "variant": "AfterWorkerOptionalExchange",
       "phase": "after",
       "tag": "after_worker_optional_exchange"

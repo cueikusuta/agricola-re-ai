@@ -225,6 +225,77 @@ pub(super) fn handle_after_worker_gain_per_building_resource_taken(
     Ok(EffectResult::Resolved)
 }
 
+/// B146 イリュージョニスト (Illusionist): the good that accumulates on the
+/// building-resource space the owner just used, and their hand if one of its
+/// cards may be discarded. The trigger and the resolution both ask this, so an
+/// empty hand or C035 ランタンの家 leaves the space use alone.
+pub(super) fn discard_for_building_resource_offer<'a>(
+    ctx: &'a DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Option<(Good, &'a [String])> {
+    let space = trigger.space?;
+    if trigger.site != EventKind::WorkerPlaced
+        || !crate::cards::building_resource_accumulation_spaces().contains(&space)
+        || ctx.player.prohibit_hand_discard
+    {
+        return None;
+    }
+    let (good, _) = space.accumulation()?;
+    let hand = ctx.cards.hands.get(ctx.card_owner)?;
+    (!hand.is_empty()).then_some((good, hand.as_slice()))
+}
+
+/// Default answer to an optional cost of one hand card: pay it with the first
+/// card in hand order. `None` declines. To ask the owner, or to let an AI
+/// policy weigh the cards, pass another function to
+/// [`resolve_discard_for_building_resource`].
+pub fn decide_hand_discard(hand: &[String]) -> Option<String> {
+    hand.first().cloned()
+}
+
+/// B146 イリュージョニスト: discard the hand card `decide` names and gain
+/// `amount` more of the used space's good. Declining changes nothing.
+///
+/// The use has already emptied the space, so the extra good goes straight to
+/// the owner's supply, as D146's does; the pile is never driven below zero.
+pub fn resolve_discard_for_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+    trigger: &PhaseTriggerData,
+    decide: impl FnOnce(&[String]) -> Option<String>,
+) -> Result<EffectResult, String> {
+    let Some((good, hand)) = discard_for_building_resource_offer(ctx, trigger) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let Some(card) = decide(hand) else {
+        return Ok(EffectResult::Resolved);
+    };
+    discard_owner_hand_card(ctx, &card)?;
+    gain_good(ctx, good, amount)
+}
+
+/// Discard one of the card owner's hand cards through the shared zone move.
+///
+/// `discard_from_hand` finds the hand and the `Player` by one seat number, but
+/// a handler borrows only the owner's `Player`. Put it at that index of a
+/// temporary table for the call; nothing reads the blank players before it.
+fn discard_owner_hand_card(ctx: &mut DispatchContext<'_>, card: &str) -> Result<(), String> {
+    let seat = ctx.card_owner;
+    let mut table: Vec<Player> = (0..=seat).map(|id| Player::new(id, 0)).collect();
+    std::mem::swap(ctx.player, &mut table[seat]);
+    let moved = crate::card_zones::discard_from_hand(
+        &mut CardMoveCtx {
+            cards: ctx.cards,
+            players: &mut table,
+            improvement_market: ctx.improvement_market,
+        },
+        seat,
+        card,
+    );
+    std::mem::swap(ctx.player, &mut table[seat]);
+    moved.map_err(String::from)
+}
+
 /// A161 菜園の世話人: one vegetable when the current accumulation-space
 /// goods kind has already been taken earlier in this work phase.
 pub(super) fn handle_after_worker_gain_same_good_accumulation(
@@ -1172,8 +1243,10 @@ pub(super) fn handle_after_worker_spend_plow_field(
 // set); a decline changes nothing. Animal housing never blocks the offer:
 // the derived placement plan discards overflow, the official destination for
 // animals with no room.
+#[allow(clippy::too_many_arguments)] // carries the resolved animal exchange and trigger snapshot
 pub(super) fn handle_after_worker_spend_animal_exchange(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     space: &Space,
     give: &Good,
     give_amount: u32,
@@ -1181,38 +1254,82 @@ pub(super) fn handle_after_worker_spend_animal_exchange(
     animal_amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.space == Some(*space) {
-        // Offer the choice only when the cost is payable; an owner who cannot
-        // pay simply gets nothing (same as a decline).
-        if ctx.player.supply.get(*give) >= give_amount {
-            let decision = PendingDecision::new(
-                0, // stamped by the engine
-                ctx.card_owner,
-                crate::pending::PendingKind::Custom {
-                    source_card: "A164".to_string(),
-                    // The parameters ride in the kind payload: the
-                    // phase scan overwrites `context` with its resume
-                    // bookkeeping (B017 keeps its parameters in the
-                    // kind for the same reason).
-                    payload: serde_json::json!({
-                    "type": "after_worker_optional_animal_exchange",
-                    "card": "A164",
-                    "space": space,
-                    "cost_good": give,
-                    "cost_amount": give_amount,
-                    "animal": animal,
-                    "animal_amount": animal_amount,
-                    // The paid wood returns to the used accumulation space.
-                    "space_return_amount": give_amount,
-                    }),
-                },
-                String::new(),
-                serde_json::json!({}),
-            );
-            return Ok(EffectResult::Pending(Box::new(decision)));
-        }
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
     }
-    Ok(EffectResult::Resolved)
+
+    // E166's exchange is available only when the selected food accumulation
+    // was non-empty BEFORE normal collection. The regular worker flow threads
+    // that snapshot through DispatchContext; a missing snapshot fails closed.
+    let e166_other_space = if card_id == "E166" {
+        let has_pre_action_food = ctx
+            .previous_accumulations
+            .and_then(|before| before.get(space).copied())
+            .is_some_and(|count| count > 0);
+        if !has_pre_action_food {
+            return Ok(EffectResult::Resolved);
+        }
+        match space {
+            Space::Fishing => Some(Space::TravelingPlayers),
+            Space::TravelingPlayers => Some(Space::Fishing),
+            _ => return Ok(EffectResult::Resolved),
+        }
+    } else {
+        None
+    };
+
+    // Offer the choice only when the cost is payable; an owner who cannot pay
+    // simply gets nothing (same as a decline).
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let payload = if let Some(other_space) = e166_other_space {
+        serde_json::json!({
+            "type": "e166_roastmaster",
+            "card": card_id,
+            "space": space,
+            "other_space": other_space,
+            "cost_good": give,
+            "cost_amount": give_amount,
+            "animal": animal,
+            "animal_amount": animal_amount,
+        })
+    } else {
+        serde_json::json!({
+            "type": "after_worker_optional_animal_exchange",
+            "card": card_id,
+            "space": space,
+            "cost_good": give,
+            "cost_amount": give_amount,
+            "animal": animal,
+            "animal_amount": animal_amount,
+            // A164 returns the paid wood to the used accumulation space.
+            "space_return_amount": give_amount,
+        })
+    };
+    let context = if card_id == "E166" {
+        serde_json::json!({
+            "type": "e166_roastmaster",
+            "card": card_id,
+            "space": space,
+        })
+    } else {
+        serde_json::json!({})
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            // Keep effect parameters in the kind payload so resume does not
+            // depend on transient dispatcher context.
+            payload,
+        },
+        String::new(),
+        context,
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // B047 ニシン鍋: after using the trigger space, schedule food on the next N round spaces.

@@ -2848,6 +2848,15 @@ pub enum CardEffect {
     AfterWorkerSpacePlaceStoneBuildFences {
         spaces: Vec<Space>,
     },
+    /// B146 イリュージョニスト (Illusionist): after each use of a
+    /// building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]), the owner may discard one
+    /// card from their hand to gain `amount` more of the good that
+    /// accumulates there. Without a card to discard it does not trigger.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    AfterWorkerOptionalDiscardForBuildingResource {
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3276,6 +3285,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::ScopedMajorDiscount { .. }
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
+                | PassiveRule::ActionTiming(_)
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }
