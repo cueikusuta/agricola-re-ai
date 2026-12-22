@@ -580,7 +580,8 @@ pub enum CardEffect {
     /// A072 石灰肥料 (Calcium Fertilizers): after the owner uses one of
     /// `spaces` (the Quarry accumulation spaces Western/Eastern Quarry),
     /// every field planted with a single crop type gains 1 more of its own
-    /// crop. The printed 「農作物1種類だけ植えてある畑」 is a crop-TYPE
+    /// crop, bounded by the field stack cap (3 grain / 2 vegetables). The
+    /// printed 「農作物1種類だけ植えてある畑」 is a crop-TYPE
     /// condition (1種類, not a token count), and the engine's `Tile::Field`
     /// holds exactly one crop type, so the target set is every planted field
     /// (`remaining >= 1`). The per-field crop logic lives in

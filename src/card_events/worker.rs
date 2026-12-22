@@ -1983,7 +1983,8 @@ pub(super) fn handle_after_worker_space_build_stable(
 // planted with a single crop type gains 1 more of its own crop. The printed
 // 「農作物1種類だけ植えてある畑」 is a crop-TYPE condition (1種類, not a token
 // count), and the engine's `Tile::Field` holds exactly one crop type, so the
-// shared helper's target set is every planted field. The added crops are
+// shared helper's target set is every planted field below the field stack
+// cap (3 grain / 2 vegetables). The added crops are
 // evaluated after the used space's own resolution (spec
 // `snapshot: after_event`), which this after-worker scan already is.
 pub(super) fn handle_after_worker_space_add_crop_to_single_crop_type_fields(

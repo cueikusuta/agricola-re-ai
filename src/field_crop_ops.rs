@@ -341,13 +341,26 @@ pub fn apply_a071_turning_shovel(
     move_crop(farm, from_index, to_index, 2)
 }
 
+/// Maximum tokens one field can hold per crop. Agricola's field stack cap is
+/// 3 grain / 2 vegetables; `validate_state` rejects a larger stack as
+/// "invalid grain stack" / "invalid vegetable stack", so every growth effect
+/// must stop at this capacity.
+fn crop_field_capacity(crop: Crop) -> u8 {
+    match crop {
+        Crop::Grain => 3,
+        Crop::Vegetable => 2,
+    }
+}
+
 /// A072 石灰肥料 (Calcium Fertilizers):
 /// Whenever the owner uses the Quarry action space, adds +1 matching crop to
 /// every field planted with a single crop type. The printed
 /// 「農作物1種類だけ植えてある畑」 counts crop TYPES (1種類), not tokens, so a
 /// field holding several tokens of one crop still qualifies; the engine's
 /// `Tile::Field` holds exactly one crop type, which makes the target set
-/// every planted field (`remaining >= 1`). Spec:
+/// every planted field (`remaining >= 1`). Fields already at the field stack
+/// cap ([`crop_field_capacity`]: 3 grain / 2 vegetables) cannot take another
+/// token and are skipped instead of overflowing the state. Spec:
 /// data/bga-card-specs/A072.json (`add_good_to_single_crop_type_fields`,
 /// `amount_per_field: 1`, `scope: planted_fields`).
 pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, String> {
@@ -358,7 +371,7 @@ pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, Strin
             Tile::Field {
                 crop: Some(c),
                 remaining,
-            } if remaining >= 1 => Some((idx, c)),
+            } if remaining >= 1 && remaining < crop_field_capacity(c) => Some((idx, c)),
             _ => None,
         })
         .collect();
@@ -529,6 +542,50 @@ mod tests {
             Tile::Field {
                 crop: None,
                 remaining: 0
+            }
+        );
+    }
+
+    // The field stack cap (3 grain / 2 vegetables) bounds the growth: a field
+    // already at its capacity cannot take another token (the engine's
+    // `validate_state` rejects a larger stack as "invalid grain/vegetable
+    // stack"), while fields below the cap still grow.
+    #[test]
+    fn a072_does_not_grow_fields_already_at_the_field_stack_cap() {
+        let mut farm = empty_farm();
+        set_field(&mut farm, 1, Some(Crop::Grain), 3);
+        set_field(&mut farm, 2, Some(Crop::Vegetable), 2);
+        set_field(&mut farm, 3, Some(Crop::Grain), 2);
+        set_field(&mut farm, 4, Some(Crop::Vegetable), 1);
+
+        let updated = apply_a072_lime_fertilizer(&mut farm).unwrap();
+        assert_eq!(updated, vec![3, 4]);
+        assert_eq!(
+            farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(
+            farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2
+            }
+        );
+        assert_eq!(
+            farm[3].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(
+            farm[4].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2
             }
         );
     }

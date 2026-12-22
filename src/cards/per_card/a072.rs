@@ -18,8 +18,10 @@ use crate::model::Space;
 /// condition is 「農作物**1種類**だけ植えてある畑」 — a crop-TYPE count
 /// (1種類), not a token count, so a field holding several tokens of one crop
 /// still qualifies and every planted field gains 1 of its own kind. The
-/// engine's `Tile::Field` holds exactly one crop type per field, which makes
-/// the target set every planted field (`remaining >= 1`); a mixed-type field
+/// engine's `Tile::Field` holds exactly one crop type, which makes the
+/// target set every planted field (`remaining >= 1`) that is not already at
+/// the field stack cap (3 grain / 2 vegetables, the `validate_state`
+/// "invalid grain/vegetable stack" invariant); a mixed-type field
 /// (the contract boundary case) is unreachable in this model. This resolves
 /// the spec's `scope: planted_fields` + `same_type: true` + contract
 /// A072-normal (grain amount 2 -> delta 1), and it is the opposite predicate
@@ -301,5 +303,22 @@ mod tests {
         use_space(&mut game, 0, Space::EasternQuarry);
         assert_field(&game, 0, 2, Some(Crop::Grain), 2);
         assert_field(&game, 1, 2, Some(Crop::Vegetable), 1);
+    }
+
+    // The field stack cap (3 grain / 2 vegetables) bounds the growth: a field
+    // already at its capacity does not gain a fourth grain token (which
+    // `game.validate()` would reject as "invalid grain stack"), while a field
+    // below the cap still grows on the same use.
+    #[test]
+    fn a072_quarry_use_keeps_fields_at_the_field_stack_cap_valid() {
+        let mut game = game_with_a072();
+        set_field(&mut game, 0, 2, Some(Crop::Grain), 3);
+        set_field(&mut game, 0, 3, Some(Crop::Grain), 2);
+
+        use_space(&mut game, 0, Space::WesternQuarry);
+
+        assert_field(&game, 0, 2, Some(Crop::Grain), 3);
+        assert_field(&game, 0, 3, Some(Crop::Grain), 3);
+        game.validate().expect("state stays valid after the use");
     }
 }
