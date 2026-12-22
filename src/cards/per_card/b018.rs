@@ -302,10 +302,17 @@ mod tests {
     /// round that never starts).
     #[test]
     fn b018_targets_current_round_plus_building_materials() {
-        let targets = match card_definition().effects.first() {
-            Some(CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. }) => targets.clone(),
-            other => panic!("B018 must declare the round-space placement: {other:?}"),
-        };
+        // The definition declares the prerequisite halves before the
+        // placement effect, so scan for the placement instead of assuming
+        // it is the first effect.
+        let targets = card_definition()
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => Some(targets.clone()),
+                _ => None,
+            })
+            .expect("B018 must declare the round-space placement");
         assert!(matches!(
             targets,
             RoundSpaceTargets::ConstructionMaterialsInStock
