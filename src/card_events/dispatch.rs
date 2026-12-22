@@ -683,6 +683,49 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     is_improvement_action: bool,
     played_on_space: Option<Space>,
 ) -> Result<(), String> {
+    dispatch_play_with_origin(
+        card_set,
+        player,
+        new_card_id,
+        extra_food_paid,
+        cards,
+        players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
+        event_budget,
+        card_uses,
+        card_use_limits,
+        pending,
+        is_improvement_action,
+        played_on_space,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_play_with_origin<'a>(
+    card_set: &CardSet,
+    player: usize,
+    new_card_id: &str,
+    extra_food_paid: u32,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: impl Into<super::CardPlaySpaces<'a>>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    is_improvement_action: bool,
+    played_on_space: Option<Space>,
+    defer_minstrel_furrows: bool,
+) -> Result<(), String> {
     let placements = used_spaces.into();
     let used_spaces = placements.spaces;
     // Clone players for all_players parameter to avoid borrow checker issues
@@ -1251,8 +1294,10 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     if let Some(card) = card_set.definition(new_card_id) {
         // D002 and D003 finish their pending choice before passing left
         // in the normal worker path; other play routes still pass here.
-        let deferred =
-            matches!(
+        let deferred = (defer_minstrel_furrows
+            && played_on_space.is_none()
+            && crate::on_play_real_actions::is_furrows(card))
+            || (matches!(
                 played_on_space,
                 Some(
                     Space::MeetingPlace
@@ -1264,7 +1309,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                 card,
                 &players[player],
                 card_set,
-            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])));
         if !deferred {
             let num_players = players.len();
             let mut move_ctx = CardMoveCtx {

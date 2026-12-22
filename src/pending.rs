@@ -797,6 +797,9 @@ impl PendingDecision {
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
         }
+        if crate::returning_home::is_minstrel_offer(self) {
+            return Some(crate::returning_home::night_school_decline());
+        }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),

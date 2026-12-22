@@ -2116,6 +2116,17 @@ impl Game {
                 "saved Night-School Student state differs from logged action replay".into(),
             );
         }
+        if result
+            .public
+            .players
+            .iter()
+            .chain(&replayed.public.players)
+            .any(|player| player.played_cards.iter().any(|card| card == "A151"))
+            && (result.public.returning_home != replayed.public.returning_home
+                || result.pending != replayed.pending)
+        {
+            return Err("saved Minstrel state differs from logged action replay".into());
+        }
         if (result
             .pending()
             .and_then(crate::pending::PendingDecision::asset_value_options)
@@ -2127,6 +2138,29 @@ impl Game {
             && result.pending != replayed.pending
         {
             return Err("saved B082 purchase differs from logged action replay".into());
+        }
+        if (result
+            .pending()
+            .and_then(crate::pending::PendingDecision::asset_value_options)
+            .is_some()
+            || replayed
+                .pending()
+                .and_then(crate::pending::PendingDecision::asset_value_options)
+                .is_some())
+            && result.pending != replayed.pending
+        {
+            return Err("saved B082 purchase differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .chain(&replayed.public.players)
+            .any(|player| player.played_cards.iter().any(|card| card == "A151"))
+            && (result.public.returning_home != replayed.public.returning_home
+                || result.pending != replayed.pending)
+        {
+            return Err("saved Minstrel state differs from logged action replay".into());
         }
         if replayed.public.c129_urgent_wish_first_worker
             != result.public.c129_urgent_wish_first_worker

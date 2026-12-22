@@ -633,6 +633,38 @@ pub enum ReturningHomeOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
     },
+    /// A151 pilot: copy the native Sheep Market pile without using the space.
+    MinstrelSheep {
+        amount: u32,
+    },
+    /// The native sow/bake effect, not placement or space use.
+    MinstrelGrainUtilization,
+    MinstrelFencing,
+    MinstrelFenceResult {
+        card_id: String,
+        effect_index: usize,
+        previous: Box<Player>,
+    },
+    MinstrelFenceOrder {
+        cards: [String; 2],
+        positions: [usize; 2],
+    },
+    MinstrelFenceStable {
+        sites: Vec<usize>,
+        wood_cost: u32,
+    },
+    MinstrelFenceExchange {
+        card_id: String,
+        payload: serde_json::Value,
+    },
+    MinstrelImprovement,
+    MinstrelFurrows {
+        options: Vec<crate::engine::Plant>,
+    },
+    MinstrelSeedAlmanac {
+        sites: Vec<usize>,
+        cost: (Good, u32),
+    },
     /// A152: an occupation selected from the owner's hand, not a Lessons use.
     NightSchoolOccupation {
         food_cost: u32,
@@ -651,7 +683,9 @@ pub enum ReturningHomeOp {
         amount: u32,
     },
     /// Execute an extra action immediately for the owner.
-    ExtraAction { action: ExtraHomeAction },
+    ExtraAction {
+        action: ExtraHomeAction,
+    },
     /// Use an action space without placing a worker (does not touch `used` or `workers_placed`).
     WorkerlessSpaceUse {
         space: Space,
@@ -874,17 +908,418 @@ pub struct ReturningHomeContinuation {
     pub already_applied_count: usize,
 }
 
+/// Order for the two action results on Grain Utilization ("and/or").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MinstrelGrainOrder {
+    #[default]
+    SowThenBake,
+    BakeThenSow,
+}
+
+/// Optional card choices submitted with the same native sow/bake plan.
+/// None / false explicitly decline the respective optional benefit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinstrelGrainAddons {
+    #[serde(default)]
+    pub order: MinstrelGrainOrder,
+    #[serde(default)]
+    pub d017_cell: Option<usize>,
+    #[serde(default)]
+    pub d066_exchange: bool,
+}
+
 /// Structured resolution payload passed inside `PendingResolution::Custom { payload }`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ReturningHomeResolution {
     Accept,
     Decline,
-    ChooseOption { index: usize },
+    ChooseOption {
+        index: usize,
+    },
+    PlaceMinstrelSheep {
+        plan: crate::engine::AnimalPlan,
+    },
+    BuyMinstrelImprovement {
+        detail: crate::engine::Detail,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        d066_exchange: Option<bool>,
+    },
+    BuildMinstrelFences {
+        detail: crate::engine::Detail,
+    },
+    MinstrelFenceOrder {
+        first: String,
+    },
+    MinstrelFurrows {
+        planting: Option<crate::engine::Plant>,
+    },
+    MinstrelSeedAlmanac {
+        site: Option<usize>,
+    },
+    MinstrelFenceStable {
+        site: Option<usize>,
+    },
+    MinstrelFenceExchange {
+        accept: bool,
+    },
+    ResolveMinstrelGrain {
+        plantings: Vec<crate::engine::Plant>,
+        baking: Vec<crate::engine::BakeAllocation>,
+        #[serde(default)]
+        addons: MinstrelGrainAddons,
+    },
 }
 
 /// Context tag stored inside `PendingDecision::context["type"]`.
 pub const RETURNING_HOME_DECISION_TYPE: &str = "returning_home_decision";
+
+fn minstrel_round_space(game: &Game, owner: usize) -> Option<Space> {
+    use crate::model::RoundCard;
+    let player = game.public.players.get(owner)?;
+    let limit = player.played_cards.iter().find_map(|id| {
+        if id != "A151" {
+            return None;
+        }
+        game.card_set
+            .definition(id)?
+            .effects
+            .iter()
+            .find_map(|effect| match effect {
+                CardEffect::ReturningHomeCopyEffect { max_round } => Some(*max_round),
+                _ => None,
+            })
+    })?;
+    let mut vacant = game
+        .public
+        .revealed
+        .iter()
+        .take(usize::from(limit.min(4)))
+        .filter_map(|card| {
+            let space = match card {
+                RoundCard::MajorImprovement => Space::MajorImprovement,
+                RoundCard::Fencing => Space::Fencing,
+                RoundCard::GrainUtilization => Space::GrainUtilization,
+                RoundCard::SheepMarket => Space::SheepMarket,
+                _ => return None,
+            };
+            (game
+                .public
+                .space_occupants
+                .get(&space)
+                .copied()
+                .unwrap_or(0)
+                == 0)
+                .then_some(space)
+        });
+    let only_space = vacant.next()?;
+    vacant.next().is_none().then_some(only_space)
+}
+
+fn minstrel_sheep_amount(game: &Game, owner: usize) -> Option<u32> {
+    if minstrel_round_space(game, owner)? != Space::SheepMarket {
+        return None;
+    }
+    game.public
+        .animal_accumulations
+        .get(&Space::SheepMarket)
+        .copied()
+        .filter(|&n| n > 0)
+}
+
+pub(crate) fn minstrel_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    (0..game.public.players.len())
+        .filter_map(|owner| {
+            let op = match minstrel_round_space(game, owner)? {
+                Space::SheepMarket => ReturningHomeOp::MinstrelSheep {
+                    amount: minstrel_sheep_amount(game, owner)?,
+                },
+                Space::MajorImprovement => ReturningHomeOp::MinstrelImprovement,
+                Space::Fencing if game.can_copy_minstrel_fencing(owner) => {
+                    ReturningHomeOp::MinstrelFencing
+                }
+                Space::GrainUtilization if game.can_copy_minstrel_grain(owner) => {
+                    ReturningHomeOp::MinstrelGrainUtilization
+                }
+                _ => return None,
+            };
+            Some((owner, op))
+        })
+        .map(|(owner, op)| ScheduledHomeEffect {
+            card_id: "A151".into(),
+            owner,
+            stage: ReturningHomeStage::ReturningHomeStart,
+            effect_order: 0,
+            worker_index: None,
+            max_per_round: Some(1),
+            op,
+        })
+        .collect()
+}
+
+pub(crate) fn is_minstrel_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A151")
+        && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
+pub(crate) fn minstrel_offer_amount(pending: &PendingDecision) -> Option<u32> {
+    if !is_minstrel_offer(pending) {
+        return None;
+    }
+    let effect: ScheduledHomeEffect =
+        serde_json::from_value(pending.context.get("effect")?.clone()).ok()?;
+    match effect.op {
+        ReturningHomeOp::MinstrelSheep { amount } if amount > 0 => Some(amount),
+        _ => None,
+    }
+}
+
+pub(crate) fn is_minstrel_seed_almanac_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending) && pending.context["effect"]["op"]["op"] == "minstrel_seed_almanac"
+}
+
+pub(crate) fn minstrel_seed_almanac_followup(
+    game: &Game,
+    owner: usize,
+    before: &Player,
+    detail: &crate::engine::Detail,
+) -> Option<ScheduledHomeEffect> {
+    use crate::engine::Detail;
+    let inner = match detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        detail => detail,
+    };
+    let id = match inner {
+        Detail::PlayMinor { card_id }
+        | Detail::PlayMinorChoice { card_id, .. }
+        | Detail::PlayMinorCostOption { card_id, .. }
+        | Detail::PlayMinorWithPlow { card_id, .. }
+        | Detail::PlayMinorWithRoundSpaces { card_id, .. } => card_id,
+        _ => return None,
+    };
+    let player = &game.public.players[owner];
+    // The selector uses Space only to decode the kind of play. The returned
+    // pending is not used as a worker event; only its cost and sites survive.
+    let played = Detail::PlayMinor {
+        card_id: id.clone(),
+    };
+    let mut after = None;
+    loop {
+        let (pos, offered) = crate::field_sow_special_ops::after_minor_plow_offer(
+            &game.card_set,
+            before,
+            player,
+            Space::MajorImprovement,
+            &played,
+            after,
+        )?;
+        after = Some(pos);
+        if let PendingKind::PlowFields {
+            source_card,
+            valid_sites,
+            cost: Some(cost),
+            ..
+        } = offered.kind
+        {
+            if source_card == "E018" {
+                let sites = valid_sites
+                    .into_iter()
+                    .filter(|&site| crate::engine::plow_at(&mut player.clone(), site, true).is_ok())
+                    .collect::<Vec<_>>();
+                if sites.is_empty() {
+                    return None;
+                }
+                return Some(ScheduledHomeEffect {
+                    owner,
+                    card_id: "A151".into(),
+                    stage: ReturningHomeStage::ReturningHomeStart,
+                    effect_order: 0,
+                    worker_index: None,
+                    max_per_round: None,
+                    op: ReturningHomeOp::MinstrelSeedAlmanac { sites, cost },
+                });
+            }
+        }
+    }
+}
+
+pub(crate) fn is_minstrel_furrows_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending) && pending.context["effect"]["op"]["op"] == "minstrel_furrows"
+}
+
+pub(crate) fn minstrel_furrows_followup(
+    game: &mut Game,
+    owner: usize,
+    before: &Player,
+) -> Result<Option<ScheduledHomeEffect>, String> {
+    let player = &game.public.players[owner];
+    if before.played_cards.iter().any(|id| id == "D003")
+        || !player.played_cards.iter().any(|id| id == "D003")
+        || !game
+            .card_set
+            .definition("D003")
+            .is_some_and(crate::on_play_real_actions::is_furrows)
+    {
+        return Ok(None);
+    }
+    let options = crate::on_play_real_actions::furrows_sow_options(player);
+    if options.is_empty() {
+        crate::on_play_real_actions::finish_furrows(game, owner, None)?;
+        return Ok(None);
+    }
+    Ok(Some(ScheduledHomeEffect {
+        owner,
+        card_id: "A151".into(),
+        stage: ReturningHomeStage::ReturningHomeStart,
+        effect_order: 0,
+        worker_index: None,
+        max_per_round: None,
+        op: ReturningHomeOp::MinstrelFurrows { options },
+    }))
+}
+
+pub(crate) fn is_minstrel_improvement_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending) && pending.context["effect"]["op"]["op"] == "minstrel_improvement"
+}
+
+pub(crate) fn minstrel_fence_results(
+    game: &Game,
+    owner: usize,
+    previous: &Player,
+) -> Result<Vec<ScheduledHomeEffect>, String> {
+    let current = &game.public.players[owner];
+    if current.fences.len() <= previous.fences.len() {
+        return Ok(Vec::new());
+    }
+    let mut effects = Vec::new();
+    let mut simultaneous_choices = Vec::new();
+    for card_id in &previous.played_cards {
+        let Some(card) = game.card_set.definition(card_id) else {
+            continue;
+        };
+        for (effect_index, effect) in card
+            .effects
+            .iter()
+            .enumerate()
+            .filter(|(_, effect)| crate::card_events::is_minstrel_fence_result(effect))
+        {
+            if matches!(
+                effect,
+                CardEffect::AfterFenceBuildStable { .. }
+                    | CardEffect::AfterFenceBuildExchange { .. }
+            ) && crate::card_events::dispatch_minstrel_fence_result(
+                &mut game.search_clone(),
+                owner,
+                previous,
+                card_id,
+                effect_index,
+            )?
+            .is_some()
+            {
+                simultaneous_choices.push((effects.len(), card_id.clone()));
+            }
+            effects.push(ScheduledHomeEffect {
+                owner,
+                card_id: "A151".into(),
+                stage: ReturningHomeStage::ReturningHomeStart,
+                // This suffix is already in played-card/effect order.
+                effect_order: 0,
+                worker_index: None,
+                max_per_round: None,
+                op: ReturningHomeOp::MinstrelFenceResult {
+                    card_id: card_id.clone(),
+                    effect_index,
+                    previous: Box::new(previous.clone()),
+                },
+            });
+        }
+    }
+    if let [(first, first_card), (second, second_card)] = simultaneous_choices.as_slice() {
+        if first_card != second_card {
+            effects.insert(
+                0,
+                ScheduledHomeEffect {
+                    owner,
+                    card_id: "A151".into(),
+                    stage: ReturningHomeStage::ReturningHomeStart,
+                    effect_order: 0,
+                    worker_index: None,
+                    max_per_round: None,
+                    op: ReturningHomeOp::MinstrelFenceOrder {
+                        cards: [first_card.clone(), second_card.clone()],
+                        // Positions in the continuation, after this order choice.
+                        positions: [*first, *second],
+                    },
+                },
+            );
+        }
+    }
+    Ok(effects)
+}
+
+/// Reorder only the two offered slots. Mandatory reactions and the rest of
+/// Returning Home keep their relative order. Their live conditions are
+/// evaluated after this answer, not taken from the discarded probe.
+pub(crate) fn reorder_minstrel_fence_suffix(
+    pending: &PendingDecision,
+    payload: &serde_json::Value,
+    effects: &mut [ScheduledHomeEffect],
+) -> Result<(), String> {
+    let effect: ScheduledHomeEffect =
+        serde_json::from_value(pending.context["effect"].clone()).map_err(|err| err.to_string())?;
+    let ReturningHomeOp::MinstrelFenceOrder { cards, positions } = effect.op else {
+        return Err("not a Minstrel fence order choice".into());
+    };
+    let answer: ReturningHomeResolution =
+        serde_json::from_value(payload.clone()).map_err(|err| err.to_string())?;
+    let first = match answer {
+        ReturningHomeResolution::MinstrelFenceOrder { first } => first,
+        ReturningHomeResolution::Decline => cards[0].clone(), // headless deterministic order
+        _ => return Err("invalid first fence result".into()),
+    };
+    if !cards.contains(&first) || positions[0] >= positions[1] {
+        return Err("invalid first fence result".into());
+    }
+    for (id, pos) in cards.iter().zip(positions) {
+        if !effects.get(pos).is_some_and(|effect| {
+            effect.owner == pending.player
+                && matches!(&effect.op, ReturningHomeOp::MinstrelFenceResult { card_id, .. } if card_id == id)
+        }) {
+            return Err("stale Minstrel fence result order".into());
+        }
+    }
+    if first == cards[1] {
+        effects.swap(positions[0], positions[1]);
+    }
+    Ok(())
+}
+
+pub(crate) fn minstrel_fence_child(pending: &PendingDecision) -> Option<&'static str> {
+    if !is_minstrel_offer(pending) {
+        return None;
+    }
+    match pending.context["effect"]["op"]["op"].as_str()? {
+        "minstrel_fence_order" => Some("minstrel_fence_order"),
+        "minstrel_fence_stable" => Some("minstrel_fence_stable"),
+        "minstrel_fence_exchange" => Some("minstrel_fence_exchange"),
+        _ => None,
+    }
+}
+
+pub(crate) fn is_minstrel_fence_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending) && pending.context["effect"]["op"]["op"] == "minstrel_fencing"
+}
+
+pub(crate) fn is_minstrel_grain_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending)
+        && pending.context["effect"]["op"]["op"] == "minstrel_grain_utilization"
+}
+
+pub(crate) fn is_live_returning_home_offer(pending: &PendingDecision) -> bool {
+    is_minstrel_offer(pending) || is_night_school_offer(pending)
+}
 
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
@@ -1298,7 +1733,65 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
-            ReturningHomeOp::NightSchoolOccupation { .. } => {
+            ReturningHomeOp::MinstrelFenceResult {
+                card_id,
+                effect_index,
+                previous,
+            } => {
+                let Some(offer) = crate::card_events::dispatch_minstrel_fence_result(
+                    game,
+                    effect.owner,
+                    previous,
+                    card_id,
+                    *effect_index,
+                )?
+                else {
+                    continue;
+                };
+                let op = match offer.kind {
+                    PendingKind::BuildStable {
+                        valid_sites,
+                        wood_cost,
+                        ..
+                    } => ReturningHomeOp::MinstrelFenceStable {
+                        sites: valid_sites,
+                        wood_cost,
+                    },
+                    PendingKind::Custom {
+                        source_card,
+                        payload,
+                    } if payload["action"] == "after_fence_build_exchange" => {
+                        ReturningHomeOp::MinstrelFenceExchange {
+                            card_id: source_card,
+                            payload,
+                        }
+                    }
+                    _ => return Err("unsupported Minstrel fence result choice".into()),
+                };
+                let child = ScheduledHomeEffect {
+                    op,
+                    ..effect.clone()
+                };
+                let decision = build_returning_home_pending(
+                    game,
+                    &child,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
+            ReturningHomeOp::MinstrelSheep { .. }
+            | ReturningHomeOp::MinstrelFenceOrder { .. }
+            | ReturningHomeOp::MinstrelFenceStable { .. }
+            | ReturningHomeOp::MinstrelFenceExchange { .. }
+            | ReturningHomeOp::MinstrelFencing
+            | ReturningHomeOp::MinstrelImprovement
+            | ReturningHomeOp::MinstrelFurrows { .. }
+            | ReturningHomeOp::MinstrelSeedAlmanac { .. }
+            | ReturningHomeOp::MinstrelGrainUtilization
+            | ReturningHomeOp::NightSchoolOccupation { .. } => {
                 let decision = build_returning_home_pending(
                     game,
                     effect,
@@ -1402,7 +1895,182 @@ pub fn apply_returning_home_resolution(
     }
 
     match (&effect.op, resolution) {
-        (ReturningHomeOp::NightSchoolOccupation { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::MinstrelFenceOrder { .. },
+            ReturningHomeResolution::MinstrelFenceOrder { .. } | ReturningHomeResolution::Decline,
+        ) => Ok(()),
+        (
+            ReturningHomeOp::MinstrelFenceStable { .. }
+            | ReturningHomeOp::MinstrelFenceExchange { .. },
+            ReturningHomeResolution::Decline,
+        )
+        | (ReturningHomeOp::MinstrelImprovement, ReturningHomeResolution::Decline)
+        | (ReturningHomeOp::MinstrelFencing, ReturningHomeResolution::Decline)
+        | (ReturningHomeOp::MinstrelSheep { .. }, ReturningHomeResolution::Decline)
+        | (ReturningHomeOp::MinstrelGrainUtilization, ReturningHomeResolution::Decline)
+        | (ReturningHomeOp::NightSchoolOccupation { .. }, ReturningHomeResolution::Decline) => {
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelFenceStable { sites, wood_cost },
+            ReturningHomeResolution::MinstrelFenceStable { site },
+        ) => {
+            if let Some(site) = site {
+                if !sites.contains(&site)
+                    || !crate::engine::stable_site_available(
+                        &game.public.players[effect.owner],
+                        site,
+                    )
+                {
+                    return Err("stable site is not available".into());
+                }
+                crate::engine::build_free_stable(
+                    &mut game.public.players[effect.owner],
+                    site,
+                    *wood_cost,
+                )?;
+            }
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelFenceExchange { card_id, payload },
+            ReturningHomeResolution::MinstrelFenceExchange { accept },
+        ) => {
+            let mut child = pending.clone();
+            child.kind = PendingKind::Custom {
+                source_card: card_id.clone(),
+                payload: payload.clone(),
+            };
+            crate::card_events::apply_after_worker_optional_decision(
+                &child,
+                &mut game.public.players[effect.owner],
+                &mut game.delayed_well,
+                &mut game.public.well_food_schedule,
+                None,
+                game.public.round,
+                accept,
+            )
+        }
+        (ReturningHomeOp::MinstrelSeedAlmanac { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (
+            ReturningHomeOp::MinstrelSeedAlmanac { sites, cost },
+            ReturningHomeResolution::MinstrelSeedAlmanac { site },
+        ) => {
+            if let Some(site) = site {
+                if !sites.contains(&site) {
+                    return Err("plot is not an offered Seed Almanac site".into());
+                }
+                let player = &mut game.public.players[effect.owner];
+                player.supply.pay(cost.0, cost.1)?;
+                crate::engine::plow_at(player, site, true)?;
+            }
+            Ok(())
+        }
+        (ReturningHomeOp::MinstrelFurrows { .. }, ReturningHomeResolution::Decline) => {
+            crate::on_play_real_actions::finish_furrows(game, effect.owner, None)
+        }
+        (
+            ReturningHomeOp::MinstrelFurrows { options },
+            ReturningHomeResolution::MinstrelFurrows { planting },
+        ) => {
+            if planting.as_ref().is_some_and(|plant| {
+                !options.contains(plant)
+                    || !crate::on_play_real_actions::furrows_sow_options(
+                        &game.public.players[effect.owner],
+                    )
+                    .contains(plant)
+            }) {
+                return Err("D003 planting is not an offered legal choice".into());
+            }
+            crate::on_play_real_actions::finish_furrows(game, effect.owner, planting.as_ref())?;
+            crate::card_animal_hold::enforce_capacity(
+                &mut game.public.players[effect.owner],
+                &game.card_set.definitions,
+            );
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelImprovement,
+            ReturningHomeResolution::BuyMinstrelImprovement {
+                detail,
+                d066_exchange,
+            },
+        ) => {
+            if minstrel_round_space(game, effect.owner) != Some(Space::MajorImprovement) {
+                return Err("Minstrel Major Improvement is no longer available".into());
+            }
+            game.execute_minstrel_improvement_with_exchange(effect.owner, &detail, d066_exchange)?;
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelFencing,
+            ReturningHomeResolution::BuildMinstrelFences { detail },
+        ) => {
+            if minstrel_round_space(game, effect.owner) != Some(Space::Fencing) {
+                return Err("Minstrel Fencing is no longer available".into());
+            }
+            game.execute_minstrel_fencing(effect.owner, &detail)?;
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelGrainUtilization,
+            ReturningHomeResolution::ResolveMinstrelGrain {
+                plantings,
+                baking,
+                addons,
+            },
+        ) => {
+            if minstrel_round_space(game, effect.owner) != Some(Space::GrainUtilization) {
+                return Err("Minstrel Grain Utilization is no longer available".into());
+            }
+            game.execute_minstrel_grain(effect.owner, &plantings, &baking, addons)?;
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (
+            ReturningHomeOp::MinstrelSheep { amount },
+            ReturningHomeResolution::PlaceMinstrelSheep { plan },
+        ) => {
+            if minstrel_sheep_amount(game, effect.owner) != Some(*amount)
+                || plan.animal != crate::model::Animal::Sheep
+            {
+                return Err("Minstrel Sheep Market is no longer available".into());
+            }
+            let stables =
+                u32::try_from(plan.to_stables.len()).map_err(|_| "too many stable assignments")?;
+            let assigned = plan
+                .to_pastures
+                .iter()
+                .map(|(_, count)| *count)
+                .chain(plan.to_cards.iter().map(|entry| entry.quantity))
+                .chain([stables, u32::from(plan.pet), plan.cook, plan.discard])
+                .try_fold(0u32, u32::checked_add);
+            if assigned != Some(*amount) {
+                return Err("assign every sheep from the Minstrel pile exactly once".into());
+            }
+            // Capacity/food checks use the same placement executor as a
+            // normal animal grant, but no normal space-use hooks.
+            let mut player = game.public.players[effect.owner].clone();
+            crate::engine::place_animals(&mut player, &plan, *amount, &game.card_set.definitions)?;
+            crate::card_events::award_animal_acquisition_bonuses(&game.card_set, &mut player)?;
+            game.public.players[effect.owner] = player;
+            game.public.animal_accumulations.remove(&Space::SheepMarket);
+            // Only the printed sheep effect is copied. Whether separately
+            // placed goods should also be taken is not established: leave
+            // them on the board instead of running the space-use collector.
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
         (
             ReturningHomeOp::NightSchoolOccupation { food_cost, choices },
             ReturningHomeResolution::ChooseOption { index },
@@ -1539,6 +2207,2389 @@ mod tests {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, RoundCard, RoundSpaceDelivery, RoundSpacePayload};
     use crate::pending::PendingResolution;
+
+    fn a151_reach_round_two(second_card: RoundCard) -> Game {
+        a151_reach_round_two_with(second_card, Vec::new())
+    }
+
+    fn a151_reach_round_two_with(
+        second_card: RoundCard,
+        fixture_definitions: Vec<crate::cards::CardDefinition>,
+    ) -> Game {
+        a151_reach_round_two_with_hand(second_card, fixture_definitions, None, None)
+    }
+
+    fn a151_reach_round_two_with_hand(
+        second_card: RoundCard,
+        fixture_definitions: Vec<crate::cards::CardDefinition>,
+        owner_minor: Option<&str>,
+        owner_occupation: Option<&str>,
+    ) -> Game {
+        use crate::cards::{card_set_for_game, verified_round_start_cards, CardKind};
+        let mut set = card_set_for_game(4, true);
+        if set.definition("A151").is_none() {
+            // Exact main definition, without changing the ordinary deal pool.
+            set.definitions.extend(
+                verified_round_start_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "A151"),
+            );
+        }
+        let fixture_ids: Vec<_> = fixture_definitions
+            .iter()
+            .map(|card| card.id.clone())
+            .collect();
+        for card in fixture_definitions {
+            if set.definition(&card.id).is_none() {
+                set.definitions.push(card);
+            }
+        }
+        let mut hands = vec![vec!["A151".into(), "A152".into()], vec![], vec![], vec![]];
+        if let Some(id) = owner_occupation {
+            assert_eq!(set.definition(id).unwrap().kind, CardKind::Occupation);
+            hands[0].push(id.to_string());
+        }
+        if let Some(id) = owner_minor {
+            assert_eq!(set.definition(id).unwrap().kind, CardKind::MinorImprovement);
+            hands[0].push(id.to_string());
+        }
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut cards = set.definitions.iter().filter(|def| {
+                def.kind == kind
+                    && def.id != "A151"
+                    && def.id != "A152"
+                    && Some(def.id.as_str()) != owner_minor
+                    && Some(def.id.as_str()) != owner_occupation
+                    && !fixture_ids.contains(&def.id)
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = match (seat, kind) {
+                    (0, CardKind::Occupation) => 5 - usize::from(owner_occupation.is_some()),
+                    (0, CardKind::MinorImprovement) => 7 - usize::from(owner_minor.is_some()),
+                    _ => 7,
+                };
+                hand.extend(cards.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let play = |card: &str| Detail::PlayOccupation {
+            card_id: card.into(),
+        };
+        (0..128)
+            .map(|seed| {
+                Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: true,
+                    },
+                    set.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap()
+            })
+            .filter(|g| g.public.revealed.as_slice() == [RoundCard::MajorImprovement])
+            .find_map(|mut game| {
+                // Reach R2 through eight real worker placements. Do not infer
+                // the next card from the engine's hidden-deck storage order.
+                assert_eq!(game.public.accumulations.get(&Space::Hollow), Some(&2));
+                let leave_forest_for_round_two = second_card == RoundCard::Fencing;
+                let seat_two_wood = if leave_forest_for_round_two {
+                    Space::Copse
+                } else {
+                    Space::Forest
+                };
+                for (space, detail) in [
+                    (Space::Lessons, play("A151")),
+                    (Space::Hollow, Detail::None),
+                    (seat_two_wood, Detail::None),
+                    (Space::ReedBank, Detail::None),
+                    (Space::ExtraLessons, play("A152")),
+                    (Space::Fishing, Detail::None),
+                    (Space::GrainSeeds, Detail::None),
+                    (Space::DayLaborer, Detail::None),
+                ] {
+                    if leave_forest_for_round_two && space == Space::Copse {
+                        assert_eq!(game.public.active_player, 2);
+                        assert!(game.legal_spaces().contains(&Space::Copse));
+                    }
+                    if leave_forest_for_round_two && space == Space::DayLaborer {
+                        assert_eq!(game.public.accumulations.get(&Space::Forest), Some(&3));
+                        assert!(!game.public.used.contains(&Space::Forest));
+                        assert_eq!(game.public.players[0].supply.wood, 0);
+                    }
+                    game.apply(Action { space, detail }).unwrap();
+                }
+                assert_eq!(game.public.round, 2);
+                if leave_forest_for_round_two {
+                    assert_eq!(game.public.accumulations.get(&Space::Forest), Some(&6));
+                    assert_eq!(game.public.players[0].supply.wood, 0);
+                }
+                (game.public.revealed.as_slice() == [RoundCard::MajorImprovement, second_card])
+                    .then_some(game)
+            })
+            .expect("a normal R1 game opens the requested stage-one card in R2")
+    }
+
+    fn minstrel_harvest_work(game: &mut Game, extend: bool) -> Action {
+        use crate::engine::{AnimalPlan, Plant};
+        use crate::model::{Animal, Crop};
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        let mut sheep_plan = AnimalPlan::discard_all(Animal::Sheep, sheep);
+        if game.public.players[3].pet.is_none() {
+            sheep_plan.pet = true;
+            sheep_plan.discard -= 1;
+        }
+        let sower = &game.public.players[2];
+        let sow_cell = sower
+            .farm
+            .iter()
+            .position(|cell| {
+                matches!(
+                    cell.tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            })
+            .expect("the scheduled sower has an empty field");
+        let sow = (
+            Space::GrainUtilization,
+            Detail::SowDetailed {
+                plantings: vec![Plant {
+                    cell: sow_cell,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                baking: vec![],
+            },
+        );
+        let seeds = (Space::GrainSeeds, Detail::None);
+        let (first_sower_move, second_sower_move) =
+            if extend { (seeds, sow) } else { (sow, seeds) };
+        for (space, detail) in [
+            (Space::DayLaborer, Detail::None),
+            (
+                Space::Fencing,
+                Detail::Fence {
+                    pastures: vec![if extend { vec![3] } else { vec![2] }],
+                },
+            ),
+            first_sower_move,
+            (Space::SheepMarket, Detail::Animals(sheep_plan)),
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+            second_sower_move,
+        ] {
+            let round = game.public.round;
+            let actor = game.public.active_player;
+            if space == Space::GrainUtilization {
+                assert_eq!(actor, 2);
+                assert!(
+                    game.public.players[actor].supply.grain > 0,
+                    "round {round}: actual seed stock before Grain Utilization"
+                );
+            }
+            assert!(
+                game.available_spaces().contains(&space),
+                "round {round}, seat {actor}: planned {space:?} must be revealed and unused"
+            );
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|err| panic!("round {round}, seat {actor}, {space:?}: {err}"));
+        }
+        assert!(!game.public.used.contains(&Space::MajorImprovement));
+        Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        }
+    }
+
+    fn finish_minstrel_test_manual_harvest(game: &mut Game, bonus: bool) {
+        use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+        use crate::pending::PendingKind;
+        assert!(matches!(game.pending().map(|p| &p.kind),
+            Some(PendingKind::HarvestDecisionWindow(window)) if window.offer.card_id == "C098"));
+        assert_eq!(
+            game.pending().unwrap().context["night_school_field_choices"],
+            true
+        );
+        let replay = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(replay.pending(), game.pending());
+        game.resolve_pending_and_resume(PendingResolution::HarvestBonusAndRefreshPlans {
+            choice: if bonus {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            },
+        })
+        .unwrap();
+        let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+        assert!(matches!(
+            game.pending().map(|p| &p.kind),
+            Some(PendingKind::HarvestFeedingPlans)
+        ));
+        game.resolve_pending_and_resume(PendingResolution::HarvestFeedingPlans { plans: feeding })
+            .unwrap();
+        let plans = game
+            .public
+            .players
+            .iter()
+            .map(crate::breeding::BreedingPlan::simple)
+            .collect();
+        assert!(matches!(
+            game.pending().map(|p| &p.kind),
+            Some(PendingKind::HarvestBreedingPlans)
+        ));
+        game.resolve_pending_and_resume(PendingResolution::HarvestBreedingPlans { plans })
+            .unwrap();
+    }
+
+    #[test]
+    fn a151_r4_and_r14_keep_c098_manual_harvest_a152_and_replay() {
+        use crate::engine::PurchaseMode;
+        use crate::model::Improvement;
+        use serde_json::json;
+        let mut game =
+            a151_reach_round_two_with_hand(RoundCard::Fencing, vec![], None, Some("C098"));
+        for (space, detail) in [
+            (Space::Hollow, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (Space::Fishing, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::Copse, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Grove, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        let ordinary_round = |game: &mut Game| {
+            for space in [
+                Space::Grove,
+                Space::Forest,
+                Space::GrainSeeds,
+                Space::ReedBank,
+                Space::DayLaborer,
+                Space::Fishing,
+                Space::Hollow,
+                Space::Copse,
+            ] {
+                let action = if game.public.round == 13 && space == Space::GrainSeeds {
+                    assert_eq!(game.public.active_player, 2);
+                    Action {
+                        space: Space::Farmland,
+                        detail: Detail::Plow { cell: 2 },
+                    }
+                } else {
+                    Action {
+                        space,
+                        detail: Detail::None,
+                    }
+                };
+                game.apply(action).unwrap();
+            }
+        };
+        ordinary_round(&mut game);
+        assert_eq!(game.public.round, 4);
+        let last = minstrel_harvest_work(&mut game, false);
+        struct CountingPolicy {
+            feeding: std::cell::Cell<usize>,
+            breeding: std::cell::Cell<usize>,
+        }
+        impl crate::harvest::HarvestDetailPolicy for CountingPolicy {
+            fn plan_feeding(&self, _: &crate::model::Observation) -> crate::harvest::FeedingPlan {
+                self.feeding.set(self.feeding.get() + 1);
+                crate::harvest::FeedingPlan::default()
+            }
+            fn plan_breeding(
+                &self,
+                obs: &crate::model::Observation,
+            ) -> crate::breeding::BreedingPlan {
+                self.breeding.set(self.breeding.get() + 1);
+                crate::breeding::BreedingPlan::simple(&obs.public.players[obs.player_id])
+            }
+        }
+        let policy = CountingPolicy {
+            feeding: 0.into(),
+            breeding: 0.into(),
+        };
+        let mut synchronous = game.clone();
+        synchronous
+            .apply_with_harvest_policy(last.clone(), &policy)
+            .unwrap();
+        assert_eq!((policy.feeding.get(), policy.breeding.get()), (4, 4));
+        assert_eq!(synchronous.public.round, 5);
+        let replay = Game::load_json(&synchronous.save_json().unwrap()).unwrap();
+        assert_eq!(replay.public, synchronous.public);
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_minstrel_improvement_offer(game.pending().unwrap()));
+        let saved = game.save_json().unwrap();
+        for accept in [true, false] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            let answer = if accept {
+                json!({"action":"buy_minstrel_improvement","detail": Detail::BuyWithMode {
+                    improvement: Improvement::Fireplace2, instant_baking: vec![], mode: PurchaseMode::Pay,
+                }, "manual_harvest":true})
+            } else {
+                json!({"action":"decline","manual_harvest":true})
+            };
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom { payload: answer })
+                .unwrap();
+            assert_eq!(
+                branch.public.players[0]
+                    .improvements
+                    .contains(&Improvement::Fireplace2),
+                accept
+            );
+            let pending = branch.pending().unwrap();
+            assert!(is_night_school_offer(pending));
+            assert_eq!(pending.context["night_school_manual"], true);
+            let index = night_school_choices(pending)
+                .unwrap()
+                .iter()
+                .position(|c| c.card_id == "C098")
+                .unwrap();
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"action":"choose_option","index":index}),
+                })
+                .unwrap();
+            finish_minstrel_test_manual_harvest(&mut branch, accept);
+            assert_eq!(branch.public.round, 5);
+            let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, branch.public);
+            if accept {
+                game = branch;
+            }
+        }
+        for round in 5..14 {
+            assert_eq!(game.public.round, round);
+            ordinary_round(&mut game);
+        }
+        let last = minstrel_harvest_work(&mut game, true);
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_minstrel_improvement_offer(game.pending().unwrap()));
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({"action":"decline","manual_harvest":true}),
+        })
+        .unwrap();
+        assert!(is_night_school_offer(game.pending().unwrap()));
+        game.resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+            .unwrap();
+        finish_minstrel_test_manual_harvest(&mut game, false);
+        assert!(game.public.finished);
+        assert_eq!(game.public.round, 14);
+        let replay = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(replay.public, game.public);
+        assert_eq!(replay.pending(), game.pending());
+    }
+
+    #[test]
+    fn a151_validation_prototype_does_not_enter_the_normal_deal() {
+        for seats in 2..=4 {
+            assert!(crate::cards::card_set_for_game(seats, true)
+                .definition("A151")
+                .is_none());
+        }
+    }
+
+    #[test]
+    fn a151_four_copy_types_share_exclusive_owner_pending_and_headless_decline() {
+        use crate::model::Crop;
+        for (revealed, vacant, occupied, kind) in [
+            (
+                RoundCard::Fencing,
+                Space::MajorImprovement,
+                Space::Fencing,
+                "minstrel_improvement",
+            ),
+            (
+                RoundCard::Fencing,
+                Space::Fencing,
+                Space::MajorImprovement,
+                "minstrel_fencing",
+            ),
+            (
+                RoundCard::GrainUtilization,
+                Space::GrainUtilization,
+                Space::MajorImprovement,
+                "minstrel_grain_utilization",
+            ),
+            (
+                RoundCard::SheepMarket,
+                Space::SheepMarket,
+                Space::MajorImprovement,
+                "minstrel_sheep",
+            ),
+        ] {
+            let mut game = a151_reach_round_two(revealed);
+            game.public.players[0].supply.wood = 4;
+            game.public.players[0].supply.grain = 1;
+            game.public.players[0].farm[1].tile = Tile::Field {
+                crop: None::<Crop>,
+                remaining: 0,
+            };
+            // The matrix isolates the common offer; individual normal-game
+            // scenarios above/below verify actual occupancies and replay.
+            assert!(minstrel_effects(&game).is_empty());
+            game.public.space_occupants.insert(occupied, 1);
+            assert_eq!(minstrel_round_space(&game, 0), Some(vacant));
+            assert_eq!(minstrel_round_space(&game, 1), None);
+            game.public.space_occupants.insert(vacant, 1);
+            assert!(minstrel_effects(&game).is_empty());
+            game.public.space_occupants.remove(&vacant);
+            let effects = minstrel_effects(&game);
+            assert_eq!(effects.len(), 1);
+            assert!(matches!(
+                execute_returning_home_queue(
+                    &mut game,
+                    ReturningHomeStage::ReturningHomeStart,
+                    effects
+                )
+                .unwrap(),
+                Transition::Paused(_)
+            ));
+            let pending = game.pending().unwrap();
+            assert!(is_minstrel_offer(pending));
+            assert_eq!(pending.player, 0);
+            assert_eq!(pending.context["effect"]["op"]["op"], kind);
+            assert!(matches!(pending.headless_default_resolution(),
+                Some(crate::pending::PendingResolution::Custom { payload }) if payload["action"] == "decline"
+            ));
+        }
+    }
+
+    #[test]
+    fn a151_one_sheep_acceptance_and_decline_resume_a152_and_replay() {
+        use crate::model::Improvement;
+        let mut game = a151_reach_round_two(RoundCard::SheepMarket);
+        assert_eq!(
+            game.public.animal_accumulations.get(&Space::SheepMarket),
+            Some(&1)
+        );
+        assert_eq!(game.public.space_occupants.get(&Space::SheepMarket), None);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A151"));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A152"));
+        for (space, detail) in [
+            (Space::DayLaborer, Detail::None),
+            (
+                Space::MajorImprovement,
+                Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::ClayPit, Detail::None),
+        ] {
+            if space == Space::MajorImprovement {
+                assert_eq!(game.public.active_player, 1);
+                assert_eq!(game.public.players[1].supply.clay, 2);
+                assert!(game.legal_spaces().contains(&Space::MajorImprovement));
+                assert!(game
+                    .detail_hints(space)
+                    .improvements
+                    .contains(&Improvement::Fireplace2));
+                let quote = crate::engine::major_improvement_cost_on_space(
+                    &game.card_set.definitions,
+                    &game.public.players[1],
+                    Improvement::Fireplace2,
+                    false,
+                    Some(Space::MajorImprovement),
+                )
+                .unwrap();
+                assert_eq!(quote, BTreeMap::from([(Good::Clay, 2)]));
+            }
+            game.apply(Action { space, detail }).unwrap();
+            if space == Space::MajorImprovement {
+                assert_eq!(game.public.players[1].supply.clay, 0);
+                assert!(game.public.players[1]
+                    .improvements
+                    .contains(&Improvement::Fireplace2));
+            }
+        }
+        let last = Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        };
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        let pending = game.pending().unwrap();
+        assert!(is_minstrel_offer(pending));
+        assert!(!game.public.returning_home.workers_returned);
+        let placements = game.public.returning_home.placements.clone();
+        let used = game.public.used.clone();
+        let occupied = game.public.space_occupants.clone();
+        let saved = game.save_json().unwrap();
+        for take in [false, true] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            assert_eq!(branch.pending().unwrap().id, pending.id);
+            let action = if take {
+                let mut plan =
+                    crate::engine::AnimalPlan::discard_all(crate::model::Animal::Sheep, 0);
+                plan.pet = true;
+                ReturningHomeResolution::PlaceMinstrelSheep { plan }
+            } else {
+                ReturningHomeResolution::Decline
+            };
+            assert!(matches!(
+                branch
+                    .resolve_pending_and_resume(custom_resolution(action))
+                    .unwrap(),
+                Transition::Paused(_)
+            ));
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            assert_eq!(
+                branch.public.players[0].pet,
+                take.then_some(crate::model::Animal::Sheep)
+            );
+            assert_eq!(
+                branch
+                    .public
+                    .animal_accumulations
+                    .contains_key(&Space::SheepMarket),
+                !take
+            );
+            assert_eq!(branch.public.used, used);
+            assert_eq!(branch.public.space_occupants, occupied);
+            assert_eq!(branch.public.returning_home.placements, placements);
+            assert!(branch.public.returning_home.workers_returned);
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert_eq!(branch.public.round, 3);
+            let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn a151_sheep_acquisition_awards_b154_but_leaves_separate_space_stock() {
+        use crate::cards::{card_set_for_game, verified_round_start_cards};
+        use crate::model::{Animal, Improvement, Pasture};
+
+        let mut set = card_set_for_game(4, true);
+        if set.definition("A151").is_none() {
+            set.definitions.extend(
+                verified_round_start_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "A151"),
+            );
+        }
+        assert!(set.definition("B154").is_some());
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: true,
+            },
+            set,
+        )
+        .unwrap();
+        // Isolated effect boundary, not the normal early-round replay case:
+        // put a legal-size sheep herd one head short of the printed B154 threshold.
+        game.public.revealed = vec![RoundCard::SheepMarket];
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 3);
+        game.public
+            .space_extra_goods
+            .insert(Space::SheepMarket, BTreeMap::from([(Good::Wood, 2)]));
+        let owner = &mut game.public.players[0];
+        owner.played_cards.extend(["A151".into(), "B154".into()]);
+        for cell in [1, 2, 3] {
+            owner.farm[cell].tile = Tile::Pasture { id: 1 };
+        }
+        owner.pastures.push(Pasture {
+            id: 1,
+            cells: vec![1, 2, 3],
+            animal: Some(Animal::Sheep),
+            quantity: 6,
+        });
+        assert_eq!(owner.animal_count(Animal::Sheep), 6);
+        owner.improvements.push(Improvement::Fireplace2);
+        let before = owner.supply.clone();
+        let scheduled = minstrel_effects(&game);
+        assert_eq!(scheduled.len(), 1);
+        let pending = build_returning_home_pending(
+            &mut game,
+            &scheduled[0],
+            ReturningHomeStage::ReturningHomeStart,
+            vec![],
+            0,
+        )
+        .unwrap();
+        assert!(is_minstrel_offer(&pending));
+        assert_eq!(minstrel_offer_amount(&pending), Some(3));
+
+        let mut mix = crate::engine::AnimalPlan::discard_all(Animal::Sheep, 1);
+        mix.pet = true;
+        mix.cook = 1;
+        for wrong_amount in [0, 2, u32::MAX] {
+            let mut trial = game.clone();
+            let mut invalid = mix.clone();
+            invalid.discard = wrong_amount;
+            let payload =
+                serde_json::to_value(ReturningHomeResolution::PlaceMinstrelSheep { plan: invalid })
+                    .unwrap();
+            assert!(apply_returning_home_resolution(&mut trial, &pending, &payload).is_err());
+            assert_eq!(trial.public, game.public);
+        }
+        let mut no_fireplace = game.clone();
+        no_fireplace.public.players[0]
+            .improvements
+            .retain(|&item| item != Improvement::Fireplace2);
+        let unchanged = no_fireplace.public.clone();
+        assert!(apply_returning_home_resolution(
+            &mut no_fireplace,
+            &pending,
+            &serde_json::to_value(ReturningHomeResolution::PlaceMinstrelSheep {
+                plan: mix.clone()
+            },)
+            .unwrap(),
+        )
+        .is_err());
+        assert_eq!(no_fireplace.public, unchanged);
+
+        for take in [false, true] {
+            let mut branch = game.clone();
+            let answer = if take {
+                ReturningHomeResolution::PlaceMinstrelSheep { plan: mix.clone() }
+            } else {
+                ReturningHomeResolution::Decline
+            };
+            apply_returning_home_resolution(
+                &mut branch,
+                &pending,
+                &serde_json::to_value(answer).unwrap(),
+            )
+            .unwrap();
+            let player = &branch.public.players[0];
+            assert_eq!(player.animal_count(Animal::Sheep), if take { 7 } else { 6 });
+            assert_eq!(
+                player.animal_acquisition_bonus_points,
+                if take { 3 } else { 0 }
+            );
+            // Fireplace adds 2 food; the independent B154 gain adds another 2.
+            assert_eq!(player.supply.food, before.food + if take { 4 } else { 0 });
+            assert_eq!(player.animal_acquisition_bonus_fired.contains("B154"), take);
+            assert_eq!(player.supply.wood, before.wood);
+            assert_eq!(
+                branch.public.space_extra_goods[&Space::SheepMarket][&Good::Wood],
+                2
+            );
+            assert_eq!(
+                branch.public.animal_accumulations.get(&Space::SheepMarket),
+                if take { None } else { Some(&3) },
+            );
+            assert!(!branch.public.used.contains(&Space::SheepMarket));
+            assert!(!branch
+                .public
+                .space_occupants
+                .contains_key(&Space::SheepMarket));
+        }
+    }
+
+    #[test]
+    fn a151_major_space_copy_can_buy_major_or_minor_or_decline_and_replays() {
+        use crate::engine::PurchaseMode;
+        use crate::model::Improvement;
+        let mut game =
+            a151_reach_round_two_with_hand(RoundCard::Fencing, vec![], Some("A007"), None);
+        // Actual public R2: seat 2 will occupy Fencing; no one uses the
+        // other revealed card, Major Improvement.
+        for (space, detail) in [
+            (Space::Hollow, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Copse, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (
+                Space::Fencing,
+                Detail::Fence {
+                    pastures: vec![vec![2]],
+                },
+            ),
+        ] {
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert!(!game.public.used.contains(&Space::MajorImprovement));
+        assert_eq!(game.public.players[0].supply.clay, 2);
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert!(game
+            .public
+            .improvement_market
+            .contains(&Improvement::Fireplace2));
+        assert!(game.legal_spaces().contains(&Space::TravelingPlayers));
+        assert!(matches!(
+            game.apply_with_decisions(Action {
+                space: Space::TravelingPlayers,
+                detail: Detail::None,
+            })
+            .unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_minstrel_improvement_offer(game.pending().unwrap()));
+        let before = game.save_json().unwrap();
+        let major = |improvement| ReturningHomeResolution::BuyMinstrelImprovement {
+            d066_exchange: None,
+            detail: Detail::BuyWithMode {
+                improvement,
+                instant_baking: vec![],
+                mode: PurchaseMode::Pay,
+            },
+        };
+        for (tag, response) in [
+            ("major", major(Improvement::Fireplace2)),
+            (
+                "minor",
+                ReturningHomeResolution::BuyMinstrelImprovement {
+                    d066_exchange: None,
+                    detail: Detail::PlayMinor {
+                        card_id: "A007".into(),
+                    },
+                },
+            ),
+            ("decline", ReturningHomeResolution::Decline),
+        ] {
+            let mut branch = Game::load_json(&before).unwrap();
+            assert!(branch
+                .resolve_pending_and_resume(custom_resolution(major(Improvement::Well)))
+                .is_err());
+            assert_eq!(branch.save_json().unwrap(), before);
+            assert!(matches!(
+                branch
+                    .resolve_pending_and_resume(custom_resolution(response))
+                    .unwrap(),
+                Transition::Paused(_)
+            ));
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            let me = &branch.public.players[0];
+            assert_eq!(me.supply.clay, if tag == "major" { 0 } else { 2 });
+            assert_eq!(me.supply.wood, if tag == "minor" { 0 } else { 1 });
+            assert_eq!(
+                me.improvements.contains(&Improvement::Fireplace2),
+                tag == "major"
+            );
+            assert_eq!(
+                branch
+                    .public
+                    .improvement_market
+                    .contains(&Improvement::Fireplace2),
+                tag != "major"
+            );
+            assert_eq!(
+                branch.cards.hands[1].iter().any(|id| id == "A007"),
+                tag == "minor"
+            );
+            assert_eq!(branch.public.used, game.public.used);
+            assert_eq!(branch.public.space_occupants, game.public.space_occupants);
+            assert_eq!(
+                branch.public.returning_home.placements,
+                game.public.returning_home.placements
+            );
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert_eq!(branch.public.round, 3);
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                branch.public
+            );
+        }
+
+        // Isolate a legal pre-existing extra-goods pile without attributing
+        // it to a specific card or fabricating it in the replay log above.
+        for answer in [
+            major(Improvement::Fireplace2),
+            ReturningHomeResolution::BuyMinstrelImprovement {
+                d066_exchange: None,
+                detail: Detail::PlayMinor {
+                    card_id: "A007".into(),
+                },
+            },
+            ReturningHomeResolution::Decline,
+        ] {
+            let mut branch = Game::load_json(&before).unwrap();
+            let pile = BTreeMap::from([(Good::Stone, 2), (Good::Reed, 1)]);
+            branch
+                .public
+                .space_extra_goods
+                .insert(Space::MajorImprovement, pile.clone());
+            let supply = branch.public.players[0].supply.clone();
+            branch
+                .resolve_pending_and_resume(custom_resolution(answer))
+                .unwrap();
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            assert_eq!(
+                branch
+                    .public
+                    .space_extra_goods
+                    .get(&Space::MajorImprovement),
+                Some(&pile)
+            );
+            assert_eq!(branch.public.players[0].supply.stone, supply.stone);
+            assert_eq!(branch.public.players[0].supply.reed, supply.reed);
+        }
+    }
+
+    #[test]
+    fn existing_seed_almanac_after_a151_d003_is_offered_only_when_legal() {
+        use crate::engine::Plant;
+        use crate::model::Crop;
+        let definitions = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .filter(|card| card.id == "E018")
+            .collect();
+        let mut game =
+            a151_reach_round_two_with_hand(RoundCard::Fencing, definitions, Some("D003"), None);
+        // Narrow synthetic ownership fixture: the paid plow itself goes
+        // through the same ReturningHome decision used by production.
+        game.public.players[0].played_cards.push("E018".into());
+        game.public.players[0].supply.food = 1;
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.public.players[0].supply.grain = 1;
+        let before = game.public.players[0].clone();
+        let detail = Detail::PlayMinor {
+            card_id: "D003".into(),
+        };
+        game.execute_minstrel_improvement(0, &detail).unwrap();
+        let furrows = minstrel_furrows_followup(&mut game, 0, &before)
+            .unwrap()
+            .unwrap();
+        execute_returning_home_queue(
+            &mut game,
+            ReturningHomeStage::ReturningHomeStart,
+            vec![furrows],
+        )
+        .unwrap();
+        assert!(is_minstrel_furrows_offer(game.pending().unwrap()));
+        assert!(!game.cards.hands[1].iter().any(|id| id == "D003"));
+        game.resolve_pending_and_resume(custom_resolution(
+            ReturningHomeResolution::MinstrelFurrows {
+                planting: Some(Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                }),
+            },
+        ))
+        .unwrap();
+        assert!(game.cards.hands[1].iter().any(|id| id == "D003"));
+        let pending = game.pending().unwrap();
+        assert!(is_minstrel_seed_almanac_offer(pending));
+        let sites: Vec<usize> =
+            serde_json::from_value(pending.context["effect"]["op"]["sites"].clone()).unwrap();
+        let site = sites[0];
+
+        let mut no_food = game.clone();
+        no_food.public.players[0].supply.food = 0;
+        assert!(minstrel_seed_almanac_followup(&no_food, 0, &before, &detail).is_none());
+        let own_play = Detail::PlayMinor {
+            card_id: "E018".into(),
+        };
+        assert!(minstrel_seed_almanac_followup(&game, 0, &before, &own_play).is_none());
+        let major = Detail::BuyWithMode {
+            improvement: crate::model::Improvement::Fireplace2,
+            mode: crate::engine::PurchaseMode::Pay,
+            instant_baking: vec![],
+        };
+        assert!(minstrel_seed_almanac_followup(&game, 0, &before, &major).is_none());
+
+        for accept in [false, true] {
+            let mut branch = game.clone();
+            let saved = branch.save_json().unwrap();
+            assert!(branch
+                .resolve_pending_and_resume(custom_resolution(
+                    ReturningHomeResolution::MinstrelSeedAlmanac {
+                        site: Some(usize::MAX),
+                    }
+                ))
+                .is_err());
+            assert_eq!(branch.save_json().unwrap(), saved);
+            branch
+                .resolve_pending_and_resume(custom_resolution(
+                    ReturningHomeResolution::MinstrelSeedAlmanac {
+                        site: accept.then_some(site),
+                    },
+                ))
+                .unwrap();
+            assert_eq!(branch.public.players[0].supply.food, u32::from(!accept));
+            assert_eq!(
+                matches!(branch.public.players[0].farm[site].tile, Tile::Field { .. }),
+                accept
+            );
+            assert!(!branch.public.used.contains(&Space::MajorImprovement));
+            assert_eq!(
+                branch.cards.hands[1]
+                    .iter()
+                    .filter(|id| id.as_str() == "D003")
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn a151_d003_child_sows_one_field_or_declines_then_passes_left_and_replays() {
+        use crate::engine::Plant;
+        use crate::model::Crop;
+        use serde_json::json;
+        let definitions = crate::cards::verified_band_d_cards()
+            .into_iter()
+            .filter(|card| card.id == "D003")
+            .collect();
+        let mut game =
+            a151_reach_round_two_with_hand(RoundCard::Fencing, definitions, Some("D003"), None);
+        for (space, detail) in [
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (Space::Forest, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::Grove, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        for (space, detail) in [
+            (Space::DayLaborer, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (Space::Fishing, Detail::None),
+            (Space::Grove, Detail::None),
+            (Space::Copse, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 4);
+        let last = minstrel_harvest_work(&mut game, false);
+        game.apply_with_decisions(last).unwrap();
+        assert!(is_minstrel_improvement_offer(game.pending().unwrap()));
+        let last_work_occupants = game.public.space_occupants.clone();
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: json!({
+            "action":"buy_minstrel_improvement","detail":Detail::PlayMinor { card_id:"D003".into() },
+            "manual_harvest":true,
+        }) }).unwrap();
+        assert!(is_minstrel_furrows_offer(game.pending().unwrap()));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D003"));
+        assert!(!game.cards.hands[1].iter().any(|id| id == "D003"));
+        let saved = game.save_json().unwrap();
+        for accept in [false, true] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            let bad = ReturningHomeResolution::MinstrelFurrows {
+                planting: Some(Plant {
+                    cell: usize::MAX,
+                    crop: Crop::Grain,
+                    extra: false,
+                }),
+            };
+            assert!(branch
+                .resolve_pending_and_resume(custom_resolution(bad))
+                .is_err());
+            assert_eq!(branch.save_json().unwrap(), saved);
+            branch
+                .resolve_pending_and_resume(custom_resolution(
+                    ReturningHomeResolution::MinstrelFurrows {
+                        planting: accept.then_some(Plant {
+                            cell: 1,
+                            crop: Crop::Grain,
+                            extra: false,
+                        }),
+                    },
+                ))
+                .unwrap();
+            assert_eq!(branch.public.players[0].supply.grain, u32::from(!accept));
+            assert_eq!(
+                matches!(
+                    branch.public.players[0].farm[1].tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        ..
+                    }
+                ),
+                accept
+            );
+            assert!(!branch.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "D003"));
+            assert_eq!(
+                branch.cards.hands[1]
+                    .iter()
+                    .filter(|id| id.as_str() == "D003")
+                    .count(),
+                1
+            );
+            assert_eq!(branch.public.space_occupants, last_work_occupants);
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert!(is_night_school_harvest(branch.pending().unwrap()));
+            let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+            let mut projected = branch.search_clone();
+            projected.pending = None;
+            let fed = projected
+                .project_harvest_after_final_work(Some(&feeding))
+                .unwrap();
+            let breeding: Vec<_> = fed
+                .players
+                .iter()
+                .map(crate::breeding::BreedingPlan::simple)
+                .collect();
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"feeding":feeding,"breeding":breeding}),
+                })
+                .unwrap();
+            assert_eq!(branch.public.round, 5);
+            assert_eq!(
+                Game::load_json(&branch.save_json().unwrap())
+                    .unwrap()
+                    .public,
+                branch.public
+            );
+        }
+    }
+
+    #[test]
+    fn a151_oven_d066_spends_leftover_clay_and_bakes_new_grain_then_replays() {
+        use crate::engine::{BakeAllocation, PurchaseMode};
+        use crate::model::Improvement;
+        use serde_json::json;
+        let definitions = crate::cards::verified_band_d_cards()
+            .into_iter()
+            .filter(|card| card.id == "D066")
+            .collect();
+        let mut game =
+            a151_reach_round_two_with_hand(RoundCard::Fencing, definitions, Some("D066"), None);
+        for (space, detail) in [
+            (Space::Hollow, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (Space::Fishing, Detail::None),
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "D066".into(),
+                },
+            ),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Grove, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        for space in [
+            Space::Hollow,
+            Space::Forest,
+            Space::GrainSeeds,
+            Space::Fishing,
+            Space::ResourceMarket,
+            Space::Copse,
+            Space::ReedBank,
+            Space::Grove,
+        ] {
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert_eq!(game.public.round, 4);
+        assert!(game.minstrel_owns_d066(0));
+        let last = minstrel_harvest_work(&mut game, false);
+        game.apply_with_decisions(last).unwrap();
+        assert!(is_minstrel_improvement_offer(game.pending().unwrap()));
+        let saved = game.save_json().unwrap();
+        let oven = |grain| Detail::BuyWithMode {
+            improvement: Improvement::ClayOven,
+            mode: PurchaseMode::Pay,
+            instant_baking: if grain == 0 {
+                vec![]
+            } else {
+                vec![BakeAllocation {
+                    improvement: Improvement::ClayOven,
+                    grain,
+                }]
+            },
+        };
+        let owner_before = &game.public.players[0].supply;
+        assert_eq!(
+            (owner_before.clay, owner_before.stone, owner_before.grain),
+            (4, 1, 0)
+        );
+        for take in [true, false] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            for (grain, exchange) in [
+                (1, None),
+                (1, Some(false)),
+                (2, Some(true)),
+                (0, Some(true)),
+            ] {
+                let bad = ReturningHomeResolution::BuyMinstrelImprovement {
+                    detail: oven(grain),
+                    d066_exchange: exchange,
+                };
+                assert!(branch
+                    .resolve_pending_and_resume(custom_resolution(bad))
+                    .is_err());
+                assert_eq!(branch.save_json().unwrap(), saved);
+            }
+            let mut no_extra_clay = branch.clone();
+            no_extra_clay.public.players[0].supply.clay = 3;
+            let before = no_extra_clay.public.clone();
+            assert!(no_extra_clay
+                .execute_minstrel_improvement_with_exchange(0, &oven(1), Some(true))
+                .is_err());
+            assert_eq!(no_extra_clay.public, before);
+
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({
+                        "action":"buy_minstrel_improvement","detail":oven(u32::from(take)),
+                        "d066_exchange":take,"manual_harvest":true,
+                    }),
+                })
+                .unwrap();
+            let owner = &branch.public.players[0];
+            assert!(owner.improvements.contains(&Improvement::ClayOven));
+            assert!(!branch
+                .public
+                .improvement_market
+                .contains(&Improvement::ClayOven));
+            assert_eq!(
+                owner.supply.food,
+                owner_before.food + if take { 5 } else { 0 }
+            );
+            assert_eq!(owner.supply.clay, u32::from(!take));
+            assert_eq!(owner.supply.grain, 0);
+            assert!(!branch.public.used.contains(&Space::MajorImprovement));
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert!(is_night_school_harvest(branch.pending().unwrap()));
+            let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+            let mut projected = branch.search_clone();
+            projected.pending = None;
+            let fed = projected
+                .project_harvest_after_final_work(Some(&feeding))
+                .unwrap();
+            let breeding: Vec<_> = fed
+                .players
+                .iter()
+                .map(crate::breeding::BreedingPlan::simple)
+                .collect();
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"feeding":feeding,"breeding":breeding}),
+                })
+                .unwrap();
+            assert_eq!(branch.public.round, 5);
+            let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn minstrel_major_purchase_explicit_exchange_and_oven_bake_are_atomic() {
+        use crate::engine::{BakeAllocation, PurchaseMode};
+        use crate::model::{Good, Improvement};
+        let mut game = a151_reach_round_two(RoundCard::Fencing);
+        let owner = &mut game.public.players[0];
+        owner.supply.clay = 3;
+        owner.supply.stone = 1;
+        owner.supply.grain = 1;
+        let food = owner.supply.food;
+        game.execute_minstrel_improvement(
+            0,
+            &Detail::BuyWithMode {
+                improvement: Improvement::Fireplace2,
+                instant_baking: vec![],
+                mode: PurchaseMode::Pay,
+            },
+        )
+        .unwrap();
+        game.execute_minstrel_improvement(
+            0,
+            &Detail::BuyWithMode {
+                improvement: Improvement::Hearth4,
+                instant_baking: vec![],
+                mode: PurchaseMode::Exchange(Improvement::Fireplace2),
+            },
+        )
+        .unwrap();
+        assert!(game
+            .public
+            .improvement_market
+            .contains(&Improvement::Fireplace2));
+        assert_eq!(game.public.players[0].supply.clay, 1);
+        game.public.players[0].supply.clay = 3;
+        let buy_oven = |grain| Detail::BuyWithMode {
+            improvement: Improvement::ClayOven,
+            mode: PurchaseMode::Pay,
+            instant_baking: vec![BakeAllocation {
+                improvement: Improvement::ClayOven,
+                grain,
+            }],
+        };
+        let before = game.public.clone();
+        assert!(game.execute_minstrel_improvement(0, &buy_oven(2)).is_err());
+        assert_eq!(game.public, before);
+        game.execute_minstrel_improvement(0, &buy_oven(1)).unwrap();
+        assert_eq!(game.public.players[0].supply.get(Good::Grain), 0);
+        assert_eq!(game.public.players[0].supply.food, food + 5);
+    }
+
+    #[test]
+    fn minstrel_d117_quotes_exact_payment_and_uses_one_food_for_either_amount() {
+        use crate::engine::PurchaseMode;
+        use crate::field_sow_occ_ops::FlexibleCostSubstitutionRule;
+        use crate::model::{CostSubstitutionEntry, CostSubstitutionPlan, Improvement};
+        let mut game = a151_reach_round_two(RoundCard::Fencing);
+        let owner = &mut game.public.players[0];
+        owner
+            .flexible_cost_substitutions
+            .push(FlexibleCostSubstitutionRule::d117_wood_expert());
+        owner.supply.wood = 2;
+        owner.supply.stone = 2;
+        owner.supply.food = 1;
+        let detail = Detail::BuyWithMode {
+            improvement: Improvement::Joinery,
+            instant_baking: vec![],
+            mode: PurchaseMode::Pay,
+        };
+        let before = game.public.clone();
+        assert_eq!(
+            game.minstrel_wood_expert_amounts(0, &detail, None),
+            [0, 1, 2]
+        );
+        assert!(game.execute_minstrel_improvement(0, &detail).is_err());
+        assert_eq!(game.public, before);
+        for amount in 0..=2 {
+            let mut branch = game.clone();
+            let plan = if amount == 0 {
+                CostSubstitutionPlan::default()
+            } else {
+                CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                    material_from: Good::Wood,
+                    material_to: Good::Food,
+                    amount,
+                }])
+            };
+            branch
+                .execute_minstrel_improvement(
+                    0,
+                    &Detail::WithCostSubstitution {
+                        detail: Box::new(detail.clone()),
+                        plan,
+                    },
+                )
+                .unwrap();
+            let supply = &branch.public.players[0].supply;
+            assert_eq!(supply.wood, amount);
+            assert_eq!(supply.food, u32::from(amount == 0));
+            assert_eq!(supply.stone, 0);
+        }
+        game.public.players[0].supply.wood = 0;
+        assert_eq!(game.minstrel_wood_expert_amounts(0, &detail, None), [2]);
+        game.public.players[0].supply.food = 0;
+        assert!(game
+            .minstrel_wood_expert_amounts(0, &detail, None)
+            .is_empty());
+    }
+
+    #[test]
+    fn ordinary_major_space_purchase_still_collects_extra_goods() {
+        use crate::engine::PurchaseMode;
+        use crate::model::Improvement;
+        let mut game = a151_reach_round_two(RoundCard::Fencing);
+        assert_eq!(game.public.active_player, 0);
+        // Synthetic preconditions only; the actual normal worker entry is used.
+        game.public.players[0].supply.clay = 2;
+        let stone = game.public.players[0].supply.stone;
+        game.public
+            .space_extra_goods
+            .insert(Space::MajorImprovement, BTreeMap::from([(Good::Stone, 2)]));
+        assert!(game.legal_spaces().contains(&Space::MajorImprovement));
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::BuyWithMode {
+                improvement: Improvement::Fireplace2,
+                instant_baking: vec![],
+                mode: PurchaseMode::Pay,
+            },
+        })
+        .unwrap();
+        assert!(game.public.used.contains(&Space::MajorImprovement));
+        assert!(!game
+            .public
+            .space_extra_goods
+            .contains_key(&Space::MajorImprovement));
+        assert_eq!(game.public.players[0].supply.stone, stone + 2);
+    }
+
+    fn a151_r4_with_both_fence_children_live() -> Game {
+        use crate::engine::{AnimalPlan, Plant};
+        use crate::model::{Animal, Crop, Improvement};
+        let definitions = crate::cards::verified_band_a_cards()
+            .into_iter()
+            .chain(crate::cards::verified_band_d_cards())
+            .filter(|card| matches!(card.id.as_str(), "A034" | "D089"))
+            .collect::<Vec<_>>();
+        assert_eq!(definitions.len(), 2);
+        let mut game = a151_reach_round_two_with_hand(
+            RoundCard::Fencing,
+            definitions,
+            Some("A034"),
+            Some("D089"),
+        );
+        for (space, detail) in [
+            (Space::Forest, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (Space::Fishing, Detail::None),
+            (
+                Space::MeetingPlace,
+                Detail::PlayMinor {
+                    card_id: "A034".into(),
+                },
+            ),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Grove, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 3);
+        for (space, detail) in [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "D089".into(),
+                },
+            ),
+            (Space::Forest, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Grove, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::Hollow, Detail::None),
+            (Space::Copse, Detail::None),
+            (Space::Fishing, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 4);
+        for id in ["A151", "A152", "A034", "D089"] {
+            assert!(game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card| card == id));
+        }
+        let count = game.public.animal_accumulations[&Space::SheepMarket];
+        let mut sheep = AnimalPlan::discard_all(Animal::Sheep, count);
+        sheep.pet = true;
+        sheep.discard -= 1;
+        for (space, detail) in [
+            (Space::Forest, Detail::None),
+            (
+                Space::MajorImprovement,
+                Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            ),
+            (
+                Space::GrainUtilization,
+                Detail::SowDetailed {
+                    plantings: vec![Plant {
+                        cell: 1,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    baking: vec![],
+                },
+            ),
+            (Space::SheepMarket, Detail::Animals(sheep)),
+            (Space::DayLaborer, Detail::None),
+            (Space::Copse, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+        ] {
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        }
+        game.apply_with_decisions(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert!(is_minstrel_fence_offer(game.pending().unwrap()));
+        game
+    }
+
+    #[test]
+    fn a151_fence_children_from_normal_card_plays_replay_through_a152_and_manual_harvest() {
+        use serde_json::json;
+        let mut game = a151_r4_with_both_fence_children_live();
+        let wood = game.public.players[0].supply.wood;
+        game.resolve_pending_and_resume(PendingResolution::Custom { payload: json!({
+            "action":"build_minstrel_fences","detail": Detail::Fence { pastures: vec![vec![2]] },
+            "manual_harvest":true,
+        }) }).unwrap();
+        assert_eq!(
+            minstrel_fence_child(game.pending().unwrap()),
+            Some("minstrel_fence_order")
+        );
+        let reorder = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(reorder.pending(), game.pending());
+        let mut original = game.clone();
+        original
+            .resolve_pending_and_resume(custom_resolution(
+                ReturningHomeResolution::MinstrelFenceOrder {
+                    first: "A034".into(),
+                },
+            ))
+            .unwrap();
+        assert_eq!(
+            minstrel_fence_child(original.pending().unwrap()),
+            Some("minstrel_fence_exchange")
+        );
+        game.resolve_pending_and_resume(custom_resolution(
+            ReturningHomeResolution::MinstrelFenceOrder {
+                first: "D089".into(),
+            },
+        ))
+        .unwrap();
+        for (kind, response) in [
+            (
+                "minstrel_fence_stable",
+                ReturningHomeResolution::MinstrelFenceStable { site: Some(2) },
+            ),
+            (
+                "minstrel_fence_exchange",
+                ReturningHomeResolution::MinstrelFenceExchange { accept: true },
+            ),
+        ] {
+            let pending = game.pending().unwrap();
+            assert_eq!(minstrel_fence_child(pending), Some(kind));
+            assert_eq!(pending.context["night_school_manual"], true);
+            let replay = Game::load_json(&game.save_json().unwrap()).unwrap();
+            assert_eq!(replay.pending(), Some(pending));
+            assert_eq!(replay.public.returning_home, game.public.returning_home);
+            game.resolve_pending_and_resume(custom_resolution(response))
+                .unwrap();
+        }
+        assert_eq!(game.public.players[0].supply.wood, wood - 5);
+        assert!(!game.public.used.contains(&Space::Fencing));
+        assert!(!game.public.space_occupants.contains_key(&Space::Fencing));
+        assert!(is_night_school_offer(game.pending().unwrap()));
+        game.resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+            .unwrap();
+        assert!(is_night_school_harvest(game.pending().unwrap()));
+        let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+        let mut projected = game.search_clone();
+        projected.pending = None;
+        let fed = projected
+            .project_harvest_after_final_work(Some(&feeding))
+            .unwrap();
+        let breeding: Vec<_> = fed
+            .players
+            .iter()
+            .map(crate::breeding::BreedingPlan::simple)
+            .collect();
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: json!({"feeding":feeding,"breeding":breeding}),
+        })
+        .unwrap();
+        assert_eq!(game.public.round, 5);
+        let replay = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
+    #[test]
+    fn minstrel_fence_children_follow_card_order_or_decline_on_same_pending() {
+        let fixture = a151_r4_with_both_fence_children_live();
+        for order in [["A034", "D089"], ["D089", "A034"]] {
+            for accept in [true, false] {
+                let mut game = fixture.clone();
+                let wood = game.public.players[0].supply.wood;
+                let food = game.public.players[0].supply.food;
+                let pts = game.public.players[0].bonus_points;
+                game.resolve_pending_and_resume(custom_resolution(
+                    ReturningHomeResolution::BuildMinstrelFences {
+                        detail: Detail::Fence {
+                            pastures: vec![vec![2]],
+                        },
+                    },
+                ))
+                .unwrap();
+                assert_eq!(
+                    minstrel_fence_child(game.pending().unwrap()),
+                    Some("minstrel_fence_order")
+                );
+                let before_order = game.save_json().unwrap();
+                assert!(game
+                    .resolve_pending_and_resume(custom_resolution(
+                        ReturningHomeResolution::MinstrelFenceOrder {
+                            first: "A151".into(),
+                        }
+                    ))
+                    .is_err());
+                assert_eq!(game.save_json().unwrap(), before_order);
+                game.resolve_pending_and_resume(custom_resolution(
+                    ReturningHomeResolution::MinstrelFenceOrder {
+                        first: order[0].into(),
+                    },
+                ))
+                .unwrap();
+                for card in order {
+                    let pending = game.pending().unwrap();
+                    assert_eq!(pending.player, 0);
+                    assert!(!game.public.used.contains(&Space::Fencing));
+                    assert_eq!(game.public.players[0].fences.len(), 4);
+                    let (kind, resolution) = if card == "D089" {
+                        (
+                            "minstrel_fence_stable",
+                            ReturningHomeResolution::MinstrelFenceStable {
+                                site: accept.then_some(2),
+                            },
+                        )
+                    } else {
+                        (
+                            "minstrel_fence_exchange",
+                            ReturningHomeResolution::MinstrelFenceExchange { accept },
+                        )
+                    };
+                    assert_eq!(minstrel_fence_child(pending), Some(kind));
+                    let before = game.save_json().unwrap();
+                    let wrong = if card == "D089" {
+                        ReturningHomeResolution::MinstrelFenceStable {
+                            site: Some(usize::MAX),
+                        }
+                    } else {
+                        ReturningHomeResolution::MinstrelFenceStable { site: Some(2) }
+                    };
+                    assert!(game
+                        .resolve_pending_and_resume(custom_resolution(wrong))
+                        .is_err());
+                    assert_eq!(game.save_json().unwrap(), before);
+                    game.resolve_pending_and_resume(custom_resolution(resolution))
+                        .unwrap();
+                }
+                let player = &game.public.players[0];
+                assert_eq!(player.farm[2].stable, accept);
+                assert_eq!(player.supply.wood, wood - if accept { 5 } else { 4 });
+                assert_eq!(player.fences_paid, u32::from(accept));
+                assert_eq!(player.supply.food, food + if accept { 2 } else { 0 });
+                assert_eq!(player.bonus_points, pts + i32::from(accept));
+            }
+        }
+    }
+
+    #[test]
+    fn a151_fencing_accept_decline_and_invalid_replay_through_a152_in_round_two() {
+        use crate::model::{CostSubstitutionPlan, Improvement};
+        let mut game = a151_reach_round_two(RoundCard::Fencing);
+        assert_eq!(
+            game.public.revealed,
+            vec![RoundCard::MajorImprovement, RoundCard::Fencing]
+        );
+        for (space, detail) in [
+            (Space::Forest, Detail::None),
+            (
+                Space::MajorImprovement,
+                Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            ),
+            (Space::ReedBank, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::ClayPit, Detail::None),
+        ] {
+            assert!(game.legal_spaces().contains(&space));
+            if space == Space::Forest {
+                assert_eq!(game.public.active_player, 0);
+                assert_eq!(game.public.accumulations.get(&Space::Forest), Some(&6));
+                assert_eq!(game.public.players[0].supply.wood, 0);
+            }
+            game.apply(Action { space, detail }).unwrap();
+            if space == Space::Forest {
+                assert_eq!(
+                    game.public
+                        .accumulations
+                        .get(&Space::Forest)
+                        .copied()
+                        .unwrap_or(0),
+                    0
+                );
+                assert_eq!(game.public.players[0].supply.wood, 6);
+            }
+        }
+        assert_eq!(game.public.players[0].supply.wood, 6);
+        let last = Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        };
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_minstrel_fence_offer(game.pending().unwrap()));
+        assert!(!game.public.used.contains(&Space::Fencing));
+        assert!(!game.public.space_occupants.contains_key(&Space::Fencing));
+        let saved = game.save_json().unwrap();
+        for take in [true, false] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            let invalid = ReturningHomeResolution::BuildMinstrelFences {
+                detail: Detail::Fence {
+                    pastures: vec![vec![2], vec![2]],
+                },
+            };
+            assert!(branch
+                .resolve_pending_and_resume(custom_resolution(invalid))
+                .is_err());
+            assert_eq!(branch.save_json().unwrap(), saved);
+            let answer = if take {
+                ReturningHomeResolution::BuildMinstrelFences {
+                    detail: Detail::WithCostSubstitution {
+                        detail: Box::new(Detail::Fence {
+                            pastures: vec![vec![2]],
+                        }),
+                        plan: CostSubstitutionPlan::default(),
+                    },
+                }
+            } else {
+                ReturningHomeResolution::Decline
+            };
+            assert!(matches!(
+                branch
+                    .resolve_pending_and_resume(custom_resolution(answer))
+                    .unwrap(),
+                Transition::Paused(_)
+            ));
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            assert_eq!(
+                branch.public.players[0].fences.len(),
+                if take { 4 } else { 0 }
+            );
+            assert_eq!(
+                branch.public.players[0].supply.wood,
+                if take { 2 } else { 6 }
+            );
+            assert_eq!(branch.public.used, game.public.used);
+            assert_eq!(branch.public.space_occupants, game.public.space_occupants);
+            assert_eq!(
+                branch.public.returning_home.placements,
+                game.public.returning_home.placements
+            );
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert_eq!(branch.public.round, 3);
+            let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn minstrel_fencing_uses_typed_mixed_payment_and_fence_result_once() {
+        use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+        use crate::cards::verified_animal_holding_cards;
+        use crate::model::Animal;
+        use crate::model::{
+            CostSubstitutionEntry, CostSubstitutionPlan, CostSubstitutionRule,
+            CostSubstitutionScope,
+        };
+
+        // This contract injects typed payment rules: it is not a play-through
+        // of the D088/A016 cards. The real R2 test above uses wood only.
+        let fixture_definitions = verified_animal_holding_cards()
+            .into_iter()
+            .filter(|def| def.id == "C086")
+            .collect();
+        let mut game = a151_reach_round_two_with(RoundCard::Fencing, fixture_definitions);
+        assert!(game.card_set.definition("A068").is_some());
+        let player = &mut game.public.players[0];
+        player.played_cards.push("A068".into());
+        player.supply.wood = 2;
+        player.supply.clay = 1;
+        player.supply.grain = 1;
+        player.played_cards.push("C086".into());
+        player.card_animal_holdings.push(CardAnimalHolding::new(
+            "C086",
+            SlotKind::Mixed,
+            SlotCapacity::PerGrainInSupply,
+        ));
+        crate::card_animal_hold::place(player, "C086", Animal::Sheep, &game.card_set.definitions)
+            .unwrap();
+        assert_eq!(player.card_animal_holdings[0].animals, [Animal::Sheep]);
+        let vegetable_before = player.supply.vegetable;
+        for (to, cap) in [(Good::Clay, None), (Good::Grain, Some(1))] {
+            player.cost_substitutions.push(CostSubstitutionRule {
+                scope: CostSubstitutionScope::FenceBuilding,
+                material_from: Good::Wood,
+                material_to: to,
+                max_per_action: cap,
+            });
+        }
+        let make = |grain| Detail::WithCostSubstitution {
+            detail: Box::new(Detail::Fence {
+                pastures: vec![vec![2]],
+            }),
+            plan: CostSubstitutionPlan::new(vec![
+                CostSubstitutionEntry {
+                    material_from: Good::Wood,
+                    material_to: Good::Clay,
+                    amount: 1,
+                },
+                CostSubstitutionEntry {
+                    material_from: Good::Wood,
+                    material_to: Good::Grain,
+                    amount: grain,
+                },
+            ]),
+        };
+        let before = game.public.clone();
+        assert!(game.execute_minstrel_fencing(0, &make(2)).is_err());
+        assert_eq!(game.public, before);
+        game.execute_minstrel_fencing(0, &make(1)).unwrap();
+        let effects = minstrel_fence_results(&game, 0, &before.players[0]).unwrap();
+        assert!(matches!(
+            execute_returning_home_queue(
+                &mut game,
+                ReturningHomeStage::ReturningHomeStart,
+                effects
+            )
+            .unwrap(),
+            Transition::Completed
+        ));
+        let player = &game.public.players[0];
+        assert_eq!(
+            (player.supply.wood, player.supply.clay, player.supply.grain),
+            (0, 0, 0)
+        );
+        assert!(player.card_animal_holdings[0].animals.is_empty());
+        assert_eq!(player.animal_count(Animal::Sheep), 0);
+        assert_eq!(player.supply.vegetable, vegetable_before + 1);
+        assert_eq!(game.public.used, before.used);
+        assert_eq!(game.public.space_occupants, before.space_occupants);
+    }
+
+    #[test]
+    fn a151_grain_sow_or_decline_resumes_a152_in_a_real_round_and_replays() {
+        use crate::engine::Plant;
+        use crate::model::{Crop, Improvement};
+        let mut game = a151_reach_round_two(RoundCard::GrainUtilization);
+        for (space, detail) in [
+            (Space::Farmland, Detail::Plow { cell: 1 }),
+            (
+                Space::MajorImprovement,
+                Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                },
+            ),
+            (Space::Forest, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::ClayPit, Detail::None),
+        ] {
+            assert!(game.legal_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        let last = Action {
+            space: Space::TravelingPlayers,
+            detail: Detail::None,
+        };
+        assert!(matches!(
+            game.apply_with_decisions(last).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert!(is_minstrel_grain_offer(game.pending().unwrap()));
+        assert!(!game.public.returning_home.workers_returned);
+        let placements = game.public.returning_home.placements.clone();
+        let used = game.public.used.clone();
+        let occupied = game.public.space_occupants.clone();
+        let saved = game.save_json().unwrap();
+        for take in [true, false] {
+            let mut branch = Game::load_json(&saved).unwrap();
+            let resolution = if take {
+                ReturningHomeResolution::ResolveMinstrelGrain {
+                    plantings: vec![Plant {
+                        cell: 1,
+                        crop: Crop::Grain,
+                        extra: false,
+                    }],
+                    baking: vec![],
+                    addons: MinstrelGrainAddons::default(),
+                }
+            } else {
+                ReturningHomeResolution::Decline
+            };
+            assert!(matches!(
+                branch
+                    .resolve_pending_and_resume(custom_resolution(resolution))
+                    .unwrap(),
+                Transition::Paused(_)
+            ));
+            assert!(is_night_school_offer(branch.pending().unwrap()));
+            assert_eq!(
+                branch.public.players[0].supply.grain,
+                if take { 0 } else { 1 }
+            );
+            assert_eq!(
+                matches!(
+                    branch.public.players[0].farm[1].tile,
+                    Tile::Field {
+                        crop: Some(Crop::Grain),
+                        ..
+                    }
+                ),
+                take,
+            );
+            assert_eq!(branch.public.used, used);
+            assert_eq!(branch.public.space_occupants, occupied);
+            assert_eq!(branch.public.returning_home.placements, placements);
+            branch
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap();
+            assert_eq!(branch.public.round, 3);
+            let replay = Game::load_json(&branch.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn a151_grain_component_preserves_seed_pellets_and_bake_rewards_not_space_use() {
+        use crate::cards::{card_set_for_game, verified_band_a_cards};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Animal, Crop, Improvement};
+
+        let mut set = card_set_for_game(4, true);
+        for id in ["A065", "A126"] {
+            if set.definition(id).is_none() {
+                set.definitions.extend(
+                    verified_band_a_cards()
+                        .into_iter()
+                        .filter(|card| card.id == id),
+                );
+            }
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: true,
+            },
+            set,
+        )
+        .unwrap();
+        let owner = &mut game.public.players[0];
+        owner
+            .played_cards
+            .extend(["A065".into(), "A126".into(), "E057".into()]);
+        owner.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        owner.improvements.push(Improvement::Fireplace2);
+        owner.pet = Some(Animal::Sheep);
+        owner.supply.grain = 1;
+        let before = owner.supply.clone();
+        let plant = Plant {
+            cell: 1,
+            crop: Crop::Grain,
+            extra: false,
+        };
+        let bake = BakeAllocation {
+            improvement: Improvement::Fireplace2,
+            grain: 1,
+        };
+        for (sow, baking) in [(true, false), (false, true), (true, true)] {
+            let mut branch = game.clone();
+            let plants = if sow { vec![plant.clone()] } else { vec![] };
+            let allocations = if baking { vec![bake.clone()] } else { vec![] };
+            branch
+                .execute_minstrel_grain(0, &plants, &allocations, MinstrelGrainAddons::default())
+                .unwrap();
+            let player = &branch.public.players[0];
+            assert_eq!(player.supply.grain, if baking { 0 } else { 1 });
+            assert_eq!(player.supply.food, before.food + if baking { 3 } else { 0 });
+            assert_eq!(player.supply.wood, before.wood);
+            assert_eq!(player.supply.clay, before.clay);
+            assert_eq!(player.supply.reed, before.reed);
+            assert_eq!(player.supply.stone, before.stone);
+            assert_eq!(player.last_sow_payload.is_some(), sow);
+            if let Some(payload) = &player.last_sow_payload {
+                assert_eq!(payload.action_space, None);
+            }
+            assert_eq!(branch.public.workers_placed, game.public.workers_placed);
+            assert_eq!(branch.public.used, game.public.used);
+            assert_eq!(branch.public.space_occupants, game.public.space_occupants);
+        }
+    }
+
+    #[test]
+    fn minstrel_grain_addons_offer_d017_new_field_and_d066_as_only_bake_fuel() {
+        use crate::cards::{card_set_for_game, verified_band_d_cards};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Crop, Improvement};
+
+        let mut set = card_set_for_game(4, true);
+        for id in ["D017", "D066"] {
+            if set.definition(id).is_none() {
+                set.definitions.extend(
+                    verified_band_d_cards()
+                        .into_iter()
+                        .filter(|card| card.id == id),
+                );
+            }
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: true,
+            },
+            set,
+        )
+        .unwrap();
+        let owner = &mut game.public.players[0];
+        owner.played_cards.extend(["D017".into(), "D066".into()]);
+        owner.supply.food = 3;
+        owner.supply.grain = 1;
+        owner.supply.clay = 1;
+        owner.improvements.push(Improvement::Fireplace2);
+
+        // No pre-existing field: D017 creates the field that is then sown.
+        assert!(game.minstrel_d017_sites(0).contains(&1));
+        assert!(game.can_copy_minstrel_grain(0));
+        let mut plow = game.clone();
+        let seed = Plant {
+            cell: 1,
+            crop: Crop::Grain,
+            extra: false,
+        };
+        plow.execute_minstrel_grain(
+            0,
+            &[seed],
+            &[],
+            MinstrelGrainAddons {
+                d017_cell: Some(1),
+                ..MinstrelGrainAddons::default()
+            },
+        )
+        .unwrap();
+        let grower = &plow.public.players[0];
+        assert_eq!(grower.supply.food, 0);
+        assert_eq!(grower.supply.clay, 1);
+        assert_eq!(grower.supply.grain, 0);
+        assert!(matches!(
+            grower.farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                ..
+            }
+        ));
+        assert_eq!(plow.public.used, game.public.used);
+        assert_eq!(plow.public.space_occupants, game.public.space_occupants);
+        assert_eq!(plow.public.workers_placed, game.public.workers_placed);
+
+        // Decline D017 while sowing an existing field; no paid plow takes place.
+        let mut without_plow = game.clone();
+        without_plow.public.players[0].farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        without_plow
+            .execute_minstrel_grain(
+                0,
+                &[Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                &[],
+                MinstrelGrainAddons::default(),
+            )
+            .unwrap();
+        assert_eq!(without_plow.public.players[0].supply.food, 3);
+        assert_eq!(without_plow.public.players[0].fields(), 1);
+
+        // No initial grain: only accepting D066 makes the bake affordable.
+        let mut bake = game.clone();
+        bake.public.players[0].supply.grain = 0;
+        assert!(bake.minstrel_d066_available(0));
+        assert!(bake.can_copy_minstrel_grain(0));
+        let allocation = [BakeAllocation {
+            improvement: Improvement::Fireplace2,
+            grain: 1,
+        }];
+        let mut no_exchange = bake.clone();
+        assert!(no_exchange
+            .execute_minstrel_grain(0, &[], &allocation, MinstrelGrainAddons::default())
+            .is_err());
+        assert_eq!(no_exchange.public, bake.public);
+        bake.execute_minstrel_grain(
+            0,
+            &[],
+            &allocation,
+            MinstrelGrainAddons {
+                d066_exchange: true,
+                ..MinstrelGrainAddons::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(bake.public.players[0].supply.clay, 0);
+        assert_eq!(bake.public.players[0].supply.grain, 0);
+        assert_eq!(bake.public.players[0].supply.food, 5);
+        assert_eq!(bake.public.used, game.public.used);
+        assert_eq!(bake.public.space_occupants, game.public.space_occupants);
+        assert_eq!(bake.public.workers_placed, game.public.workers_placed);
+
+        // The same bake without D066 when ordinary grain can pay is legitimate.
+        let mut bake_without_exchange = game.clone();
+        bake_without_exchange
+            .execute_minstrel_grain(0, &[], &allocation, MinstrelGrainAddons::default())
+            .unwrap();
+        assert_eq!(bake_without_exchange.public.players[0].supply.clay, 1);
+        assert_eq!(bake_without_exchange.public.players[0].supply.food, 5);
+    }
+
+    #[test]
+    fn minstrel_bake_first_can_pay_for_d017_which_sow_first_cannot() {
+        use crate::cards::{card_set_for_game, verified_band_d_cards};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Crop, Improvement};
+
+        let mut set = card_set_for_game(4, true);
+        for id in ["D017", "D066"] {
+            if set.definition(id).is_none() {
+                set.definitions.extend(
+                    verified_band_d_cards()
+                        .into_iter()
+                        .filter(|card| card.id == id),
+                );
+            }
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: true,
+            },
+            set,
+        )
+        .unwrap();
+        let p = &mut game.public.players[0];
+        p.played_cards.extend(["D017".into(), "D066".into()]);
+        p.improvements.push(Improvement::Fireplace2);
+        p.supply.food = 1;
+        p.supply.clay = 1;
+        p.supply.grain = 0;
+        p.supply.vegetable = 1;
+
+        let plants = [Plant {
+            cell: 1,
+            crop: Crop::Vegetable,
+            extra: false,
+        }];
+        let baking = [BakeAllocation {
+            improvement: Improvement::Fireplace2,
+            grain: 1,
+        }];
+        let sow_first = MinstrelGrainAddons {
+            order: MinstrelGrainOrder::SowThenBake,
+            d017_cell: Some(1),
+            d066_exchange: true,
+        };
+        let bake_first = MinstrelGrainAddons {
+            order: MinstrelGrainOrder::BakeThenSow,
+            ..sow_first
+        };
+        let before = game.public.clone();
+        assert!(!game.minstrel_d017_sites(0).contains(&1));
+        assert!(game.minstrel_d017_preview_sites(0).contains(&1));
+        let (sites, _) = game
+            .preview_minstrel_first_step(0, &plants, &baking, bake_first)
+            .unwrap();
+        assert!(sites.contains(&1));
+        assert_eq!(game.public, before);
+        assert!(game
+            .execute_minstrel_grain(0, &plants, &baking, sow_first)
+            .is_err());
+        assert_eq!(game.public, before);
+        game.execute_minstrel_grain(0, &plants, &baking, bake_first)
+            .unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(
+            (
+                p.supply.food,
+                p.supply.clay,
+                p.supply.grain,
+                p.supply.vegetable
+            ),
+            (0, 0, 0, 0)
+        );
+        assert!(matches!(
+            p.farm[1].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                ..
+            }
+        ));
+        assert_eq!(game.public.used, before.used);
+        assert_eq!(game.public.space_occupants, before.space_occupants);
+        assert_eq!(game.public.workers_placed, before.workers_placed);
+    }
+
+    #[test]
+    fn minstrel_real_pending_settles_a105_and_b159_once_and_rolls_back_late_failure() {
+        use crate::cards::{verified_band_a_cards, verified_band_b_cards, verified_band_d_cards};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Crop, Improvement};
+
+        let extra_defs = verified_band_a_cards()
+            .into_iter()
+            .chain(verified_band_b_cards())
+            .chain(verified_band_d_cards())
+            .filter(|card| matches!(card.id.as_str(), "A105" | "B159" | "D017" | "D066"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            extra_defs.len(),
+            4,
+            "use the exact definitions of the four fixture cards"
+        );
+        let mut game = a151_reach_round_two_with(RoundCard::GrainUtilization, extra_defs);
+        for id in ["A105", "B159", "D017", "D066"] {
+            assert!(game.card_set.definition(id).is_some());
+            assert!(game
+                .cards
+                .hands
+                .iter()
+                .all(|hand| !hand.iter().any(|card_id| card_id == id)));
+            let owner = usize::from(id == "B159");
+            game.public.players[owner].played_cards.push(id.into());
+        }
+        game.public.players[0].supply.food = 3;
+        game.public.players[0].supply.clay = 0;
+        game.public.players[0].supply.grain = 1;
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public
+            .improvement_market
+            .retain(|&item| item != Improvement::Fireplace2);
+
+        // A genuine production ReturningHome pending/answer, with a synthetic
+        // board to isolate the two exact field rewards from ordinary setup.
+        game.public
+            .space_occupants
+            .insert(Space::MajorImprovement, 1);
+        let effects = minstrel_effects(&game);
+        assert!(matches!(
+            execute_returning_home_queue(
+                &mut game,
+                ReturningHomeStage::ReturningHomeStart,
+                effects
+            )
+            .unwrap(),
+            Transition::Paused(_)
+        ));
+        let decision = game.pending().unwrap().clone();
+        assert!(is_minstrel_grain_offer(&decision));
+        let before = game.public.clone();
+        let events = game.log.events.clone();
+        let addons = MinstrelGrainAddons {
+            order: MinstrelGrainOrder::SowThenBake,
+            d017_cell: Some(2),
+            d066_exchange: true,
+        };
+        let plant = |cell| Plant {
+            cell,
+            crop: Crop::Grain,
+            extra: false,
+        };
+        let bake = |improvement| BakeAllocation {
+            improvement,
+            grain: 1,
+        };
+        for (cell, oven) in [(14, Improvement::Fireplace2), (2, Improvement::StoneOven)] {
+            let resolution = ReturningHomeResolution::ResolveMinstrelGrain {
+                plantings: vec![plant(cell)],
+                baking: vec![bake(oven)],
+                addons,
+            };
+            assert!(game
+                .resolve_pending_and_resume(custom_resolution(resolution))
+                .is_err());
+            assert_eq!(game.pending(), Some(&decision));
+            assert_eq!(game.public, before);
+            assert_eq!(game.log.events.len(), events.len());
+        }
+
+        assert!(!game.minstrel_d066_available(0));
+        let (_, exchange) = game
+            .preview_minstrel_first_step(0, &[plant(2)], &[bake(Improvement::Fireplace2)], addons)
+            .unwrap();
+        assert!(exchange, "A105 clay makes D066 available after sow");
+        assert_eq!(game.public, before);
+        assert_eq!(game.pending(), Some(&decision));
+
+        let resolution = ReturningHomeResolution::ResolveMinstrelGrain {
+            plantings: vec![plant(2)],
+            baking: vec![bake(Improvement::Fireplace2)],
+            addons,
+        };
+        game.resolve_pending_and_resume(custom_resolution(resolution))
+            .unwrap();
+        let owner = &game.public.players[0];
+        // A105 exactly +1 clay/+1 food, D066 consumes exactly that clay,
+        // D017 -3 food and the fireplace +2, B159 exactly +1 other-seat food.
+        assert_eq!(
+            (owner.supply.clay, owner.supply.food, owner.supply.grain),
+            (0, 3, 0)
+        );
+        assert_eq!(
+            game.public.players[1].supply.food,
+            before.players[1].supply.food + 1
+        );
+        assert!(matches!(
+            owner.farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                ..
+            }
+        ));
+        assert_eq!(game.public.used, before.used);
+        assert_eq!(game.public.space_occupants, before.space_occupants);
+        assert_eq!(game.public.workers_placed, before.workers_placed);
+    }
+
+    #[test]
+    fn minstrel_sow_releases_c086_capacity_after_sow_only_or_bake_then_sow() {
+        use crate::card_animal_hold::{CardAnimalHolding, SlotCapacity, SlotKind};
+        use crate::cards::{card_set_for_game, verified_animal_holding_cards};
+        use crate::engine::{BakeAllocation, Plant};
+        use crate::model::{Animal, Crop, Improvement};
+
+        let mut set = card_set_for_game(4, true);
+        if set.definition("C086").is_none() {
+            set.definitions.extend(
+                verified_animal_holding_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "C086"),
+            );
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: true,
+            },
+            set,
+        )
+        .unwrap();
+        let owner = &mut game.public.players[0];
+        owner.played_cards.push("C086".into());
+        owner.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        owner.improvements.push(Improvement::Fireplace2);
+        owner.supply.grain = 1;
+        owner.card_animal_holdings.push(CardAnimalHolding::new(
+            "C086",
+            SlotKind::Mixed,
+            SlotCapacity::PerGrainInSupply,
+        ));
+        crate::card_animal_hold::place(owner, "C086", Animal::Sheep, &game.card_set.definitions)
+            .unwrap();
+        let plants = [Plant {
+            cell: 1,
+            crop: Crop::Grain,
+            extra: false,
+        }];
+        let mut sow_only = game.clone();
+        sow_only
+            .execute_minstrel_grain(0, &plants, &[], MinstrelGrainAddons::default())
+            .unwrap();
+        assert_eq!(sow_only.public.players[0].supply.grain, 0);
+        assert!(sow_only.public.players[0].card_animal_holdings[0]
+            .animals
+            .is_empty());
+
+        game.public.players[0].supply.grain = 2;
+        let baking = [BakeAllocation {
+            improvement: Improvement::Fireplace2,
+            grain: 1,
+        }];
+        let order = MinstrelGrainAddons {
+            order: MinstrelGrainOrder::BakeThenSow,
+            ..MinstrelGrainAddons::default()
+        };
+        let mut after_first = game.clone();
+        after_first
+            .execute_minstrel_grain(0, &[], &baking, MinstrelGrainAddons::default())
+            .unwrap();
+        assert_eq!(after_first.public.players[0].supply.grain, 1);
+        assert_eq!(
+            after_first.public.players[0].card_animal_holdings[0].animals,
+            [Animal::Sheep]
+        );
+        game.execute_minstrel_grain(0, &plants, &baking, order)
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert!(game.public.players[0].card_animal_holdings[0]
+            .animals
+            .is_empty());
+    }
 
     fn test_game(players: usize) -> Game {
         Game::new(Config {

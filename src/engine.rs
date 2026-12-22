@@ -41,7 +41,8 @@ pub(crate) use improvements::{
     major_improvement_cost_on_space, payable_major_cost, schedule_after_major_improvement,
 };
 use improvements::{
-    buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
+    buy_improvement, buy_improvement_on_space, buy_improvement_on_space_before_bake, can_buy,
+    major_cost_with_cards, PurchaseArgs,
 };
 pub use replay::expected_active_player;
 pub use types::*;
@@ -1086,8 +1087,9 @@ impl Game {
         if self.config.players != 4
             || self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || !(0..self.public.players.len())
+            || (!(0..self.public.players.len())
                 .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
+                && crate::returning_home::minstrel_effects(self).is_empty())
             || self
                 .public
                 .returning_home
@@ -1173,7 +1175,7 @@ impl Game {
     /// A synchronous caller owns its policy; record the plans it chose so
     /// replay need not reconstruct that caller. Project the same decline and
     /// returning-home continuation, without resolving or advancing real work.
-    fn plan_automatic_night_school_decline(
+    fn plan_automatic_returning_home_decline(
         &self,
         pending: &crate::pending::PendingDecision,
         policy: &dyn HarvestDetailPolicy,
@@ -1185,13 +1187,19 @@ impl Game {
         projected.pending = None;
         let payload = serde_json::json!({"action":"decline"});
         crate::returning_home::apply_returning_home_resolution(&mut projected, pending, &payload)?;
-        if !matches!(
-            crate::returning_home::resume_returning_home_continuation(
-                &mut projected,
-                (**cont).clone()
-            )?,
-            Transition::Completed
-        ) {
+        let transition = crate::returning_home::resume_returning_home_continuation(
+            &mut projected,
+            (**cont).clone(),
+        )?;
+        if crate::returning_home::is_minstrel_offer(pending) {
+            // Only the final returning-home answer carries automatic harvest
+            // plans. If A152 is next, calculate plans after its own answer.
+            if matches!(transition, Transition::Paused(_))
+                || projected.pause_at_night_school()?.is_some()
+            {
+                return Ok(crate::returning_home::night_school_decline());
+            }
+        } else if !matches!(transition, Transition::Completed) {
             return Err(
                 "Night-School Student declined before the returning-home queue finished".into(),
             );
@@ -1227,6 +1235,301 @@ impl Game {
             .map(|owner| policy.plan_breeding(&fed.observation(owner).expect("valid player")))
             .collect::<Vec<_>>();
         Ok((feeding, breeding))
+    }
+
+    /// Existing D017 legality, specialized to a copied unconditional Sow.
+    pub(crate) fn minstrel_d017_sites(&self, owner: usize) -> Vec<usize> {
+        self.minstrel_d017_sites_with_budget(owner, false)
+    }
+
+    /// Offer legal geometry even if the owner plans to get the food by
+    /// baking first. The real payment is checked after that bake.
+    pub(crate) fn minstrel_d017_preview_sites(&self, owner: usize) -> Vec<usize> {
+        self.minstrel_d017_sites_with_budget(owner, true)
+    }
+
+    fn minstrel_d017_sites_with_budget(&self, owner: usize, may_gain_food: bool) -> Vec<usize> {
+        let player = &self.public.players[owner];
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::SowDetailed {
+                plantings: vec![Plant {
+                    cell: 0,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                baking: vec![],
+            },
+        };
+        let mut trial = player.clone();
+        if may_gain_food {
+            trial.supply.food = trial.supply.food.max(3);
+        }
+        crate::sow_hooks::collect_before_sow_hooks(&self.card_set, player)
+            .into_iter()
+            .filter(|hook| hook.card_id == "D017" && hook.optional)
+            .find_map(|hook| {
+                let crate::sow_hooks::BeforeSowOutcome::Suspended(pending) =
+                    crate::sow_hooks::evaluate_before_sow_hook(
+                        &hook,
+                        owner,
+                        &action,
+                        &mut trial,
+                        &self.public.card_uses_game,
+                    )
+                    .ok()?
+                else {
+                    return None;
+                };
+                match pending.kind {
+                    crate::pending::PendingKind::PlowFields {
+                        valid_sites,
+                        amount: 1,
+                        cost: Some((Good::Food, 3)),
+                        once_per_game: false,
+                        ..
+                    } => Some(valid_sites),
+                    _ => None,
+                }
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn minstrel_d066_available(&self, owner: usize) -> bool {
+        self.public.players[owner].supply.clay >= 1 && self.minstrel_owns_d066(owner)
+    }
+
+    pub(crate) fn minstrel_owns_d066(&self, owner: usize) -> bool {
+        self.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "D066")
+            && self.card_set.definition("D066").is_some_and(|card| {
+                card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::BeforeBakeOptionalExchange {
+                            pay_good: Good::Clay,
+                            pay_amount: 1,
+                            gain_good: Good::Grain,
+                            gain_amount: 1,
+                        }
+                    )
+                })
+            })
+    }
+
+    /// Does the owner have a sow or bake choice without using a work space?
+    pub(crate) fn can_copy_minstrel_grain(&self, owner: usize) -> bool {
+        let player = &self.public.players[owner];
+        let d017 = self.minstrel_d017_sites(owner);
+        let claims_sow = |cell, crop| {
+            let plantings = vec![Plant {
+                cell,
+                crop,
+                extra: false,
+            }];
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::SowDetailed {
+                    plantings: plantings.clone(),
+                    baking: vec![],
+                },
+            };
+            let mut trial = player.clone();
+            if d017.contains(&cell)
+                && trial.farm[cell].tile == Tile::Empty
+                && (trial.supply.pay(Good::Food, 3).is_err()
+                    || plow_at(&mut trial, cell, true).is_err())
+            {
+                return false;
+            }
+            crate::sow_hooks::apply_before_sow_gains(&self.card_set, &mut trial, &action).is_ok()
+                && sow(&mut trial, &plantings).is_ok()
+        };
+        if (0..FARM_CELLS)
+            .any(|cell| claims_sow(cell, Crop::Grain) || claims_sow(cell, Crop::Vegetable))
+            || can_bake(player)
+        {
+            return true;
+        }
+        if self.minstrel_d066_available(owner) {
+            let mut trial = player.clone();
+            if trial.supply.grain == 0 {
+                trial.supply.grain = 1;
+            }
+            if can_bake(&trial) {
+                return true;
+            }
+        }
+        if !self.can_unlock_bake_before_work(owner) {
+            return false;
+        }
+        let mut projected = self.search_clone();
+        projected.apply_before_bake_gains_for(owner).is_ok()
+            && can_bake(&projected.public.players[owner])
+    }
+
+    /// Copy the underlying effects, not `execute_work` and its worker/space
+    /// aftermath. A rejected choice never commits even its first step.
+    pub(crate) fn execute_minstrel_grain(
+        &mut self,
+        owner: usize,
+        plantings: &[Plant],
+        baking: &[BakeAllocation],
+        addons: crate::returning_home::MinstrelGrainAddons,
+    ) -> Result<()> {
+        use crate::returning_home::MinstrelGrainOrder;
+        if plantings.is_empty() && baking.is_empty() {
+            return Err("Minstrel must sow, bake, or decline".into());
+        }
+        if (plantings.is_empty() && addons.d017_cell.is_some())
+            || (baking.is_empty() && addons.d066_exchange)
+        {
+            return Err("Minstrel optional effects require their associated sow or bake".into());
+        }
+
+        let mut trial = self.clone();
+        match addons.order {
+            MinstrelGrainOrder::SowThenBake => {
+                trial.minstrel_sow(owner, plantings, addons.d017_cell)?;
+                trial.minstrel_bake(owner, baking, addons.d066_exchange)?;
+            }
+            MinstrelGrainOrder::BakeThenSow => {
+                trial.minstrel_bake(owner, baking, addons.d066_exchange)?;
+                trial.minstrel_sow(owner, plantings, addons.d017_cell)?;
+            }
+        }
+        *self = trial;
+        Ok(())
+    }
+
+    /// Quote only the second step's two optional cards; discard the first
+    /// step's clone, leaving all real execution for the final typed answer.
+    pub(crate) fn preview_minstrel_first_step(
+        &self,
+        owner: usize,
+        plantings: &[Plant],
+        baking: &[BakeAllocation],
+        addons: crate::returning_home::MinstrelGrainAddons,
+    ) -> Result<(Vec<usize>, bool)> {
+        use crate::returning_home::MinstrelGrainOrder;
+        let mut trial = self.clone();
+        trial.pending = None;
+        match addons.order {
+            MinstrelGrainOrder::SowThenBake if !plantings.is_empty() => {
+                trial.minstrel_sow(owner, plantings, addons.d017_cell)?;
+                Ok((vec![], trial.minstrel_d066_available(owner)))
+            }
+            MinstrelGrainOrder::BakeThenSow if !baking.is_empty() => {
+                trial.minstrel_bake(owner, baking, addons.d066_exchange)?;
+                Ok((trial.minstrel_d017_sites(owner), false))
+            }
+            _ => Err("choose the first Minstrel effect before previewing the second".into()),
+        }
+    }
+
+    fn minstrel_sow(
+        &mut self,
+        owner: usize,
+        plantings: &[Plant],
+        d017_cell: Option<usize>,
+    ) -> Result<()> {
+        if plantings.is_empty() {
+            return Ok(());
+        }
+        if let Some(cell) = d017_cell {
+            if !self.minstrel_d017_sites(owner).contains(&cell) {
+                return Err("D017 must plow a legal site before an actual sow".into());
+            }
+            let previous = self.public.players[owner].clone();
+            let player = &mut self.public.players[owner];
+            player.supply.pay(Good::Food, 3)?;
+            plow_at(player, cell, true)?;
+            crate::field_sow_occ_ops::settle_field_gains(
+                &self.card_set,
+                &mut self.public.players,
+                &previous,
+                self.public.round,
+                crate::field_sow_occ_ops::FieldGainSource::CardPlow,
+                &[cell],
+            )?;
+        }
+
+        let player = &mut self.public.players[owner];
+        // This temporary Action supplies the unconditional-sow predicate
+        // to A065. It is never submitted as work.
+        let input = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::SowDetailed {
+                plantings: plantings.to_vec(),
+                baking: vec![],
+            },
+        };
+        crate::sow_hooks::apply_before_sow_gains(&self.card_set, player, &input)?;
+        sow(player, plantings)?;
+        let payload =
+            crate::sow_hooks::SowPayload::from_plantings(player, None, true, plantings, &[]);
+        self.dispatch_after_sow_with_payload(owner, payload)?;
+        if self.pending.is_some() {
+            return Err("nested Minstrel sow choice requires a continuation".into());
+        }
+        // Grain spent sowing can shrink C086 even when there is no later
+        // bake. Preview and settlement share this exact capacity boundary.
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[owner],
+            &self.card_set.definitions,
+        );
+        Ok(())
+    }
+
+    fn pay_minstrel_d066_exchange(player: &mut Player) -> Result<()> {
+        let grain = player.supply.grain.checked_add(1).ok_or("grain overflow")?;
+        player.supply.pay(Good::Clay, 1)?;
+        player.supply.grain = grain;
+        Ok(())
+    }
+
+    fn minstrel_bake(
+        &mut self,
+        owner: usize,
+        baking: &[BakeAllocation],
+        d066_exchange: bool,
+    ) -> Result<()> {
+        if baking.is_empty() {
+            return Ok(());
+        }
+        if d066_exchange {
+            if !self.minstrel_d066_available(owner) {
+                return Err("D066 needs clay and an actual bake".into());
+            }
+            Self::pay_minstrel_d066_exchange(&mut self.public.players[owner])?;
+        }
+        self.apply_before_bake_gains_for(owner)?;
+        bake_allocated(&mut self.public.players[owner], baking)?;
+        let reaction = crate::card_events::dispatch_after_bake_bread(
+            &self.card_set,
+            owner,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        if matches!(reaction, Transition::Paused(_)) || self.pending.is_some() {
+            return Err("nested Minstrel bake choice requires a continuation".into());
+        }
+        crate::card_animal_hold::enforce_capacity(
+            &mut self.public.players[owner],
+            &self.card_set.definitions,
+        );
+        Ok(())
     }
 
     /// Finish the end of the round after the returning-home answer.
@@ -1265,14 +1568,20 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
-                crate::returning_home::night_school_effects(self)
-            } else {
-                crate::returning_home::scheduled_gains(self, stage)
-            };
+            let mut effects =
+                if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+                    crate::returning_home::night_school_effects(self)
+                } else {
+                    crate::returning_home::scheduled_gains(self, stage)
+                };
+            if allow_night_school && stage == ReturningHomeStage::ReturningHomeStart {
+                effects.extend(crate::returning_home::minstrel_effects(self));
+            }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school && crate::returning_home::is_night_school_offer(&pending) {
+                if allow_night_school
+                    && crate::returning_home::is_live_returning_home_offer(&pending)
+                {
                     return Ok(());
                 }
                 return Err(format!(
@@ -1820,8 +2129,41 @@ impl Game {
         self.fence_hints_for(Space::Fencing)
     }
 
+    // The Minstrel copies the construction, not any discount tied to using a board space.
+    pub(crate) fn minstrel_fence_hints(&self, owner: usize) -> crate::hints::FenceHints {
+        Self::fence_hints_for_player(&self.public.players[owner])
+    }
+
+    pub(crate) fn can_copy_minstrel_fencing(&self, owner: usize) -> bool {
+        can_fence(&self.public.players[owner])
+    }
+
+    pub(crate) fn execute_minstrel_fencing(&mut self, owner: usize, detail: &Detail) -> Result<()> {
+        if !self.can_copy_minstrel_fencing(owner) {
+            return Err("Minstrel Fencing is not supported for this position".into());
+        }
+        let (detail, plan) = match detail {
+            Detail::WithCostSubstitution { detail, plan } => (detail.as_ref(), Some(plan)),
+            detail => (detail, None),
+        };
+        let mut next = self.clone();
+        let player = &mut next.public.players[owner];
+        match detail {
+            Detail::Fence { pastures } => build_pastures_with_plan(player, pastures, None, plan)?,
+            Detail::FenceDetailed {
+                pastures,
+                occupancy,
+            } => build_pastures_with_plan(player, pastures, Some(occupancy), plan)?,
+            _ => return Err("pasture details required".into()),
+        }
+        // Grain paid for a fence can shrink C086 before any fence result runs.
+        crate::card_animal_hold::enforce_capacity(player, &next.card_set.definitions);
+        *self = next;
+        Ok(())
+    }
+
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
-        use crate::hints::{FenceHints, FenceProposal};
+        use crate::hints::FenceHints;
         let owner = &self.public.players[self.public.active_player];
         let payer =
             checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
@@ -1835,7 +2177,11 @@ impl Game {
                 proposals: Vec::new(),
             };
         };
-        let p = payer.as_ref();
+        Self::fence_hints_for_player(payer.as_ref())
+    }
+
+    fn fence_hints_for_player(p: &Player) -> crate::hints::FenceHints {
+        use crate::hints::{FenceHints, FenceProposal};
         let free = p.free_fence_wood;
         let budget = p.fence_material_budget();
         let remaining = 15usize.saturating_sub(p.fence_budget_used());
@@ -2326,15 +2672,15 @@ impl Game {
                 return Ok(step);
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
-                && (crate::returning_home::is_night_school_offer(pending)
+                && (crate::returning_home::is_live_returning_home_offer(pending)
                     || pending.asset_value_options().is_some())
             {
                 return Ok(step);
             }
-            let default = if crate::returning_home::is_night_school_offer(pending)
+            let default = if crate::returning_home::is_live_returning_home_offer(pending)
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
-                self.plan_automatic_night_school_decline(pending, policy)?
+                self.plan_automatic_returning_home_decline(pending, policy)?
             } else {
                 pending.headless_default_resolution().ok_or(
                     "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",

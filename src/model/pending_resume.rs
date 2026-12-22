@@ -448,6 +448,7 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                let minstrel = crate::returning_home::is_minstrel_offer(&pending);
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -527,9 +528,89 @@ impl Game {
                             return Ok(Transition::Paused(Box::new(child)));
                         }
                     }
+                    let mut cont = *cont;
+                    if crate::returning_home::is_minstrel_fence_offer(&pending)
+                        && answer
+                            .is_some_and(|payload| payload["action"] == "build_minstrel_fences")
+                    {
+                        let effects = crate::returning_home::minstrel_fence_results(
+                            self,
+                            pending.player,
+                            &state_snapshot.public.players[pending.player],
+                        )?;
+                        cont.pending_effects.splice(0..0, effects);
+                    } else if crate::returning_home::is_minstrel_improvement_offer(&pending) {
+                        if let Some(payload) =
+                            answer.filter(|payload| payload["action"] == "buy_minstrel_improvement")
+                        {
+                            let before = &state_snapshot.public.players[pending.player];
+                            if let Some(effect) = crate::returning_home::minstrel_furrows_followup(
+                                self,
+                                pending.player,
+                                before,
+                            )? {
+                                // Finish D003's own sow/left handoff before
+                                // offering the owned E018 reaction.
+                                cont.pending_effects.insert(0, effect);
+                            } else {
+                                let detail = serde_json::from_value(payload["detail"].clone())
+                                    .map_err(|err| err.to_string())?;
+                                if let Some(effect) =
+                                    crate::returning_home::minstrel_seed_almanac_followup(
+                                        self,
+                                        pending.player,
+                                        before,
+                                        &detail,
+                                    )
+                                {
+                                    cont.pending_effects.insert(0, effect);
+                                }
+                            }
+                        }
+                    } else if crate::returning_home::is_minstrel_furrows_offer(&pending) {
+                        let detail = crate::engine::Detail::PlayMinor {
+                            card_id: "D003".into(),
+                        };
+                        if let Some(effect) = crate::returning_home::minstrel_seed_almanac_followup(
+                            self,
+                            pending.player,
+                            &state_snapshot.public.players[pending.player],
+                            &detail,
+                        ) {
+                            cont.pending_effects.insert(0, effect);
+                        }
+                    } else if crate::returning_home::minstrel_fence_child(&pending)
+                        == Some("minstrel_fence_order")
+                    {
+                        crate::returning_home::reorder_minstrel_fence_suffix(
+                            &pending,
+                            answer.ok_or("fence order needs an answer")?,
+                            &mut cont.pending_effects,
+                        )?;
+                    }
                     let transition =
-                        crate::returning_home::resume_returning_home_continuation(self, *cont)?;
-                    if (night_school || paper_maker || follow_up)
+                        crate::returning_home::resume_returning_home_continuation(self, cont)?;
+                    if minstrel {
+                        // If a returning-home choice follows, retain the caller's
+                        // manual harvest intent on the actual recorded continuation.
+                        let next = match transition {
+                            Transition::Completed => self.pause_at_night_school()?,
+                            Transition::Paused(ref next) => Some(Transition::Paused(next.clone())),
+                        };
+                        if let Some(next) = next {
+                            if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
+                                let pending = self
+                                    .pending
+                                    .as_mut()
+                                    .ok_or("missing returning-home continuation")?;
+                                pending.context["night_school_manual"] =
+                                    serde_json::Value::Bool(true);
+                                return Ok(Transition::Paused(Box::new(pending.clone())));
+                            }
+                            return Ok(next);
+                        }
+                    }
+                    if (night_school || minstrel || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
@@ -538,7 +619,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !night_school
+                            if !(night_school || minstrel)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -1701,6 +1782,12 @@ impl Game {
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         self.apply_pending_resolution(pending, resolution)?;
         self.dispatch_room_build_rewards(pending.player, &previous.public.players[pending.player])?;
+        if crate::returning_home::is_minstrel_grain_offer(pending) {
+            // D017 settles the field delta immediately inside its sow step
+            // so a later D066 choice can use A105 clay. Do not settle again
+            // at the generic Custom resolution boundary.
+            return Ok(());
+        }
         let mut chosen = Vec::new();
         let source = match (&pending.kind, resolution) {
             (

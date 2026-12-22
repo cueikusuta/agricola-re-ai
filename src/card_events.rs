@@ -1367,3 +1367,98 @@ mod b041_hauberg_scenario_tests;
 // Rooms path (A149).
 #[cfg(test)]
 mod other_player_stone_construction_tests;
+
+pub(crate) use dispatch::dispatch_play_with_origin;
+
+// Result-only dispatch for the Minstrel's non-occupying construction. The
+// historical result predicates use the WorkerPlaced site discriminator, but
+// cannot dispatch space-use effects: only explicitly selected fence deltas run.
+pub(crate) fn is_minstrel_fence_result(effect: &CardEffect) -> bool {
+    matches!(
+        effect,
+        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
+            | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
+            | CardEffect::AfterFenceNewPastureGain { .. }
+            | CardEffect::AfterFenceBuildStable { .. }
+            | CardEffect::AfterFenceBuildExchange { .. }
+    )
+}
+
+pub(crate) fn dispatch_minstrel_fence_result(
+    game: &mut crate::model::Game,
+    owner: usize,
+    previous: &Player,
+    card_id: &str,
+    effect_index: usize,
+) -> Result<Option<PendingDecision>, String> {
+    let Some(effect) = game
+        .card_set
+        .definition(card_id)
+        .and_then(|card| card.effects.get(effect_index))
+        .filter(|effect| is_minstrel_fence_result(effect))
+        .cloned()
+    else {
+        return Err("unknown Minstrel fence result".into());
+    };
+    let all_players = game.public.players.clone();
+    let trigger = PhaseTriggerData {
+        // The legacy D089/A034 payload stores a display label for the
+        // source. No generic worker/space dispatch or occupation occurs.
+        space: Some(Space::Fencing),
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: game.public.used.clone(),
+        site: EventKind::WorkerPlaced,
+        event_kind: EventKind::WorkerPlaced,
+        revealed_round_cards: game.public.revealed.clone(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        worker_gain: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    let mut pending = None;
+    let mut ctx = DispatchContext {
+        card_set: &game.card_set,
+        player: &mut game.public.players[owner],
+        card_accumulations: &mut game.public.card_accumulations,
+        cards: &mut game.cards,
+        improvement_market: &mut game.public.improvement_market,
+        delayed_well: &mut game.delayed_well,
+        round: game.public.round,
+        start_player: game.public.start_player,
+        used_spaces: &game.public.used,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget: &mut game.event_budget,
+        card_uses: &mut game.public.card_uses,
+        card_uses_game: &mut game.public.card_uses_game,
+        card_use_limits: &game.card_use_limits,
+        pending: &mut pending,
+        actor: owner,
+        card_owner: owner,
+        beneficiary: owner,
+        pause_permitted: true,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    if !conditions::effect_condition_holds(&effect, &trigger, &ctx, card_id, all_players.len()) {
+        return Ok(None);
+    }
+    match resolve_effect(
+        &mut ctx,
+        owner,
+        card_id,
+        &effect,
+        &trigger,
+        all_players.len(),
+        &all_players,
+        ResolutionRoute::PhaseScan,
+    )? {
+        EffectResult::Resolved => Ok(None),
+        EffectResult::Pending(offer) => Ok(Some(*offer)),
+        EffectResult::Replaced => Err("unexpected replacement in Minstrel fence result".into()),
+    }
+}
