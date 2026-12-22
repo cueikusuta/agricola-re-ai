@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 564,
-    "default_registry_cards": 553,
-    "code_definitions": 566,
+    "code_cards": 565,
+    "default_registry_cards": 554,
+    "code_definitions": 567,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 533,
+    "cards_with_findings": 534,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 520,
+    "cards_with_informational_findings_only": 521,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -18,14 +18,14 @@
       "effect-hook-differs-from-spec": 206,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
-      "effect-wired-outside-definition": 2,
+      "effect-wired-outside-definition": 3,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 512,
+      "preliminary-says-unimplemented": 513,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -102,6 +102,7 @@
       "A069",
       "A070",
       "A071",
+      "A073",
       "A074",
       "A076",
       "A077",
@@ -528,6 +529,7 @@
       "E107",
       "E110",
       "E111",
+      "E112",
       "E113",
       "E114",
       "E115",
@@ -4725,6 +4727,61 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/a071.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A073",
+      "name_ja": "農業用肥料",
+      "name_en": "Agricultural Fertilizers",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a073"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a073.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -31855,6 +31912,54 @@
       }
     },
     {
+      "card_id": "E112",
+      "name_ja": "穀物泥棒",
+      "name_en": "Grain Thief",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E113",
       "name_ja": "教母",
       "name_en": "Godmother",
@@ -33260,6 +33365,7 @@
       "per_card_a061",
       "per_card_a070",
       "per_card_a071",
+      "per_card_a073",
       "per_card_a074",
       "per_card_a099",
       "per_card_b014",
