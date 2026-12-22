@@ -3599,6 +3599,87 @@ impl Game {
                 self.public = next_public;
                 Ok(())
             }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the printed "may" changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("B028 decision names an invalid player")?;
+                // Tamper/stale re-checks: the owner's own card must still be
+                // in play and the trigger must be the printed Forest
+                // accumulation space (the definition's `spaces` list).
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("B028 forestry-studies owner no longer holds the card".into());
+                }
+                if *trigger_space != Space::Forest {
+                    return Err(
+                        "B028 forestry-studies trigger is not the Forest accumulation space".into(),
+                    );
+                }
+                // Split the accepted answer into the canonical occupation
+                // inputs (`validate_resolution` already refused anything
+                // else).
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("B028 resolution must be an occupation-play detail".into()),
+                };
+                // The `apply_d019` equivalent body: every step executes
+                // against a snapshot and commits only when all steps
+                // succeeded — a rejected occupation play never keeps the
+                // wood return, and a failed wood payment never plays the
+                // occupation. The wood lands in `space_extra_goods`
+                // (Issue #794), collected by the next visitor of the trigger
+                // space; the occupation goes through the canonical play
+                // helper at fee 0 (the printed 「職業コストなし」).
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.public.players[player_idx].supply.pay(Good::Wood, 2)?;
+                    crate::accum_hetero_ops::place_good_on_space(
+                        &mut self.public,
+                        self.config.players,
+                        *trigger_space,
+                        Good::Wood,
+                        2,
+                        crate::accum_hetero_ops::ItemSource::PlayerSupply(player_idx),
+                    )?;
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        0,
+                        None,
+                        None,
+                    )?;
+                    // Night-School Student precedent: a nested decision the
+                    // B028 play chain raised is not supported here; the
+                    // caller's snapshot rollback makes the refusal atomic.
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the B028 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

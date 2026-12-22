@@ -237,6 +237,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // B028 林学教育: the wood return and the granted free
+                // occupation play follow the worker placement on the used
+                // Forest accumulation space.
+                crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1365,6 +1371,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
                             ..
                         } => 1,
+                        // B028 林学教育: the printed return is exactly 2 wood.
+                        crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

@@ -810,6 +810,12 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                                     (horizon * 5).saturating_sub(card_good_value(Good::Stone))
                                 }
+                                // B028 林学教育: a granted free occupation
+                                // play after the Forest, net of the 2 wood
+                                // returned onto the space.
+                                CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
+                                    (horizon * 5).saturating_sub(2 * card_good_value(Good::Wood))
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
