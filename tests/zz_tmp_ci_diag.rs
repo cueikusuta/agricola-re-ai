@@ -4,30 +4,39 @@
 use std::io::Write;
 use std::process::Command;
 
-/// Emit one annotation through every route; the title says which one arrived.
 fn annotate(title: &str, text: &str) {
-    let body: String = text.chars().take(30_000).collect();
+    let body: String = text.chars().take(40_000).collect();
     let body = body
         .replace('%', "%25")
         .replace('\r', "%0D")
         .replace('\n', "%0A");
-    println!("\n::error title={title}-stdout::{body}");
-    let mut pid = std::os::unix::process::parent_id().to_string();
-    // nextest, then its ancestors up to the step shell.
-    for depth in 0..4 {
-        let line = format!("\n::error title={title}-up{depth}::{body}\n");
-        let path = format!("/proc/{pid}/fd/1");
-        match std::fs::OpenOptions::new().append(true).open(&path) {
-            Ok(mut out) => match out.write_all(line.as_bytes()) {
-                Ok(()) => println!("wrote {path}"),
-                Err(e) => println!("write {path}: {e}"),
-            },
-            Err(e) => println!("open {path}: {e}"),
+    let mut out = std::io::stdout();
+    let _ = writeln!(out, "\n::error title={title}::{body}");
+}
+
+/// Every test executable cargo left under the profile directory.
+fn test_binaries(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if path.is_dir() {
+            if name != "incremental" && name != ".fingerprint" {
+                test_binaries(&path, found);
+            }
+            continue;
         }
-        let status = std::fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
-        match status.lines().find_map(|l| l.strip_prefix("PPid:")) {
-            Some(next) => pid = next.trim().to_string(),
-            None => break,
+        let hashed = name.rsplit_once('-').is_some_and(|(_, hash)| {
+            hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit())
+        });
+        let executable = entry
+            .metadata()
+            .is_ok_and(|m| m.permissions().mode() & 0o111 != 0);
+        if hashed && executable && !name.starts_with("build") {
+            found.push(path);
         }
     }
 }
@@ -38,12 +47,16 @@ fn zz_tmp_ci_diag() {
         return;
     }
     let me = std::env::current_exe().unwrap();
-    let mut report = String::new();
+    let profile = std::path::Path::new(env!("CARGO_BIN_EXE_agricola-re-ai"))
+        .parent()
+        .unwrap();
+    let mut binaries = Vec::new();
+    test_binaries(profile, &mut binaries);
+    let mut report = format!("me={} found={}\n", me.display(), binaries.len());
     let mut ran = 0;
-    for entry in std::fs::read_dir(me.parent().unwrap()).unwrap() {
-        let path = entry.unwrap().path();
+    for path in binaries {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if path == me || path.extension().is_some() || !path.is_file() {
+        if path.file_name() == me.file_name() {
             continue;
         }
         let out = match Command::new(&path).env("TMP_CI_DIAG_CHILD", "1").output() {
