@@ -226,6 +226,14 @@ PREREQ = {
         }
     ],
     "B006": [cond("occupation_count", n=1)],
+    # B018 草地鍬: 条件「職業2とストックに建設資材1」 (base ledger
+    # `prerequisite` column and the referenced BGA wiki page ?p=3239).
+    # 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone
+    # combined count); that combined count has no dedicated predicate yet,
+    # so the half stays raw_text like D022's own prerequisite.
+    "B018": [cond("occupation_count", n=2),
+             cond("raw_text",
+                  text="ストックに建設資材1: 木材・レンガ・葦・石の合計が1以上（D022 労働許可証と同じ読み）")],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
     "B073": [cond("occupation_count", n=3)],
@@ -6234,7 +6242,11 @@ CARDS = {
                    cond=[cond("round_space_has_marker", kind="field_tile")],
                    freq="every_round", dur="permanent", order=1),
         ],
-        "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start.",
+        "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start. "
+                 "Prerequisites 職業2 and ストックに建設資材1 come from the ledger prerequisite column and "
+                 "agricola.cloudfree.jp ?p=3239 (the same page the bga references cite); 建設資材 follows the "
+                 "D022 労働許可証 reading (wood/clay/reed/stone combined count). Implemented 2026-12 in "
+                 "src/cards/per_card/b018.rs; implementation_status stays in lockstep with the base ledger row.",
         "tests": [
             case("B018-normal", {"round": 3, "building_resources": 2}, {"play": "B018"},
                  {"marked_round": 5}),

@@ -121,6 +121,10 @@ pub struct RoundPlacementHistory {
     /// Workers currently hosted on played cards (e.g. D103) this round.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_hosted_workers: Vec<CardHostedWorker>,
+    /// Seat whose placement explicitly kept its work turn open (B094).
+    /// Lives in public state so search positions retain the same action window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) retained_work_turn_for: Option<usize>,
 }
 
 impl RoundPlacementHistory {
@@ -131,6 +135,7 @@ impl RoundPlacementHistory {
         self.records.is_empty()
             && self.blocked_after_retrieval.is_empty()
             && self.card_hosted_workers.is_empty()
+            && self.retained_work_turn_for.is_none()
     }
 
     /// Clears all per-round tracking data at a round boundary.
@@ -138,10 +143,12 @@ impl RoundPlacementHistory {
         self.records.clear();
         self.blocked_after_retrieval.clear();
         self.card_hosted_workers.clear();
+        self.retained_work_turn_for = None;
     }
 
     /// Appends a new chronological worker placement for `player` on `space`.
     pub fn record_placement(&mut self, player: usize, space: Space) -> &WorkerPlacementRecord {
+        self.retained_work_turn_for = None;
         let player_ordinal = self.player_placement_count(player).saturating_add(1);
         let turn_seq = u16::try_from(self.records.len()).unwrap_or(u16::MAX);
         self.records.push(WorkerPlacementRecord {
