@@ -7393,16 +7393,23 @@ impl Game {
                 targets,
                 allow_batch_quantity,
             } => {
-                let qty = match payload {
-                    AnytimePayload::Simple => 1,
+                // The payload from legal_anytime_actions is PlaceOnFutureRoundSpacesAnimalCost { animal }
+                let (animal, qty) = match payload {
+                    AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal } => (*animal, 1),
+                    AnytimePayload::Simple => {
+                        // Should not happen - legal_anytime_actions always creates animal-specific payloads
+                        return Err("expected PlaceOnFutureRoundSpacesAnimalCost payload".into());
+                    }
                     AnytimePayload::Quantity(q) => {
+                        // Should not happen for this variant - quantity is always 1 per animal
                         if *q == 0 {
                             return Err("placement quantity must be positive".into());
                         }
                         if *q > 1 && !allow_batch_quantity {
                             return Err("batch placement not allowed for this card".into());
                         }
-                        *q
+                        // We still need to know which animal - but Quantity payload doesn't carry it
+                        return Err("unsupported Quantity payload for anytime round-space placement with animal cost".into());
                     }
                     _ => return Err("unsupported payload for anytime round-space placement with animal cost".into()),
                 };
@@ -7415,11 +7422,6 @@ impl Game {
                 if rounds.is_empty() {
                     return Err("no remaining future round spaces to place on".into());
                 }
-                // Extract the chosen animal from the payload
-                let animal = match payload {
-                    AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal } => *animal,
-                    _ => return Err("expected PlaceOnFutureRoundSpacesAnimalCost payload".into()),
-                };
                 // Verify the animal is in the allowed choices
                 if !animal_choices.contains(&animal) {
                     return Err("chosen animal not in allowed choices".into());

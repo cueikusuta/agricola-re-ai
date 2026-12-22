@@ -6,7 +6,7 @@ use agricola_re_ai::cards::{
 use agricola_re_ai::engine::{
     ActionWindow, AnytimePayload, Detail, FreeAction, MAX_FREE_ACTIONS_PER_TURN,
 };
-use agricola_re_ai::model::{Config, Game, Good, House, Improvement, RoundSpacePayload, Animal, Pasture};
+use agricola_re_ai::model::{Animal, Config, Game, Good, House, Improvement, RoundSpacePayload};
 use agricola_re_ai::pending::Transition;
 
 fn make_card(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
@@ -548,28 +548,16 @@ fn v10_future_round_space_placement_animal_cost_b157_pattern() {
     let mut game = game_with_cards(11, 2, vec![b157_style_card()]);
     let p = game.public.active_player;
     give_played_card(&mut game, p, "V10_B157");
-    // Give the player 1 sheep, 1 boar, 1 cattle
-    game.public.players[p].pastures.push(Pasture {
-        id: 0,
-        animal: Some(Animal::Sheep),
-        quantity: 1,
-        stable: false,
-        trough: false,
-    });
-    game.public.players[p].pastures.push(Pasture {
-        id: 1,
-        animal: Some(Animal::Boar),
-        quantity: 1,
-        stable: false,
-        trough: false,
-    });
-    game.public.players[p].pastures.push(Pasture {
-        id: 2,
-        animal: Some(Animal::Cattle),
-        quantity: 1,
-        stable: false,
-        trough: false,
-    });
+    // Give the player 1 sheep, 1 boar, 1 cattle using stables (simpler than pastures)
+    // Stable at cell 1 (adjacent to room at cell 0)
+    game.public.players[p].farm[1].stable = true;
+    game.public.players[p].farm[1].stable_animal = Some(Animal::Sheep);
+    // Stable at cell 6 (adjacent to room at cell 5)
+    game.public.players[p].farm[6].stable = true;
+    game.public.players[p].farm[6].stable_animal = Some(Animal::Boar);
+    // Stable at cell 11
+    game.public.players[p].farm[11].stable = true;
+    game.public.players[p].farm[11].stable_animal = Some(Animal::Cattle);
 
     // In round 1, offsets [3, 5, 7] place on rounds 4, 6, 8
     let legal = game.legal_anytime_actions(p);
