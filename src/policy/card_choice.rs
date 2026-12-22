@@ -811,6 +811,13 @@ fn card_priority(
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.
                                 CardEffect::GrantActionAfterSpace { .. } => horizon * 5,
+                                // A073 農業用肥料: a granted Sow action after
+                                // an action that converted enough unused
+                                // farmyard spaces, valued like the sibling
+                                // granted actions.
+                                CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+                                    horizon * 5
+                                }
                                 // E015 釘入れかご: a granted Build Fences
                                 // action after a wood space, net of the 1
                                 // stone paid onto the space.
