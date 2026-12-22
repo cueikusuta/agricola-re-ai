@@ -744,7 +744,7 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
         }
-        let count_independent: [Vec<CardDefinition>; 21] = [
+        let count_independent: [Vec<CardDefinition>; 22] = [
             verified_immediate_resource_cards(),
             verified_round_and_harvest_cards(),
             verified_passive_cards(),
@@ -779,6 +779,10 @@ mod p1_2_repro_tests {
             verified_band_c_counter_cards(),
             verified_band_d_counter_cards(),
             verified_band_e_counter_cards(),
+            // Per-card definitions from src/cards/per_card/ (Issue #2772) —
+            // mirrors build_default_registry's independent_cards collection,
+            // so migrated cards keep their raw-definition parity coverage.
+            all_per_card_definitions(),
         ];
         for cards in count_independent {
             for players in [2usize, 3, 4] {
