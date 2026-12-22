@@ -2,31 +2,31 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 557,
-    "default_registry_cards": 545,
-    "code_definitions": 559,
+    "code_cards": 560,
+    "default_registry_cards": 549,
+    "code_definitions": 562,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 526,
+    "cards_with_findings": 529,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 513,
+    "cards_with_informational_findings_only": 516,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 201,
+      "effect-hook-differs-from-spec": 202,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 12,
+      "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 505,
-      "spec-cost-not-comparable": 12,
+      "preliminary-says-unimplemented": 508,
+      "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -560,7 +560,6 @@
       "C117",
       "C132",
       "D009",
-      "D036",
       "E016",
       "E033",
       "E036",
@@ -23246,7 +23245,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "end_scoring"
+        "end_scoring",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -23261,28 +23261,30 @@
         3,
         4
       ],
-      "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [
-        "new_mechanism_card_definitions"
+      "requirements": [
+        "AnimalCountLess"
       ],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d036"
+      ],
+      "implemented": true,
       "files": [
-        "src/cards/mod.rs"
+        "src/cards/per_card/D036.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -33066,6 +33068,7 @@
       "per_card_b044",
       "per_card_b046",
       "per_card_d009",
+      "per_card_d036",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
