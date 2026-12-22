@@ -1,60 +1,102 @@
 {
-  "schema_version": 1,
-  "card_id": "B035",
-  "identity": {
-    "kind": "minor_improvement",
-    "name_ja": "装蹄刀",
-    "name_en": "Hook Knife"
+ "schema_version": 1,
+ "card_id": "B035",
+ "identity": {
+  "kind": "minor_improvement",
+  "name_ja": "装蹄刀",
+  "name_en": "Hook Knife"
+ },
+ "bga": {
+  "listed": "yes",
+  "playable": "yes",
+  "ban_status": "none",
+  "base_2016": "no",
+  "eligibility": {
+   "2": "yes",
+   "3": "yes",
+   "4": "yes"
   },
-  "bga": {
-    "listed": "yes",
-    "playable": "yes",
-    "ban_status": "none",
-    "base_2016": "no",
-    "eligibility": { "2": "yes", "3": "yes", "4": "yes" },
-    "references": [
-      { "url": "https://agricola.cloudfree.jp/?p=3222", "language": "ja", "checked_on": "2026-11-14", "note": "third-party BGA wiki card page" },
-      { "url": "https://agricola.cloudfree.jp/cardlist_en/", "language": "en", "checked_on": "2026-11-14", "note": "English list page row" }
-    ]
-  },
-  "play": {
-    "action": "minor_improvement",
-    "cost": [ { "good": "wood", "amount": 1 } ],
-    "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
-  },
-  "effects": [
-    {
-      "trigger": "end_scoring",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": { "good": "bonus_points", "amount": 2 }
-        }
-      ],
-      "optional": false,
-      "frequency": "once",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "At scoring: if sheep count >= threshold (9/8/7/6/5/5 for 1-6 players), gain 2 bonus points once"
-    }
-  ],
-  "post_play": { "destination": "played_area", "notes": "Stays in play area" },
-  "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params: sheep threshold varies by player count (1p:9, 2p:8, 3p:7, 4p:6, 5p:5, 6p:5) needs formalization",
-      "effects[0].steps[0].params: bonus_points resource type needs definition"
-    ],
-    "test_case_ids": ["B035-sheep-threshold-2p", "B035-sheep-threshold-4p"],
-    "checked_by": "AI source comparison",
+  "references": [
+   {
+    "url": "https://agricola.cloudfree.jp/?p=3222",
+    "language": "ja",
+    "checked_on": "2026-12-22",
+    "note": "third-party BGA wiki card page; page states no prerequisite, cost 1 wood, no printed victory points, and the printed effect wording (1/2/3/4/5/6 players)"
+   },
+   {
+    "url": "https://agricola.cloudfree.jp/cardlist_en/",
+    "language": "en",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 wood. 0 points. Effect: at scoring, if sheep >= threshold (varies by player count), gain 2 bonus points once. Player-count-dependent threshold needs formalization."
+    "note": "English list page row"
+   }
+  ]
+ },
+ "play": {
+  "action": "minor_improvement",
+  "cost": [
+   {
+    "good": "wood",
+    "amount": 1
+   }
+  ],
+  "prerequisites": [],
+  "printed_points": 0,
+  "alternative_cost_notes": null
+ },
+ "effects": [
+  {
+   "trigger": "after_animal_acquisition",
+   "conditions": [
+    {
+     "predicate": "player_count_threshold",
+     "params": {
+      "metric": "animal_count_at_least",
+      "animal": "sheep",
+      "thresholds_by_player_count": {
+       "1": 9,
+       "2": 8,
+       "3": 7,
+       "4": 6,
+       "5": 5,
+       "6": 5
+      }
+     }
+   }
+  ],
+   "steps": [
+    {
+     "operation": "gain_points",
+     "target": "owner",
+     "params": {
+      "points": 2
+     }
+    }
+   ],
+   "optional": false,
+   "frequency": "once_per_game",
+   "duration": "instant",
+   "snapshot": "after_event",
+   "order": 0,
+   "decision_owner": "none",
+   "notes": "Gain 2 bonus points once, immediately, as soon as the owner keeps 9/8/7/6/5/5 or more sheep in a 1/2/3/4/5/6-player game. Implemented as CardEffect::AfterAnimalAcquisitionBonusPoints in src/cards/band_b.rs: the player-count table is expressed with MinimumPlayers/MaximumPlayers guard segments, which CardSet::projected_for_players reduces to one concrete threshold at game entry."
   }
+ ],
+ "post_play": {
+  "destination": "played_area",
+  "notes": "Stays in play area"
+ },
+ "review": {
+  "status": "bga_checked",
+  "unresolved_fields": [],
+  "test_case_ids": [
+   "B035-sheep-threshold-2p",
+   "B035-below-threshold-2p",
+   "B035-sheep-threshold-4p",
+   "B035-once-per-game"
+  ],
+  "checked_by": "AI source comparison",
+  "checked_on": "2026-12-22",
+  "implementation_status": "tested",
+  "notes": "Cost 1 wood, no prerequisite, no printed victory points. The base-ledger card_text and the BGA wiki page agree that the bonus is immediate and once-only, so the earlier end-scoring trigger recorded on 2026-11-14 was an AI inference and is corrected here. The bonus points land in Player::animal_acquisition_bonus_points, the ledger the cards scoring row sums (kept apart from card_points, which must equal the printed points of played cards). The sheep count is Player::animal_count, the same reading A153 豚持ち and B154 羊持ち use, so sheep held on cards or kept as a pet count too. As with those two cards, the threshold is observed on an acquisition after the card is in play: playing the knife while already keeping the threshold pays nothing until the next acquisition."
+ }
 }

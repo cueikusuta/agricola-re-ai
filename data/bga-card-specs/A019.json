@@ -85,7 +85,28 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "take_field_from_round_space"
+            "kind": "choice",
+            "options": [
+              {
+                "action": "plow_reserved_field",
+                "effect": {
+                  "operation": "exchange",
+                  "params": {
+                    "receive": {
+                      "operation": "plow_field",
+                      "params": {
+                        "amount": 1
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "action": "decline",
+                "effect": null
+              }
+            ],
+            "consume_marker": true
           }
         }
       ],
@@ -94,7 +115,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "At the start of the marked round the owner may plow the reserved tile onto a legal farm cell (free, D091 鋤手's plow_reserved_field shape without the food cost) or decline; the marker is consumed either way and no later round re-asks."
     }
   ],
   "post_play": {
@@ -105,11 +127,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A019-normal",
-      "A019-round"
+      "A019-round",
+      "A019-round-choice",
+      "A019-round-decline",
+      "A019-round-no-legal"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, take it to plow."
+    "implementation_status": "tested",
+    "notes": "Place 1 field tile on the round 5 rounds ahead; at its start, the owner chooses a legal farm cell to plow (free) or declines, and the reservation is consumed exactly once in every case."
   }
 }

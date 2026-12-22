@@ -361,6 +361,53 @@ pub fn play_from_hand(
     )
 }
 
+/// Same zone move, and also record the round the card was played in on
+/// [`Player::played_card_rounds`] when the card's effects open a window on
+/// the round after play (E140 荷馬車の運転手 / Carter reads that entry to
+/// recognise its "next round" window). Every path that puts such a card into
+/// the played area goes through here: the engine play arms and the pending
+/// granted-action resolvers. Cards without such an effect keep the ledger
+/// untouched, so exact `PublicState` comparisons (e.g.
+/// `tests/e029_heirloom.rs`) still see identical states. The plain
+/// [`play_from_hand`] stays for callers with no game context (zone-unit
+/// tests, drafts), where no round exists.
+pub fn play_from_hand_in_round(
+    ctx: &mut CardMoveCtx<'_>,
+    player: usize,
+    id: &str,
+    round: u8,
+) -> Result<(), CardZoneError> {
+    play_from_hand(ctx, player, id)?;
+    // E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
+    // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
+    // Every engine play path — the action-space arms and the granted-action
+    // resolvers alike — funnels through this zone move, so the virtual field
+    // is registered exactly once per play, before any later sow or harvest
+    // can address it. Duplicate registration fails closed (a deck holds one
+    // copy), and the spec is the shared `CardFieldSpec::standard` shape
+    // (counts/plants as 1, any crop, normal sow/harvest stacks).
+    if id == "E072" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::standard("E072"),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // Only cards whose effect windows open on the NEXT round need a ledger
+    // entry; the shared helper keeps the earliest round (idempotent writes).
+    if crate::cards::card_definition(id).is_some_and(|card| {
+        card.effects.iter().any(|effect| {
+            matches!(
+                effect,
+                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+            )
+        })
+    }) {
+        crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
+    }
+    Ok(())
+}
+
 /// Convenience: deal initial hands from undealt to each player's hand.
 /// Used by `CardState::deal` and `CardState::from_hands`.
 pub fn deal_initial_hands(
@@ -459,7 +506,7 @@ pub fn handle_post_play_destination(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{CardDefinition, CardEffect, CardKind, CardSet};
+    use crate::cards::{verified_band_a_cards, CardDefinition, CardEffect, CardKind, CardSet};
     use crate::model::{Good, Player};
 
     fn test_setup() -> (CardSet, CardState, Vec<Player>) {
@@ -835,6 +882,35 @@ mod tests {
             "player 2 hand should be empty"
         );
         validate_card_partition(&set, ctx.cards, ctx.players).unwrap();
+    }
+
+    #[test]
+    fn a002_moves_to_the_left_neighbours_hand_after_play_dispatch() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let mut cards = CardState {
+            discarded: Default::default(),
+            hands: vec![vec!["A002".into()], vec![]],
+            undealt: vec![],
+        };
+        let mut players = vec![Player::new(0, 2), Player::new(1, 0)];
+        let mut market = vec![];
+        let mut ctx = CardMoveCtx {
+            cards: &mut cards,
+            players: &mut players,
+            improvement_market: &mut market,
+        };
+
+        // The play dispatcher resolves A002's on-play effect before this
+        // post-play step; this zone scenario verifies the subsequent hand pass.
+        play_from_hand(&mut ctx, 0, "A002").unwrap();
+        assert_eq!(ctx.players[0].played_cards, vec!["A002"]);
+        assert!(ctx.cards.hands[1].is_empty());
+        crate::card_zones::handle_post_play_destination(&mut ctx, &set, 0, "A002", 2).unwrap();
+
+        assert!(ctx.players[0].played_cards.is_empty());
+        assert_eq!(ctx.cards.hands[1], vec!["A002"]);
     }
 
     #[test]
