@@ -336,20 +336,14 @@ impl Game {
             pending.context[REPLAN_OFFERS].clone(),
         )
         .map_err(|err| format!("invalid C069 replan offers: {err}"))?;
-        if !remaining.is_empty() {
-            let next = remaining.remove(0);
-            return self.pause_for_c069_replan(
-                next,
-                remaining,
-                state,
-                &serde_json::from_value(pending.context[REPLAN_FEEDING].clone())
-                    .map_err(|err| format!("invalid C069 replan feeding plan: {err}"))?,
-            );
-        }
         let plans: Vec<crate::harvest::FeedingPlan> = serde_json::from_value(
             pending.context[REPLAN_FEEDING].clone(),
         )
         .map_err(|err| format!("invalid C069 replan feeding plan: {err}"))?;
+        if !remaining.is_empty() {
+            let next = remaining.remove(0);
+            return self.pause_for_c069_replan(next, remaining, state, &plans);
+        }
         self.continue_harvest_replan(
             pending.player,
             state,
