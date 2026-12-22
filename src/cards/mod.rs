@@ -2899,6 +2899,20 @@ pub enum CardEffect {
     AfterWorkerOptionalDiscardForBuildingResource {
         amount: u32,
     },
+    /// A058 アスパラガスナイフ (Asparagus Knife): at the end of each
+    /// non-harvest round in rounds 8, 10 and 12 (the printed
+    /// 「帰宅フェイズ」; `crate::field_crop_ops::A058_ROUNDS`), the owner may
+    /// take 1 vegetable from one of their planted vegetable fields and
+    /// immediately exchange it for 3 food and 1 bonus point. Like B053's
+    /// round-end exchange, the round-end dispatcher cannot pause
+    /// (`pause_permitted: false`), so the optional offer resolves
+    /// deterministically through the shared A058 helper; the exchange is the
+    /// value-dominant use of the vegetable (3 food + 1 point against one
+    /// field vegetable) and it declines when no planted vegetable field
+    /// exists. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    NonHarvestRoundEndTakeVegetableFromFieldExchange,
     /// A070 掘り取り機 (Lifting Machine): at the end of each round without a
     /// harvest, the owner may move 1 vegetable from exactly ONE own planted
     /// vegetable field to their personal supply; the move never counts as a
@@ -4274,7 +4288,9 @@ pub fn after_clay_construction(
 /// 7+7 hands require 14 cards of each kind at two players.
 /// The 14 cards of the tile-token / fence-edge-geometry / history-tracking
 /// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
-/// C117, C132, D036, E016, E033, E036, E096.
+/// C117, C132, E016, E033, E036, E096 — plus D036 品種登録, which moved to
+/// src/cards/per_card/D036.rs (Issue #2799) and reaches the default registry
+/// through the build.rs-collected per-card chain in verified_band_a_cards.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
 /// Generalized player-count eligibility table (`D-9` in
@@ -4364,12 +4380,8 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
                 },
             ],
         ),
-        (
-            "D036",
-            vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::SheepLimitAndNeverCooked,
-            }],
-        ),
+        // D036 品種登録 used to be defined here; it lives in
+        // src/cards/per_card/D036.rs since Issue #2799.
         (
             "E016",
             vec![CardEffect::Passive {
@@ -4401,7 +4413,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "D036" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
