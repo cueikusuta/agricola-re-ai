@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Gain 1 food per grain field and 1 grain per vegetable field; pass left."
+    "implementation_status": "tested",
+    "notes": "One food per growing grain field and one grain per growing vegetable field, including virtual fields explicitly identified as fields under Lookout Appendix p. 3. Empty fields, loose crops and non-food goods on fields do not qualify. The traveling arrow sends the card to the left neighbor after the gain."
   }
 }

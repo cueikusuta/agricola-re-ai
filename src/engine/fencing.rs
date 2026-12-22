@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn can_fence(p: &Player) -> bool {
+pub(crate) fn can_fence(p: &Player) -> bool {
     single_cell_pasture(p).is_some()
         || split_candidate(p).is_some()
         || split_occupied_candidate(p).is_some()
@@ -390,9 +390,8 @@ pub(crate) fn build_pastures_with_plan_on_space(
         substitution_plan,
     );
     if let Err(err) = sub_result {
-        if !p.flexible_cost_substitutions.is_empty()
-            && substitution_plan.is_none_or(|plan| plan.is_empty())
-        {
+        // An empty plan explicitly declines all substitutions.
+        if !p.flexible_cost_substitutions.is_empty() && substitution_plan.is_none() {
             let costs = BTreeMap::from([(Good::Wood, effective_wood)]);
             let payment = crate::field_sow_occ_ops::resolve_flexible_cost(
                 &p.supply,
@@ -501,6 +500,10 @@ pub(crate) fn build_pastures_with_plan_on_space(
 /// border segments must stay within the 15-segment fence limit, and the cell
 /// becomes a fresh empty pasture (`animal: None, quantity: 0`). Placement
 /// (which cell) is a detail decision made by the caller, not by this rule.
+/// Per the printed B002 card (Mini Pasture), when the player already owns a
+/// pasture the new pasture must touch an existing pasture; with no pasture
+/// yet there is no adjacency requirement. The adjacency rule is enforced
+/// here in the legality check itself, not only in the candidate selection.
 pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Result<()> {
     if cell >= FARM_CELLS {
         return Err("pasture cell out of range".into());
@@ -510,6 +513,13 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
     }
     if p.farm[cell].stable {
         return Err("a stable cannot be fenced in by a free pasture build".into());
+    }
+    if !p.pastures.is_empty()
+        && !neighbors(cell)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+    {
+        return Err("a free pasture must be adjacent to an existing pasture".into());
     }
     let edges = boundary(&[cell]);
     if p.fence_budget_used() + edges.iter().filter(|e| !p.fences.contains(*e)).count() > 15 {
@@ -706,4 +716,45 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
         }
     }
     None
+}
+
+#[cfg(test)]
+mod b002_free_pasture_legality_tests {
+    use super::*;
+
+    fn player_with_pasture_at(cell: usize) -> Player {
+        let mut p = Player::new(0, 0);
+        p.farm[cell].tile = Tile::Pasture { id: 1 };
+        p.pastures.push(Pasture {
+            id: 1,
+            cells: vec![cell],
+            animal: None,
+            quantity: 0,
+        });
+        p
+    }
+
+    #[test]
+    fn b002_first_pasture_needs_no_adjacent_pasture() {
+        let mut p = Player::new(0, 0);
+        // Cell 14 has no pasture anywhere on the farm yet.
+        build_free_single_cell_pasture(&mut p, 14).expect("first free pasture must build");
+        assert_eq!(p.pastures.len(), 1);
+    }
+
+    #[test]
+    fn b002_rejects_non_adjacent_cell_when_pasture_exists() {
+        let mut p = player_with_pasture_at(0);
+        let err = build_free_single_cell_pasture(&mut p, 14)
+            .expect_err("non-adjacent free pasture must be rejected");
+        assert!(err.contains("adjacent"), "unexpected error: {err}");
+        assert_eq!(p.pastures.len(), 1, "rejected build must not add a pasture");
+    }
+
+    #[test]
+    fn b002_accepts_adjacent_cell_when_pasture_exists() {
+        let mut p = player_with_pasture_at(0);
+        build_free_single_cell_pasture(&mut p, 1).expect("adjacent cell must be legal");
+        assert_eq!(p.pastures.len(), 2);
+    }
 }

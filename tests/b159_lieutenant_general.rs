@@ -364,6 +364,55 @@ fn a_card_field_neither_triggers_nor_provides_adjacency() {
 }
 
 #[test]
+fn beanfield_save_cannot_change_which_crop_is_legal() {
+    let mut g = game(&["B068"], None, false);
+    play_round(&mut g, occupation("D143"), field(14));
+    act(&mut g, occupation("D164"));
+    other_seats(&mut g, false);
+    expect_food(&mut g, 0, |g| act(g, minor("B068")));
+    let bean = *g.public.players[0]
+        .vegetable_only_fields
+        .iter()
+        .next()
+        .unwrap();
+    assert_ne!(bean, 14);
+    check_replay(&g, "original Beanfield");
+
+    for remove_bean in [true, false] {
+        let mut edited = g.clone();
+        let restricted = &mut edited.public.players[0].vegetable_only_fields;
+        if remove_bean {
+            restricted.remove(&bean);
+        } else {
+            restricted.insert(14);
+        }
+        edited.validate().expect("empty fields have valid shape");
+        assert_eq!(edited.state_hash(), g.state_hash());
+        let save = edited.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&save).err().as_deref(),
+            Some("saved vegetable-only fields differ from logged action replay")
+        );
+    }
+
+    let mut invalid = g.clone();
+    invalid.public.players[0].farm[bean].tile = Tile::Field {
+        crop: Some(agricola_re_ai::model::Crop::Grain),
+        remaining: 1,
+    };
+    assert_eq!(
+        invalid.validate().err().as_deref(),
+        Some("grain on a vegetable-only field")
+    );
+    assert_eq!(
+        Game::load_json(&invalid.save_json().unwrap())
+            .err()
+            .as_deref(),
+        Some("grain on a vegetable-only field")
+    );
+}
+
+#[test]
 fn each_active_owner_receives_one_reward() {
     let mut g = game(&[], None, true);
     play_round(&mut g, collect(Forest), collect(GrainSeeds));
@@ -555,7 +604,7 @@ fn only_the_four_player_experimental_pool_contains_b159() {
             .unwrap()
             .definitions
             .len(),
-        59
+        58
     );
 }
 

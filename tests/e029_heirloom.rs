@@ -117,6 +117,9 @@ fn e029_own_person_enables_real_play_and_exactly_two_printed_points() {
             without_card.public.players[owner]
                 .played_cards
                 .push(HEIRLOOM.into());
+            without_card.public.players[owner]
+                .card_play_rounds
+                .insert(HEIRLOOM.into(), game.public.round);
             without_card.cards.hands[owner].retain(|id| id != HEIRLOOM);
             assert_eq!(without_card.cards.hands[owner].len(), 13);
             without_card.public.players[owner].hand_size = 13;
@@ -210,7 +213,7 @@ fn e029_restore_checks_worker_positions_and_history_against_replay() {
 #[test]
 fn e029_remains_out_of_the_shipped_two_player_pool_and_boardless_validation() {
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition(HEIRLOOM).is_none());
     assert!(card_set_for_game(2, false).definition(HEIRLOOM).is_none());
 

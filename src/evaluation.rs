@@ -1,6 +1,6 @@
 //! M2: public-observation-only evaluation and one-step action estimates.
 //! These projections rank actions; the rules engine remains the only authority.
-use crate::engine::{renovation_target, Action, Detail};
+use crate::engine::{Action, Detail};
 use crate::model::*;
 use crate::policy::{weight, DetailPolicy, SimpleDetails, SpacePolicy};
 use crate::score::score;
@@ -175,7 +175,12 @@ pub fn evaluate_player_with(p: &Player, round: u8, variant: EvaluationVariant) -
         EvaluationVariant::FoodBuffer => 1.0,
         _ => 0.0,
     };
-    let required = (2 * i32::from(p.family) - i32::from(p.newborns)).max(0) as f64 + food_buffer;
+    let discount = i32::try_from(p.feeding_discount_per_person).unwrap_or(i32::MAX);
+    let adult_cost = (2 - discount).max(0);
+    let newborn_cost = (1 - discount).max(0);
+    let adults = i32::from(p.family) - i32::from(p.newborns);
+    let required =
+        (adults * adult_cost + i32::from(p.newborns) * newborn_cost).max(0) as f64 + food_buffer;
     let usable_food = f64::from(next_harvest_food_capacity(p));
     let shortage = (required - usable_food).max(0.0);
     let safety = -shortage * 10.0 * urgency
@@ -443,7 +448,9 @@ fn project_play_card(
         definitions: obs.card_definitions.clone(),
     };
     let mut hand = obs.hand.clone();
-    crate::cards::play(&set, &mut hand, player, id, kind, obs.public.round, fee).ok()?;
+    let context = crate::cards::CardPlayContext::with_worker_spaces(obs.public.round, None)
+        .with_card_counters(obs.public.card_accumulations.get(&obs.player_id));
+    crate::cards::play_in_context(&set, &mut hand, player, id, kind, context, fee).ok()?;
     crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
     Some(())
 }
@@ -455,6 +462,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
+        Some(action.space),
     )
     .into_owned();
     match (&action.space, &action.detail) {
@@ -579,7 +587,17 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             for &cell in rooms {
                 p.farm[cell].tile = Tile::Room;
                 let n = p.supply.get(room_good);
-                p.supply.set(room_good, n.saturating_sub(room_cost));
+                if p.frame_builder_substitution
+                    && matches!(room_good, Good::Clay | Good::Stone)
+                    && room_cost >= 2
+                    && n < room_cost
+                    && p.supply.wood >= 1
+                {
+                    p.supply.set(room_good, n.saturating_sub(room_cost - 2));
+                    p.supply.wood -= 1;
+                } else {
+                    p.supply.set(room_good, n.saturating_sub(room_cost));
+                }
                 p.supply.reed = p.supply.reed.saturating_sub(2);
             }
             for &cell in stables {
@@ -674,17 +692,31 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
             }
             p.improvements.push(*improvement);
         }
-        (Space::HouseRedevelopment | Space::FarmRedevelopment, Detail::Renovate { .. }) => {
-            let (new_house, good, extra_discount) = renovation_target(&p)?;
-            let mut cost = (p.rooms() as u32).saturating_sub(if good == Good::Stone {
-                p.stone_cost_discount
-            } else {
-                0
-            });
-            cost = cost.saturating_sub(extra_discount);
-            p.supply.set(good, p.supply.get(good).saturating_sub(cost));
-            p.supply.reed = p.supply.reed.saturating_sub(1);
-            p.house = new_house;
+        (Space::HouseRedevelopment | Space::FarmRedevelopment, detail) => {
+            let detail = match detail {
+                Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+                detail => detail,
+            };
+            let (detail, with_wood, target) = match detail {
+                Detail::WithConstructionPayment { detail, payment } => match payment {
+                    crate::engine::ConstructionPayment::Renovation => (detail.as_ref(), true, None),
+                    crate::engine::ConstructionPayment::RenovationTo { target, with_wood } => {
+                        (detail.as_ref(), *with_wood, Some(*target))
+                    }
+                    _ => return None,
+                },
+                detail => (detail, false, None),
+            };
+            if !matches!(
+                detail,
+                Detail::Renovate { .. } | Detail::RenovateDetailed { .. }
+            ) {
+                return None;
+            }
+            let set = crate::cards::CardSet {
+                definitions: obs.card_definitions.clone(),
+            };
+            crate::engine::renovate_for_action(&mut p, &set, with_wood, target).ok()?;
         }
         (
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket,

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "notes": "Duplicate CardDefinition sites known when the reachability audit landed (Issue #2116). Remove an entry when its issue is fixed; --check fails on anything not listed here.",
+  "known": [
+    {
+      "id": "B001",
+      "reason": "band_b.rs defines the shipped card; post_play_destination.rs keeps a test-only definition with different effects (no PostPlayPassLeft, post_play LeftNeighborHand). Tracked by #2116."
+    }
+  ]
+}

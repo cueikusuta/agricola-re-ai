@@ -84,6 +84,21 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
+            Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
+            Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::CattleSequence { answers, .. } => {
+                let mut step = step;
+                for answer in answers {
+                    if !matches!(step, Transition::Paused(_))
+                        || super::cattle_sequence_offer(game, 0).is_none()
+                    {
+                        return Err("小麦の種のカード選択を再現できません。".into());
+                    }
+                    step = game.resolve_pending_and_resume(answer.clone())?;
+                }
+                Ok(step)
+            }
+
             Self::Construction {
                 decision_id,
                 choice,
