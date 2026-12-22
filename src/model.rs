@@ -2073,14 +2073,17 @@ impl Game {
             for (&round, deliveries) in &player.round_space_deliveries {
                 for entry in deliveries {
                     if entry.action.is_none()
-                        && self.card_set.definition(&entry.card_id).is_some_and(|card| {
-                            card.effects.iter().any(|effect| {
-                                matches!(
-                                    effect,
-                                    CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
-                                )
+                        && self
+                            .card_set
+                            .definition(&entry.card_id)
+                            .is_some_and(|card| {
+                                card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
+                                    )
+                                })
                             })
-                        })
                     {
                         entries.push((seat, round, entry));
                     }
@@ -2485,10 +2488,11 @@ impl Game {
             return Err("saved material deliveries differ from logged action replay".into());
         }
         if schedules_differ
-            && result.worker_round_deliveries()
-                != replayed.worker_round_deliveries()
+            && result.worker_round_deliveries() != replayed.worker_round_deliveries()
         {
-            return Err("saved worker-triggered deliveries differ from logged action replay".into());
+            return Err(
+                "saved worker-triggered deliveries differ from logged action replay".into(),
+            );
         }
         // A restriction changes future legal crops even when the field is empty.
         // Check each seat's markers against the recorded actions, not the save stamp.

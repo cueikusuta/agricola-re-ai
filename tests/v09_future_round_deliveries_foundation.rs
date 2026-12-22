@@ -581,8 +581,7 @@ fn c045_ordinary_deliveries_stack_and_match_logged_replay() {
             .round_space_deliveries
             .remove(&(round + 1));
         let error = Game::load_json(&inconsistent.save_json().unwrap())
-            .err()
-            .expect("a reservation missing from the snapshot must not load");
+            .expect_err("a reservation missing from the snapshot must not load");
         assert_eq!(
             error,
             "saved worker-triggered deliveries differ from logged action replay"
