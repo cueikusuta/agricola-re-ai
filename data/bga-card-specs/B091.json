@@ -39,23 +39,33 @@
   },
   "effects": [
     {
-      "trigger": "on_use_day_laborer",
-      "conditions": [],
-      "steps": [
+      "trigger": "after_worker_space",
+      "conditions": [
         {
-          "operation": "plow_field",
-          "target": "owner",
+          "predicate": "worker_space_used",
           "params": {
-            "extra_fields": 1
+            "spaces": [
+              "day_laborer"
+            ]
           }
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "steps": [
+        {
+          "operation": "plow_field",
+          "target": "board",
+          "params": {
+            "amount": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "live_state",
+      "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner",
+      "notes": "Each use of the Day Laborer action space offers one optional additional plow; a decline changes nothing and nothing is paid."
     }
   ],
   "post_play": {
@@ -65,11 +75,13 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B091-normal"
+      "B091-normal",
+      "B091-not-triggered",
+      "B091-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Each time you use the Day Laborer action space, you may additionally plow 1 field."
+    "implementation_status": "tested",
+    "notes": "Each time you use the Day Laborer action space, you may additionally plow 1 field (printed 「できる」 wording = optional). Re-checked 2026-12-17 against agricola.cloudfree.jp/?p=3166 and the base ledger card_text (issue #1790): the printed wording matches the ledger, no cost/prerequisite, printed points 0. The out-of-vocabulary `on_use_day_laborer` trigger is replaced with the registered after_worker_space + worker_space_used(row, C020 shape) and the effect is optional, following the PR #558 review disposition. Implemented through the shared CardEffect::PlowField + PendingKind::PlowFields route with no cost (lib tests b091_*)."
   }
 }

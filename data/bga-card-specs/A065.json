@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "field_count",
+        "params": {
+          "n": 3
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -72,11 +79,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A065-normal",
-      "A065-not-triggered"
+      "A065-not-triggered",
+      "A065-same-action-seed-payment",
+      "A065-baking-boundary",
+      "A065-bake-only",
+      "A065-field-prerequisite-boundary"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Before each unconditional Sow action: gain 1 grain."
+    "implementation_status": "tested",
+    "notes": "At least 3 fields to play. Before each unconditional Sow action, gain 1 grain; the grain can pay for sowing in that same action. Sowing still triggers when combined with baking; baking alone and other non-Sow actions do not."
   }
 }

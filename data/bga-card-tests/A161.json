@@ -9,11 +9,12 @@
         "same_good_taken_before": true
       },
       "action": {
-        "use_space": "grain_seeds"
+        "use_space": "copse"
       },
       "expected": {
-        "grain_delta": 1
-      }
+        "vegetable_delta": 1
+      },
+      "notes": "A prior Forest wood accumulation was used earlier in the same work phase; the current Copse use grants one vegetable."
     },
     {
       "id": "A161-not-triggered",
@@ -22,11 +23,166 @@
         "same_good_taken_before": false
       },
       "action": {
+        "use_space": "clay_pit"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "No earlier clay accumulation was taken; a prior accumulation of another good would not qualify."
+    },
+    {
+      "id": "A161-different-good",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": true,
+        "prior_space": "forest"
+      },
+      "action": {
+        "use_space": "clay_pit"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "A prior wood accumulation does not match a clay accumulation use."
+    },
+    {
+      "id": "A161-non-accumulation-space",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": true,
+        "prior_space": "forest"
+      },
+      "action": {
         "use_space": "grain_seeds"
       },
       "expected": {
-        "grain_delta": 0
-      }
+        "vegetable_delta": 0
+      },
+      "notes": "Grain Seeds is not an accumulation space, so the prior cannot fire the trigger."
+    },
+    {
+      "id": "A161-first-use-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": false
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "The first same-good accumulation use of a work phase never triggers."
+    },
+    {
+      "id": "A161-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": false,
+        "other_player_used_same_good": true
+      },
+      "action": {
+        "use_space": "copse"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "An opponent's earlier wood use is not part of the owner's work-phase history."
+    },
+    {
+      "id": "A161-work-phase-reset",
+      "scope": "effect_only",
+      "setup": {
+        "prior_work_phase_same_good": true,
+        "same_good_taken_before": false
+      },
+      "action": {
+        "use_space": "copse"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "The history resets at the round boundary, so last round's uses do not carry over."
+    },
+    {
+      "id": "A161-before-play-no-grant",
+      "scope": "effect_only",
+      "setup": {
+        "card_in_play": false,
+        "same_good_taken_before": true
+      },
+      "action": {
+        "use_space": "copse"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "Uses before A161 is played grant nothing at that moment."
+    },
+    {
+      "id": "A161-meeting-place-not-accumulation",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": true,
+        "prior_space": "fishing"
+      },
+      "action": {
+        "use_space": "meeting_place"
+      },
+      "expected": {
+        "vegetable_delta": 0
+      },
+      "notes": "In the card game Meeting Place is not an accumulation space (Space::is_accumulation_space), so it can neither satisfy nor seed the trigger."
+    },
+    {
+      "id": "A161-second-pair-grants",
+      "scope": "effect_only",
+      "setup": {
+        "same_good_taken_before": true,
+        "prior_space": "clay_pit"
+      },
+      "action": {
+        "use_space": "hollow"
+      },
+      "expected": {
+        "vegetable_delta": 1
+      },
+      "notes": "Every qualifying use of the work phase grants one vegetable, one clay pair after another."
+    },
+    {
+      "id": "A161-play-free-first-occupation",
+      "scope": "legal_play",
+      "setup": {
+        "food": 0,
+        "occupations_played": 0
+      },
+      "action": {
+        "use_space": "lessons",
+        "play": "A161"
+      },
+      "expected": {
+        "can_play": true,
+        "food_delta": 0,
+        "post_play": "played_area"
+      },
+      "notes": "A161 prints no play cost and the first occupation at Lessons charges no fee."
+    },
+    {
+      "id": "A161-lesson-fee-unpaid-rejected",
+      "scope": "legal_play",
+      "setup": {
+        "food": 0,
+        "occupations_played": 1
+      },
+      "action": {
+        "use_space": "lessons",
+        "play": "occupation"
+      },
+      "expected": {
+        "play_rejected": true,
+        "food_delta": 0
+      },
+      "notes": "The second occupation must pay the standard Lessons fee of 1 food; without it the play is rejected unchanged."
     }
   ]
 }

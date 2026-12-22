@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3271",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-15",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-15",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A154.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-15",
+        "note": "Printed Paymaster card (4 players): food accumulation spaces, unlike A132's Sow trigger."
       }
     ]
   },
@@ -39,15 +45,16 @@
   },
   "effects": [
     {
-      "trigger": "before_sow",
+      "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "other_player_only",
-          "params": {}
-        },
-        {
-          "predicate": "sow_unconditional",
-          "params": {}
+          "predicate": "other_player_uses",
+          "params": {
+            "spaces": [
+              "fishing",
+              "traveling_players"
+            ]
+          }
         }
       ],
       "steps": [
@@ -85,11 +92,20 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A154-normal",
-      "A154-declined"
+      "A154-traveling-players",
+      "A154-declined",
+      "A154-no-grain",
+      "A154-self",
+      "A154-other-accumulation",
+      "A154-food-without-accumulation",
+      "A154-meeting-place",
+      "A154-not-sow",
+      "A154-after-event-ordering",
+      "A154-every-use"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_on": "2026-12-15",
     "implementation_status": "not_started",
-    "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point."
+    "notes": "When another player uses a food accumulation space, the owner may give that player 1 grain from supply for 1 bonus point."
   }
 }

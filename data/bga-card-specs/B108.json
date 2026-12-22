@@ -59,7 +59,7 @@
       ],
       "optional": false,
       "frequency": "per_use",
-      "duration": "persistent",
+      "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
@@ -73,11 +73,12 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "B108-wood-cumulative-space-bake-bread"
+      "B108-wood-cumulative-space-bake-bread",
+      "B108-not-triggered"
     ],
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Verified against BGA wiki card page. Each wood cumulative space use grants extra Bake Bread action. Implemented (PR): after_worker_space on forest/copse/grove grants a BakeBread pending (shared A024 mechanism)."
+    "implementation_status": "not_started",
+    "notes": "Verified against BGA wiki card page. Each wood cumulative space use grants extra Bake Bread action."
   }
-}
+}

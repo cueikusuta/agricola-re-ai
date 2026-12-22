@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2755",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix; Farm Expansion and stable building rules"
       }
     ]
   },
@@ -37,49 +49,24 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "on_action_build_stable",
-      "conditions": [
-        {
-          "predicate": "stables_built_by_this_action_at_least",
-          "params": {
-            "count": 2
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "animal": "cattle",
-            "amount": 1
-          },
-          "notes": "Placed through the shared animal-placement path (capacity first, overflow discarded)."
-        }
-      ],
-      "optional": false,
-      "frequency": "per_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "同じ手番中に厩2以上を建設するたび、追加で牛1を得る。Implemented as CardEffect::AfterStableBuildGainAnimal{min_stables_built: 2}; the delta is measured against the pre-action Player snapshot, so standing stables never pay."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "D166-build-2-stables-same-turn"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects: 語彙・基盤不足（V01/V02）— 同一手番内の厩建設累積数（stables_built_this_turn >= 2、通常アクション＋カード効果の合算を含む）および1手番1回上限（on_turn_end / once_per_turn）が未実装・語彙案段階のため effects=null 維持"
     ],
-    "checked_by": "Rust implementation audit (D-band high-count PR)",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Cost 0, no prerequisite, 0 VP, 4 players only. 「同じ手番中に厩2以上を建設するたび、追加で牛1を得る」 (agricola.cloudfree.jp ?p=2755; the same text appears in the BGA forum banlist discussion). One grant per action that reaches 2 stables, not one per stable (that pattern is D168). Tests: two stables -> 1 cattle, one stable -> nothing, three stables -> still 1, standing stables -> nothing."
+    "test_case_ids": [
+      "D166-build-2-stables-same-turn",
+      "D166-build-3-stables-same-turn-grants-one",
+      "D166-build-1-stable-each-across-two-turns-no-trigger",
+      "D166-build-2-stables-via-action-and-card-same-turn"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "ルール解釈確定（BGA wiki ?p=2755・Compendium v4.1 完全一致）: 同じ自分の手番中に厩を2棟以上建設するたび、牛1（cattle）を追加で得る。同一手番中に3〜4棟建てても牛は1頭のみ。同ラウンド内の別手番に1棟ずつ建てた場合は不発。通常アクションとカード効果（例: 厩掃除人 C094 等）で同一手番内に合計2棟以上建てた場合も含む。残課題は V01（on_turn_end / 1手番1回上限）および V02（stables_built_this_turn 手番累積カウンタ）の語彙・エンジン基盤不足のみ。"
   }
 }

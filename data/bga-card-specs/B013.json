@@ -18,9 +18,9 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/?p=3207",
+        "url": "https://agricola.cloudfree.jp/?p=3244",
         "language": "ja",
-        "checked_on": "2026-11-13",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, points and effect"
       },
       {
@@ -48,24 +48,36 @@
   },
   "effects": [
     {
-      "trigger": "on_play",
+      "trigger": "passive",
       "conditions": [],
       "steps": [
         {
           "operation": "discount_cost",
           "target": "owner",
           "params": {
-            "cost_type": "wooden_room",
-            "amount": 2
+            "target_action": "build_room",
+            "room_type": "wood",
+            "mode": "fixed_cost",
+            "cost_override": [
+              {
+                "good": "wood",
+                "amount": 2
+              },
+              {
+                "good": "reed",
+                "amount": 2
+              }
+            ]
           }
         }
       ],
       "optional": false,
-      "frequency": "once",
-      "duration": "persistent",
-      "snapshot": "after_event",
+      "frequency": "always",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "none",
+      "notes": "Wooden rooms only cost you 2 wood and 2 reed each (replaces the base 5 wood + 2 reed room cost)."
     }
   ],
   "post_play": {
@@ -78,8 +90,8 @@
       "B013-wooden-room"
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
-    "checked_on": "2026-11-13",
+    "checked_on": "2026-12-04",
     "implementation_status": "implemented",
-    "notes": "Verified against Rust CardDefinition in verified_passive_cards(): MinorImprovement, cost Stone 1 + Wood 1, points 0, Passive WoodenRoomCost(2). Zero diff."
+    "notes": "Verified against BGA wiki (?p=3244) and Rust CardDefinition (Passive WoodenRoomCost(2): wooden rooms cost 2 wood + 2 reed instead of 5 wood + 2 reed)."
   }
 }

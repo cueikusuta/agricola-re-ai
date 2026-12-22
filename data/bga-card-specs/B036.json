@@ -1,58 +1,89 @@
 {
- "schema_version": 1,
- "card_id": "B036",
- "identity": {
-  "kind": "minor_improvement",
-  "name_ja": "ガラスビン",
-  "name_en": "Bottles"
- },
- "bga": {
-  "listed": "yes",
-  "playable": "yes",
-  "ban_status": "none",
-  "base_2016": "yes",
-  "eligibility": {
-   "2": "yes",
-   "3": "yes",
-   "4": "yes"
+  "schema_version": 1,
+  "card_id": "B036",
+  "identity": {
+    "kind": "minor_improvement",
+    "name_ja": "ガラスビン",
+    "name_en": "Bottles"
   },
-  "references": [
-   {
-    "url": "https://agricola.cloudfree.jp/?p=3221",
-    "language": "ja",
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "yes",
+    "eligibility": {
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=3221",
+        "language": "ja",
+        "checked_on": "2026-11-14",
+        "note": "third-party BGA wiki card page"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-11-14",
+        "note": "English list page row"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/B036.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-17",
+        "note": "Printed card face: four points and one clay plus one food per person."
+      }
+    ]
+  },
+  "play": {
+    "action": "minor_improvement",
+    "cost": null,
+    "prerequisites": [],
+    "printed_points": 4,
+    "alternative_cost_notes": null,
+    "cost_expr": {
+      "type": "all_of",
+      "items": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": {
+              "source": "family_count"
+            }
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "food",
+            "amount": {
+              "source": "family_count"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "effects": [],
+  "post_play": {
+    "destination": "played_area",
+    "notes": "Not a traveling card: the official appendix allows the pass-left move only for the per-deck cards 001-009, so this card stays face-up in the owner's played area. Corrected from left_neighbor_hand on 2026-12-13 (Issue #715)."
+  },
+  "review": {
+    "status": "bga_checked",
+    "unresolved_fields": [],
+    "test_case_ids": [
+      "B036-cost-2p",
+      "B036-cost-4p"
+    ],
+    "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "note": "third-party BGA wiki card page"
-   },
-   {
-    "url": "https://agricola.cloudfree.jp/cardlist_en/",
-    "language": "en",
-    "checked_on": "2026-11-14",
-    "note": "English list page row"
-   }
-  ]
- },
- "play": {
-  "action": "minor_improvement",
-  "cost": [],
-  "prerequisites": [],
-  "printed_points": 4,
-  "alternative_cost_notes": "家族1人につきレンガ1＋食料1（プレイ時の家族人数に比例する動的コスト。エンジンは DynamicCost::PerFamilyMember で支払いに反映）"
- },
- "effects": [],
- "post_play": {
-  "destination": "played_area",
-  "notes": "Stays in front of the owner: the card image has no travel arrow (unlike travel cards such as B002)."
- },
- "review": {
-  "status": "bga_checked",
-  "unresolved_fields": [],
-  "test_case_ids": [
-   "B036-cost-2p",
-   "B036-cost-4p"
-  ],
-  "checked_by": "AI source comparison",
-  "checked_on": "2026-11-14",
-  "implementation_status": "implemented",
-  "notes": "Cost is variable: (1 clay + 1 food) per family member, paid at play; 4 printed points; no other effect. The dynamic cost is expressed in play.alternative_cost_notes and implemented as DynamicCost::PerFamilyMember (play_validate_pay resolves it per family size; tests/issue574_play_constraints.rs covers the 2/3/4-member costs and the insufficient-supply boundary). Third-party BGA wiki cross-check only; not official Lookout verification."
- }
+    "implementation_status": "tested",
+    "notes": "The variable cost is charged before the card enters the played area. Growth occurs before the purchase, so a newborn counts. No separate on-play effect."
+  }
 }

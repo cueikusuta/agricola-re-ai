@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2953",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-22",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 C136 entry; effect semantics confirmed"
       }
     ]
   },
@@ -54,7 +60,17 @@
           "target": "owner",
           "params": {
             "good": "wood",
-            "amount": 2
+            "amount": {
+              "op": "table",
+              "args": [
+                "remaining_rounds",
+                {
+                  "3": 2,
+                  "6": 3,
+                  "9": 4
+                }
+              ]
+            }
           }
         }
       ],
@@ -64,107 +80,49 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "none",
-      "notes": "On play: if 3+ rounds remaining, gain 2 wood"
+      "notes": "On play: the highest 3/6/9+ complete-unstarted-round tier resolves (unstarted rounds = 14 - current round; 3+/6+/9+ -> 2/3/4 wood, single non-cumulative tier); 0-2 unstarted rounds grant nothing. Same shared unstarted-rounds vocabulary as C135/D135/D136."
     },
     {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 6
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 1,
-      "decision_owner": "none",
-      "notes": "On play: if 6+ rounds remaining, gain additional 1 wood (total 3)"
-    },
-    {
-      "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rounds_remaining",
-          "params": {
-            "min": 9
-          }
-        }
-      ],
-      "steps": [
-        {
-          "operation": "gain_resource",
-          "target": "owner",
-          "params": {
-            "good": "wood",
-            "amount": 1
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "once_per_play",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 2,
-      "decision_owner": "none",
-      "notes": "On play: if 9+ rounds remaining, gain additional 1 wood (total 4)"
-    },
-    {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
           "operation": "gain_points",
-          "target": "owner",
+          "target": "other",
           "params": {
-            "source": "highest_animal_capacity",
             "points": 3,
-            "tie_break": "shared"
+            "condition": "highest_single_pasture_capacity",
+            "applies_to": "all_players",
+            "tie_policy": "all_tied_winners"
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
-      "order": 3,
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 1,
       "decision_owner": "none",
-      "notes": "At scoring, player(s) with highest animal capacity gain 3 bonus points"
+      "notes": "At scoring, while C136 is in play, every player tied for the highest capacity in ONE fenced pasture gains 3 bonus points each (holder or not; stable capacity increase included; no summing over multiple pastures). The maximum is compared over the whole player table; with no fenced pasture anywhere nobody qualifies (printed 「...牧場を持つプレイヤー」)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: exact calculation of 'rounds remaining' at time of play",
-      "effects: whether wood gains are 2/3/4 for 3+/6+/9+ rounds remaining",
-      "effects: exact definition of 'animal capacity' (pastures + stables + other?)",
-      "effects: tie-breaking for highest capacity"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C136-normal",
       "C136-early-play",
       "C136-late-play",
-      "C136-scoring-highest-capacity"
+      "C136-scoring-highest-capacity",
+      "C136-scoring-non-holder-leader",
+      "C136-scoring-no-card-in-play"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "On play: gain wood based on rounds remaining (2/3/4 for 3+/6+/9+ rounds). At scoring: player(s) with highest animal capacity gain 3 bonus points. Not available in 2-player games."
+    "checked_on": "2026-12-22",
+    "implementation_status": "implemented",
+    "notes": "On play: the highest 3/6/9+ complete-unstarted-round tier (unstarted = 14 - current round) grants 2/3/4 wood, single non-cumulative tier, 0-2 unstarted rounds grant nothing (same series interpretation as C135/D135/D136). At scoring: while C136 is in play, every player tied for the highest capacity in ONE fenced pasture gains 3 bonus points (holder or not, stables included, no summing over pastures; with no fenced pasture anywhere nobody qualifies). Not available in 2-player games."
   }
 }

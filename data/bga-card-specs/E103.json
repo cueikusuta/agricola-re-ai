@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "card_id": "E103",
+  "identity": {
+    "kind": "occupation",
+    "name_ja": "狼",
+    "name_en": "Wolf"
+  },
+  "bga": {
+    "listed": "yes",
+    "playable": "yes",
+    "ban_status": "none",
+    "base_2016": "no",
+    "eligibility": {
+      "2": "unknown",
+      "3": "unknown",
+      "4": "unknown"
+    },
+    "references": [
+      {
+        "url": "https://agricola.cloudfree.jp/?p=2650",
+        "language": "ja",
+        "checked_on": "2026-12-14",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola Revised Edition Unofficial Compendium v4.1 cross-check: pile bottom-to-top 1 clay, 1 wood, 1 grain; optional move top + 1 wild boar on matching good gain"
+      }
+    ]
+  },
+  "play": {
+    "action": "occupation",
+    "cost": [],
+    "prerequisites": [],
+    "printed_points": 0
+  },
+  "effects": [
+    {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "stack_goods_on_card",
+            "goods": [
+              "clay",
+              "wood",
+              "grain"
+            ]
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "none",
+      "notes": "Pile 1 clay, 1 wood and 1 grain on this card, from bottom to top (E040/A102 pile convention)."
+    },
+    {
+      "trigger": "after_good_gain",
+      "conditions": [
+        {
+          "predicate": "gained_good_matches_top_of_card",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "card",
+          "params": {
+            "kind": "take_top_good_from_card"
+          }
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "boar",
+            "amount": 1
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "owner",
+      "notes": "Each time you gain a good matching the top item of the pile, you may move that item from the card to your supply and gain 1 wild boar."
+    }
+  ],
+  "post_play": {
+    "destination": "played_area"
+  },
+  "review": {
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[1].trigger: generic gain trigger 'after_good_gain' is only a V01 vocabulary proposal in docs/bga-card-effect-vocabulary.md and lacks active vocabulary registration and engine support",
+      "effects[1].conditions[0]: predicate 'gained_good_matches_top_of_card' is not registered in docs/bga-card-effect-vocabulary.md (V07 card-stack comparison blocker)",
+      "effects[1] rule edge cases (see docs/rule-decisions.md): (1) whether harvest field-phase grain triggers 'get a good', and (2) whether a simultaneous multi-good gain (e.g. grain + wood) can chain two triggers in one event"
+    ],
+    "test_case_ids": [
+      "E103-pile-on-play",
+      "E103-gain-matching-top",
+      "E103-gain-non-matching-top",
+      "E103-next-top-after-move",
+      "E103-optional-decline",
+      "E103-empty-pile-no-trigger"
+    ],
+    "checked_by": "Lane-C Batch C2-8 primary source check",
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Core semantics confirmed against BGA wiki (?p=2650) and Compendium v4.1: pile 1 clay, 1 wood, 1 grain (bottom to top) on play; whenever owner gains a good matching the top item, owner may move that top item to supply (without self-triggering) and gain 1 wild boar. Kept needs_resolution fail-closed due to V01/V07 vocabulary/engine blockers and harvest/simultaneous-gain edge cases documented in docs/rule-decisions.md."
+  }
+}

@@ -6,17 +6,160 @@
       "id": "B010-housing",
       "scope": "effect_only",
       "setup": {
-        "card_played": true,
+        "rooms": 2,
+        "family": 2
+      },
+      "action": {
+        "play": "B010"
+      },
+      "expected": {
+        "extra_housing_delta": 1,
+        "rooms_unchanged": 2
+      },
+      "notes": "The printed text makes this card a home for one family member: the owner's capacity becomes rooms + 1 extra housing with no new room tile."
+    },
+    {
+      "id": "B010-cost-paid",
+      "scope": "legal_play",
+      "setup": {
         "wood": 3,
         "food": 3
       },
       "action": {
-        "build_room": false
+        "play": "B010"
       },
       "expected": {
+        "can_play": true,
+        "wood_delta": -3,
+        "food_delta": -3,
+        "post_play": "played_area"
+      },
+      "notes": "The printed cost is exactly 3 wood and 3 food; the full amount is deducted when the play succeeds."
+    },
+    {
+      "id": "B010-cost-rejected-wood",
+      "scope": "legal_play",
+      "setup": {
+        "wood": 2,
+        "food": 3
+      },
+      "action": {
+        "play": "B010"
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_delta": 0,
+        "food_delta": 0,
+        "extra_housing_delta": 0
+      },
+      "notes": "One wood short: the play is rejected atomically, nothing is paid, and no housing is granted."
+    },
+    {
+      "id": "B010-cost-rejected-food",
+      "scope": "legal_play",
+      "setup": {
+        "wood": 3,
+        "food": 2
+      },
+      "action": {
+        "play": "B010"
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_delta": 0,
+        "food_delta": 0,
+        "extra_housing_delta": 0
+      },
+      "notes": "One food short: the same atomic rejection with the game state unchanged."
+    },
+    {
+      "id": "B010-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_plays_b010": true
+      },
+      "action": {
+        "family_growth": true
+      },
+      "expected": {
+        "owner_extra_housing": 0,
+        "opponent_extra_housing": 1,
+        "growth_rejected": true
+      },
+      "notes": "The caravan houses its owner's family only; an opponent's played B010 never widens the observer's capacity."
+    },
+    {
+      "id": "B010-growth-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2,
+        "family": 3,
+        "extra_housing": 1
+      },
+      "action": {
+        "family_growth": true
+      },
+      "expected": {
+        "growth_rejected": true,
+        "family": 3
+      },
+      "notes": "Exactly one person: capacity 3 (2 rooms + 1 caravan) equals family 3, so the next growth still needs a real room."
+    },
+    {
+      "id": "B010-before-play-no-growth",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 2,
+        "family": 2,
+        "card_in_play": false
+      },
+      "action": {
+        "family_growth": true
+      },
+      "expected": {
+        "growth_rejected": true,
+        "family": 2
+      },
+      "notes": "Before B010 is played the capacity is 2 = family 2, so Family Growth with a room is rejected."
+    },
+    {
+      "id": "B010-after-play-growth",
+      "scope": "integration",
+      "setup": {
+        "rooms": 2,
+        "family": 2,
+        "wood": 3,
+        "food": 3
+      },
+      "action": {
+        "play": "B010",
+        "then_family_growth": true
+      },
+      "expected": {
+        "family": 3,
         "extra_housing": 1,
         "rooms": 2
-      }
+      },
+      "notes": "Same game, later action: once the paid play reaches the area the growth succeeds and the family reaches 3 without a new room."
+    },
+    {
+      "id": "B010-same-action-growth-order",
+      "scope": "integration",
+      "setup": {
+        "rooms": 2,
+        "family": 2,
+        "wood": 3,
+        "food": 3,
+        "card_in_hand": true
+      },
+      "action": {
+        "family_growth_with_minor": "B010"
+      },
+      "expected": {
+        "play_rejected": true,
+        "family": 2
+      },
+      "notes": "2016 order: the growth room check runs before the minor improvement's payment, so a not-yet-played B010 cannot supply the room for its own GrowWithMinor action."
     }
   ]
 }

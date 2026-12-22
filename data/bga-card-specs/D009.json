@@ -33,12 +33,15 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "sheep",
+    "cost": null,
+    "cost_expr": {
+      "type": "item",
+      "item": {
+        "kind": "animal",
+        "animal": "sheep",
         "amount": 2
       }
-    ],
+    },
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": null
@@ -93,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-        "notes": "Cost 2 sheep. Effect: immediately gain boar1 and cattle1 (= exchange 2 sheep for 1 boar + 1 cattle). Pass to left neighbor. Implemented as CardEffect::OnPlayExchange (give [Sheep, Sheep] = one 2-sheep price per unit, receive [Boar, Cattle], give_is_cost false, optional false) plus PostPlayDestination::LeftNeighborHand in src/cards/presets.rs verified_exchange_cards(); animals are placed through auto_animal_plan + engine::place_animals. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (D009-normal / D009-no-sheep)."
+    "implementation_status": "in_progress",
+        "notes": "Cost 2 sheep. Effect: immediately gain boar1 and cattle1 (= exchange 2 sheep for 1 boar + 1 cattle). Pass to left neighbor. Implemented as CardEffect::OnPlayExchange (give [Sheep, Sheep] = one 2-sheep price per unit, receive [Boar, Cattle], give_is_cost false, optional false) plus PostPlayDestination::LeftNeighborHand; animals are placed through auto_animal_plan + engine::place_animals. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (D009-normal / D009-no-sheep). Since Issue #2798 the definition lives in src/cards/per_card/d009.rs (1-card-1-file, collected by build.rs) and reaches verified_exchange_cards() through the per-card collector; that pool is still never included in build_default_registry(), so the card remains unreachable in the shipped card set."
   }
 }

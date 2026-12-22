@@ -64,26 +64,22 @@ assert.equal(
   label({ AfterAnimalAcquisitionBonusPoints: { animal: "sheep", threshold: 7, points: 3, food: 2 } }),
   "家畜取得後：羊7頭以上で3点・食料2個"
 );
-// C019 / C049 / C041: the three effect variants this PR adds must render as
-// real Japanese summaries instead of the generic "効果あり" fallback, using
-// the same snake_case payload shapes serde emits for them.
 assert.equal(
-  label({ CardFieldTiles: { tiles: 4 } }),
-  "使用時：畑タイル4枚をこのカードに置く"
+  label({ OnPlayGainIfPlayerCount: { players: 3, good: "reed", amount: 1 } }),
+  "3人対戦で出したとき：葦1個"
 );
 assert.equal(
-  label({ AfterWorkerPlowCardTiles: { spaces: ["farmland"], max_per_use: 2 } }),
-  "畑使用後：カード上のタイルから最大2枚を耕す（任意）"
+  label({ AfterOtherPlayerRenovationGain: { good: "reed", amount: 1 } }),
+  "ほかのプレイヤーが改築するたび：葦1個"
 );
+context.state = {card_definitions: [
+  {id:"D056", cost:[["wood",1]], points:0, effects:[]},
+  {id:"A037", cost:[["wood",1]], points:0, effects:[]}
+]};
+assert.equal(vm.runInContext('cardLabel("D056")', context), "屠畜場（D056）");
 assert.equal(
-  label({ HarvestFeedingGrainPerEmptyStable: { grain: 1, food_per_stable: 5 } }),
-  "収穫の給餌：柵の外の空き厩1つにつき麦1→食料5（任意）"
+  vm.runInContext('cardSummary("D056")', context),
+  "費用：木1 / 0点 / 調理用の進歩で羊か猪を食料に換えると、1頭につき食料1を追加で得る"
 );
-assert.equal(
-  label({ AfterFeedingOptionalExchange: {
-    give: [["food", 1]],
-    receive_options: [["wood", "clay"], ["vegetable"]],
-  } }),
-  "給餌後に食料1で資源2種または野菜1と交換（任意）"
-);
-console.log("Japanese card effect labels: all 15 serialization cases passed");
+assert.match(vm.runInContext('cardSummary("A037")', context), /追加効果なし$/);
+console.log("Japanese card effect labels: serialization and D056 card summary passed");

@@ -14,7 +14,7 @@
         "build_fences": 4
       },
       "expected": {
-        "wild_boar_delta": 1,
+        "boar_delta": 1,
         "fences_delta": 4,
         "wood_delta": -4
       }
@@ -29,7 +29,7 @@
         "use_space": "pig_market"
       },
       "expected": {
-        "wild_boar_delta": 1,
+        "boar_delta": 1,
         "fences_delta": 0
       }
     },

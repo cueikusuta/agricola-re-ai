@@ -2,29 +2,39 @@
 
 ## 目的
 - 必要なテストを削らず、GitHub-hosted Ubuntu上の通常のコード変更PRを**60秒以内**に近づける。
-- READMEや `docs/**` のみを変更したPRでは、Rustのビルド・テスト・ベンチマークを実行しない。
+- 通常の文書変更ではRustのビルド・テスト・ベンチマークを省略する。コードが参照するファイルの例外は下表に示す。
 - CIが必須チェックに指定されてもドキュメントだけのPRを待機状態にしない。
+
+## 開発支援スクリプトの検証
+
+リポジトリ直下で `python scripts/run_script_tests.py` を実行する。GitHub Actions の Script test suites と同じ検査で、個別のテスト名は `-v` で表示できる。Python のテストは `tests/test_名前.py` に unittest 形式で置く。scripts 配下の test_*.py、tests のサブディレクトリに置いたテスト、収集件数がゼロのモジュール、全体で40件未満の場合はエラーになる。
+
+性能レポートの統合だけを確認する場合は `python -m unittest discover -s tests -p test_perf_merge.py -v` を使う。旧 scripts/test_perf_merge.py の検証はこのテストに統合した。
 
 ## 変更ファイルごとの判定
 
-| 変更対象 | rustfmt | clippy | 全Rustテスト（nextest/release） | M1/M2/M7ベンチマーク |
+| 変更対象（各行のパスのみの場合） | rustfmt | clippy | cargo test | M1/M2/M7ベンチマーク |
 | --- | --- | --- | --- | --- |
-| `README.md`, `docs/**`, Markdownのみ | スキップ | スキップ | スキップ | スキップ |
-| `tests/**` のみ | 実行 | 実行 | 実行 | スキップ |
-| `src/**`, `Cargo.toml`, `Cargo.lock` | 実行 | 実行 | 実行 | 実行 |
-| `.github/workflows/**`, ツールチェーン設定、`build.rs` | 実行 | 実行 | 実行 | 実行 |
-| `scripts/**` のみ | 実行 | 実行 | 実行 | スキップ |
-| 新規のソース・設定パス、その他のMarkdown以外の変更 | 実行 | 実行 | 実行 | 実行 |
-| 手動 `workflow_dispatch` | 実行 | 実行 | 実行 | 実行 |
+| Markdown、通常の `docs/**`・`scripts/**`、`schemas/**`、通常の `data/**`、`.github/ISSUE_TEMPLATE/**` | スキップ | スキップ | スキップ | スキップ |
+| `data/bga-card-specs/**` | スキップ | スキップ | 仕様を直接読む統合テストのみ | スキップ |
+| `tests/**`、`src/cards/band_*.rs`、`docs/m8-evidence-requirements.json`、`scripts/run-windows.ps1` | 実行 | 実行 | 通常 | スキップ |
+| その他のRustソース、`Cargo.toml`、`Cargo.lock` | 実行 | 実行 | 通常 | 実行 |
+| `.github/workflows/**`、ツールチェーン設定、`build.rs` | 実行 | 実行 | 通常 | 実行 |
+| その他の未登録パス | 実行 | 実行 | 通常 | 実行 |
+| `workflow_dispatch`、`merge_group` | 実行 | 実行 | 通常 | 実行 |
 
 PR時はPRのベースブランチとの差分、main/developへのpush時は直前コミットとの差分を判定する。PRとpushの重複実行を避けるため、`issue/**` へのpushではなくPRでCIを走らせる。未公開PRブランチの検査が必要なら手動実行する。
 
-判定には `dorny/paths-filter@v4` を使用し、`predicate-quantifier: every` で除外規則を同じファイルに適用する。`docs/**` と `**/*.md` だけをRustチェック対象から除外し、`tests/**` と `scripts/**` だけをベンチマーク対象から追加除外する。未知の新規ソース・設定ファイルは安全側に倒して全ジョブを実行する。ワークフロー自体を `paths` でスキップするとGitHubの必須ステータスがPendingのままになる場合があるため、ジョブ単位の `if` で分岐する。最後の `CI required` は必ず実行し、変更に対応するジョブがすべて成功したことを検証する。ブランチ保護の必須チェックには `CI required` を指定することを推奨。
+実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
+
+`scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
+
+[Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
 
 ## 実行時間
 - 従来の `cargo test --locked --all-targets` はデバッグビルドで、400試合のテストに約90.6秒、別の再現テストに約39.8秒かかった。
-- CIでは **`cargo nextest run --release --locked --all-targets`** を使用する。既存の `cargo test --release --locked --all-targets` と同じテストターゲットを実行する（両コマンドともドキュメントテストは対象外）。nextestはテストをプロセス単位で分離し、複数テストバイナリを並列実行するため、実行速度が上がる。バージョンは脆弱性修正済みの **0.9.151** を指定する。
-- `Swatinem/rust-cache@v2` はビルドキャッシュを保存する。テストとベンチマークは `release` のキャッシュを共有し、テストジョブだけが保存する。性能計測はM1・M2・M7を**1ジョブにまとめてビルドを1回に統一**する。
+- Rustテストは nextest の `ci-test` プロファイルで実行する。通常はライブラリ・統合テストと指定バイナリが対象。仕様限定時は [run_spec_tests.py](../scripts/run_spec_tests.py) が `tests/**/*.rs` で `bga-card-specs` を含む行（行頭が `//` のものを除く）を探す。直下のファイルは対象名で実行し、サブディレクトリにも該当があれば共有コードを考慮して `--tests` に広げる。0件なら失敗する。パスの分割生成や外部ライブラリ経由の参照は検出できないため、導入時には選定方法も更新する。
+- テストとベンチマークは別のキャッシュを使用する。ベンチマークは `agricola-re-ai` と `card_pool_report` を release でビルドする。
 - 変更されていないソースに対して独立ベンチマークを再実行しない。通常CIでは実行コードの変更時に、M1 OFF/ON各100試合、M2の基準seed 7100（50シード）と未使用seed 26000（20シード）の両設定、M7のカードありseed 901〜910（各10シード・先後交代）を計測する。
 - CI所要時間は並列実行ジョブの最遅時間＋変更判定＋ゲート確認。キャッシュがない初回、キュー待機、GitHub側の負荷で60秒を超える場合がある。**未計測の目標達成は宣言しない。**
 - Ubuntu runnerにはRustツールチェーン・rustfmt・clippyが最初からあるため、各ジョブの追加rustupセットアップを外す。Ubuntu 26への移行中にランナーの差による結果の不安定化を抑えるため、現段階では `ubuntu-24.04` に固定している。
@@ -65,9 +75,9 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 `actions/cache` で `~/.cargo/registry/index` を `Cargo.lock` ハッシュ別に保存する。Rustテストのjobだけが保存し、Clippy・統合ベンチマークのjobは読み取り専用にする。各jobで `cargo fetch --locked --offline` が成功した場合だけ後続のCargoをオフライン動作させる。索引またはパッケージが不足している場合は**必ずオンラインへ戻す**ため、ネットワークを理由にテストを省略しない。変更前のCI品質ゲートはすべて維持する。 `Swatinem/rust-cache` の `cache-workspace-crates: true` をreleaseテスト・性能ベンチマークに導入し、独立した共有キャッシュ名を `release-test-v3`（テスト）と `release-benchmark-v3`（性能計測）に分離した。両ジョブがそれぞれ必要な成果物を保存して再利用するため、初回作成と温キャッシュで速度を分けて検証する。コンパイル済み自作クレートも保存するが、ソースが更新された場合はCargoのフィンガープリントで再ビルドされる。**runnerの割当て待ち、ネットワーク、cache missなどの外部要因で60秒を超える場合があるため、継続的な全回保証ではない**。
 
 ## 確認項目
-1. コード変更PRでrustfmt/clippy/nextest/release全テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
+1. 通常の実行コード変更PRでrustfmt・clippy・通常テストとM1/M2/M7統合性能計測が実行され、CI requiredが成功する。
 2. testsのみの変更PRで統合ベンチマークだけがスキップされる。
-3. docsのみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
+3. 通常の文書のみの変更PRでRustジョブがスキップされ、CI requiredが成功する。
 4. 手動実行で全ジョブが選択される。
 5. 新規の未登録パス（例 `examples/new.rs`）を変更したPRでも、Rustチェックとベンチマークの両方が実行される。
 6. 冷・温キャッシュそれぞれの最遅ジョブとCI全体の時間を確認する。
@@ -76,20 +86,8 @@ M1/M2のリリースビルド統合は成功した。コンパイル成果物の
 
 ## PR 検証の Actions 逃がし（2026-11-17）
 
-ワーカーPCのCPU・メモリを空けるため、PR検証の主体をGitHub Actionsに移す。この節はHermesパイプライン（実装カード・レビューカード）の運用規則であり、ワークフロー定義は変更しない。
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
-- **ワーカーのローカル実行は対象を絞る**: 実装したカードのテスト（`cargo test --lib <モジュール>` 相当）と、直接編集したモジュールに関係するテストのみ。章の全成果物に影響する変更（プールカウント・MCTSダイジェスト）を行った場合のみ、該当テスト（`cargo test --test m6_verified_pool` とダイジェスト定数テスト）をローカルで確認する。
-- **全件確認は Actions に任せる**: `cargo test`（ci.yml の nextest `--release --all-targets`）と Pipeline Gates（`pipeline-gates.yml`: spec エラー空・カタログ監査・ブロッカーレジスタ）がPR上で必ず走る。ローカルでの `cargo test --locked` 全件実行を必須とはしない。
-- **レビュー・マージの判断根拠**: reviewer はPRのActionsチェックの状態（`CI required` / `Pipeline Gates` ほか各ジョブ）を根拠に判断する。ローカル再実行は、Actionsでは拾えない症状（環境依存・Windows固有）の調査や、レビューで指摘された再現確認に限る。
-- **Actionsの結果はPR本文に記録する**: ワーカーはPR本文のゲート欄にActionsのジョブ実測（チェック名・結論・所要時間）を書く。ローカルで実行した絞り込みテストはその旨を明記して併記する。
-- **失敗時**: Actionsが赤のとき、ワーカーは失敗ジョブのログ（run URL）を突き合わせて原因を特定し、修正をpushする。ローカル全件で再確認する必要はない。
-- **AI実験や大量検証のワークフロー（g0-gate・mode-verification等、main push時のもの）は例外的な実行のままとする**。PRでは走らない設計のため、本運用の対象外。
-
-### 同時実行枠の順番待ちとローカルフォールバック（2026-11-17 追記）
-
-GitHub Actionsの同時実行枠はアカウント全体で共有される。他プロジェクト（p-RL1024の並列学習など）が枠を使っている間は、このリポジトリのCIが順番待ちになる。
-
-- **既定は Actions の結果を使う**。順番待ちの可能性があるのは常にあるため、待ち時間だけでは運用を変えない。
-- **目安15分**： PR作成（push）後、**15分経ってもActionsの実行が始まらない、または完了しない**場合は、待たずにローカルで全件テスト（`cargo test --locked`）を実行して作業を進めてよい。15分は運用上の目安であり、ワーカー側で状況（並列学習の有無・締切）に応じて妥当な値に調整できる。極端に短くしてActionsを使う意味がなくならない範囲で。
-- **ローカル結果を使った場合の記録**: PR本文のゲート欄とレビュー記録（レビューコメント）に、Actionsが順番待ちだった事実・待機時間の実測・ローカル全件の実測（コマンド・結果・所要時間）を残す。レビューとマージの判断は、その記録をもって行う。
-- **このフォールバックは例外規定であり、第18項・本節の基本運用を置き換えない**: Actionsが通常どおり走るなら、引き続き Actions のチェック状態が判断根拠となる。
+- Rust の実行範囲は上表の変更パスに従う。対象テストは Actions のログで確認し、実行されていないものを成功と報告しない。失敗時はログを調べて修正し、再 push 後の SHA で再確認する。
+- scripts/pre_pr_gate.sh と .ps1 は Python 検査だけを行う。scripts/run_spec_tests.py は Actions 専用。m8_evidence.py はログを読む。通常の PR では検証レポートや画面を artifact に保存しない。main 統合評価や手動の分散実験は別運用。
+- Windows で人が UI を使う場合は scripts/run-windows.ps1 を使う。全作業コピー共通の名前付き Mutex でビルドを直列化し、Cargo のジョブも 1 にする。直接の Cargo 起動はこの制御を通らない。

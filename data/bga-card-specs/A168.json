@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3257",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-04",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A168 entry: sheep/wild boar/cattle for 0/1/2 food."
       }
     ]
   },
@@ -60,7 +66,7 @@
                 "lessons_food",
                 {
                   "sheep": 0,
-                  "wild_boar": 1,
+                  "boar": 1,
                   "cattle": 2
                 }
               ]
@@ -77,7 +83,7 @@
                 "lessons_animal",
                 {
                   "sheep": "sheep",
-                  "pig": "wild_boar",
+                  "boar": "boar",
                   "cattle": "cattle"
                 }
               ]
@@ -102,11 +108,23 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A168-sheep",
-      "A168-cattle"
+      "A168-boar",
+      "A168-cattle",
+      "A168-extra-lessons",
+      "A168-decline",
+      "A168-unpayable-boar",
+      "A168-unpayable-cattle",
+      "A168-pasture-plan",
+      "A168-non-lessons-space",
+      "A168-owner-only",
+      "A168-self-play-no-trigger",
+      "A168-lessons-fee-before-offer",
+      "A168-every-use",
+      "A168-4p-only"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Lessons use: may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
+    "checked_on": "2026-12-04",
+    "implementation_status": "tested",
+    "notes": "4-player only. After each Lessons or 4p ExtraLessons use (not when playing A168 itself): may additionally buy 1 sheep/wild boar/cattle for 0/1/2 food."
   }
 }

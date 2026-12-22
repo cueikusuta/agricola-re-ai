@@ -18,16 +18,34 @@
     },
     "references": [
       {
-        "url": "https://agricola.cloudfree.jp/cardlist_en/",
-        "language": "en",
-        "checked_on": "2026-12-08",
-        "note": "English list page row used for the card id, name, cost and effect text"
+        "url": "https://agricola.cloudfree.jp/?p=3014",
+        "language": "ja",
+        "checked_on": "2026-12-13",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
-        "url": "https://agricola.cloudfree.jp/cardlist/",
-        "language": "ja",
-        "checked_on": "2026-12-08",
-        "note": "Japanese list page row used to cross-check the printed effect"
+        "url": "https://agricola.cloudfree.jp/cardlist_en/",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "Unofficial Compendium v4.1 C075 entry: returning home phase places 1 wood on card; before building a Fireplace, Cooking Hearth, or oven, move up to 4 wood from this card to supply"
+      },
+      {
+        "url": "https://br.boardgamearena.com/bug?id=122767",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA Bug #122767 (developer titanxxh confirmed, Acerbic fixed): baking minor improvements with 'Oven' in the name (e.g., Earth Oven D059) count as ovens and trigger Firewood"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=190929",
+        "language": "en",
+        "checked_on": "2026-12-13",
+        "note": "BGA Bug #190929 (open/unconfirmed): report that Oriental Fireplace A060 did not trigger Firewood on BGA; minor-improvement Fireplace matching remains unconfirmed"
       }
     ]
   },
@@ -42,73 +60,27 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": [
-    {
-      "trigger": "round_start",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "card",
-          "params": {
-            "kind": "stack_goods_on_card",
-            "good": "wood",
-            "amount_per_use": 1,
-            "source": "general_supply"
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_round",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Engine timing: applied at the next round start (homecoming-phase equivalent)."
-    },
-    {
-      "trigger": "before_improvement_built",
-      "conditions": [
-        {
-          "predicate": "improvement_is_cooking",
-          "params": {}
-        }
-      ],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "kind": "take_goods_from_card",
-            "good": "wood",
-            "take": "up_to_4",
-            "to_owner": true
-          }
-        }
-      ],
-      "optional": false,
-      "frequency": "every_use",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none",
-      "notes": "Fires before the cooking improvement (fireplace/hearth/oven) cost is paid."
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
-    "test_case_ids": [
-      "C075-homecoming-wood",
-      "C075-prebuild-wood-move",
-      "C075-move-cap-4"
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0]: V07 'add_to_card_storage' (placing 1 wood from general supply onto this card in each returning_home_phase) is proposal-only and not yet implemented in core vocabulary/engine",
+      "effects[1].trigger: V01 'before_improvement' and V02 'improvement_matches' (Fireplace, Cooking Hearth, or oven including minor ovens per BGA Bug #122767) are proposal-only and not yet implemented",
+      "effects[1].steps: V07 'take_from_card_storage' with capped partial move (up_to: 4 wood) is proposal-only and not yet implemented",
+      "semantics.minor_fireplace_matching: whether minor improvements with 'Fireplace' in the name (e.g., Oriental Fireplace A060; BGA Bug #190929) trigger Firewood on BGA is unconfirmed (see docs/rule-decisions.md)"
     ],
-    "checked_by": "lb-worker",
-    "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
-    "notes": "Cost 2 food transcribed from the ledger (base_2016 columns; wiki list row shows the wood column as the round-placement good, not the cost). Homecoming-phase placement is applied at the next round start in the engine (equivalent inter-phase timing). Pre-build move: pre-payment hook before a cooking improvement cost is paid, UpTo(4) wood to stock."
+    "test_case_ids": [
+      "C075-normal",
+      "C075-capped-at-4",
+      "C075-minor-oven",
+      "C075-timing-pending"
+    ],
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-12-13",
+    "implementation_status": "not_started",
+    "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki + BGA Bug #122767): Cost 2 food, 0 VP, no prerequisite. Each returning home phase, place 1 wood from general supply onto this card. Before building a Fireplace, Cooking Hearth, or oven (confirmed by BGA Bug #122767 to include baking minor improvements with 'Oven' in the name such as Earth Oven D059), move up to 4 wood from this card to your supply. Open edge case: whether minor improvements with 'Fireplace' in the name (Oriental Fireplace A060, BGA Bug #190929) trigger Firewood on BGA. Remains needs_resolution due to V01/V02/V07 vocabulary/engine blockers and minor-fireplace edge case. Previous note retained: Each returning-home phase: place 1 wood on this card; before building a fireplace, cooking hearth or oven, move up to 4 wood from the card to your supply."
   }
 }

@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Official Revised Edition Appendix p.5; defines 'Unconditional Sow action' including card-granted sow actions regardless of whether triggered by a person"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-04",
+        "note": "Unofficial Compendium v4.1 A094 entry; confirms unconditional sow definition and official errata that occupied Meeting Place cannot be used"
       }
     ]
   },
@@ -54,7 +66,8 @@
             "amount": 1,
             "destination": "any_action_space",
             "allow_occupied": true,
-            "kind": "place_unplaced_person"
+            "kind": "place_unplaced_person",
+            "except_space": "meeting_place"
           }
         }
       ],
@@ -64,26 +77,24 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Declining an own-turn unconditional sow; the placed person resolves that space."
+      "notes": "Declining an own-turn unconditional sow (board or card-granted per Appendix p.5) allows immediately placing another unplaced person on any action space, even occupied, except an occupied Meeting Place (Compendium v4.1 errata)."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "decline_scope_of_card_granted_sow",
-      "same_turn_decline_window"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A094-normal",
       "A094-not-triggered",
-      "A094-boundary"
+      "A094-boundary",
+      "A094-card-granted-sow"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
+    "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-04",
     "implementation_status": "not_started",
-    "notes": "Declining an own-turn unconditional Sow grants one placement of a still-unplaced person on any action space, even occupied. Unresolved: scope of card-granted sow and the decline window."
+    "notes": "Resolved via Official Appendix p.5 (unconditional Sow covers both person-triggered and card-granted sow actions on the player's turn) and Compendium v4.1 errata (occupied Meeting Place excluded). See docs/rule-decisions.md."
   }
 }

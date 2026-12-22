@@ -9,10 +9,49 @@
         "person_number": 1
       },
       "action": {
-        "use_space": "traveling_players"
+        "use_space": "resource_market"
+      },
+      "expected": {
+        "wood_delta": 1
+      }
+    },
+    {
+      "id": "A163-second",
+      "scope": "effect_only",
+      "setup": {
+        "person_number": 2
+      },
+      "action": {
+        "use_space": "resource_market"
       },
       "expected": {
         "clay_delta": 1
+      }
+    },
+    {
+      "id": "A163-third",
+      "scope": "effect_only",
+      "setup": {
+        "person_number": 3
+      },
+      "action": {
+        "use_space": "resource_market"
+      },
+      "expected": {
+        "reed_delta": 1
+      }
+    },
+    {
+      "id": "A163-fourth",
+      "scope": "effect_only",
+      "setup": {
+        "person_number": 4
+      },
+      "action": {
+        "use_space": "resource_market"
+      },
+      "expected": {
+        "stone_delta": 1
       }
     },
     {
@@ -22,11 +61,57 @@
         "person_number": 5
       },
       "action": {
-        "use_space": "traveling_players"
+        "use_space": "resource_market"
       },
       "expected": {
         "stone_delta": 1
       }
+    },
+    {
+      "id": "A163-not-resource-market",
+      "scope": "effect_only",
+      "setup": {
+        "person_number": 2
+      },
+      "action": {
+        "use_space": "forest"
+      },
+      "expected": {
+        "clay_delta": 0
+      },
+      "notes": "Using another action space does not trigger the Resource Market effect."
+    },
+    {
+      "id": "A163-sixth-person",
+      "scope": "effect_only",
+      "setup": {
+        "person_number": 6
+      },
+      "action": {
+        "use_space": "resource_market"
+      },
+      "expected": {
+        "wood_delta": 0,
+        "clay_delta": 0,
+        "reed_delta": 0,
+        "stone_delta": 0
+      },
+      "notes": "There is no printed reward tier after the 5th person."
+    },
+    {
+      "id": "A163-before-play",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": false,
+        "person_number": 1
+      },
+      "action": {
+        "use_space": "resource_market"
+      },
+      "expected": {
+        "wood_delta": 0
+      },
+      "notes": "A use before A163 is in play cannot grant its bonus."
     }
   ]
 }

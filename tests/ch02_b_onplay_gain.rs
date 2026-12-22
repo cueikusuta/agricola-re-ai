@@ -1,12 +1,9 @@
 //! Tests for ch02 第2章 cards (B054/B117/B151/B160) added by the
 //! restack session 2026-11-23 (B-deck on-play simple gains, chapter 1).
 //!
-//! Every card below prints exactly one constant `gain_resource` step on its
-//! `on_play` trigger, modelled with the existing `CardEffect::OnPlayGain`
-//! variant (no new Effect variant / EventKind / saved field). Their remaining
-//! printed effects live on other triggers and stay unwired here; the spec
-//! `implementation_status` is `in_progress` and the owning follow-up is noted
-//! in `src/cards.rs` and the PR body.
+//! The on-play tests use the full shipped definitions. Follow-up sow,
+//! work-phase, and passive behavior is exercised in
+//! `tests/b_ch01_remaining_effects.rs`.
 //!
 //! Sources (third-party BGA wiki card pages recorded in each spec JSON, checked
 //! 2026-11-09 / 2026-11-14; NOT official Lookout text):
@@ -21,8 +18,9 @@
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards_extended,
-    CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+    apply_on_play_effects, can_play, card_set_for_game, verified_b_onplay_simple_cards,
+    verified_b_onplay_simple_cards_extended, verified_band_b_cards, CardDefinition, CardEffect,
+    CardKind, CardRequirement, CardSet,
 };
 use agricola_re_ai::model::{Good, Player};
 use agricola_re_ai::registry::{build_default_registry, CardPool};
@@ -153,6 +151,7 @@ fn dispatch_chapter_card(set: &CardSet, player: &mut Player, id: &str) {
     }
 
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![id.to_owned()], vec![]],
         ..Default::default()
     };
@@ -213,6 +212,18 @@ fn ch02_cards_reachable_via_default_registry() {
 }
 
 #[test]
+fn extended_builder_keeps_the_original_order_and_uses_complete_definitions() {
+    let mut expected = verified_b_onplay_simple_cards();
+    let shipped = CardSet {
+        definitions: verified_band_b_cards(),
+    };
+    for entry in CHAPTER_CARDS {
+        expected.push(shipped.definition(entry.id).unwrap().clone());
+    }
+    assert_eq!(verified_b_onplay_simple_cards_extended(), expected);
+}
+
+#[test]
 fn ch02_definitions_match_spec_parity() {
     for entry in CHAPTER_CARDS {
         let (id, cost, good, amount) = (entry.id, entry.cost, entry.good, entry.amount);
@@ -250,20 +261,15 @@ fn ch02_definitions_match_spec_parity() {
             "{id} must not double-grant its on-play gain"
         );
 
-        // No new vocabulary: the only non-gain effect allowed is the 4-player
-        // eligibility guard for the 148-168 band cards.
-        for effect in &card.effects {
-            match effect {
-                CardEffect::OnPlayGain { .. } => {}
+        let has_four_player_guard = card.effects.iter().any(|effect| {
+            matches!(
+                effect,
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                } => assert!(
-                    matches!(id, "B151" | "B160"),
-                    "{id} must not carry a 4-player guard (148-168 rule only)"
-                ),
-                other => panic!("{id} carries unexpected effect {other:?}"),
-            }
-        }
+                    rule: CardRequirement::MinimumPlayers(4)
+                }
+            )
+        });
+        assert_eq!(has_four_player_guard, matches!(id, "B151" | "B160"), "{id}");
     }
 }
 
@@ -305,12 +311,12 @@ fn b054_cost_boundary_requires_the_printed_wood() {
     let card = chapter_card("B054");
     let mut player = player_with(Good::Wood, 1);
     assert!(
-        can_play(&set, &card, &player, 0, 0),
+        can_play(&set, &card, &player, 1, 0),
         "exactly 1 wood must make B054 playable"
     );
     player.supply.wood = 0;
     assert!(
-        !can_play(&set, &card, &player, 0, 0),
+        !can_play(&set, &card, &player, 1, 0),
         "the printed 1-wood cost is still required"
     );
 }
@@ -321,7 +327,7 @@ fn b117_occupation_is_free_to_play() {
     let card = chapter_card("B117");
     let player = Player::new(0, 0);
     assert!(
-        can_play(&set, &card, &player, 0, 0),
+        can_play(&set, &card, &player, 1, 0),
         "occupations carry no printed cost, so B117 must be playable with empty supply"
     );
 }
@@ -369,7 +375,7 @@ fn b151_and_b160_player_count_guard_boundary() {
             .card_id(id)
             .unwrap_or_else(|| panic!("{id} must have a CardId"));
         for (players, expected) in [(2usize, false), (3, false), (4, true)] {
-            let pool = CardPool::new(&registry, players, true);
+            let pool = CardPool::new(&registry, players);
             assert_eq!(
                 pool.contains(card_id),
                 expected,
