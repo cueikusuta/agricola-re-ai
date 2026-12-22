@@ -3,7 +3,6 @@
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
-use crate::model::{Good, Space};
 
 /// Returns the CardDefinition for A082 労働証明書 (Work Certificate).
 ///
@@ -275,6 +274,16 @@ mod tests {
             vec!["A099".to_owned(), "A101".to_owned(), "A106".to_owned()];
     }
 
+    /// Seats A082 in the owner's played area without a play action. A real
+    /// play is a full turn: `apply` ends with `next_worker_or_round`, so the
+    /// active player advances to seat 1 and the follow-up action-space use
+    /// would no longer be the owner's own use. The play path itself stays
+    /// covered by `a082_real_play_pays_nothing_and_grants_nothing` and
+    /// `a082_the_play_action_itself_offers_the_take`.
+    fn seat_a082(game: &mut Game) {
+        game.public.players[0].played_cards.push(CARD.to_owned());
+    }
+
     /// Real move path: the play pays nothing and grants nothing immediately
     /// (no qualifying pile at MeetingPlace time), and A082 lands in the
     /// played area.
@@ -308,7 +317,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         set_accumulations(&mut game, &[(Space::Forest, 4)]);
 
         game.apply_with_plans(
@@ -361,7 +370,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         let threes: Vec<(Space, u32)> =
             TWO_PLAYER_BUILDING_SPACES.iter().map(|s| (*s, 3)).collect();
         set_accumulations(&mut game, &threes);
@@ -392,7 +401,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         set_accumulations(&mut game, &[(Space::ReedBank, 5), (Space::Forest, 4)]);
 
         game.apply_with_plans(
@@ -457,7 +466,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         set_accumulations(&mut game, &[(Space::ReedBank, 5)]);
 
         game.apply_with_plans(
@@ -485,7 +494,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         set_accumulations(&mut game, &[(Space::Forest, 4)]);
 
         game.apply_with_plans(
@@ -522,7 +531,7 @@ mod tests {
         let mut game = game_with_a082_in_hand();
         seat_prerequisite_occupations(&mut game);
         set_accumulations(&mut game, &[]);
-        game.apply(play_a082()).expect("play A082");
+        seat_a082(&mut game);
         set_accumulations(&mut game, &[(Space::Forest, 3), (Space::ClayPit, 5)]);
 
         game.apply(Action {
