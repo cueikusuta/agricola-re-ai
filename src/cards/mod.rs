@@ -3739,12 +3739,6 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
-            // A058 アスパラガスナイフ (NonHarvestRoundEndTakeVegetableFrom
-            // FieldExchange): not an on-play effect. The printed exchange is
-            // dispatched by the non-harvest round-end dispatcher (`card_events`
-            // resolve path), so the legacy on-play projection intentionally
-            // applies nothing here.
-            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }
