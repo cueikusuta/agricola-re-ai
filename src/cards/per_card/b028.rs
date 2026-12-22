@@ -19,8 +19,8 @@ use crate::model::{Good, Space};
 /// occupation goes through the canonical play helper at fee 0. Sources:
 /// ledger card_text (data/bga-card-base-ledger.csv, 「累積スペース「森林」を
 /// 使うたびに、木材2をそのスペースに戻せば、職業コストなしで職業を1枚
-/// 出せる。」) and data/bga-card-specs/B028.json (Unofficial Compendium v4.1
-/// + BGA wiki ?p=3229 + BGA forum t=27938 cross-check: trigger is strictly
+/// 出せる。」) and data/bga-card-specs/B028.json (Unofficial Compendium v4.1,
+/// BGA wiki ?p=3229 and BGA forum t=27938 cross-check: trigger is strictly
 /// the Forest accumulation space, optional return of 2 wood to Forest,
 /// waiving the occupation cost).
 pub fn card_definition() -> CardDefinition {
@@ -40,7 +40,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{card_set_for_game, CardEffect, CardKind};
+    use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
