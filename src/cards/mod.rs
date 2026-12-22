@@ -2840,6 +2840,15 @@ pub enum CardEffect {
     RoundEndGainFromVegetables {
         rounds: RoundFilter,
     },
+    /// B146 イリュージョニスト (Illusionist): after each use of a
+    /// building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]), the owner may discard one
+    /// card from their hand to gain `amount` more of the good that
+    /// accumulates there. Without a card to discard it does not trigger.
+    /// Appended at the enum tail so existing serde variants are unchanged.
+    AfterWorkerOptionalDiscardForBuildingResource {
+        amount: u32,
+    },
 }
 
 impl CardEffect {
