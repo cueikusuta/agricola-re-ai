@@ -3579,11 +3579,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a053"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a053.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -32672,6 +32672,7 @@
       "occupation",
       "per_card_a003",
       "per_card_a010",
+      "per_card_a053",
       "per_card_a071",
       "per_card_a099",
       "per_card_b014",
