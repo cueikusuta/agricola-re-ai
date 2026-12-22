@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 568 |
-| 同・定義の総数（人数別バリアントを含む） | 570 |
-| 既定レジストリに登録されたID | 557 |
+| `src/cards/*.rs` が定義するカードID | 569 |
+| 同・定義の総数（人数別バリアントを含む） | 571 |
+| 既定レジストリに登録されたID | 558 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 537 |
+| 差分が1件以上あるカード | 538 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 524 |
+| 情報提供の差分だけのカード | 525 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 516 件
+- コードにあるが一次台帳が未実装と主張するID: 517 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 11 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 516 |
+| `preliminary-says-unimplemented` | 情報提供 | 517 |
 | `spec-cost-not-comparable` | 情報提供 | 13 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -387,6 +387,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C007 | 刈り鋏 | Blade Shears | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play, post_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C008 | 植物性肥料 | Plant Fertilizer | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, post_play/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C009 | 自動水受け皿 | Automatic Water Trough | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play, post_play/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C010 | 二段ベッド | Bunk Beds | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | passive, prerequisite/passive | 未記録/2, 3, 4 | resolved | c010.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | C011 | 動物園 | Wildlife Reserve | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 1/1 | other/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C012 | Cattle Farm | Cattle Farm | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C013 | 木製スライドハンマー | Wood Slide Hammer | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | `preliminary-says-unimplemented` |
