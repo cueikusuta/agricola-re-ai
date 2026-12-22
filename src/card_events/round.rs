@@ -573,7 +573,9 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
         .get(*gain)
         .checked_add(amount)
         .ok_or("resource overflow")?;
-    p.supply.set(*gain, next);
+    // Printed "after each work phase", so A053 must not count it. Gains "at
+    // the end of" the phase share this event and do count.
+    p.supply.set_uncounted(*gain, next);
     Ok(EffectResult::Resolved)
 }
 

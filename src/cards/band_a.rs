@@ -5,6 +5,7 @@ use super::{
     PassiveRule, RenovateCost, RoundFilter, ScoreBonusRule,
 };
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
+use crate::returning_home::ReturningHomeGainCondition;
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
@@ -2068,6 +2069,24 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     amount: 1,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // A053 陶器パイプ (Claypipe): each returning-home phase, 2 food if the
+        // owner gained 7 or more building resources in this round's work
+        // phase. Resources already spent count, wherever they came from.
+        CardDefinition {
+            use_limit: None,
+            id: "A053".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Clay, 1)],
+            points: 0,
+            effects: vec![CardEffect::ReturningHomeGainIf {
+                condition: ReturningHomeGainCondition::WorkPhaseBuildingResourcesGained {
+                    at_least: 7,
+                },
+                good: Good::Food,
+                amount: 2,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

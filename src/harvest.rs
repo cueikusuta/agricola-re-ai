@@ -2,7 +2,7 @@
 //! Official order: field phase, feeding phase, breeding phase.
 use crate::breeding::BreedingPlan;
 use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
-use crate::cards::{CardDefinition, CardEffect};
+use crate::cards::{CardDefinition, CardEffect, CardSet};
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -412,6 +412,88 @@ fn collect_final_harvest_building_resources(
         !goods.is_empty()
     });
     public.players[owner].supply = paid;
+    Ok(())
+}
+
+/// Yield one player's crops for an immediate (non-harvest) field phase:
+/// take 1 good from each planted field tile, then collect field stones and
+/// harvest card fields. This is the crop-yield half of the per-player body
+/// of [`Game::harvest_fields`], shared by the production play path
+/// (C072 収穫祭計画, via `card_events::dispatch_play`'s dedicated scan,
+/// which runs the harvest-field dispatcher first) and by the legacy
+/// single-player projections (which have no dispatcher or card stacks).
+///
+/// Scope contract (Issue #2199): an immediate field phase runs exactly the
+/// field phase — harvest-field card effects are dispatched by the caller
+/// BEFORE this yield, crops/stones/card fields yield here — but it is not
+/// a harvest: no feeding or breeding phase, no harvest-start or
+/// post-field plan steps (B165/D070/D071/D072 stay harvest-only), no
+/// C108 next-harvest skip (that skip arms for the next real harvest), and
+/// no D032 final-harvest snapshot (taken by the real final harvest, which
+/// still sees whatever crops remain).
+///
+/// `card_stacks` carries the D126 畑の耕作者 top-token take when the
+/// caller has the public registry (production play path); the legacy
+/// projections pass `None` and skip that take.
+pub(crate) fn yield_field_phase_for_player(
+    player: &mut Player,
+    seat: usize,
+    card_set: &CardSet,
+    mut card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
+) -> Result<()> {
+    for cell in &mut player.farm {
+        if let Tile::Field {
+            crop: Some(kind),
+            remaining,
+        } = &mut cell.tile
+        {
+            if *remaining > 0 {
+                let good = if *kind == Crop::Grain {
+                    Good::Grain
+                } else {
+                    Good::Vegetable
+                };
+                player.supply.gain(good, 1);
+                // D126 畑の耕作者 (Field Cultivator): the same inline hook
+                // `harvest_fields` applies per yielded field tile.
+                if player.played_cards.iter().any(|c| c == "D126") && card_set.enabled() {
+                    if let Some(stacks) = card_stacks.as_deref_mut() {
+                        let key_taken =
+                            get_stack_mut(stacks, seat, "D126").and_then(|stack| stack.pop().ok());
+                        if let Some(CardStackToken::Good(good)) = key_taken {
+                            player.supply.gain(good, 1);
+                        }
+                        let exhausted = get_stack_mut(stacks, seat, "D126")
+                            .is_some_and(|stack| stack.is_empty());
+                        if exhausted {
+                            remove_stack(stacks, seat, "D126");
+                        }
+                    }
+                }
+                *remaining -= 1;
+                if *remaining == 0 {
+                    cell.tile = Tile::Field {
+                        crop: None,
+                        remaining: 0,
+                    };
+                }
+            }
+        }
+    }
+    // C006 石取り作業 / Stone Clearing: stones standing on fields are
+    // collected at the field phase (same single source of truth as
+    // `harvest_fields`).
+    crate::cards::harvest_field_stones(card_set, player)?;
+    let card_field_events = crate::card_field::harvest_card_fields(player);
+    // E072 アーティチョーク畑: same inline hook as `harvest_fields`.
+    if card_set.enabled()
+        && player.played_cards.iter().any(|id| id == "E072")
+        && card_field_events
+            .iter()
+            .any(|event| event.card_id == "E072" && event.amount > 0)
+    {
+        player.supply.gain(Good::Food, 1);
+    }
     Ok(())
 }
 

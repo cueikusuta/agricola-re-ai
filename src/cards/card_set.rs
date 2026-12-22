@@ -174,6 +174,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
                         | CardEffect::OnPlayBuildFences
+                        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }

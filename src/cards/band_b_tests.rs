@@ -654,6 +654,8 @@ mod verified_band_b_tests {
                 played_on_space == Some(Space::MajorImprovement)
                     || played_on_space == Some(Space::MeetingPlace),
                 played_on_space,
+                &game.public.accumulations,
+                &mut game.public.card_stacks,
             )
             .expect("B059 dispatch must succeed");
 
