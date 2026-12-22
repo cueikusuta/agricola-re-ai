@@ -1172,8 +1172,10 @@ pub(super) fn handle_after_worker_spend_plow_field(
 // set); a decline changes nothing. Animal housing never blocks the offer:
 // the derived placement plan discards overflow, the official destination for
 // animals with no room.
+#[allow(clippy::too_many_arguments)] // carries the resolved animal exchange and trigger snapshot
 pub(super) fn handle_after_worker_spend_animal_exchange(
     ctx: &mut DispatchContext<'_>,
+    card_id: &str,
     space: &Space,
     give: &Good,
     give_amount: u32,
@@ -1181,38 +1183,82 @@ pub(super) fn handle_after_worker_spend_animal_exchange(
     animal_amount: u32,
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    if trigger.space == Some(*space) {
-        // Offer the choice only when the cost is payable; an owner who cannot
-        // pay simply gets nothing (same as a decline).
-        if ctx.player.supply.get(*give) >= give_amount {
-            let decision = PendingDecision::new(
-                0, // stamped by the engine
-                ctx.card_owner,
-                crate::pending::PendingKind::Custom {
-                    source_card: "A164".to_string(),
-                    // The parameters ride in the kind payload: the
-                    // phase scan overwrites `context` with its resume
-                    // bookkeeping (B017 keeps its parameters in the
-                    // kind for the same reason).
-                    payload: serde_json::json!({
-                    "type": "after_worker_optional_animal_exchange",
-                    "card": "A164",
-                    "space": space,
-                    "cost_good": give,
-                    "cost_amount": give_amount,
-                    "animal": animal,
-                    "animal_amount": animal_amount,
-                    // The paid wood returns to the used accumulation space.
-                    "space_return_amount": give_amount,
-                    }),
-                },
-                String::new(),
-                serde_json::json!({}),
-            );
-            return Ok(EffectResult::Pending(Box::new(decision)));
-        }
+    if trigger.space != Some(*space) {
+        return Ok(EffectResult::Resolved);
     }
-    Ok(EffectResult::Resolved)
+
+    // E166's exchange is available only when the selected food accumulation
+    // was non-empty BEFORE normal collection. The regular worker flow threads
+    // that snapshot through DispatchContext; a missing snapshot fails closed.
+    let e166_other_space = if card_id == "E166" {
+        let has_pre_action_food = ctx
+            .previous_accumulations
+            .and_then(|before| before.get(space).copied())
+            .is_some_and(|count| count > 0);
+        if !has_pre_action_food {
+            return Ok(EffectResult::Resolved);
+        }
+        match space {
+            Space::Fishing => Some(Space::TravelingPlayers),
+            Space::TravelingPlayers => Some(Space::Fishing),
+            _ => return Ok(EffectResult::Resolved),
+        }
+    } else {
+        None
+    };
+
+    // Offer the choice only when the cost is payable; an owner who cannot pay
+    // simply gets nothing (same as a decline).
+    if ctx.player.supply.get(*give) < give_amount {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let payload = if let Some(other_space) = e166_other_space {
+        serde_json::json!({
+            "type": "e166_roastmaster",
+            "card": card_id,
+            "space": space,
+            "other_space": other_space,
+            "cost_good": give,
+            "cost_amount": give_amount,
+            "animal": animal,
+            "animal_amount": animal_amount,
+        })
+    } else {
+        serde_json::json!({
+            "type": "after_worker_optional_animal_exchange",
+            "card": card_id,
+            "space": space,
+            "cost_good": give,
+            "cost_amount": give_amount,
+            "animal": animal,
+            "animal_amount": animal_amount,
+            // A164 returns the paid wood to the used accumulation space.
+            "space_return_amount": give_amount,
+        })
+    };
+    let context = if card_id == "E166" {
+        serde_json::json!({
+            "type": "e166_roastmaster",
+            "card": card_id,
+            "space": space,
+        })
+    } else {
+        serde_json::json!({})
+    };
+    let decision = PendingDecision::new(
+        0, // stamped by the engine
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            // Keep effect parameters in the kind payload so resume does not
+            // depend on transient dispatcher context.
+            payload,
+        },
+        String::new(),
+        context,
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 // B047 ニシン鍋: after using the trigger space, schedule food on the next N round spaces.

@@ -1066,6 +1066,7 @@ fn resolve_after_worker(
             animal_amount,
         } => handle_after_worker_spend_animal_exchange(
             ctx,
+            card_id,
             space,
             give,
             *give_amount,
