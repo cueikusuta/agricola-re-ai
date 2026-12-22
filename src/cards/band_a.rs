@@ -7,9 +7,9 @@ use super::{
 use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement, Space};
 
 /// A-deck band 070-120 cards whose printed effects are fully expressible with
-/// the current typed effect vocabulary (BGA Agricola card wiki; A099 p=3326,
-/// A101 p=3324, A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
-/// preset, same as the C/D/E band pools.
+/// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
+/// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
+/// preset, same as the C/D/E band pools. A099 moved to per_card/ (Issue #2772).
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -198,19 +198,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     },
                 },
             ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A099 放牧人 (Fellow Grazer): 2 bonus points per pasture covering at
-        // least 3 farm cells at scoring time.
-        CardDefinition {
-            use_limit: None,
-            id: "A099".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::LargePastures,
-            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // A101 調理器具商 (Cookery Outfitter): 1 bonus point per cooking

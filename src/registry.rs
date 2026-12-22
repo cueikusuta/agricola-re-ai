@@ -658,6 +658,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // Per-card definitions from src/cards/per_card/ (Issue #2772).
+        crate::cards::all_per_card_definitions(),
     ];
     for cards in independent_cards {
         for players in 2..=4 {
