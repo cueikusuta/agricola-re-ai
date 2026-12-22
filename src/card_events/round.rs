@@ -174,6 +174,35 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+/// D079 Carrot Museum: at the end of a listed round (`EventKind::RoundEnd`),
+/// gain one stone per vegetable field still growing vegetables and one wood
+/// per vegetable in the owner's personal supply. The field count uses the
+/// shared declared-field helper, so a farm field with several vegetables
+/// counts once and a declared card field counts only up to its declared
+/// field count; vegetables on fields and in supply are counted separately.
+/// The round set itself is judged by the condition scan
+/// (`effect_condition_holds`); this handler only grants.
+pub(super) fn handle_round_end_gain_from_vegetables(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let stone = crate::cards::declared_crop_fields_growing(ctx.player, Crop::Vegetable);
+    let wood = ctx.player.supply.get(Good::Vegetable);
+    let p = &mut ctx.player;
+    let next_stone = p
+        .supply
+        .get(Good::Stone)
+        .checked_add(stone)
+        .ok_or("resource overflow")?;
+    let next_wood = p
+        .supply
+        .get(Good::Wood)
+        .checked_add(wood)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Stone, next_stone);
+    p.supply.set(Good::Wood, next_wood);
+    Ok(EffectResult::Resolved)
+}
+
 /// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
 /// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
 /// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
