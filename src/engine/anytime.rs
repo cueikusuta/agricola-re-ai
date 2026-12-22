@@ -790,6 +790,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_after_improvement_printed_cost_gain(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    &imp.cost(),
+                )?;
                 schedule_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
