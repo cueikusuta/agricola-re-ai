@@ -5290,6 +5290,9 @@ mod tests {
         use crate::model::{Crop, Tile};
         let mut session = e112_before_r4_web_harvest(Some("D126"), false);
         let stock_before = session.game.public.players[0].supply.clone();
+        // The second Lessons action costs one food. This R4 harvest must
+        // feed two adults with three food plus exactly one of the two grains.
+        assert_eq!(stock_before.food, 3);
         let tokens_before =
             crate::card_stack::get_stack(&session.game.public.card_stacks, 0, "D126")
                 .expect("playing D126 installs its seven-token stack");
@@ -5336,7 +5339,8 @@ mod tests {
             let stack = crate::card_stack::get_stack(&branch.game.public.card_stacks, 0, "D126")
                 .expect("the stack is not exhausted in this round");
             assert_eq!(stack.len(), 7 - actual_harvests);
-            assert_eq!(owner.supply.grain, stock_before.grain + 2);
+            assert_eq!(owner.supply.grain, stock_before.grain + 2 - 1);
+            assert_eq!(owner.supply.food, 0);
             assert_eq!(
                 owner.supply.wood,
                 stock_before.wood + u32::from(actual_harvests >= 1)
