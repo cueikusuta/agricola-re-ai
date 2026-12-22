@@ -331,6 +331,13 @@ pub fn apply_on_play_effects_legacy(
                 harvest_field_rewards_legacy(set, player)?;
                 crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
             }
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
+            // mirroring the dispatcher handler and
+            // `apply_on_play_effects_at_round` so the legacy play
+            // projection agrees; the harvest route consumes the flag.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
+            }
             _ => {}
         }
     }

@@ -91,6 +91,7 @@ impl Player {
             flexible_cost_substitutions: Vec::new(),
             sow_yield_delta: 0,
             c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip::default(),
+            c024_next_harvest_family_growth: false,
             round_gated_gain_rules: Vec::new(),
             same_good_accumulation_rules: Vec::new(),
             per_animal_gained_rules: Vec::new(),

@@ -669,6 +669,7 @@ impl CardSet {
                         }
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
+                        | CardEffect::NextHarvestFamilyGrowthWithRoom
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
