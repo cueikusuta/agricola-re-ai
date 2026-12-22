@@ -36,8 +36,9 @@ fn game_with(card: &str, round_cards: &[RoundCard]) -> Game {
         OWNER,
     )
     .unwrap();
-    game.public.revealed.clear();
+    // Rebuild the reveal order; all 14 round cards must stay accounted for.
     let mut deck: Vec<RoundCard> = game.hidden_round_deck.clone();
+    deck.append(&mut game.public.revealed);
     for card in round_cards {
         deck.retain(|c| c != card);
         game.public.revealed.push(*card);
