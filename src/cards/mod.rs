@@ -60,6 +60,17 @@ pub use types::*;
 pub enum CardKind {
     Occupation,
     MinorImprovement,
+    /// A single card that represents several roles at once (D025 魔女の踊り場:
+    /// a sowable card-field, an occupation, and a no-effect Fireplace major
+    /// improvement). Role counting stays fail-closed: per BGG #2555413 the
+    /// card counts as at most ONE of its roles per single condition check, and
+    /// the per-check role-choice foundation is not implemented yet, so no
+    /// counting helper may count a MultiType card toward a role automatically.
+    /// Playability is also fail-closed: MultiType cards are playable only via
+    /// the minor-improvement channel (`play_cost.rs` play-channel gate) and
+    /// stay out of the deal pool until the multi-role foundation lands
+    /// (`registry.rs::has_unwired_gameplay_effect`).
+    MultiType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -2726,6 +2737,23 @@ pub enum CardEffect {
         receive: Good,
         receive_amount: u32,
     },
+    /// E115 種の下僕 (Seed Servant): after the owner uses one of `spaces`,
+    /// grant an additional `action` (Bake Bread after Grain Seeds, Sow
+    /// after Vegetable Seeds; spec `grant_action`, `optional: true`,
+    /// frequency `every_use`, in `data/bga-card-specs/E115.json`). The
+    /// owner answers through `PendingKind::GrantedAction`, which pauses
+    /// only when the granted action is currently performable and declines
+    /// on the one-shot headless path when `optional`. This is the E115-only
+    /// subset of PR #2153's V05 `GrantActionAfterSpace`; unifying the
+    /// granted-action pendings with `AfterWorkerSpaceBakeBread` /
+    /// `AfterWorkerSpaceSowOneField` stays open (Issue #714). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    GrantActionAfterSpace {
+        spaces: Vec<Space>,
+        action: crate::turn_flow_ops::GrantedActionKind,
+        optional: bool,
+    },
     /// E026 日時計 (Sundial), end-of-work-phase offer (PR #919 split port,
     /// its end-of-work-phase trigger chapter): at the end of the work phase
     /// the owner MAY perform a sow action without placing a worker (printed:
@@ -3472,6 +3500,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::bonus_scoring_ops::record_card_play_round(player, id, round);
                 }
             }
+            // E115 種の下僕: the granted Bake Bread / Sow action is an
+            // after-worker decision (`PendingKind::GrantedAction`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::GrantActionAfterSpace { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

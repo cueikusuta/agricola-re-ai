@@ -193,6 +193,15 @@ pub enum AllPlayerScoreBonusRule {
     /// player missing any building resource scores nothing. Appended at the
     /// enum tail so existing serde variants stay unchanged.
     AllBuildingResourcesThresholds,
+    /// C136 牧場長 (Ranch Provost): each player (any seat, holder or not)
+    /// whose best single fenced pasture has the highest livestock capacity
+    /// gets `points` bonus points (C136 = 3). The metric is the capacity of
+    /// ONE fenced pasture (`Player::pasture_capacity`, stables doubling it),
+    /// never the sum over the player's pastures and never the animals
+    /// standing in them; ties award every tied player. A table without any
+    /// fenced pasture has no "pasture of highest capacity", so nobody scores.
+    /// Appended at the enum tail so existing serde variants stay unchanged.
+    MostPastureCapacity(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -1529,14 +1538,13 @@ pub enum ScoreBonusRule {
     /// existing variants' serialized representation and saved-game bytes are
     /// unchanged.
     NoNegativePoints,
-    /// C136 牧場長 (Ranch Provost): at final scoring, 3 bonus points to every
-    /// player tied for the highest single-pasture livestock capacity (the
-    /// capacity of ONE fenced pasture, not the sum of all pastures and not the
-    /// animals standing in them). The comparison spans the whole player table,
-    /// so the single-player projection returns 0 and the all-player maximum is
-    /// compared by `highest_capacity_cross_player_bonuses`, wired into
-    /// `score::standings_with_cards`. Appended at the enum tail so existing
-    /// serde variants and saved-game bytes are unchanged.
+    /// Former C136 牧場長 (Ranch Provost) marker (kept for saved-game
+    /// deserialization only; no card uses it any more). The printed rule
+    /// compares the whole player table, so it now resolves through the
+    /// all-player vocabulary `AllPlayerScoreBonusRule::MostPastureCapacity`
+    /// (`CardEffect::AllPlayerEndGameBonus`), wired into
+    /// `score::standings_with_cards`. The single-player projection returns 0
+    /// for this variant.
     HighestAnimalCapacity,
     /// D038 搾乳台 (Milking Stool): at end-game scoring, 1 bonus point
     /// per 2 own cattle (`cattle / 2`). Appended at the enum tail so
@@ -1596,6 +1604,18 @@ pub enum ScoreBonusRule {
     /// included. Ordinary voluntary wood/stone discards are blocked at the
     /// free-action boundary. Card-driven discard rulings remain in the spec.
     WoodStoneSupplyPenalty,
+    /// C133 兵士 (Soldier): at scoring, 1 bonus point per `[1 stone + 1 wood]`
+    /// pair in the owner's supply. The pairing is automatic (spec
+    /// `optional: false`, `decision_owner: none`), so every available pair
+    /// scores. The paired resources stay in the player's stock — E124's
+    /// per-wood/per-stone penalty still applies to them (BGA developer answer
+    /// #101927, docs/rule-decisions.md) — but they cannot score additional
+    /// points from other cards, so A136 監督官
+    /// (AllBuildingResourcesThresholds) reads the pool AFTER the pairs are
+    /// spent from the shared scoring pool
+    /// (`cards::supply_after_soldier_pairs`). Appended at the enum tail so
+    /// existing serde variants and saved-game bytes are unchanged.
+    StoneWoodPairExclusive,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

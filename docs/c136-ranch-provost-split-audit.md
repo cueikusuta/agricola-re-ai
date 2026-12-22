@@ -42,10 +42,10 @@ C136 は `main` に実装済みだが、プレイ時のラウンド条件と終�
 
 ## 解決記録（2026-12-22、Issue #2407／#2744 の修正の取り込み確認）
 
-本監査に記録した不一致と残課題は、#2745（マージ #2752）の修正で解消済みである。旧PR #2750（#2744 の出し直し）を main に再構築した際の照合結果は次のとおり。
+本監査に記録した不一致と残課題は、#2745（マージ #2752）の修正で解消済みである。旧PR #2750（#2744 の出し直し）の再構築では、行動面が #2752 で統合済みのため、旧PR 固有の全席語彙 `AllPlayerEndGameBonus` への移行とその同期を取り込んだ。照合結果は次のとおり。
 
 - プレイ時: C136 は共有語彙 `OnPlayUnstartedRoundsWoodAndFence`（閾値 (3,2),(6,3),(9,4)、`fence_spaces: 0`）に移行し、未開始の完全ラウンド数（14 − 現在ラウンド）で満たす最高段のみが木材2/3/4を付与する（非累積、0〜2では無し）。監査表の「15 − round との完全一致」の不一致は解消。
-- 終了時: `ScoreBonusRule::HighestAnimalCapacity` を `highest_capacity_cross_player_bonuses`（`src/cards/scoring.rs`、`score::standings_with_cards` に配線）で全席比較し、単一の囲い牧場の家畜収容可能数（厩による倍増を含む、複数牧場の合計ではない）が最大のプレイヤー全員（同率全員、カード非所持も対象）に3点を与える。C136 が場に1枚以上あることが条件。監査表の「所有者限定」の不一致は解消。
+- 終了時: C136 の効果を全席語彙 `AllPlayerEndGameBonus(AllPlayerScoreBonusRule::MostPastureCapacity(3))`（`src/cards/band_c.rs`）へ移行し、`score::standings_with_cards` は共有の `all_player_end_game_bonuses` で単一の囲い牧場の家畜収容可能数（厩による倍増を含む、複数牧場の合計ではない）の全席比較を行い、最大のプレイヤー全員（同率全員、カード非所持も対象）に3点を与える。旧 `ScoreBonusRule::HighestAnimalCapacity` は保存互換のためのレガシーマーカー（単独投影は0点）とし、専用の `highest_capacity_cross_player_bonuses` は削除。C136 が場にプレイされている間だけ効果が存在するため、不在なら誰も得点しない。監査表の「所有者限定」の不一致は解消。
 - 残課題の牧場なし境界: 印刷本文の「…牧場を持つプレイヤー」に従い、囲い牧場が1つもなければ誰も得点しない（#2752 で確定、`c136_scoring_without_pastures_grants_nothing`）。
 - テスト: `tests/c136_ranch_provost.rs` が各段・最高段のみ・牧場合計不採用・厩倍増・非所持リーダー・カード不在・牧場なし境界を網羅し、`data/bga-card-specs/C136.json` と `data/bga-card-tests/C136.json` も同期済み。
 

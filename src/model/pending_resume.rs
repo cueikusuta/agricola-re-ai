@@ -3134,6 +3134,10 @@ impl Game {
                 }
             }
             (
+                PendingKind::GrantedAction { action, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => self.execute_granted_action(pending.player, *action, detail.as_ref()),
+            (
                 PendingKind::BuildRooms {
                     valid_sites,
                     reed_discount_per_room,

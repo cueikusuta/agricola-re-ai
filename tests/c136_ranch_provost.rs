@@ -1,5 +1,5 @@
 //! Tests for C136 牧場長 (Ranch Provost): the on-play unstarted-rounds wood
-//! table and the cross-player single-pasture capacity end bonus.
+//! table and the all-seats single-pasture capacity end bonus.
 //!
 //! C136 is a free occupation with 0 printed points, playable at 3+ players
 //! only (Consul Dirigens number range, eligible_2 = no). On play, the printed
@@ -11,9 +11,9 @@
 //! player tied for the highest single-pasture livestock capacity (the
 //! capacity of ONE fenced pasture, not the sum over pastures and not the
 //! animals standing in them) gains 3 bonus points, holder or not; that rule
-//! compares the whole player table, so it is resolved by
-//! `cards::highest_capacity_cross_player_bonuses` and wired into
-//! `score::standings_with_cards`.
+//! compares the whole player table, so it is resolved by the all-player
+//! vocabulary `AllPlayerEndGameBonus(AllPlayerScoreBonusRule::MostPastureCapacity(3))`
+//! and wired into `score::standings_with_cards`.
 //!
 //! Covers registry reachability, vocabulary shape, prerequisite gating, the
 //! dispatcher route (`card_events::dispatch_play`) for every printed tier plus
@@ -24,8 +24,8 @@
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
-    end_game_bonus, verified_band_c_cards, CardDefinition, CardEffect, CardKind, CardRequirement,
-    CardSet, PostPlayDestination, ScoreBonusRule,
+    end_game_bonus, verified_band_c_cards, AllPlayerScoreBonusRule, CardDefinition, CardEffect,
+    CardKind, CardRequirement, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::model::{Animal, Good, Player};
 use agricola_re_ai::registry::build_default_registry;
@@ -174,7 +174,7 @@ fn c136_reachable_via_default_registry() {
     assert!(card
         .effects
         .iter()
-        .any(|effect| matches!(effect, CardEffect::EndGameBonus { .. })));
+        .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
 }
 
 #[test]
@@ -224,19 +224,19 @@ fn c136_band_definition_matches_printed_table() {
         vec![(3, Good::Wood, 2), (6, Good::Wood, 3), (9, Good::Wood, 4)]
     );
 
-    // End-scoring rule: shared highest single-pasture capacity.
-    let bonus_rules: Vec<ScoreBonusRule> = card
+    // End-scoring rule: all-seats highest single-pasture capacity comparison.
+    let bonus_rules: Vec<AllPlayerScoreBonusRule> = card
         .effects
         .iter()
         .filter_map(|effect| match effect {
-            CardEffect::EndGameBonus { rule } => Some(*rule),
+            CardEffect::AllPlayerEndGameBonus { rule } => Some(*rule),
             _ => None,
         })
         .collect();
     assert_eq!(bonus_rules.len(), 1);
     assert!(matches!(
         bonus_rules[0],
-        ScoreBonusRule::HighestAnimalCapacity
+        AllPlayerScoreBonusRule::MostPastureCapacity(3)
     ));
 }
 
@@ -385,8 +385,8 @@ fn c136_scoring_counts_one_pasture_not_the_sum() {
         quantity: 0,
     });
     split.played_cards.push("C136".to_owned());
-    let mut single = player_with_pasture(1, 0, 3, 0); // capacity 6
-    single.played_cards.push("C136".to_owned());
+    // C136 is in play once (unique occupation), so only `split` holds it.
+    let single = player_with_pasture(1, 0, 3, 0); // capacity 6
     let standings = standings_with_cards(&[split, single], &set);
     let bonuses: Vec<i32> = standings
         .scores
@@ -403,8 +403,8 @@ fn c136_scoring_stables_multiply_the_capacity() {
     let set = c136_set();
     let mut stabled = player_with_pasture(0, 0, 3, 1); // 2*3*2 = 12
     stabled.played_cards.push("C136".to_owned());
-    let mut plain = player_with_pasture(1, 0, 5, 0); // capacity 10
-    plain.played_cards.push("C136".to_owned());
+    // Only `stabled` holds C136 (unique occupation, evaluated once).
+    let plain = player_with_pasture(1, 0, 5, 0); // capacity 10
     let standings = standings_with_cards(&[stabled, plain], &set);
     let bonuses: Vec<i32> = standings
         .scores
@@ -432,16 +432,17 @@ fn c136_scoring_without_pastures_grants_nothing() {
     assert_eq!(bonuses, vec![0, 0, 0]);
 }
 
-/// The single-player projection cannot compare tables, so it returns 0 for the
-/// rule; the whole-player comparison in `standings_with_cards` is what awards
-/// the 3 points (documents the split, not a scoring bug).
+/// The single-player projection cannot compare tables, so it returns 0 for
+/// the all-player rule; the whole-table comparison in `standings_with_cards`
+/// is what awards the 3 points (documents the split, not a scoring bug).
+/// C136 is a unique occupation, so only the holder's copy is in play and the
+/// shared all-player rule is evaluated exactly once.
 #[test]
 fn c136_per_player_projection_returns_zero_for_cross_player_rule() {
     let set = c136_set();
     let mut holder = player_with_pasture(0, 0, 5, 0); // capacity 10
     holder.played_cards.push("C136".to_owned());
-    let mut other = player_with_pasture(1, 0, 2, 0); // capacity 4
-    other.played_cards.push("C136".to_owned());
+    let other = player_with_pasture(1, 0, 2, 0); // capacity 4, holds nothing
 
     assert_eq!(end_game_bonus(&set, &holder), 0);
 
