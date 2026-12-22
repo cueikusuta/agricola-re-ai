@@ -2005,19 +2005,21 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
     // #2774), and A010's (Issue #2791) definitions live in their own files,
-    // and every band-A CardSet
-    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
-    // keep seeing them. Only band-A ids are chained so per-card files of
-    // other bands keep their own pools (C069 joins band C since Issue #2777;
-    // the registry rejects a duplicated external id across the independent
-    // card arrays). The registry groups cards by external ID before
+    // and every band-A CardSet consumer (including the
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // (Issue #2777) is the first per-card file that its own band chains:
+    // verified_band_c_cards appends it, so the C filter below keeps it out of
+    // this list and the registry registers it exactly once. B014 (Issue
+    // #2793) has no band-B chain yet — its merged contract pins registration
+    // through this very function — so it keeps riding here with the A-band
+    // per-card files. The registry groups cards by external ID before
     // insertion, so the appended position does not affect CardIds, pools, or
     // the registry digest.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id.starts_with('A')),
+            .filter(|card| !card.id.starts_with('C')),
     )
     .collect()
 }
