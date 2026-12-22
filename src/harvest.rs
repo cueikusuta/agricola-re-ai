@@ -149,6 +149,14 @@ pub struct FeedingPlan {
     /// all indices distinct and `< FARM_CELLS`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub b165_grain_fields: Vec<usize>,
+    /// A059 じゃがいも畝立て機 (Potato Ridger): at the post-field-phase
+    /// window of a harvest that took at least one vegetable, the owner may
+    /// exchange exactly 1 vegetable for 6 food while the stock holds exactly
+    /// 3 vegetables (at 4+ the printed rule is mandatory and runs without
+    /// this flag). Executed by `apply_a059_potato_ridger_after_fields`; the
+    /// dispatcher scan stays dormant. Default `false` (= decline).
+    #[serde(default)]
+    pub a059_exchange: bool,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -179,6 +187,7 @@ impl Default for FeedingPlan {
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
             b165_grain_fields: vec![],
+            a059_exchange: false,
             spend_choices: BTreeMap::new(),
         }
     }
@@ -1283,6 +1292,16 @@ impl Game {
                     c063_field_cell[id] = Some(cell_idx);
                 }
             }
+            // A059 じゃがいも畝立て機 (Potato Ridger) needs the pre-removal
+            // vegetable count of this field phase (the shared C106/B132
+            // `vegetable_yield` truth) to judge 「野菜1以上を収穫するたびに」
+            // after the fields have yielded.
+            let a059_harvested_vegetables: Vec<u32> = self
+                .public
+                .players
+                .iter()
+                .map(crate::cards::vegetable_yield)
+                .collect();
             self.harvest_fields_with_plan(feeding)?;
             // Reusable harvest-field-phase `SpendResource` cards run after the
             // fields yield and before the A118 exchanges.
@@ -1310,6 +1329,19 @@ impl Game {
                     p.supply.food -= 1;
                     p.supply.gain(Good::Wood, 1);
                 }
+            }
+            // A059 じゃがいも畝立て機 (Potato Ridger): the shared #591
+            // harvest-conversion foundation evaluated right after the field
+            // phase and before feeding: stock below 3 nothing, exactly 3
+            // optional (`FeedingPlan::a059_exchange` opt-in), 4+ mandatory
+            // (1 vegetable -> 6 food). Best-effort like the family above.
+            if self.card_set.enabled() {
+                apply_a059_potato_ridger_after_fields(
+                    &mut self.public.players,
+                    &a059_harvested_vegetables,
+                    feeding,
+                    &self.card_set.definitions,
+                )?;
             }
         }
 
@@ -1942,6 +1974,64 @@ fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinit
 /// secures 1 grain from a standing grain field before the fields yield.
 /// For C063 indivisible exchange: if supply grain is unavailable, the field
 /// grain is restored using the stored cell index on the current player.
+/// A059 じゃがいも畝立て機 (Potato Ridger): shared harvest-conversion
+/// foundation (#591) applied right after the field phase of each harvest
+/// that granted the owner at least one vegetable (「野菜1以上を収穫する
+/// たびに」). Stock below 3 vegetables does nothing, exactly 3 makes the
+/// exchange optional (`FeedingPlan::a059_exchange` opt-in, decided at the
+/// pre-harvest feeding plan like the A062/C055/C059/A118 family), and 4+
+/// makes it mandatory. The transfer amounts come from the card's dormant
+/// `HarvestFieldOptionalExchange` marker so the definition stays the
+/// vocabulary-level source of truth; best-effort like the family (an
+/// unaffordable exchange resolves to nothing).
+pub(crate) fn apply_a059_potato_ridger_after_fields(
+    players: &mut [Player],
+    harvested_vegetables: &[u32],
+    plans: &[FeedingPlan],
+    card_definitions: &[CardDefinition],
+) -> Result<()> {
+    for (id, player) in players.iter_mut().enumerate() {
+        // C108 居候: the skipped harvest has no field phase, so the
+        // post-field window never opens for the owner.
+        if player.c108_next_harvest_skip.armed || !player.played_cards.iter().any(|c| c == "A059") {
+            continue;
+        }
+        let Some((cost_good, cost_amount, gain_good, gain_amount)) = card_definitions
+            .iter()
+            .find(|definition| definition.id == "A059")
+            .and_then(|definition| {
+                definition.effects.iter().find_map(|effect| match effect {
+                    CardEffect::HarvestFieldOptionalExchange {
+                        cost,
+                        cost_amount,
+                        gain,
+                        gain_amount,
+                    } => Some((*cost, *cost_amount, *gain, *gain_amount)),
+                    _ => None,
+                })
+            })
+        else {
+            continue;
+        };
+        let execute = match crate::harvest_conversion_ops::evaluate_a059_potato_ridger(
+            harvested_vegetables.get(id).copied().unwrap_or(0),
+            player.supply.get(Good::Vegetable),
+        ) {
+            crate::harvest_conversion_ops::PotatoRidgerDecision::NotEligible => false,
+            crate::harvest_conversion_ops::PotatoRidgerDecision::Optional { .. } => {
+                plans.get(id).is_some_and(|plan| plan.a059_exchange)
+            }
+            crate::harvest_conversion_ops::PotatoRidgerDecision::Mandatory { .. } => true,
+        };
+        if !execute || player.supply.get(cost_good) < cost_amount {
+            continue;
+        }
+        player.supply.pay(cost_good, cost_amount)?;
+        player.supply.gain(gain_good, gain_amount);
+    }
+    Ok(())
+}
+
 fn execute_harvest_feeding_exchanges(
     players: &mut [Player],
     plans: &[FeedingPlan],
