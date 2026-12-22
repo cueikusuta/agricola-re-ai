@@ -201,7 +201,10 @@ fn c164_no_trigger_on_wood_space() {
     let mut game = game_with("C164", &[RoundCard::PigMarket]);
     work(&mut game, Space::DayLaborer);
     work(&mut game, Space::Forest); // seat 1
-    assert_eq!(game.public.players[OWNER].sheep_gained_excluding_breeding, 0);
+    assert_eq!(
+        game.public.players[OWNER].sheep_gained_excluding_breeding,
+        0
+    );
     assert_eq!(game.public.players[OWNER].animal_count(Animal::Sheep), 0);
 }
 
@@ -210,6 +213,9 @@ fn c164_no_trigger_on_sheep_market() {
     let mut game = game_with("C164", &[RoundCard::SheepMarket]);
     work(&mut game, Space::DayLaborer);
     take_animals(&mut game, Space::SheepMarket, Animal::Sheep, 1); // seat 1
-    assert_eq!(game.public.players[OWNER].sheep_gained_excluding_breeding, 0);
+    assert_eq!(
+        game.public.players[OWNER].sheep_gained_excluding_breeding,
+        0
+    );
     assert_eq!(game.public.players[OWNER].animal_count(Animal::Sheep), 0);
 }
