@@ -70,17 +70,18 @@
             "material_from": "wood",
             "material_to": "food",
             "scope": "improvement_cost",
-            "segment_cap": 2
+            "segment_cap": 2,
+            "food_per_purchase": 1
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "before_effect",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each improvement: up to 2 wood in its cost can be substituted with 1 food."
+      "notes": "Optional per purchase: pay one food total to replace either one or two wood."
     }
   ],
   "post_play": {
@@ -96,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Classification: stage 4 P3 (on play + constant improvement cost substitution). Uses TR-SITE, DEF. Two effects: on_play gain 2 wood; when_buying substitute up to 2 wood with food per improvement."
   }
 }

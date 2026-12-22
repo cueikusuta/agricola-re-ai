@@ -241,6 +241,10 @@ pub fn accumulation_good_kind(space: Space, players: usize) -> Option<Accumulati
         Space::SheepMarket => Some(AccumulationGoodKind::Animal(Animal::Sheep)),
         Space::PigMarket => Some(AccumulationGoodKind::Animal(Animal::Boar)),
         Space::CattleMarket => Some(AccumulationGoodKind::Animal(Animal::Cattle)),
+        // MeetingPlace accumulates food only in the cardless layout; A161
+        // exists solely in the card game where it is not an accumulation
+        // space (`Space::is_accumulation_space`), matching the dispatcher.
+        Space::MeetingPlace => None,
         _ => space
             .accumulation_for(players)
             .map(|(good, _)| AccumulationGoodKind::Good(good)),

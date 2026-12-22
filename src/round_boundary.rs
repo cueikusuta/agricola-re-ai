@@ -23,8 +23,57 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Player, Supply};
+use crate::model::{Game, Good, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
+
+/// A reservation with a typed Web form. Do not generalize this to all
+/// round-space capabilities: an unsupported choice must not be published
+/// from an ordinary dealt card.
+pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<usize> {
+    use crate::model::{Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload};
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    entries.iter().position(|entry| {
+        let Some(action) = &entry.action else {
+            return false;
+        };
+        match (entry.card_id.as_str(), &entry.payload, action) {
+            ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            // A019 手押し鋤: the free plow choice keeps the boundary paused so
+            // the owner can pick the cell or decline (Issue #2723). The web
+            // CPU path resolves this shape separately — a free placement is
+            // accepted, not declined (D091's paid plow declines).
+            ("A019", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 0 }) => true,
+            ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
+                options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
+            }
+            (
+                "B096",
+                RoundSpacePayload::Good {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                RoundSpaceAction::ChooseAction { options },
+            ) => options.as_slice() == [RoundSpaceGrantedAction::MinorImprovement],
+            (
+                "B093",
+                RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                RoundSpaceAction::ChooseAction { options },
+            ) => {
+                options.as_slice() == [RoundSpaceGrantedAction::Sow, RoundSpaceGrantedAction::Fence]
+            }
+            _ => false,
+        }
+    })
+}
+
+pub(crate) fn keep_live_web_round_boundary(pending: &PendingDecision) -> bool {
+    acquirer_offer(pending).is_some() || live_web_round_space_entry(pending).is_some()
+}
 
 /// Context type tag stored in `PendingDecision::context["type"]`.
 pub const ROUND_BOUNDARY_OFFER_CONTEXT_TYPE: &str = "round_boundary_offer";
@@ -131,22 +180,18 @@ impl ResourceBundle {
 
     /// Grants this bundle to `supply` with overflow checking.
     pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
-        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
-        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
-        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
-        supply.stone = supply
-            .stone
-            .checked_add(self.stone)
-            .ok_or("stone overflow")?;
-        supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
-        supply.grain = supply
-            .grain
-            .checked_add(self.grain)
-            .ok_or("grain overflow")?;
-        supply.vegetable = supply
-            .vegetable
-            .checked_add(self.vegetable)
-            .ok_or("vegetable overflow")?;
+        for (good, amount, overflow) in [
+            (Good::Wood, self.wood, "wood overflow"),
+            (Good::Clay, self.clay, "clay overflow"),
+            (Good::Reed, self.reed, "reed overflow"),
+            (Good::Stone, self.stone, "stone overflow"),
+            (Good::Food, self.food, "food overflow"),
+            (Good::Grain, self.grain, "grain overflow"),
+            (Good::Vegetable, self.vegetable, "vegetable overflow"),
+        ] {
+            let next = supply.get(good).checked_add(amount).ok_or(overflow)?;
+            supply.set(good, next);
+        }
         Ok(())
     }
 }

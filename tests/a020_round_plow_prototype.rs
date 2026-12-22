@@ -234,7 +234,7 @@ fn a020_registered_only_in_the_experimental_pools() {
         assert_eq!(card.points, 0);
     }
     let basic = agricola_re_ai::cards::verified_basic_card_set(2).unwrap();
-    assert_eq!(basic.definitions.len(), 59);
+    assert_eq!(basic.definitions.len(), 58);
     assert!(basic.definition("A020").is_none());
 }
 

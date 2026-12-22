@@ -84,7 +84,7 @@ fn a057_requires_four_physically_unused_cells_and_two_wood() {
         assert!(card_set_for_game(players, false).definition(A057).is_none());
     }
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition(A057).is_none());
 }
 
