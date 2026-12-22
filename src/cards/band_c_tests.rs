@@ -3695,8 +3695,8 @@ mod verified_band_c_tests {
             .iter()
             .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C024")
             .map(|card| card.id.clone());
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let take_occ = if seat == 0 { 6 } else { 7 };
+        for hand in hands.iter_mut() {
+            let take_occ = 7;
             for _ in 0..take_occ {
                 hand.push(occupations.next().expect("enough occupations"));
             }
