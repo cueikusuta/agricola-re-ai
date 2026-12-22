@@ -437,6 +437,12 @@ impl Game {
     }
 
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        // B029 料理教室: computed before the `p` borrow so the arm below can
+        // scope the pot-improvement record to the owner's own work turn.
+        let own_work_turn_window = matches!(
+            self.current_action_window(id),
+            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+        );
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -467,6 +473,18 @@ impl Game {
                     Good::Food,
                     quantity.checked_mul(food_per_good).ok_or("food overflow")?,
                 );
+                // B029 料理教室: converting vegetables at a rate above 1 is a
+                // cooking conversion THROUGH the fireplace/hearth (raw
+                // vegetables convert 1:1 without one), so it is the
+                // pot-improvement half of the printed same-turn pair (the
+                // printed 「…家畜を食料にする、パンを焼くなど」 lists cooking
+                // conversions; C053 調理上手's recorded reading treats goods
+                // conversions on cooking improvements the same way). Grain
+                // always converts 1:1, so it can never count. Same own-turn
+                // scoping as the animal cook above.
+                if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -503,6 +521,14 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // B029 料理教室: cooking an animal with a cooking improvement
+                // is the pot-improvement half of the printed same-turn pair.
+                // Scoped to the owner's own work-turn window so an
+                // out-of-turn cook (validation permits actor != active_player)
+                // can never complete the pair outside 「同じ手番中に」.
+                if own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,

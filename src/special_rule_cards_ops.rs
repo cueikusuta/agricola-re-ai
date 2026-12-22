@@ -5,12 +5,12 @@
 //!   owner; only the owner may use it until it is placed on the game board in round 14.
 //! - `B027` 工具箱 (Toolbox): After any work-phase turn in which you build at least 1 room,
 //!   stable, or fence, you may build one of Joinery, Pottery, or Basketmaker's Workshop.
-//! - `B029` 料理教室 (Cooking School): Each time you use both a Lesson action space and a
-//!   cooking improvement (Fireplace / Cooking Hearth) in the same turn, gain 1 bonus point.
+//! - `B029` 料理教室 (Cookery Lesson): Each time you use both a Lesson action space and a
+//!   cooking (pot-symbol) improvement in the same turn, gain 1 bonus point.
 //! - `B036` ガラスビン (Glass Bottles): May be played by paying 1 clay and 1 food per family
 //!   member.
 
-use crate::model::{Good, Supply};
+use crate::model::{CookeryLessonTurnActivity, Good, Player, Supply};
 
 /// `B023` 最終章 (Final Chapter) state tracking the revealed round-14 action space card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,40 +127,62 @@ pub fn can_build_workshop_via_toolbox(
     grant.eligible && grant.allowed_workshops.contains(&target)
 }
 
-/// Turn activity flags used by `B029` 料理教室 (Cooking School).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct TurnActivityLog {
-    pub used_lesson_action: bool,
-    pub used_cooking_improvement: bool,
+/// Returns `true` if `owner` has played `B029` 料理教室 (Cookery Lesson).
+fn owns_cookery_lesson(owner: &Player) -> bool {
+    owner.played_cards.iter().any(|id| id == "B029")
 }
 
-/// Computes the bonus points earned in a single turn for `B029` 料理教室 (Cooking School).
-pub fn cooking_school_bonus_points(log: TurnActivityLog) -> u32 {
-    if log.used_lesson_action && log.used_cooking_improvement {
-        1
-    } else {
-        0
+/// Grants the `B029` 料理教室 bonus point when both halves of the printed
+/// same-turn pair have been used this turn, at most once per turn. Points
+/// accumulate in `Player::bonus_points` (the B132 地主 pattern): printed
+/// `card_points` is deliberately untouched because it must always equal the
+/// sum of printed points of played cards.
+fn cookery_lesson_try_award(owner: &mut Player) {
+    let activity = &mut owner.cookery_lesson_turn;
+    if !activity.used_lessons || !activity.used_pot_improvement || activity.awarded {
+        return;
     }
+    activity.awarded = true;
+    owner.bonus_points = owner.bonus_points.saturating_add(1);
 }
 
-/// Cumulative tracker for `B029` 料理教室 (Cooking School) bonus points across turns.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CookingSchoolTracker {
-    total_bonus_points: u32,
+/// Records the Lessons half of the `B029` 料理教室 same-turn pair: the owner
+/// placed a worker on a 授業 (Lessons) action space this turn
+/// (`Space::Lessons`, or `Space::ExtraLessons` — the printed 「授業」 covers
+/// every Lessons space, matching the C131 個人教師 reading recorded in
+/// docs/rule-decisions.md). Called from the shared placement commit site.
+pub fn cookery_lesson_note_lessons_use(owner: &mut Player) {
+    if !owns_cookery_lesson(owner) {
+        return;
+    }
+    owner.cookery_lesson_turn.used_lessons = true;
+    cookery_lesson_try_award(owner);
 }
 
-impl CookingSchoolTracker {
-    /// Records one completed turn and returns the bonus points gained on that turn.
-    pub fn record_turn(&mut self, log: TurnActivityLog) -> u32 {
-        let gained = cooking_school_bonus_points(log);
-        self.total_bonus_points += gained;
-        gained
+/// Records the cooking half of the `B029` 料理教室 same-turn pair: the owner
+/// used a cooking (pot-symbol) improvement this turn. The printed definition
+/// 「:鍋:進歩を使うとは、家畜を食料にする、パンを焼くなど」 makes the term
+/// functional, so every engine route that converts something to food THROUGH
+/// a cooking improvement calls this: the anytime animal cook and vegetable
+/// conversion (`FreeAction`), baking bread (`bake_allocated`), cooking while
+/// accommodating market/bred animals (`place_animals` `plan.cook`), and
+/// paying an animal play cost by cooking (`pay_animal_play_cost`). Called
+/// from those sites; the caller is responsible for turn scoping where the
+/// route can also run outside a work turn (harvest feeding / round-end sets
+/// are dead for the award because the per-turn flags are cleared when the
+/// work phase ends).
+pub fn cookery_lesson_note_pot_improvement_use(owner: &mut Player) {
+    if !owns_cookery_lesson(owner) {
+        return;
     }
+    owner.cookery_lesson_turn.used_pot_improvement = true;
+    cookery_lesson_try_award(owner);
+}
 
-    /// Returns the total bonus points accumulated so far.
-    pub fn total_bonus_points(&self) -> u32 {
-        self.total_bonus_points
-    }
+/// Returns the `B029` 料理教室 per-turn activity flags (read-only view for
+/// tests and callers that must not mutate).
+pub fn cookery_lesson_turn_activity(owner: &Player) -> CookeryLessonTurnActivity {
+    owner.cookery_lesson_turn
 }
 
 /// Dynamic play cost for `B036` ガラスビン (Glass Bottles).

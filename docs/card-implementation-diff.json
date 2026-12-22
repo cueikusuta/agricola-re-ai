@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 563,
-    "default_registry_cards": 552,
-    "code_definitions": 565,
+    "code_cards": 565,
+    "default_registry_cards": 554,
+    "code_definitions": 567,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 532,
+    "cards_with_findings": 534,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 519,
+    "cards_with_informational_findings_only": 521,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 205,
+      "effect-hook-differs-from-spec": 206,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
-      "effect-wired-outside-definition": 2,
+      "effect-wired-outside-definition": 3,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 511,
+      "preliminary-says-unimplemented": 513,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -185,6 +185,7 @@
       "B017",
       "B018",
       "B020",
+      "B029",
       "B030",
       "B031",
       "B033",
@@ -10271,6 +10272,68 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B029",
+      "name_ja": "料理教室",
+      "name_en": "Cookery Lesson",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "on_use_lesson_and_major_improvement"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b029"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b029.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
@@ -33264,6 +33327,7 @@
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
+      "per_card_b029",
       "per_card_b044",
       "per_card_b046",
       "per_card_d009",

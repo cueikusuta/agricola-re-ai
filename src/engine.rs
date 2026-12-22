@@ -936,6 +936,16 @@ impl Game {
             player_state.work_phase_used_spaces.extend(prior_spaces);
             player_state.work_phase_used_spaces.insert(space);
         }
+        // B029 料理教室 (Cookery Lesson): placing a worker on a 授業 (Lessons)
+        // action space is the Lessons half of the printed same-turn pair; the
+        // cooking half is recorded by the cooking-conversion sites. 「授業」
+        // covers every Lessons space (Lessons + 3p ExtraLessons), matching the
+        // C131 個人教師 reading in docs/rule-decisions.md.
+        if matches!(space, Space::Lessons | Space::ExtraLessons) {
+            crate::special_rule_cards_ops::cookery_lesson_note_lessons_use(
+                &mut self.public.players[player],
+            );
+        }
         // First-occupant identity (A025/A026): the sharer must be a different
         // player, so record WHO placed first. Kept when later placements land
         // (`or_insert`), cleared with the counts at round start.
@@ -1082,6 +1092,13 @@ impl Game {
         }
         self.run_pre_harvest_returning_home_stages()?;
         let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        // B029 料理教室 (Cookery Lesson): every work turn of the round is over
+        // before the harvest, so a Lessons flag from the last placement can
+        // never combine with feeding-phase cooking or a round-end bake (the
+        // printed trigger requires both uses 「同じ手番中に」).
+        for p in &mut self.public.players {
+            p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
+        }
         Ok(())
     }
 
