@@ -56,7 +56,7 @@ fn chapter_definition(id: &str) -> CardDefinition {
 fn chapter_set() -> CardSet {
     let mut definitions = chapter_cards();
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        for index in 0..14 {
+        for index in 0..21 {
             definitions.push(CardDefinition {
                 use_limit: None,
                 id: format!("C25_FILLER_{kind:?}_{index}"),
@@ -71,46 +71,26 @@ fn chapter_set() -> CardSet {
     CardSet { definitions }
 }
 
-/// A two-player game whose first seat starts with the whole chapter in hand
-/// (my minors first, D147 first among the occupations).
-fn game_with_chapter(seed: u64) -> Game {
-    let mut definitions = agricola_re_ai::cards::verified_basic_card_set(2)
-        .expect("basic set")
-        .definitions;
-    definitions.extend(chapter_cards());
-    let card_set = CardSet { definitions };
-    let mut occupations = vec![CHAPTER_OCCS[0].to_owned()];
-    occupations.extend(
-        card_set
+/// D147 requires at least three players. Deal the chapter cards first.
+fn game_with_chapter(players: usize) -> Game {
+    let mut card_set = chapter_set();
+    if players == 2 {
+        card_set.definitions.retain(|card| card.id != "D147");
+    }
+    let mut hands = vec![Vec::new(); players];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut ids = card_set
             .definitions
             .iter()
-            .filter(|card| {
-                card.kind == CardKind::Occupation && !CHAPTER_OCCS.contains(&card.id.as_str())
-            })
-            .map(|card| card.id.clone()),
-    );
-    let mut minors = CHAPTER_MINORS
-        .iter()
-        .map(|id| (*id).to_owned())
-        .collect::<Vec<_>>();
-    minors.extend(
-        card_set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == CardKind::MinorImprovement
-                    && !CHAPTER_MINORS.contains(&card.id.as_str())
-            })
-            .map(|card| card.id.clone()),
-    );
-    occupations.truncate(14);
-    minors.truncate(14);
-    let mut hands = vec![occupations[..7].to_vec(), occupations[7..14].to_vec()];
-    hands[0].extend(minors[..7].iter().cloned());
-    hands[1].extend(minors[7..14].iter().cloned());
+            .filter(|card| card.kind == kind)
+            .map(|card| card.id.clone());
+        for hand in &mut hands {
+            hand.extend(ids.by_ref().take(7));
+        }
+    }
     let config = Config {
-        players: 2,
-        seed,
+        players,
+        seed: 0,
         additional_action_space_enabled: false,
     };
     Game::with_cards_and_hands_with_start_player(config, card_set, hands, 0)
@@ -505,52 +485,50 @@ fn a046_every_sheep_market_use_places_food_on_the_next_two_rounds() {
 
 #[test]
 fn c043_major_improvement_purchase_places_food_on_the_next_three_rounds() {
-    let previous = Player::new(0, 0);
-    let mut current = Player::new(0, 0);
-    current.improvements.push(Improvement::Fireplace2);
-    let first = resolve_worker(
-        Space::MajorImprovement,
-        &["C043"],
-        Some(&previous),
-        5,
-        current,
+    let mut game = game_with_chapter(2);
+    let major = agricola_re_ai::model::RoundCard::MajorImprovement;
+    if let Some(pos) = game.hidden_round_deck.iter().position(|&c| c == major) {
+        std::mem::swap(
+            &mut game.public.revealed[0],
+            &mut game.hidden_round_deck[pos],
+        );
+    }
+    game.public.players[0].supply.clay = 6;
+    game.public.players[0].supply.reed = 1;
+    apply0(
+        &mut game,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "C043".to_owned(),
+        },
     );
-    assert_eq!(
-        deliveries_of(&first, "C043"),
-        vec![
-            (6, vec![("Food".to_owned(), 1)]),
-            (7, vec![("Food".to_owned(), 1)]),
-            (8, vec![("Food".to_owned(), 1)]),
-        ]
-    );
-
-    // An action that buys nothing (improvement count unchanged) does not fire.
-    let p = resolve_worker(
-        Space::MajorImprovement,
-        &["C043"],
-        Some(&previous),
-        5,
-        Player::new(0, 0),
-    );
-    assert!(deliveries_of(&p, "C043").is_empty());
-
-    // A second major improvement stacks another food on the shared rounds:
-    // the second purchase (round 6, Fireplace2 -> Fireplace3) is applied on
-    // top of the first result, so rounds 7/8 carry two entries.
-    let mut before_second = Player::new(0, 0);
-    before_second.improvements.push(Improvement::Fireplace2);
-    let mut second = first.clone();
-    second.improvements.push(Improvement::Fireplace3);
-    let p = resolve_worker(
-        Space::MajorImprovement,
-        &["C043"],
-        Some(&before_second),
-        6,
-        second,
-    );
-    assert_eq!(count_entries(&p, 7, "C043"), 2, "second build stacks");
-    assert_eq!(count_entries(&p, 8, "C043"), 2);
-    assert_eq!(count_entries(&p, 9, "C043"), 1);
+    apply0(&mut game, Space::Forest, Detail::None);
+    assert!(deliveries_of(&game.public.players[0], "C043").is_empty());
+    for improvement in [Improvement::Fireplace2, Improvement::Fireplace3] {
+        apply0(
+            &mut game,
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement,
+                instant_bake: 0,
+            },
+        );
+        if improvement == Improvement::Fireplace2 {
+            assert_eq!(
+                deliveries_of(&game.public.players[0], "C043"),
+                vec![
+                    (2, vec![("Food".to_owned(), 1)]),
+                    (3, vec![("Food".to_owned(), 1)]),
+                    (4, vec![("Food".to_owned(), 1)]),
+                ]
+            );
+            apply0(&mut game, Space::ClayPit, Detail::None);
+        }
+    }
+    let p = &game.public.players[0];
+    assert_eq!(count_entries(p, 3, "C043"), 2, "second build stacks");
+    assert_eq!(count_entries(p, 4, "C043"), 2);
+    assert_eq!(count_entries(p, 5, "C043"), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -617,7 +595,7 @@ fn close_round(game: &mut Game, spaces: &[Space]) {
 
 #[test]
 fn a043_a074_engine_build_places_once_and_collects_at_round_starts() {
-    let mut game = game_with_chapter(0);
+    let mut game = game_with_chapter(2);
     assert_eq!(game.public.round, 1);
 
     // Round 1: seat 0 plays A043 (no cost) on the MeetingPlace; the remaining
@@ -700,7 +678,7 @@ fn a043_a074_engine_build_places_once_and_collects_at_round_starts() {
 
 #[test]
 fn c045_engine_day_laborer_places_food_for_the_next_four_rounds() {
-    let mut game = game_with_chapter(0);
+    let mut game = game_with_chapter(2);
     // Round 1: seat 0 plays C045 (1 clay) on the MeetingPlace.
     game.public.players[0].supply.clay = 1;
     apply0(
@@ -729,7 +707,7 @@ fn c045_engine_day_laborer_places_food_for_the_next_four_rounds() {
 
 #[test]
 fn d147_engine_day_laborer_boar_lands_on_the_farm_at_round_start() {
-    let mut game = game_with_chapter(0);
+    let mut game = game_with_chapter(3);
     // Round 1: seat 0 plays D147 (occupation, no cost) on the Lessons space.
     apply0(
         &mut game,
@@ -742,6 +720,7 @@ fn d147_engine_day_laborer_boar_lands_on_the_farm_at_round_start() {
         &mut game,
         &[Space::DayLaborer, Space::ClayPit, Space::Forest],
     );
+    close_round(&mut game, &[Space::ReedBank, Space::GrainSeeds]);
     assert_eq!(game.public.round, 2);
     assert!(deliveries_of(&game.public.players[0], "D147").is_empty());
 
@@ -752,6 +731,8 @@ fn d147_engine_day_laborer_boar_lands_on_the_farm_at_round_start() {
         vec![3, 4, 5]
     );
     close_round(&mut game, &[Space::Forest, Space::Fishing, Space::ClayPit]);
+
+    close_round(&mut game, &[Space::ReedBank, Space::GrainSeeds]);
 
     // Round 3 started: the first food was collected; the boar waits on the
     // round 5 space.
@@ -769,6 +750,8 @@ fn d147_engine_day_laborer_boar_lands_on_the_farm_at_round_start() {
             Space::Fishing,
             Space::ClayPit,
             Space::GrainSeeds,
+            Space::ReedBank,
+            Space::DayLaborer,
         ],
     );
     assert_eq!(game.public.round, 4);
@@ -779,6 +762,8 @@ fn d147_engine_day_laborer_boar_lands_on_the_farm_at_round_start() {
             Space::Fishing,
             Space::ClayPit,
             Space::GrainSeeds,
+            Space::ReedBank,
+            Space::DayLaborer,
         ],
     );
 

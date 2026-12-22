@@ -316,7 +316,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
-            // A043: this is a post-worker scheduling effect, not an on-play
+            // A043/A074: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceOnRoundSpaces { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
@@ -347,6 +347,8 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // The exchange is resolved at round end, outside the on-play loop.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }
