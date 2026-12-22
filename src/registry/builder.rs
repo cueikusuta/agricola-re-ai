@@ -421,6 +421,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A082 労働証明書: after-worker optional take from any
+                // qualifying building-resource accumulation space (any use).
+                crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -1126,6 +1131,10 @@ impl CardRegistryBuilder {
                         }
                         // A137: one item moves from the paired space.
                         crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                            1
+                        }
+                        // A082: one building resource per qualifying use.
+                        crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                             1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,

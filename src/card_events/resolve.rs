@@ -175,6 +175,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::AfterWorkerGainAnimal { .. }
         | CardEffect::AfterWorkerSpendPlowField { .. }
@@ -1032,6 +1033,16 @@ fn resolve_after_worker(
             card_id,
             sheep_market,
             reed_bank,
+            trigger_data,
+        )?,
+        // A082 労働証明書: after any action-space use, optionally take one
+        // building resource from a 4+ building-resource accumulation space.
+        CardEffect::AfterWorkerOptionalTakeBuildingResource {
+            min_building_resources,
+        } => handle_after_worker_optional_take_building_resource(
+            ctx,
+            card_id,
+            *min_building_resources,
             trigger_data,
         )?,
         CardEffect::AfterWorkerOptionalBundleGain {

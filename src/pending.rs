@@ -1099,6 +1099,23 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // A082 労働証明書 (Work Certificate): the take also costs nothing,
+            // so the one-shot headless path confirms it; the resolver falls
+            // back to the deterministic default choice recorded in the
+            // decision context (fullest pile, canonical-order tie-break).
+            // Interactive and search policies still receive the optional
+            // decision and may decline or name another qualifying space.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A082"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional_take_building_resource") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
             // D125 リソース購入 (optional building-resource buy): the printed
             // 「may」 purchase spends food, so the one-shot headless path
             // DECLINES it — the B017 "never spend without a decision"

@@ -484,9 +484,11 @@ impl CardSet {
                         // accumulations at resolution time, not fixed here.
                         // A137: one item moves from the paired space, so the
                         // per-effect ceiling is the single unit.
+                        // A082: one building resource per qualifying use.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+                        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }

@@ -2787,6 +2787,89 @@ impl Game {
                         player.supply.set(Good::Reed, next);
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_take_building_resource")
+                {
+                    // A082 労働証明書 (Work Certificate): the owner confirmed
+                    // the optional take of 1 building resource from one
+                    // qualifying accumulation space. The choice comes from the
+                    // resolution payload ({space, good}); without one the
+                    // deterministic default recorded at offer time applies
+                    // (fullest pile, canonical-order tie-break). The state
+                    // hash keeps the state pinned to the paused position, so
+                    // the re-checked count is the offered one; the state-hash
+                    // check on resolve_pending/replay keeps this from moving
+                    // twice. A decline changes nothing.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let space: Space = payload
+                        .get("space")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .or_else(|| {
+                            pending
+                                .context
+                                .get("default_space")
+                                .cloned()
+                                .and_then(|v| serde_json::from_value(v).ok())
+                        })
+                        .ok_or("A082 decision missing take space")?;
+                    let good: Good = payload
+                        .get("good")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .or_else(|| {
+                            pending
+                                .context
+                                .get("default_good")
+                                .cloned()
+                                .and_then(|v| serde_json::from_value(v).ok())
+                        })
+                        .ok_or("A082 decision missing take good")?;
+                    if !crate::cards::building_resource_accumulation_spaces().contains(&space)
+                        || space
+                            .accumulation()
+                            .is_none_or(|(native, _)| native != good)
+                    {
+                        // The space's accumulated building resource is what
+                        // counts; a non-native good is not a legal A082 take.
+                        return Err(
+                            "A082 can only take a building resource from its accumulation space"
+                                .into(),
+                        );
+                    }
+                    let min = pending
+                        .context
+                        .get("min_building_resources")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(4) as u32;
+                    let standing = self.public.accumulations.get(&space).copied().unwrap_or(0);
+                    if standing < min || standing == 0 {
+                        return Err(format!(
+                            "A082 requires at least {min} building resources on {space:?} (has {standing})"
+                        ));
+                    }
+                    match standing {
+                        1 => {
+                            let _ = self.public.accumulations.remove(&space);
+                        }
+                        _ => {
+                            self.public.accumulations.insert(space, standing - 1);
+                        }
+                    }
+                    let player = &mut self.public.players[pending.player];
+                    let next = player
+                        .supply
+                        .get(good)
+                        .checked_add(1)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(good, next);
+                    Ok(())
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
