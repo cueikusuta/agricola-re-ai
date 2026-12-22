@@ -1413,6 +1413,7 @@ impl Game {
                 return Err("there is no legal placement for your remaining person".into());
             }
             crate::validation::check_stock_protector_followup(&next, self, resume.space_applied)?;
+            next.public.round_placement_history.retained_work_turn_for = Some(player);
             *self = next;
             return Ok(Transition::Completed);
         }
