@@ -1044,6 +1044,8 @@ impl PendingKind {
                     | ("A164", Some("after_worker_optional_animal_exchange"))
                     | ("D125", Some("buy_building_resource"))
                     | ("A168" | "A147", Some("optional_buy_animal"))
+                    // C069 区画整理: the after-work conversion is optional.
+                    | ("C069", Some("c069_land_consolidation"))
             ) =>
             {
                 Some(PendingResolution::Custom {

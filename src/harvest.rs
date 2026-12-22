@@ -298,6 +298,16 @@ pub struct HarvestReplanContinuation {
     c063_field_cell: Vec<Option<usize>>,
 }
 
+impl HarvestReplanContinuation {
+    pub(crate) fn round(&self) -> u8 {
+        self.round
+    }
+
+    pub(crate) fn c063_field_cell(&self) -> &[Option<usize>] {
+        &self.c063_field_cell
+    }
+}
+
 /// Find the playable one-exchange field rule on this specific source card.
 pub(crate) fn harvest_index_for_round(round: u8) -> Option<usize> {
     match round {
@@ -1047,6 +1057,8 @@ impl Game {
                 }
             }
         }
+        // C069 区画整理: its before-feeding and before-breeding windows.
+        due.extend(self.c069_harvest_offers(stage));
         if due.is_empty() {
             return Ok(false);
         }
@@ -1560,6 +1572,17 @@ impl Game {
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
+                }
+                let mut c069_offers =
+                    self.c069_harvest_offers(HarvestSubStage::FeedingPhaseBeforeFeed);
+                if !c069_offers.is_empty() {
+                    crate::harvest_window_and_adjacency::sort_queued_harvest_offers(
+                        &mut c069_offers,
+                        self.public.start_player,
+                        seats,
+                    );
+                    let first = c069_offers.remove(0);
+                    return self.pause_for_c069_replan(first, c069_offers, state, plans);
                 }
                 self.finish_harvest_feeding(plans, &state.c063_field_cell)?;
                 // This checkpoint must be loadable. Validate the printed-card

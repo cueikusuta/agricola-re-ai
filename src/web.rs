@@ -1029,7 +1029,8 @@ impl Session {
         let step = if harvesting {
             preview_resume_animal_purchase(&mut trial, action.space, choice.clone())?
         } else {
-            trial.resolve_pending_and_resume(choice.clone())?
+            trial.resolve_pending_and_resume(choice.clone())?;
+            trial.pass_c069_offers()?
         };
         let mut answers = answers.clone();
         answers.push(choice);
@@ -1109,6 +1110,9 @@ fn resolve_web_construction(
 /// CPU-only final bonus offers are resolved without touching the human's
 /// offer, regardless of which seat placed the final worker.
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
+    // The page has no control for C069's offers yet. Decline them, so a turn
+    // never waits for a choice the player cannot see.
+    game.pass_c069_offers()?;
     for _ in 0..game.public.players.len() * 2 {
         let Some(pending) = game.pending() else { break };
         if pending.player == 0 {
@@ -1332,6 +1336,7 @@ impl Session {
                 resolve_web_construction(&mut staged, *decision_id, (**choice).clone())?;
             }
         }
+        staged.pass_c069_offers()?;
         Ok(Some(staged))
     }
 
@@ -3130,6 +3135,7 @@ impl Session {
                         stage.staged.resolve_pending_and_resume(
                             PendingResolution::HarvestFeedingPlans { plans },
                         )?;
+                        stage.staged.pass_c069_offers()?;
                         if stage.phase() != Some("breeding") {
                             return Err("サイコロ彫りの給餌後の盤面を確認できません。".into());
                         }
@@ -3351,6 +3357,7 @@ impl Session {
                         },
                     },
                 )?;
+                stage.staged.pass_c069_offers()?;
                 if matches!(stage.work, HarvestWork::NightSchool(_)) {
                     for _ in 0..next.game.config.players {
                         if !stage.staged.decline_night_school_cpu_field_choices()? {
@@ -3491,6 +3498,7 @@ impl Session {
                 .resolve_pending_and_resume(PendingResolution::Custom {
                     payload: json!({"confirmed":extra}),
                 })?;
+            next.game.pass_c069_offers()?;
             if !next.game.has_pending() {
                 next.advance_cpu()?;
             }
@@ -5507,6 +5515,260 @@ mod tests {
                 u32::from(buy)
             );
         }
+    }
+
+    fn three_grain() -> crate::model::Tile {
+        crate::model::Tile::Field {
+            crop: Some(crate::model::Crop::Grain),
+            remaining: 3,
+        }
+    }
+
+    /// The human has C069 and `in_play` on the table and a field with exactly
+    /// 3 grain, so the engine offers C069 after each of the human's placements.
+    /// `in_hand` joins the hand; all other cards are effect-free fillers.
+    fn c069_web_session(in_play: &[&str], in_hand: &[&str]) -> Session {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let catalog = card_set_for_game(2, true);
+        let mut table = vec!["C069"];
+        table.extend(in_play);
+        let mut named = table.clone();
+        named.extend(in_hand);
+        let mut definitions: Vec<CardDefinition> = named
+            .iter()
+            .map(|id| catalog.definition(id).expect("registered card").clone())
+            .collect();
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for index in 0..14 {
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: format!("WEB_C069_{kind:?}_{index}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: crate::cards::PostPlayDestination::PlayedArea,
+                });
+            }
+        }
+        let mut session = Session::new(Config {
+            players: 2,
+            seed: 69,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        let mut game =
+            Game::with_cards(session.game.config.clone(), CardSet { definitions }).unwrap();
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| !named.contains(&id.as_str()));
+        }
+        game.cards
+            .undealt
+            .retain(|id| !named.contains(&id.as_str()));
+        for id in in_hand {
+            game.cards.hands[0].push((*id).to_owned());
+        }
+        let human = &mut game.public.players[0];
+        for id in &table {
+            human.played_cards.push((*id).to_owned());
+        }
+        human.farm[2].tile = three_grain();
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        session.game = game;
+        session
+    }
+
+    /// Round 4, with the human about to place the last worker before harvest.
+    fn c069_web_last_worker(in_play: &[&str], in_hand: &[&str]) -> Session {
+        let mut session = c069_web_session(in_play, in_hand);
+        let game = &mut session.game;
+        game.public.round = 4;
+        for _ in 0..3 {
+            let card = game.hidden_round_deck.pop().unwrap();
+            game.public.revealed.push(card);
+        }
+        game.public.start_player = 1;
+        game.public.active_player = 1;
+        for player in &mut game.public.players {
+            player.supply.food = 10;
+        }
+        for space in [Space::DayLaborer, Space::Fishing, Space::ClayPit] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+        assert!(session.human_turn() && session.game.will_harvest_after_work());
+        session
+    }
+
+    #[test]
+    fn c069_does_not_stop_an_ordinary_web_placement() {
+        let mut session = c069_web_session(&[], &[]);
+        session
+            .play(&json!({"space": Space::DayLaborer, "detail": Detail::None}))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        assert!(session.human_turn());
+    }
+
+    #[test]
+    fn c069_does_not_stop_the_web_after_a_declined_b094_person() {
+        let mut session = c069_web_session(&["B094"], &[]);
+        let game = &mut session.game;
+        if let Some(slot) = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == crate::model::RoundCard::Fencing)
+        {
+            std::mem::swap(
+                &mut game.hidden_round_deck[slot],
+                &mut game.public.revealed[0],
+            );
+        }
+        game.public.players[0].supply.wood = 10;
+        let fence = Detail::Fence {
+            pastures: vec![vec![4]],
+        };
+        session
+            .play(&json!({"space": Space::Fencing, "detail": fence}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "b094_followup");
+        session
+            .resolve_decision(&json!({
+                "decision_id": decision["decision_id"],
+                "b094_continue": false,
+            }))
+            .unwrap();
+        assert!(session.view()["decision"].is_null());
+        assert!(session.human_turn());
+    }
+
+    #[test]
+    fn c069_does_not_block_the_web_animal_purchase_sequence() {
+        let mut session = Session::new(Config {
+            players: 4,
+            seed: 168,
+            additional_action_space_enabled: false,
+        })
+        .unwrap();
+        let mut game = crate::card_events::a168_animal_teacher_scenario_tests::new_game();
+        std::sync::Arc::make_mut(&mut game.card_set)
+            .definitions
+            .push(crate::cards::card_definition("C069").unwrap());
+        let human = &mut game.public.players[0];
+        human.played_cards.push("C069".to_owned());
+        human.farm[2].tile = three_grain();
+        session.game = game;
+        let occupation = |card_id: &str| Detail::PlayOccupation {
+            card_id: card_id.to_owned(),
+        };
+        session
+            .stage_human_work(&json!({"space":Space::Lessons,"detail":occupation("A168")}))
+            .unwrap();
+        for space in [Space::Forest, Space::ClayPit, Space::ReedBank] {
+            session
+                .game
+                .apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+        }
+        session
+            .play(&json!({"space":Space::ExtraLessons,"detail":occupation("A168_SCEN_OCC_0")}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "a168_animal_purchase");
+        session
+            .resolve_decision(&json!({
+                "decision_id": decision["decision_id"],
+                "option": Value::Null,
+            }))
+            .expect("the purchase is the last choice the page has to show");
+        assert!(session.view()["decision"].is_null());
+    }
+
+    #[test]
+    fn c069_does_not_stop_a_web_harvest_after_furrows() {
+        let mut session = c069_web_last_worker(&[], &["D003"]);
+        let human = &mut session.game.public.players[0];
+        human.supply.grain = 1;
+        human.farm[3].tile = crate::model::Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        let furrows = Detail::PlayMinor {
+            card_id: "D003".to_owned(),
+        };
+        session
+            .play(&json!({"space": Space::MeetingPlace, "detail": furrows}))
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "furrows_sow");
+        session
+            .resolve_decision(&json!({
+                "decision_id": decision["decision_id"],
+                "planting": Value::Null,
+            }))
+            .unwrap();
+        session
+            .harvest(&json!({"feeding": FeedingPlan::default()}))
+            .unwrap();
+        let births = BreedingPlan::simple(&session.game.public.players[0]);
+        session.harvest(&json!({"breeding": births})).unwrap();
+        assert!(session.view()["decision"].is_null());
+        assert_eq!(session.game.public.round, 5);
+    }
+
+    #[test]
+    fn c069_does_not_hide_the_web_cube_cutter_choice() {
+        let mut session = c069_web_last_worker(&["C098"], &[]);
+        session.game.public.players[0].supply.wood = 1;
+        session
+            .play(&json!({"space": Space::Forest, "detail": Detail::None}))
+            .unwrap();
+        let Some(PendingHarvest::CubeCutter(stage)) = &session.pending else {
+            panic!("C098 must stay the first visible harvest offer");
+        };
+        let id = stage.id.expect("published C098 decision id");
+        session
+            .resolve_decision(&json!({
+                "cube_cutter": true,
+                "decision_id": id,
+                "confirmed": false,
+            }))
+            .expect("the hidden C069 offer must be declined before feeding");
+        let Some(PendingHarvest::CubeCutter(stage)) = &session.pending else {
+            panic!("feeding follows the declined cube-cutter choice");
+        };
+        assert_eq!(stage.phase(), Some("feeding"));
+        let id = stage.id.expect("published feeding stage id");
+        session
+            .harvest(&json!({
+                "cube_cutter": true,
+                "decision_id": id,
+                "feeding": FeedingPlan::default(),
+            }))
+            .expect("the before-breeding C069 offer is declined in the staged harvest");
+        let Some(PendingHarvest::CubeCutter(stage)) = &session.pending else {
+            panic!("breeding follows feeding");
+        };
+        assert_eq!(stage.phase(), Some("breeding"));
+        let id = stage.id.expect("published breeding stage id");
+        let breeding = BreedingPlan::simple(&stage.staged.public.players[0]);
+        session
+            .harvest(&json!({
+                "cube_cutter": true,
+                "decision_id": id,
+                "breeding": breeding,
+            }))
+            .expect("the staged harvest completes");
+        assert_eq!(session.game.public.round, 5);
     }
 
     #[test]

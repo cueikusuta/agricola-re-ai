@@ -237,7 +237,11 @@ pub(crate) fn apply_policy_action(
         let Some(chosen) = answer else {
             return Err(original_error);
         };
-        return match next.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen }) {
+        // C069 区画整理 may open its after-work window after this choice.
+        return match next
+            .resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+            .and_then(|_| next.pass_c069_offers())
+        {
             Ok(Transition::Completed) => {
                 *game = next;
                 Ok(())

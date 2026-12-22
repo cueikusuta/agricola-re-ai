@@ -290,8 +290,9 @@ impl Game {
                 if stamp == PostWorkStamp::B060 && action.space != Space::Fishing {
                     return Err("recorded B060 decision requires Fishing".into());
                 }
-                let transition = self.apply_work_with_pause_options(
-                    action,
+                let original = self.clone();
+                let mut transition = self.apply_work_with_pause_options(
+                    action.clone(),
                     harvest_plans.clone(),
                     breeding_plans.clone(),
                     &SimpleHarvestDetails,
@@ -299,6 +300,28 @@ impl Game {
                         offer_trigger_order: stamp == PostWorkStamp::None,
                     },
                 )?;
+                if stamp != PostWorkStamp::None {
+                    if let Some(pending) = self.pending.as_mut() {
+                        pending.suppress_c069_after_work();
+                    }
+                }
+                // C069 区画整理: automatic play is not stopped at the after-work
+                // window, so its log goes straight on to a later decision. The
+                // recorded hash tells the two apart; replay it as it was played.
+                if matches!(&transition, Transition::Paused(p) if p.is_c069_after_work_offer())
+                    && self.state_hash() != event.after
+                {
+                    *self = original;
+                    transition = self.apply_work_with_pause_options(
+                        action,
+                        harvest_plans.clone(),
+                        breeding_plans.clone(),
+                        &SimpleHarvestDetails,
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: false,
+                        },
+                    )?;
+                }
                 if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {

@@ -1023,6 +1023,16 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            // C069 区画整理: the owner's after-work window comes last. An
+            // automatic caller is not stopped for it (see the card's file).
+            if order_is_interactive {
+                if let Some(offer) = self.c069_after_work_offer(player) {
+                    return Ok((
+                        Transition::Paused(Box::new(offer)),
+                        Some(crate::pending::ChainStep::FinishPlacement),
+                    ));
+                }
+            }
         }
         Ok((Transition::Completed, None))
     }

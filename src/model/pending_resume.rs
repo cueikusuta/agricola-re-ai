@@ -364,7 +364,12 @@ impl Game {
                 }
             }
             crate::pending::Continuation::HarvestReplan(state) => {
-                match self.continue_harvest_replan(pending.player, *state, &resolution) {
+                let resumed = if pending.is_c069_replan_offer() {
+                    self.resume_c069_replan(&pending, *state)
+                } else {
+                    self.continue_harvest_replan(pending.player, *state, &resolution)
+                };
+                match resumed {
                     Err(err) => {
                         *self = state_snapshot;
                         return Err(err);
@@ -436,6 +441,8 @@ impl Game {
                         },
                         pending.is_stock_protector_offer()
                             && matches!(&resolution, PendingResolution::Custom { payload } if payload["confirmed"] == true),
+                        pending.is_c069_after_work_offer()
+                            || pending.c069_after_work_is_suppressed(),
                     ) {
                         Err(err) => {
                             // Restore all state on error
@@ -609,6 +616,7 @@ impl Game {
         completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
+        c069_answered: bool,
     ) -> Result<Transition, String> {
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
@@ -1416,6 +1424,13 @@ impl Game {
             *self = next;
             return Ok(Transition::Completed);
         }
+        // C069 区画整理: every earlier decision of this placement is answered,
+        // so its after-work window opens before the turn or harvest goes on.
+        if !c069_answered {
+            if let Some(offer) = next.c069_after_work_offer(player) {
+                return self.pause_for_c069_after_work(next, offer, player, &completion);
+            }
+        }
         if let Some(transition) = next.pause_at_night_school()? {
             crate::validation::check_full(&next)?;
             if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
@@ -1947,6 +1962,9 @@ impl Game {
                         return Err("invalid fencing follow-up".into());
                     }
                     return Ok(());
+                }
+                if pending.is_c069_after_work_offer() {
+                    return self.resolve_c069_after_work_offer(pending, payload);
                 }
 
                 if let Some((cost, options)) = pending.b166_purchase() {
@@ -3318,6 +3336,12 @@ impl Game {
                     ) =>
             {
                 self.apply_d132_unused_space_exemption(pending, payload, *choice, sites)
+            }
+            (
+                PendingKind::HarvestDecisionWindow(payload),
+                PendingResolution::HarvestDecisionWindow { choice, sites, .. },
+            ) if payload.offer.is_c069_offer() => {
+                self.resolve_c069_harvest_offer(pending, &payload.offer, *choice, sites)
             }
             (
                 PendingKind::HarvestDecisionWindow(payload),

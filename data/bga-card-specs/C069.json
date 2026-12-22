@@ -65,7 +65,7 @@
       "snapshot": "live_state",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "At any time while no PendingDecision is open (V10 anytime free action): replace exactly 3 grain stacked in one field with 1 vegetable in that same field."
+      "notes": "Own-turn four windows (Issue #2777): at turn start as a V10 anytime free action, after a placement, before feeding, and before breeding as optional offers. Replace exactly 3 grain stacked in one field with 1 vegetable in that same field. Activation on another player's turn is refused."
     }
   ],
   "post_play": {
@@ -74,8 +74,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "timing: an any-time free action during the harvest is not expressible with the current window model (PR #681 review P1-3, Issue #714)",
-      "engine: the V10 anytime free-action window and the B5 V05/V10 turn-flow foundation are not merged into the engine; only the spec contract is recorded here (PR #681 review P1-2/P1-3, Issue #714)"
+      "timing: the printed anytime timing on another player's turn is not supported; Issue #2777 limits C069 to the owner's four own-turn windows and refuses activation on the opponent's turn"
     ],
     "test_case_ids": [
       "C069-normal",
@@ -84,6 +83,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
     "implementation_status": "in_progress",
-    "notes": "C069 is wired as a CardAnytime ReplaceFieldGrainWithVegetable free action in the active player's OwnTurnBeforeWork window (exact 3 grain -> 1 vegetable in the same field, via apply_c069_land_consolidation). The full printed anytime timing across other turns and harvest phases is not supported by the current window model; keep this record in_progress and review.status needs_resolution until those windows and deterministic replay are supported (PR #681 review P1-3/P2-4, Issue #714)."
+    "notes": "C069 is defined in src/cards/per_card/c069.rs as a CardAnytime ReplaceFieldGrainWithVegetable free action (exact 3 grain -> 1 vegetable in the same field, via apply_c069_land_consolidation). The owner's four own-turn windows are wired: turn start (free action), after a placement (post-work FinishPlacement offer, also before the harvest on the last placement), before feeding and before breeding (harvest decision window offers). Another player's turn and an already-open decision are refused. Automatic play and the browser page decline the after-work and harvest offers instead of stopping, so a caller's feeding/breeding policy is never replaced. The printed anytime timing on another player's turn remains unsupported; keep this record in_progress and review.status needs_resolution until that timing is supported (window vocabulary tracked in Issue #2758)."
   }
 }

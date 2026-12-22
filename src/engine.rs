@@ -2333,6 +2333,12 @@ impl Game {
             {
                 return Ok(step);
             }
+            // This caller cannot present C069's after-work choice. If an
+            // earlier automatic decision resumes the same placement, do not
+            // reopen that window on the continuation.
+            if let Some(open) = self.pending.as_mut() {
+                open.suppress_c069_after_work();
+            }
             let default = if crate::returning_home::is_night_school_offer(pending)
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
@@ -2462,6 +2468,12 @@ impl Game {
         self.next_decision_id += 1;
         pending.id = decision_id;
         pending.state_hash_before = self.state_hash();
+        // An automatic post-work default does not expose the C069 after-work
+        // window. Remember that on the continuation so resuming this same
+        // placement after its other default cannot accidentally expose it.
+        if post_work_stamp.marker().is_some() {
+            pending.suppress_c069_after_work();
+        }
         // Build continuation from the pause context (card index, effect index)
         // and the work completion data needed to finish the action.
         let after = pending
