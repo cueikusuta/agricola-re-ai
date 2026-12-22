@@ -2,7 +2,7 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
     CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, MajorCostOverrideMode,
-    MajorViaMinorScope, PassiveRule, ScoreBonusRule,
+    MajorViaMinorScope, PassiveRule, PlayCostAtom, PlayCostExpr, ScoreBonusRule,
 };
 use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
@@ -1582,6 +1582,50 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // in play_cost.rs). Sources: docs/rule-decisions.md 2026-12-14
         // Lane-C Batch C0, data/bga-card-specs/D025.json.
         card("D025", CardKind::MultiType, vec![], vec![]),
+        // D080 レンガハンマー (Brick Hammer): minor improvement, 0 points. The
+        // printed play cost is a choice — 1 wood OR 1 food, with no separate
+        // base resource cost (ledger `cost_alternative` 「1 木/1 飯」, BGA wiki
+        // ?p=2841), so `cost` stays empty and `PlayCost` carries the whole
+        // printed cost, the same shape as E030 子供のおもちゃ in
+        // docs/rule-decisions.md. Every play path charges it: the first
+        // affordable option is taken when the owner does not name one
+        // (tests/d080_brick_hammer.rs, `D080-pay-food`). Effect: each time
+        // an improvement the OWNER plays (minor) or builds (major) has at least
+        // 2 clay in its PRINTED cost, the owner gains 1 stone afterwards
+        // (`AfterImprovementGainIfPrintedCost`; printed-cost judgment per
+        // Issue #2583, not what was paid per #2584). Sources:
+        // data/bga-card-specs/D080.json, docs/rule-decisions.md (D080).
+        card(
+            "D080",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::PlayCost {
+                    expr: PlayCostExpr::OneOf {
+                        options: vec![
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Wood,
+                                    amount: 1,
+                                },
+                            },
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Food,
+                                    amount: 1,
+                                },
+                            },
+                        ],
+                    },
+                },
+                CardEffect::AfterImprovementGainIfPrintedCost {
+                    good: Good::Stone,
+                    amount: 1,
+                    cost_good: Good::Clay,
+                    cost_min_amount: 2,
+                },
+            ],
+        ),
     ]
 }
 

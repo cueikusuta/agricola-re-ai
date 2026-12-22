@@ -167,6 +167,11 @@
       "tag": "after_improvement_gain_animal_if_major"
     },
     {
+      "variant": "AfterImprovementGainIfPrintedCost",
+      "phase": "after",
+      "tag": "after_improvement_gain_if_printed_cost"
+    },
+    {
       "variant": "AfterImprovementPlayedGain",
       "phase": "after",
       "tag": "after_improvement_played_gain"

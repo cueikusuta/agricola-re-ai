@@ -965,6 +965,22 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     p.supply.set(*good, next);
                 }
             }
+            // D080 レンガハンマー (Brick Hammer): playing a minor improvement
+            // whose PRINTED cost contains at least `cost_min_amount` of
+            // `cost_good` (printed: 2 clay) grants `amount` of `good` after the
+            // play. The printed cost is the card's definition cost plus, for
+            // choice-cost cards, the most expensive branch
+            // (`cards::printed_minor_improvement_cost`) — what the owner paid
+            // never changes the judgment. The new card is already last in
+            // `played_cards`, and its own printed cost decides whether D080
+            // itself triggers (printed wood-or-food: never).
+            let printed_minor_cost =
+                crate::cards::printed_minor_improvement_cost(new_card, ctx.round);
+            crate::engine::grant_after_improvement_printed_cost_gain(
+                &mut ctx.player,
+                &card_set.definitions,
+                &printed_minor_cost,
+            )?;
         }
         if new_card.kind == crate::cards::CardKind::Occupation {
             // Food paid as the occupation cost (2016 Lookout appendix: "The
