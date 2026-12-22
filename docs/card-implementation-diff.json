@@ -2,31 +2,32 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 536,
-    "default_registry_cards": 524,
-    "code_definitions": 538,
+    "code_cards": 542,
+    "default_registry_cards": 530,
+    "code_definitions": 544,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 505,
+    "cards_with_findings": 511,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 492,
+    "cards_with_informational_findings_only": 498,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 189,
+      "effect-hook-differs-from-spec": 193,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
-      "effect-wired-outside-definition": 1,
+      "effect-wired-outside-definition": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 484,
-      "spec-cost-not-comparable": 10
+      "preliminary-says-unimplemented": 490,
+      "spec-cost-not-comparable": 10,
+      "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 8,
@@ -178,6 +179,7 @@
       "B031",
       "B033",
       "B034",
+      "B035",
       "B036",
       "B037",
       "B038",
@@ -329,6 +331,7 @@
       "C128",
       "C129",
       "C132",
+      "C133",
       "C135",
       "C136",
       "C139",
@@ -360,6 +363,7 @@
       "D017",
       "D019",
       "D020",
+      "D025",
       "D026",
       "D027",
       "D029",
@@ -459,6 +463,7 @@
       "E019",
       "E021",
       "E024",
+      "E026",
       "E029",
       "E032",
       "E033",
@@ -482,6 +487,7 @@
       "E066",
       "E067",
       "E071",
+      "E072",
       "E076",
       "E077",
       "E079",
@@ -503,6 +509,7 @@
       "E111",
       "E113",
       "E114",
+      "E115",
       "E116",
       "E117",
       "E118",
@@ -9824,6 +9831,74 @@
       ],
       "enclosing_functions": [
         "verified_b_afterworker_simple_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B035",
+      "name_ja": "装蹄刀",
+      "name_en": "Hook Knife",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_animal_acquisition"
+      ],
+      "players_code": [],
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MaximumPlayers",
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
       ],
       "implemented": true,
       "files": [
@@ -19815,6 +19890,63 @@
       }
     },
     {
+      "card_id": "C133",
+      "name_ja": "兵士",
+      "name_en": "Soldier",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C135",
       "name_ja": "村長",
       "name_en": "Constable",
@@ -19886,8 +20018,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "end_scoring",
         "on_play",
+        "other",
         "prerequisite"
       ],
       "effects_state": [
@@ -19922,12 +20054,14 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented"
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -21689,6 +21823,56 @@
         ],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D025",
+      "name_ja": "魔女の踊り場",
+      "name_en": "Witch's Dance Floor",
+      "kind_code": "multi_type",
+      "kind_ledger": "multi_type",
+      "kind_spec": "multi_type",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": null,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "spec-points-pending-official-source"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "spec-points-pending-official-source"
         ],
         "parser_gap": []
       }
@@ -27534,6 +27718,66 @@
       }
     },
     {
+      "card_id": "E026",
+      "name_ja": "日時計",
+      "name_en": "Sundial",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_work_phase"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E027",
       "name_ja": "貯金箱",
       "name_en": "Piggy Bank",
@@ -29195,6 +29439,69 @@
       }
     },
     {
+      "card_id": "E072",
+      "name_ja": "アーティチョーク畑",
+      "name_en": "Artichoke Field",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E074",
       "name_ja": "トネリコの木",
       "name_en": "Ash Trees",
@@ -30294,6 +30601,56 @@
       ],
       "hooks_spec": [
         "after_stable_built"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "E115",
+      "name_ja": "種の下僕",
+      "name_en": "Seed Servant",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": null,

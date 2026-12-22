@@ -594,6 +594,29 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E072 アーティチョーク畑 (Artichoke Field): cost 1 wood, prerequisite
+        // 2 occupations, 1 printed point. The played card itself IS one field
+        // (spec `data/bga-card-specs/E072.json` `card_as_field`: counts/plants
+        // as 1, any crop, normal sow/harvest stack sizes), and each harvest
+        // field phase that harvests at least 1 good from this card grants
+        // exactly 1 food (`harvested_this_card_at_least` n=1, flat — more
+        // goods never grant more food). The field registration and the
+        // harvest grant are wired in the engine (see
+        // `card_zones::play_from_hand_in_round` and
+        // `harvest::Game::harvest_fields`) because the shared `card_field`
+        // infrastructure has no `CardEffect` vocabulary yet; the hooks key on
+        // this card id, exactly like the D126 inline harvest hook.
+        CardDefinition {
+            use_limit: None,
+            id: "E072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E079 土起こしシャベル (Field Spade): cost 1 wood, 0 printed
         // points, no prerequisite. Each time you sow in at least 1 field,
         // gain 1 stone (ledger card_text; spec E079.json `after_sow` +
@@ -641,6 +664,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                     bonus_same_good: 0,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E026 日時計 (Sundial): minor improvement, 1 wood, 0 points. In
+        // rounds 7 and 9, at the end of the work phase, the owner MAY
+        // perform a full sow action (up to 2 plantings + baking) without
+        // placing a person — harvest rounds included, the crops land BEFORE
+        // the feeding (spec data/bga-card-specs/E026.json / builder table /
+        // ledger card_text: 「ラウンド7と9の労働フェイズの終わりに、人物を
+        // 配置せずに「種をまく」アクションを行うことができる」). The round
+        // window is the SET {7, 9} — never the closed range 7..=9.
+        // No player-count prerequisite: the spec carries none and the ledger
+        // eligibility is unknown (kept out of the two-player preset like the
+        // rest of band E). Ported from PR #919's end-of-work-phase chapter;
+        // the optional accept/decline offer is Issue #2700 (until then the
+        // effect resolves as the printed decline).
+        CardDefinition {
+            use_limit: None,
+            id: "E026".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            effects: vec![CardEffect::WorkPhaseEndOfferSow {
+                max_plantings: 2,
+                allow_bake: true,
+                round_min: None,
+                round_max: None,
+                allowed_rounds: Some(vec![7, 9]),
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E059 刃付き櫛 (Comb and Cutter): cost 1 wood, 0 points. Each time the
@@ -1488,6 +1539,36 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::FamilyWorthTwoInsteadOfThree,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E115 種の下僕 (Seed Servant): occupation, no cost, 0 points.
+        // Each time the owner uses Grain Seeds, gain a Bake Bread action;
+        // each time the owner uses Vegetable Seeds, gain a Sow action
+        // (spec `grant_action`, `optional: true`, `every_use`). Grain
+        // Utilization is a different space and never triggers it. Source:
+        // BGA Agricola card wiki (https://agricola.cloudfree.jp/?p=2638),
+        // recorded in data/bga-card-specs/E115.json. Kept out of the A/B
+        // two-player preset like the other band-E cards; player-count
+        // eligibility stays as recorded in the ledger (unknown), and the
+        // review gate keeps the card out of official pools.
+        CardDefinition {
+            use_limit: None,
+            id: "E115".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::GrantActionAfterSpace {
+                    spaces: vec![Space::GrainSeeds],
+                    action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                    optional: true,
+                },
+                CardEffect::GrantActionAfterSpace {
+                    spaces: vec![Space::VegetableSeeds],
+                    action: crate::turn_flow_ops::GrantedActionKind::Sow,
+                    optional: true,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

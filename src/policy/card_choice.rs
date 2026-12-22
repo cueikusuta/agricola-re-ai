@@ -121,6 +121,10 @@ fn card_priority(
                 CardEffect::BeforeWorkerGainIfAccumulatedWood { food, .. } => {
                     card_good_value(Good::Food) * i64::from(*food) * horizon
                 }
+                // E026 日時計: the end-of-work-phase sow offer's realized
+                // value is decision-dependent; this static projection
+                // reports 0 (PR #919 chapter convention).
+                CardEffect::WorkPhaseEndOfferSow { .. } => 0,
                 #[cfg(test)]
                 // Test-only probe; never part of a real evaluated pool.
                 CardEffect::PendingProbe { .. } => 0,
@@ -780,6 +784,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // E115 Seed Servant: a granted Bake Bread or
+                                // Sow action after the matching seed space,
+                                // valued like the sibling granted actions.
+                                CardEffect::GrantActionAfterSpace { .. } => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,

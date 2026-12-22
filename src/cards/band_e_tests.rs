@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod verified_band_e_tests {
     use super::super::super::*;
+    use crate::model::{Config, Game};
 
     #[test]
     fn e124_on_play_gains_two_wood_and_two_stone() {
@@ -3276,6 +3277,621 @@ mod verified_band_e_tests {
         assert_eq!(
             crate::score::score_with_cards(&plain, &set).categories["family"],
             12
+        );
+    }
+
+    // --- E115 種の下僕 (Seed Servant) -------------------------------------
+    // Spec: data/bga-card-specs/E115.json (occupation, no cost, 0 points;
+    // after Grain Seeds -> optional Bake Bread, after Vegetable Seeds ->
+    // optional Sow, every use; Grain Utilization never triggers).
+
+    #[test]
+    fn e115_definition_matches_printed_text_and_stays_out_of_preset() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E115")
+            .expect("E115 is registered in the band-E catalog");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(card.effects.len(), 2);
+        assert!(matches!(
+            &card.effects[0],
+            CardEffect::GrantActionAfterSpace {
+                spaces,
+                action,
+                optional
+            } if spaces == &vec![Space::GrainSeeds]
+                && *action == crate::turn_flow_ops::GrantedActionKind::BakeBread
+                && *optional
+        ));
+        assert!(matches!(
+            &card.effects[1],
+            CardEffect::GrantActionAfterSpace {
+                spaces,
+                action,
+                optional
+            } if spaces == &vec![Space::VegetableSeeds]
+                && *action == crate::turn_flow_ops::GrantedActionKind::Sow
+                && *optional
+        ));
+
+        // Band-E cards join the experimental pool only: reachable through
+        // the full catalog, absent from the A/B two-player preset.
+        let experimental = card_set_for_game(2, true);
+        assert!(experimental.definition("E115").is_some());
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E115").is_none());
+    }
+
+    /// A real 2-player game from the full catalog where seat 0 has played
+    /// E115 at Lessons (free, no cost) and seat 1 is to move.
+    fn e115_game_with_e115_played() -> Game {
+        use crate::engine::{Action, Detail};
+
+        let cards = card_set_for_game(2, true);
+        assert!(cards.definition("E115").is_some());
+        let mut other_occupations: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "E115")
+            .map(|card| card.id.clone())
+            .collect();
+        other_occupations.sort();
+        other_occupations.dedup();
+        let minors: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement)
+            .map(|card| card.id.clone())
+            .collect();
+        assert!(other_occupations.len() >= 13 && minors.len() >= 14);
+        let mut seat0_hand = vec!["E115".to_string()];
+        seat0_hand.extend(other_occupations.iter().take(6).cloned());
+        seat0_hand.extend(minors.iter().take(7).cloned());
+        let mut seat1_hand: Vec<String> =
+            other_occupations.iter().skip(6).take(7).cloned().collect();
+        seat1_hand.extend(minors.iter().skip(7).take(7).cloned());
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 must start");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E115".to_string(),
+            },
+        })
+        .expect("E115 must be playable at Lessons");
+        assert!(
+            game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E115"),
+            "E115 entered the played area"
+        );
+        assert!(!game.has_pending(), "playing E115 raises no decision");
+        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
+        game
+    }
+
+    #[test]
+    fn e115_grain_seeds_grants_optional_bake_bread() {
+        use crate::engine::{Action, Detail};
+        use crate::model::Improvement;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::turn_flow_ops::GrantedActionKind;
+
+        let mut game = e115_game_with_e115_played();
+        // Hand the Fireplace to seat 0 without duplicating the market copy,
+        // so the paused game still passes state validation.
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.grain = 0;
+        game.public.players[0].supply.food = 0;
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E115 must pause with a granted Bake Bread"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::GrantedAction {
+                source_card: "E115".to_string(),
+                action: GrantedActionKind::BakeBread,
+                trigger_space: Space::GrainSeeds,
+                optional: true,
+            }
+        );
+        // The Grain Seeds space itself paid out before the grant paused.
+        assert_eq!(game.public.players[0].supply.grain, 1);
+
+        // Declining the optional grant keeps the grain unspent.
+        let mut declined = game.clone();
+        assert_eq!(
+            declined
+                .resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(declined.public.players[0].supply.grain, 1);
+        assert_eq!(declined.public.players[0].supply.food, 0);
+
+        // Accepting the grant bakes 1 grain at the Fireplace (2 food)
+        // through the canonical baker.
+        let mut accepted = game.clone();
+        assert_eq!(
+            accepted
+                .resolve_pending_and_resume(PendingResolution::GrantedAction {
+                    detail: Some(Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    }),
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(accepted.public.players[0].supply.grain, 0);
+        assert_eq!(accepted.public.players[0].supply.food, 2);
+    }
+
+    #[test]
+    fn e115_vegetable_seeds_grants_optional_sow() {
+        use crate::engine::{Action, Detail, Plant};
+        use crate::model::RoundCard;
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::turn_flow_ops::GrantedActionKind;
+
+        let mut game = e115_game_with_e115_played();
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.public.players[0].farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        if !game.public.revealed.contains(&RoundCard::VegetableSeeds) {
+            game.public.revealed.push(RoundCard::VegetableSeeds);
+        }
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::VegetableSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E115 must pause with a granted Sow"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::GrantedAction {
+                source_card: "E115".to_string(),
+                action: GrantedActionKind::Sow,
+                trigger_space: Space::VegetableSeeds,
+                optional: true,
+            }
+        );
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+
+        assert_eq!(
+            game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+                detail: Some(Detail::Sow {
+                    plantings: vec![Plant {
+                        cell: 2,
+                        crop: Crop::Vegetable,
+                        extra: false,
+                    }],
+                    bake: 0,
+                }),
+            })
+            .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 2,
+            }
+        );
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn e115_grain_utilization_does_not_trigger_and_headless_apply_declines() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Improvement, RoundCard};
+        use crate::pending::Transition;
+
+        let mut game = e115_game_with_e115_played();
+        game.public
+            .improvement_market
+            .retain(|improvement| *improvement != Improvement::Fireplace2);
+        game.public.players[0]
+            .improvements
+            .push(Improvement::Fireplace2);
+        game.public.players[0].supply.food = 0;
+        // Swap the round-1 card for Grain Utilization so revealed.len()
+        // stays equal to round and the full deck set is preserved.
+        if !game.public.revealed.is_empty() {
+            let original = game.public.revealed[0];
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::GrainUtilization)
+            {
+                game.hidden_round_deck[pos] = original;
+                game.public.revealed[0] = RoundCard::GrainUtilization;
+            }
+        }
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.public.players[0].supply.grain = 1;
+
+        // Grain Utilization is not Grain Seeds: E115 stays silent and the
+        // space's own bake resolves without a pause.
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow {
+                    plantings: vec![],
+                    bake: 1,
+                },
+            })
+            .unwrap();
+        assert_eq!(
+            transition,
+            Transition::Completed,
+            "E115 must not trigger on Grain Utilization"
+        );
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, 2);
+
+        // Seat 1 takes the remaining round-1 worker; the one-shot path on
+        // Grain Seeds then auto-declines the optional granted bake.
+        assert_eq!(game.public.active_player, 1);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("one-shot apply must auto-decline the optional grant");
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[0].supply.food, 2);
+    }
+
+    // ------------------------------------------------------------------
+    // E072 アーティチョーク畑 (Artichoke Field): card-as-field wiring.
+    // Spec: data/bga-card-specs/E072.json; contract:
+    // data/bga-card-tests/E072.json (E072-harvest-food, E072-no-harvest-no-
+    // food, E072-many-goods-still-one-food, E072-other-card-field-no-food).
+    // ------------------------------------------------------------------
+
+    fn e072_definition() -> CardDefinition {
+        verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E072")
+            .expect("E072 must be defined in verified_band_e_cards")
+    }
+
+    #[test]
+    fn e072_definition_matches_printed_text_and_joins_the_pool() {
+        let card = e072_definition();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(2)
+            }
+        )));
+        // E072 enters the shared registry pool, so it is dealt like any other
+        // band E minor improvement.
+        assert!(card_set_for_game(2, true).definition("E072").is_some());
+        let registry = build_default_registry().expect("default registry builds");
+        assert!(registry.iter().any(|entry| entry.external_id == "E072"));
+    }
+
+    #[test]
+    fn e072_play_registers_one_standard_card_field_exactly_once() {
+        use crate::card_field::CardFieldCrop;
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.cards.hands[0] = vec!["E072".to_owned()];
+        let mut improvement_market = Vec::new();
+
+        {
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut improvement_market,
+            };
+            play_from_hand_in_round(&mut ctx, 0, "E072", 1).expect("E072 play resolves");
+        }
+        let owner = &game.public.players[0];
+        assert_eq!(owner.played_cards, vec!["E072".to_owned()]);
+        assert_eq!(owner.card_fields.len(), 1);
+        let field = &owner.card_fields[0];
+        assert_eq!(field.spec.card_id, "E072");
+        assert_eq!(field.spec.counts_as_fields, 1);
+        assert_eq!(field.spec.plants_as_fields, 1);
+        assert!(field.spec.allowed_crops.contains(&CardFieldCrop::Grain));
+        assert!(field.spec.allowed_crops.contains(&CardFieldCrop::Vegetable));
+        assert!(!field.spec.is_farmyard_tile);
+        assert_eq!(field.slots, vec![None]);
+
+        // A duplicate registration fails closed (the deck holds one copy).
+        assert!(crate::card_field::register_card_field(
+            &mut game.public.players[0],
+            crate::card_field::CardFieldSpec::standard("E072"),
+        )
+        .is_err());
+    }
+
+    /// Contract case `E072-harvest-food`: a sown E072 field yields its good and
+    /// grants exactly 1 food in the same field phase.
+    #[test]
+    fn e072_harvest_food_when_this_card_field_yields() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E072".into());
+        register_card_field(p, CardFieldSpec::standard("E072")).unwrap();
+        resow_card_field_free(p, "E072", 0, CardFieldCrop::Vegetable).unwrap();
+        // The contract stands exactly 1 vegetable on the card field; the
+        // standard vegetable stack is 2, so trim it to the fixture shape.
+        p.card_fields[0].slots[0].as_mut().unwrap().remaining = 1;
+        let (food_before, vegetable_before) = (p.supply.food, p.supply.vegetable);
+
+        game.harvest_fields().unwrap();
+
+        let p = &game.public.players[0];
+        // The vegetable was harvested from the card field into the supply...
+        assert_eq!(p.supply.vegetable, vegetable_before + 1);
+        // ...and the printed effect granted exactly 1 food.
+        assert_eq!(p.supply.food, food_before + 1);
+        // The slot emptied out, so the NEXT harvest must stay silent.
+        assert_eq!(p.card_fields[0].slots, vec![None]);
+    }
+
+    /// Contract case `E072-no-harvest-no-food`: an empty card field grants
+    /// nothing in the field phase.
+    #[test]
+    fn e072_no_harvest_no_food() {
+        use crate::card_field::{register_card_field, CardFieldSpec};
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E072".into());
+        register_card_field(p, CardFieldSpec::standard("E072")).unwrap();
+        let food_before = p.supply.food;
+
+        game.harvest_fields().unwrap();
+
+        assert_eq!(game.public.players[0].supply.food, food_before);
+    }
+
+    /// Contract case `E072-many-goods-still-one-food`: the food is 1 flat, not
+    /// 1 per harvested good. The production spec plants as 1 field, so the
+    /// fixture registers a two-slot E072 field to place two harvest events in
+    /// one field phase — the grant stays at exactly 1 food.
+    #[test]
+    fn e072_food_is_flat_when_multiple_goods_harvest_in_one_field_phase() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E072".into());
+        let mut two_slots = CardFieldSpec::standard("E072");
+        two_slots.plants_as_fields = 2;
+        register_card_field(p, two_slots).unwrap();
+        resow_card_field_free(p, "E072", 0, CardFieldCrop::Grain).unwrap();
+        resow_card_field_free(p, "E072", 1, CardFieldCrop::Vegetable).unwrap();
+        let (food_before, grain_before, vegetable_before) =
+            (p.supply.food, p.supply.grain, p.supply.vegetable);
+
+        game.harvest_fields().unwrap();
+
+        let p = &game.public.players[0];
+        // Both slots yielded, but the food grant is still exactly 1.
+        assert_eq!(p.supply.grain, grain_before + 1);
+        assert_eq!(p.supply.vegetable, vegetable_before + 1);
+        assert_eq!(p.supply.food, food_before + 1);
+    }
+
+    /// Contract case `E072-other-card-field-no-food`: harvesting from another
+    /// card's field never triggers E072.
+    #[test]
+    fn e072_other_card_field_harvest_grants_no_food() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E072".into());
+        register_card_field(p, CardFieldSpec::standard("E072")).unwrap();
+        register_card_field(p, CardFieldSpec::standard("fixture-field")).unwrap();
+        resow_card_field_free(p, "fixture-field", 0, CardFieldCrop::Vegetable).unwrap();
+        let (food_before, vegetable_before) = (p.supply.food, p.supply.vegetable);
+
+        game.harvest_fields().unwrap();
+
+        let p = &game.public.players[0];
+        // The other card field yielded its good, but E072 stayed silent.
+        assert_eq!(p.supply.vegetable, vegetable_before + 1);
+        assert_eq!(p.supply.food, food_before);
+        assert!(p.card_fields[0].slots.iter().all(|slot| slot.is_none()));
+    }
+
+    /// The engine sow action reaches the E072 card field through the shared
+    /// `card_field` rules: pay 1 seed, place the standard 3-grain stack, and
+    /// reject duplicate or out-of-range card-field targets.
+    #[test]
+    fn e072_sow_reaches_the_card_field_through_the_engine() {
+        use crate::card_field::{
+            register_card_field, CardFieldCrop, CardFieldPlanting, CardFieldSpec,
+        };
+        use crate::engine::{card_field_sow_cell, sow, Plant};
+        use crate::model::Player;
+
+        let mut p = Player::new(0, 0);
+        register_card_field(&mut p, CardFieldSpec::standard("E072")).unwrap();
+        p.supply.grain = 2;
+
+        sow(
+            &mut p,
+            &[Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .expect("card-field sow resolves");
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(
+            p.card_fields[0].slots[0],
+            Some(CardFieldPlanting {
+                crop: CardFieldCrop::Grain,
+                remaining: 3,
+            })
+        );
+
+        // The same slot cannot be sown twice, and an unknown card-field index
+        // fails closed.
+        assert!(sow(
+            &mut p,
+            &[Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .is_err());
+        assert!(sow(
+            &mut p,
+            &[Plant {
+                cell: card_field_sow_cell(3, 0),
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .is_err());
+        assert_eq!(p.supply.grain, 1);
+    }
+
+    /// Full production loop: pay a seed through the engine sow, then let the
+    /// harvest field phase yield the stack and grant the printed food.
+    #[test]
+    fn e072_sown_card_field_harvests_and_grants_food() {
+        use crate::card_field::{register_card_field, CardFieldSpec};
+        use crate::engine::{card_field_sow_cell, sow, Plant};
+        use crate::model::{Config, Game};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![e072_definition()],
+        });
+        game.public.round = 4;
+        let p = &mut game.public.players[0];
+        p.played_cards.push("E072".into());
+        register_card_field(p, CardFieldSpec::standard("E072")).unwrap();
+        p.supply.grain = 1;
+        sow(
+            p,
+            &[Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .expect("card-field sow resolves");
+        assert_eq!(p.supply.grain, 0);
+        let food_before = p.supply.food;
+
+        game.harvest_fields().unwrap();
+
+        let p = &game.public.players[0];
+        // 3 grains were placed; the field phase harvested exactly 1 back.
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(p.supply.food, food_before + 1);
+        assert_eq!(
+            p.card_fields[0].slots[0],
+            Some(crate::card_field::CardFieldPlanting {
+                crop: crate::card_field::CardFieldCrop::Grain,
+                remaining: 2,
+            })
         );
     }
 }

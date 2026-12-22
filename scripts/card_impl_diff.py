@@ -69,6 +69,9 @@ PRELIMINARY_TYPES = {
 KIND_EXPRESSIONS = {
     "CardKind::Occupation": "occupation",
     "CardKind::MinorImprovement": "minor_improvement",
+    # D025 魔女の踊り場: the 3-role card (field + occupation + no-effect
+    # Fireplace). The ledger and the spec both record this as `multi_type`.
+    "CardKind::MultiType": "multi_type",
 }
 # CardEffect variant prefix -> the event the card acts on. The card vocabulary
 # names each variant after its trigger, so the two vocabularies are comparable
@@ -157,12 +160,16 @@ INFORMATIONAL_FINDINGS = {
     # ENGINE_WIRED_EFFECTS below). Reported so the wiring stays visible, not
     # as a missing implementation.
     "effect-wired-outside-definition",
+    # The spec deliberately leaves printed points unrecorded pending the
+    # official printed card (see SPEC_POINTS_PENDING_OFFICIAL_SOURCE below):
+    # a documented data gap, not evidence of a wrong implementation.
+    "spec-points-pending-official-source",
 }
 # Neither a card gap nor vocabulary noise: the parser could not read the
 # expression, so the report states no opinion about the hook.
 PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # Cards whose printed effect is enforced by engine operations rather than by
-# `CardDefinition.effects`, so an empty `effects` vector is intentional.
+# `CardDefinition.effects`, so no gameplay hook in the vector is intentional.
 # Same maintenance rule as `registry.rs::has_unwired_gameplay_effect`: the
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
@@ -171,6 +178,24 @@ ENGINE_WIRED_EFFECTS = {
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "E072": (
+        "play_from_hand_in_round registers the standard card field "
+        "(src/card_zones.rs); the field phase awards one food only when that "
+        "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
+}
+# Cards whose spec deliberately leaves printed points unrecorded because the
+# official printed source is still unconfirmed; the pending question is
+# documented in the spec's review.unresolved_fields and the ledger row carries
+# the same `unknown`. Same maintenance rule as ENGINE_WIRED_EFFECTS: once the
+# spec records the printed points, the entry must be removed — a spec that
+# records a points value never belongs here.
+SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
+    "D025": (
+        "data/bga-card-specs/D025.json review.unresolved_fields keeps "
+        "play.printed_points null pending the official printed card "
+        "(BGG #2592254 errata confirms 0 VP; ledger row carries unknown)"
     ),
 }
 # Calls that only forward an expression; expanding them as card builders would
@@ -1346,7 +1371,10 @@ def compare_cards(
                 else:
                     findings.append("cost-differs-from-spec")
             if spec_points_value is None:
-                findings.append("spec-points-unrecorded")
+                if card_id in SPEC_POINTS_PENDING_OFFICIAL_SOURCE:
+                    findings.append("spec-points-pending-official-source")
+                else:
+                    findings.append("spec-points-unrecorded")
             elif primary["points"] is not None and spec_points_value != primary["points"]:
                 findings.append("points-differ-from-spec")
 

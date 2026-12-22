@@ -226,6 +226,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E115 種の下僕: the granted Bake Bread / Sow action follows
+                // the worker placement.
+                crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -666,6 +671,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E026 日時計: the end-of-work-phase sow offer fires at the
+                // end of the work phase, once per allowed round (rounds 7
+                // and 9 only).
+                crate::cards::CardEffect::WorkPhaseEndOfferSow { .. } => {
+                    EventKind::WorkPhaseEnd
+                }
                 #[cfg(test)]
                 crate::cards::CardEffect::PendingProbe { .. } => continue,
             };
@@ -845,6 +856,10 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterReedBankExchangeReedForVegetable
                                                 | crate::cards::CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                                                 | crate::cards::CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
+                                                // End-of-work-phase offers
+                                                // (E026) are actions: neutral
+                                                // unit (PR #919 convention).
+                                                crate::cards::CardEffect::WorkPhaseEndOfferSow { .. } => 1,
                                                 #[cfg(test)]
                                                 crate::cards::CardEffect::PendingProbe { .. } => 1,
                         | crate::cards::CardEffect::AnimalHolding { .. }
@@ -1279,7 +1294,8 @@ impl CardRegistryBuilder {
                             ..
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

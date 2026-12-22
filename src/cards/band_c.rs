@@ -1038,12 +1038,11 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // decided for the identically worded D135/D136 (play-agricola:
         // "If there are still 3/6/9 complete rounds left to play, you
         // immediately get 2/3/4 wood"; docs/rule-decisions.md C136). At
-        // final scoring, as long as C136 is in play, EVERY player tied for
-        // the highest single-pasture livestock capacity gains 3 bonus points
-        // (holder or not; the capacity of ONE fenced pasture, stables
-        // included, never the sum over pastures); that rule compares the
-        // whole player table and is resolved by
-        // `highest_capacity_cross_player_bonuses`.
+        // final scoring, every player — holder or not — whose best single
+        // fenced pasture has the highest livestock capacity gains 3 bonus
+        // points (the capacity of ONE fenced pasture, stables included, never
+        // the sum over pastures); that rule compares the whole player table
+        // and is resolved by the all-seats `AllPlayerEndGameBonus` comparison.
         CardDefinition {
             use_limit: None,
             id: "C136".to_owned(),
@@ -1059,8 +1058,38 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     thresholds: vec![(3, 2), (6, 3), (9, 4)],
                     fence_spaces: 0,
                 },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: super::AllPlayerScoreBonusRule::MostPastureCapacity(3),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C133 兵士 (Soldier): occupation, free, 0 printed points, 3+ players
+        // only (Consul Dirigens number range: eligibility "2" = no,
+        // agricola.cloudfree.jp ?p=2956). At scoring, every `[1 stone + 1 wood]`
+        // pair in the personal supply grants 1 bonus point; the pairing is
+        // automatic (spec `optional: false`, `decision_owner: none`), so
+        // `min(stone, wood)` pairs always score. The exclusivity sentence
+        // (「このカードでボーナス点にした資材では追加の得点を得られない」) is
+        // wired through the shared scoring pool: the paired resources stay in
+        // the stock — E124's per-wood/per-stone penalty still applies to them
+        // (BGA developer answer #101927, docs/rule-decisions.md E124 entry) —
+        // while A136 監督官's all-building-resources tiers read the pool AFTER
+        // the pairs (`cards::supply_after_soldier_pairs`), so the same stone or
+        // wood never scores twice. The pure pair arithmetic lives in
+        // `scoring_and_pair_ops::available_stone_wood_pairs`.
+        CardDefinition {
+            use_limit: None,
+            id: "C133".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
                 CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::HighestAnimalCapacity,
+                    rule: ScoreBonusRule::StoneWoodPairExclusive,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,

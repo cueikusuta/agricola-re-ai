@@ -470,6 +470,22 @@ pub enum PendingKind {
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
     },
+    /// E115 種の下僕 (Seed Servant): an additional Bake Bread / Sow action
+    /// granted after the owner uses a matching action space
+    /// (`CardEffect::GrantActionAfterSpace`). The handler only opens this
+    /// decision when the granted action is currently performable; the
+    /// owner accepts it with a matching `Detail` or declines it when
+    /// `optional`. Appended at the enum tail so pre-E115 saves keep loading.
+    GrantedAction {
+        /// Source card ID that granted the action (e.g. `"E115"`).
+        source_card: String,
+        /// The granted action kind.
+        action: crate::turn_flow_ops::GrantedActionKind,
+        /// The action space whose use triggered this decision.
+        trigger_space: crate::model::Space,
+        /// Whether the owner may decline the granted action.
+        optional: bool,
+    },
 }
 
 /// A single gain option.
@@ -690,6 +706,12 @@ pub enum PendingResolution {
     /// `options[i]`; `None` declines when `optional == true`.
     SpendResource {
         option_index: Option<usize>,
+    },
+    /// Resolution for [`PendingKind::GrantedAction`]: `None` declines the
+    /// optional granted action, `Some(detail)` executes it through the
+    /// canonical engine baking / sow helpers.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
     },
 }
 
@@ -973,6 +995,14 @@ impl PendingKind {
             }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            // E115: the granted Bake Bread / Sow action is optional
+            // (spec `optional: true`), so the one-shot headless path
+            // declines it and headless runs never stall — or spend grain /
+            // a field — on a granted action. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -1342,6 +1372,16 @@ impl PendingDecision {
                 PendingResolution::SiteManagerPurchase { option_index, .. },
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
+            }
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::RenovationPayment { .. },
