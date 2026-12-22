@@ -1352,7 +1352,9 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                 card,
                 &players[player],
                 card_set,
-            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
+                || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
+                    .is_some());
         if !deferred {
             let num_players = players.len();
             let mut move_ctx = CardMoveCtx {

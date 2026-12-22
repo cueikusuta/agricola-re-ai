@@ -86,6 +86,7 @@ impl HarvestWork {
             Self::Ordinary(_) => Ok(step),
             Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::Shelter(work) => work.replay(game, step),
             Self::CattleSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {

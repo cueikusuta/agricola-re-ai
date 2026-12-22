@@ -35,9 +35,11 @@ use std::net::{TcpListener, TcpStream};
 mod draft_save;
 mod mushroom;
 mod paid_plow;
+mod shelter;
 use draft_save::DraftCheckpointStore;
 use mushroom::{MushroomSequence, MushroomWork};
 use paid_plow::{plow_sites, PaidPlowOffer};
+use shelter::{cottar_decision, cottar_resolution, SequenceAnswer, ShelterSequence, ShelterWork};
 
 const INDEX: &str = include_str!("../web/index.html");
 const MAX_BODY: usize = 65_536;
@@ -220,6 +222,7 @@ enum PendingHarvest {
         offer_id: Option<u64>,
     },
     MushroomSequence(MushroomSequence),
+    ShelterSequence(ShelterSequence),
     CubeCutter(CubeCutterHarvest),
     Feeding(HarvestWork),
     Breeding(HarvestWork, Vec<FeedingPlan>),
@@ -246,6 +249,7 @@ enum HarvestWork {
     Ordinary(Action),
     NightSchool(Action),
     Mushroom(MushroomWork),
+    Shelter(ShelterWork),
     CattleSequence {
         action: Action,
         answers: Vec<PendingResolution>,
@@ -317,6 +321,7 @@ enum ConstructionOffer {
     },
     SiteManager(Vec<crate::pending::SiteManagerOption>),
     Renovation(Option<crate::engine::ConstructionQuote>),
+    Shelter(Vec<usize>),
     Rooms {
         valid_sites: Vec<usize>,
         default_sites: Vec<usize>,
@@ -360,6 +365,7 @@ impl ConstructionOffer {
                     },
                 })).collect::<Vec<_>>(),
             }),
+            Self::Shelter(sites) => web_shelter_decision(id, sites, true),
             Self::Renovation(quote) => {
                 let mut value = web_dwelling_plan_decision(id);
                 if let Some(quote) = quote {
@@ -391,6 +397,7 @@ impl ConstructionOffer {
             return Err("現在の建築・改築選択ではありません。".into());
         }
         match self {
+            Self::Shelter(sites) => web_shelter_resolution(input, id, sites),
             Self::CattlePurchase { options, .. } => {
                 let choice = input
                     .get("option")
@@ -574,6 +581,7 @@ impl HarvestWork {
         match self {
             Self::PaidPlow { prior, .. } => prior.action(),
             Self::Mushroom(work) => &work.action,
+            Self::Shelter(work) => &work.action,
             Self::Ordinary(action)
             | Self::NightSchool(action)
             | Self::Furrows { action, .. }
@@ -584,13 +592,20 @@ impl HarvestWork {
 
     fn preview(&self, game: &Game, feeding: Option<&[FeedingPlan]>) -> Result<PublicState, String> {
         match self {
-            Self::Ordinary(action) => game.preview_harvest(action, feeding),
+            Self::Ordinary(action) => {
+                if let Some(preview) = preview_web_shelter(game, action, feeding, None)? {
+                    Ok(preview)
+                } else {
+                    game.preview_harvest(action, feeding)
+                }
+            }
             Self::NightSchool(_) => {
                 let mut projected = game.search_clone();
                 projected.pending = None;
                 projected.project_harvest_after_final_work(feeding)
             }
             Self::Mushroom(work) => work.preview(game, feeding),
+            Self::Shelter(work) => work.preview(game, feeding),
             Self::PaidPlow {
                 prior,
                 source,
@@ -604,7 +619,8 @@ impl HarvestWork {
                     Self::PaidPlow { .. }
                     | Self::CattleSequence { .. }
                     | Self::NightSchool(_)
-                    | Self::Mushroom(_) => {
+                    | Self::Mushroom(_)
+                    | Self::Shelter(_) => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
                 };
@@ -642,6 +658,15 @@ impl HarvestWork {
                     return Err("先にカードの選択を確定してください。".into());
                 }
                 projected.project_harvest_after_final_work(feeding)
+            }
+            Self::Construction {
+                action,
+                decision_id,
+                choice,
+                ..
+            } if matches!(choice.as_ref(), PendingResolution::BuildStable { .. }) => {
+                preview_web_shelter(game, action, feeding, Some((*decision_id, choice.as_ref())))?
+                    .ok_or_else(|| "雨除けの選択を再現できません。".into())
             }
             Self::Construction { action, choice, .. } => {
                 game.preview_harvest_with_construction(action, feeding, choice)
@@ -1065,6 +1090,33 @@ impl Session {
     }
 }
 
+fn web_shelter_decision(decision_id: u64, sites: &[usize], cancellable: bool) -> Value {
+    json!({"type":"shelter_stable","player":0,"source_card":"A001",
+        "decision_id":decision_id,"valid_sites":sites,"cancellable":cancellable})
+}
+
+fn web_shelter_resolution(
+    input: &Value,
+    id: u64,
+    sites: &[usize],
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("現在の雨除けの選択ではありません。".into());
+    }
+    let site_index: Option<usize> = serde_json::from_value(
+        input
+            .get("site_index")
+            .cloned()
+            .ok_or("厩の建設場所か辞退を指定してください。")?,
+    )
+    .map_err(|_| "提示された建設場所を選んでください。")?;
+    if site_index.is_some_and(|i| i >= sites.len()) {
+        return Err("提示された建設場所を選んでください。".into());
+    }
+    Ok(PendingResolution::BuildStable { site_index })
+}
+
 fn web_dwelling_plan_decision(decision_id: u64) -> Value {
     json!({
         "type": "dwelling_plan_renovation",
@@ -1079,6 +1131,41 @@ fn check_construction_id(input: &Value, decision_id: u64) -> Result<(), String> 
         return Err("現在の建築・改築選択ではありません。画面を再表示してください。".into());
     }
     Ok(())
+}
+
+fn preview_web_shelter(
+    game: &Game,
+    action: &Action,
+    feeding: Option<&[FeedingPlan]>,
+    submitted: Option<(u64, &PendingResolution)>,
+) -> Result<Option<PublicState>, String> {
+    if !crate::on_play_real_actions::shelter_work_play(&game.card_set, action) {
+        return Ok(None);
+    }
+    let mut projected = game.search_clone();
+    let step = projected.apply_with_decisions(action.clone())?;
+    let Transition::Paused(pending) = step else {
+        return Ok(None);
+    };
+    if crate::on_play_real_actions::shelter_pending_sites(&projected, &pending).is_none() {
+        return Ok(None);
+    }
+    let choice = match submitted {
+        Some((id, choice)) if id == pending.id => (*choice).clone(),
+        Some(_) => return Err("雨除けの選択を再現できません。".into()),
+        None => pending
+            .headless_default_resolution()
+            .ok_or("missing automatic Shelter choice")?,
+    };
+    if !matches!(
+        projected.preview_resume_shelter(choice)?,
+        Transition::Completed
+    ) {
+        return Err("先に残っているカードの選択を確定してください。".into());
+    }
+    projected
+        .project_harvest_after_final_work(feeding)
+        .map(Some)
 }
 
 /// Recreate the original construction offer, then use the engine to validate
@@ -1097,6 +1184,8 @@ fn resolve_web_construction(
                 crate::on_play_real_actions::hollow_warden_work_options(game, 0).is_some(),
             PendingResolution::SiteManagerPurchase { .. } =>
                 matches!(&p.kind, PendingKind::SiteManagerPurchase { .. }),
+            PendingResolution::BuildStable { .. } =>
+                crate::on_play_real_actions::shelter_pending_sites(game, p).is_some(),
             PendingResolution::Custom { .. } if p.b166_purchase().is_some() => true,
             _=>crate::on_play_real_actions::is_dwelling_plan_pending(game, p, 0),
         }
@@ -1307,7 +1396,8 @@ impl Session {
             }
             HarvestWork::PaidPlow { .. }
             | HarvestWork::CattleSequence { .. }
-            | HarvestWork::Mushroom(_) => {
+            | HarvestWork::Mushroom(_)
+            | HarvestWork::Shelter(_) => {
                 work.answer_cards(&mut staged, step)?;
             }
             HarvestWork::Furrows { planting, .. } => {
@@ -1427,6 +1517,7 @@ impl Session {
             Some(PendingHarvest::CubeCutter(stage)) => &mut stage.id,
             Some(PendingHarvest::CattleSequence { offer_id, .. }) => offer_id,
             Some(PendingHarvest::MushroomSequence(stage)) => &mut stage.id,
+            Some(PendingHarvest::ShelterSequence(stage)) => &mut stage.id,
             Some(PendingHarvest::PaidPlow(offer)) => &mut offer.id,
             Some(PendingHarvest::PlowFields { .. }) => return, // decision_id already set from engine
             _ => return,
@@ -1628,6 +1719,7 @@ impl Session {
         let decision = match &self.pending {
             Some(PendingHarvest::PaidPlow(offer))=>offer.view(),
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
+            Some(PendingHarvest::ShelterSequence(stage)) => stage.decision(),
             Some(PendingHarvest::CattleSequence { game, offer_id, .. }) => offer_id.and_then(|id| cattle_sequence_offer(game, id)),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
                 stage.id.map(|id| {
@@ -1755,6 +1847,13 @@ impl Session {
                     "reed_discount_per_room": reed_discount_per_room,
                     "trigger_space": trigger_space,
                 }),
+                PendingKind::ChooseGain { .. } if cottar_decision(&self.game, pending, pending.id, false).is_some() =>
+                    cottar_decision(&self.game, pending, pending.id, false).unwrap(),
+                PendingKind::BuildStable { .. } if pending.player == 0 =>
+                    crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
+                        .map_or_else(|| json!({"type":"unsupported"}), |sites| {
+                            web_shelter_decision(pending.id, sites, false)
+                        }),
                 PendingKind::FurrowsSow { options }
                     if crate::on_play_real_actions::is_furrows_pending(&self.game, pending, 0) =>
                 {
@@ -1792,6 +1891,7 @@ impl Session {
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::CattleSequence { .. }
                 | PendingHarvest::MushroomSequence(_)
+                | PendingHarvest::ShelterSequence(_)
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::Construction { .. }
                 | PendingHarvest::PlowFields { .. },
@@ -2282,6 +2382,16 @@ impl Session {
     /// in-progress draft holds a separate state machine. Saving there would
     /// silently drop a decision, so the export is refused instead.
     fn save_blocker(&self) -> Option<&'static str> {
+        if matches!(
+            self.pending,
+            Some(
+                PendingHarvest::ShelterSequence(_)
+                    | PendingHarvest::Feeding(HarvestWork::Shelter(_))
+                    | PendingHarvest::Breeding(HarvestWork::Shelter(_), _)
+            )
+        ) {
+            return Some("雨除けと小作農の選択、収穫を確定してから保存してください。");
+        }
         if matches!(
             self.pending,
             Some(
@@ -2889,6 +2999,22 @@ impl Session {
             return Ok(());
         }
         if let Transition::Paused(pending) = probe {
+            if cottar_decision(&projection, &pending, pending.id, false).is_some() {
+                if self.game.will_harvest_after_work() {
+                    self.pending = Some(PendingHarvest::ShelterSequence(ShelterSequence::new(
+                        action, projection,
+                    )));
+                } else {
+                    let Transition::Paused(committed) = self.game.apply_with_decisions(action)?
+                    else {
+                        return Err("小作農の選択を再現できません。".into());
+                    };
+                    if cottar_decision(&self.game, &committed, committed.id, false).is_none() {
+                        return Err("小作農の選択を再現できません。".into());
+                    }
+                }
+                return Ok(());
+            }
             if pending.player == 0
                 && (pending.is_stock_protector_offer()
                     || (matches!(&pending.kind, PendingKind::ChooseTriggerOrder { .. })
@@ -2913,7 +3039,22 @@ impl Session {
                 return Ok(());
             }
             let player = &projection.public.players[0];
-            let offer = if let Some((cost, options)) = pending.b166_purchase() {
+            let shelter_sites =
+                crate::on_play_real_actions::shelter_pending_sites(&projection, &pending)
+                    .filter(|_| pending.player == 0);
+            let offer = if let Some(sites) = shelter_sites {
+                if !self.game.will_harvest_after_work() {
+                    if !matches!(
+                        self.game.apply_with_decisions(action)?,
+                        Transition::Paused(p)
+                            if crate::on_play_real_actions::shelter_pending_sites(&self.game, &p).is_some()
+                    ) {
+                        return Err("雨除けの選択を再現できません。".into());
+                    }
+                    return Ok(());
+                }
+                Some(ConstructionOffer::Shelter(sites.to_vec()))
+            } else if let Some((cost, options)) = pending.b166_purchase() {
                 (pending.player == 0).then_some(ConstructionOffer::CattlePurchase { cost, options })
             } else if let PendingKind::SiteManagerPurchase { options } = &pending.kind {
                 (pending.player == 0).then(|| ConstructionOffer::SiteManager(options.clone()))
@@ -3055,7 +3196,11 @@ impl Session {
         }
         if matches!(
             next.pending,
-            Some(PendingHarvest::CattleSequence { .. } | PendingHarvest::MushroomSequence(_))
+            Some(
+                PendingHarvest::CattleSequence { .. }
+                    | PendingHarvest::MushroomSequence(_)
+                    | PendingHarvest::ShelterSequence(_)
+            )
         ) {
             next.bind_stage_id();
         }
@@ -3175,7 +3320,8 @@ impl Session {
             }
             PendingHarvest::Construction { .. }
             | PendingHarvest::CattleSequence { .. }
-            | PendingHarvest::MushroomSequence(_) => {
+            | PendingHarvest::MushroomSequence(_)
+            | PendingHarvest::ShelterSequence(_) => {
                 return Err("先にカードの選択を確定してください。".into())
             }
             PendingHarvest::PlowFields { .. } => {
@@ -3235,6 +3381,7 @@ impl Session {
                     work @ (HarvestWork::PaidPlow { .. }
                     | HarvestWork::CattleSequence { .. }
                     | HarvestWork::Mushroom(_)
+                    | HarvestWork::Shelter(_)
                     | HarvestWork::Construction { .. }) => {
                         let first = next.game.apply_with_plans(
                             work.action().clone(),
@@ -3504,6 +3651,22 @@ impl Session {
         if matches!(self.pending, Some(PendingHarvest::CattleSequence { .. })) {
             return self.resolve_cattle_sequence(input);
         }
+        if let Some(PendingHarvest::ShelterSequence(stage)) = &self.pending {
+            let mut next = self.clone();
+            match stage.answer(input)? {
+                SequenceAnswer::Cancelled => next.pending = None,
+                SequenceAnswer::Awaiting(stage) => {
+                    next.pending = Some(PendingHarvest::ShelterSequence(stage));
+                    next.bind_stage_id();
+                }
+                SequenceAnswer::Ready(work) => {
+                    next.queue_harvest(HarvestWork::Shelter(work))?;
+                    next.bind_stage_id();
+                }
+            }
+            *self = next;
+            return Ok(());
+        }
 
         if matches!(self.pending, Some(PendingHarvest::PaidPlow(_)))
             || input.get("paid_plow").is_some()
@@ -3528,6 +3691,7 @@ impl Session {
                     "sites",
                     "wood_sites",
                     "improvement_id",
+                    "site_index",
                 ]
                 .iter()
                 .any(|key| input.get(*key).is_some())
@@ -3735,6 +3899,30 @@ impl Session {
                     payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
                 })?;
             next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        let shelter_answer = if cottar_decision(&self.game, pending, pending.id, false).is_some() {
+            Some(cottar_resolution(&self.game, pending, input, pending.id)?)
+        } else if let Some(sites) =
+            crate::on_play_real_actions::shelter_pending_sites(&self.game, pending)
+        {
+            if pending.player != 0 {
+                return Err("the pending decision does not belong to the human player".into());
+            }
+            Some(web_shelter_resolution(input, pending.id, sites)?)
+        } else {
+            None
+        };
+        if let Some(choice) = shelter_answer {
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(choice)?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            if next.game.has_pending() {
+                next.bind_stage_id();
+            } else {
+                next.advance_cpu()?;
+            }
             *self = next;
             return Ok(());
         }
@@ -4708,6 +4896,7 @@ mod tests {
                 | PendingHarvest::Construction { .. }
                 | PendingHarvest::CattleSequence { .. }
                 | PendingHarvest::MushroomSequence(_)
+                | PendingHarvest::ShelterSequence(_)
                 | PendingHarvest::CubeCutter(_) => {
                     panic!("no card-specific Web choice in this fixture")
                 }
@@ -4818,6 +5007,250 @@ mod tests {
         assert_eq!(session.game.public.players[0].supply.food, before - 1);
         let replay = Game::replay(session.game.config.clone(), &session.game.log.events).unwrap();
         assert_eq!(replay.state_hash(), session.game.state_hash());
+    }
+
+    #[test]
+    fn shelter_web_recovers_the_owned_unanswered_choice_from_save() {
+        use crate::on_play_real_actions::tests::{fenced_shelter_game, shelter_action};
+        let mut session = Session {
+            game: fenced_shelter_game(false),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                3,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
+            clock_match_id: next_clock_match_id(),
+        };
+        session
+            .play(&serde_json::to_value(shelter_action()).unwrap())
+            .unwrap();
+        let decision = session.view()["decision"].clone();
+        assert_eq!(decision["type"], "shelter_stable");
+        assert_eq!(decision["cancellable"], false);
+        let id = decision["decision_id"].as_u64().unwrap();
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert_eq!(session.view()["decision"], decision);
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id + 1, "site_index": 0}))
+            .is_err());
+        assert_eq!(session.export_save().unwrap(), save);
+        session
+            .resolve_decision(&json!({"decision_id": id, "site_index": 1}))
+            .unwrap();
+        assert!(!session.game.public.players[0].farm[2].stable);
+        assert!(session.game.public.players[0].farm[3].stable);
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert!(session.game.public.players[0].farm[3].stable);
+    }
+
+    fn shelter_cottar_session(last_worker: bool) -> Session {
+        Session {
+            game: crate::on_play_real_actions::tests::fenced_shelter_fixture(last_worker, true),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                3,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
+            clock_match_id: next_clock_match_id(),
+        }
+    }
+
+    #[test]
+    #[ignore = "generate synthetic saves for the hosted Chromium suite"]
+    fn generate_shelter_cottar_browser_fixtures() {
+        let path = std::env::var_os("AGRICOLA_SHELTER_COTTAR_FIXTURE").unwrap();
+        let saves: Vec<_> = [false, true]
+            .into_iter()
+            .map(|last_worker| {
+                let save = shelter_cottar_session(last_worker).export_save().unwrap();
+                serde_json::to_string(&save).unwrap()
+            })
+            .collect();
+        std::fs::write(path, serde_json::to_vec(&saves).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn shelter_web_preserves_both_owner_choices_and_replays() {
+        use crate::on_play_real_actions::tests::shelter_action;
+        for (last_worker, choice, stable) in [
+            (false, 0, Some(0)),
+            (false, 1, None),
+            (true, 0, None),
+            (true, 1, Some(1)),
+        ] {
+            let mut session = shelter_cottar_session(last_worker);
+            let initial = session.game.public.players[0].supply.clone();
+            let action = serde_json::to_value(shelter_action()).unwrap();
+            session.play(&action).unwrap();
+            let provisional = &session.view()["decision"];
+            assert_eq!(provisional["type"], "shelter_cottar");
+            assert_eq!(
+                provisional["options"],
+                json!([{"good":"wood","amount":1},{"good":"clay","amount":1}])
+            );
+            if last_worker {
+                assert!(session.export_save().is_err());
+                let before = session.game.save_json().unwrap();
+                let old_id = provisional["decision_id"].as_u64().unwrap();
+                session
+                    .resolve_decision(&json!({"decision_id": old_id, "cancel": true}))
+                    .unwrap();
+                assert_eq!(session.game.save_json().unwrap(), before);
+                session.play(&action).unwrap();
+                assert!(session
+                    .resolve_decision(&json!({"decision_id": old_id, "gain_index": 0}))
+                    .is_err());
+            } else {
+                let saved = session.export_save().unwrap();
+                session.import_save(&saved).unwrap();
+                assert_eq!(session.view()["decision"], *provisional);
+            }
+            let cottar = session.view()["decision"].clone();
+            let before = session.game.save_json().unwrap();
+            assert!(session
+                .resolve_decision(&json!({"decision_id": cottar["decision_id"], "gain_index": 2}))
+                .is_err());
+            assert_eq!(session.view()["decision"], cottar);
+            assert_eq!(session.game.save_json().unwrap(), before);
+            session
+                .resolve_decision(
+                    &json!({"decision_id": cottar["decision_id"], "gain_index": choice}),
+                )
+                .unwrap();
+            let offer = session.view()["decision"].clone();
+            assert_eq!(offer["type"], "shelter_stable");
+            assert_eq!(offer["valid_sites"], json!([2, 3]));
+            assert_ne!(offer["decision_id"], cottar["decision_id"]);
+            assert!(session
+                .resolve_decision(&json!({"decision_id": cottar["decision_id"], "site_index": 1}))
+                .is_err());
+            if !last_worker {
+                let saved = session.export_save().unwrap();
+                session.import_save(&saved).unwrap();
+                assert_eq!(session.view()["decision"], offer);
+            }
+            session
+                .resolve_decision(
+                    &json!({"decision_id": offer["decision_id"], "site_index": stable}),
+                )
+                .unwrap();
+            let expect_wood = initial.wood + u32::from(choice == 0);
+            let expect_clay = initial.clay + u32::from(choice == 1);
+            if last_worker {
+                let view = session.view();
+                assert_eq!(view["harvest"]["phase"], "feeding");
+                let preview = &view["harvest"]["preview"]["players"][0];
+                assert_eq!(preview["supply"]["wood"], expect_wood);
+                assert_eq!(preview["supply"]["clay"], expect_clay);
+                for (index, cell) in [2, 3].into_iter().enumerate() {
+                    assert_eq!(preview["farm"][cell]["stable"], stable == Some(index));
+                }
+                session
+                    .harvest(&json!({"feeding": FeedingPlan::default()}))
+                    .unwrap();
+                let plans = match &session.pending {
+                    Some(PendingHarvest::Breeding(work, feeding)) => {
+                        let preview = work.preview(&session.game, Some(feeding)).unwrap();
+                        BreedingPlan::simple(&preview.players[0])
+                    }
+                    _ => panic!("manual breeding stage expected"),
+                };
+                session.harvest(&json!({"breeding": plans})).unwrap();
+            }
+            let player = &session.game.public.players[0];
+            assert_eq!(player.supply.wood, expect_wood);
+            assert_eq!(player.supply.clay, expect_clay);
+            for (index, cell) in [2, 3].into_iter().enumerate() {
+                assert_eq!(player.farm[cell].stable, stable == Some(index));
+            }
+            assert!(!player.played_cards.iter().any(|card| card == "A001"));
+            assert_eq!(
+                Game::load_json(&session.game.save_json().unwrap())
+                    .unwrap()
+                    .state_hash(),
+                session.game.state_hash()
+            );
+        }
+    }
+
+    #[test]
+    fn shelter_final_worker_preserves_manual_harvest_and_replays_at_zero_wood() {
+        use crate::on_play_real_actions::tests::{fenced_shelter_game, shelter_action};
+        let mut session = Session {
+            game: fenced_shelter_game(true),
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+            clock: crate::game_clock::GameClock::from_preset(
+                3,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
+            clock_match_id: next_clock_match_id(),
+        };
+        let work = serde_json::to_value(shelter_action()).unwrap();
+        session.play(&work).unwrap();
+        let offer = &session.view()["decision"];
+        assert_eq!(offer["type"], "shelter_stable");
+        assert_eq!(offer["valid_sites"], json!([2, 3]));
+        let id = offer["decision_id"].as_u64().unwrap();
+        let before = session.game.save_json().unwrap();
+        assert!(session
+            .resolve_decision(&json!({"decision_id": id, "site_index": 2}))
+            .is_err());
+        assert_eq!(session.game.save_json().unwrap(), before);
+        for (site_index, accepted) in [(Some(1), true), (None, false)] {
+            let mut branch = session.clone();
+            branch
+                .resolve_decision(&json!({"decision_id": id, "site_index": site_index}))
+                .unwrap();
+            assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+            assert_eq!(
+                branch.view()["harvest"]["preview"]["players"][0]["farm"][3]["stable"],
+                accepted
+            );
+            branch
+                .harvest(&json!({"feeding": FeedingPlan::default()}))
+                .unwrap();
+            assert_eq!(branch.view()["harvest"]["phase"], "breeding");
+            let plans = match &branch.pending {
+                Some(PendingHarvest::Breeding(work, feeding)) => {
+                    let preview = work.preview(&branch.game, Some(feeding)).unwrap();
+                    BreedingPlan::simple(&preview.players[0])
+                }
+                _ => panic!("manual breeding stage expected"),
+            };
+            branch.harvest(&json!({"breeding": plans})).unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            let owner = &branch.game.public.players[0];
+            assert!(!owner.farm[2].stable);
+            assert_eq!(owner.farm[3].stable, accepted);
+            assert_eq!(owner.stables_budget_used(), if accepted { 2 } else { 1 });
+            assert_eq!(owner.supply.wood, 0);
+            assert_eq!(
+                Game::load_json(&branch.game.save_json().unwrap())
+                    .unwrap()
+                    .state_hash(),
+                branch.game.state_hash()
+            );
+        }
     }
 
     #[test]
@@ -5278,6 +5711,7 @@ mod tests {
                     | PendingHarvest::Construction { .. }
                     | PendingHarvest::CattleSequence { .. }
                     | PendingHarvest::MushroomSequence(_)
+                    | PendingHarvest::ShelterSequence(_)
                     | PendingHarvest::CubeCutter(_)
                     | PendingHarvest::PlowFields { .. } => {
                         panic!("no card-specific Web choice in this fixture")

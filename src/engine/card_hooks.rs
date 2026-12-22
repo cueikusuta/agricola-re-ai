@@ -541,14 +541,19 @@ impl Game {
         // triggers (D081, B016, B134, A120, etc.).
         let mut preview_fireplaces = None;
         let mut preview_site_manager_baked = false;
-        if previous.played_cards.len() < self.public.players[player].played_cards.len() {
+        // A traveling minor that has already passed is still a played improvement.
+        let shelter_played = crate::on_play_real_actions::shelter_work_play(&self.card_set, action);
+        if previous.played_cards.len() < self.public.players[player].played_cards.len()
+            || shelter_played
+        {
             let prev_len = previous.played_cards.len();
             let played = self.public.players[player].played_cards.clone();
-            let played_minor_improvement = played.iter().skip(prev_len).any(|card_id| {
-                self.card_set
-                    .definition(card_id)
-                    .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
-            });
+            let played_minor_improvement = shelter_played
+                || played.iter().skip(prev_len).any(|card_id| {
+                    self.card_set
+                        .definition(card_id)
+                        .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
+                });
             'new_cards: for (card_index, card_id) in played.iter().enumerate() {
                 let Some(card) = self.card_set.definition(card_id) else {
                     continue;
@@ -563,7 +568,7 @@ impl Game {
                                 options,
                             } = effect
                             {
-                                let decision = crate::pending::PendingDecision::new(
+                                let mut decision = crate::pending::PendingDecision::new(
                                     0,
                                     player,
                                     crate::pending::PendingKind::ChooseGain {
@@ -583,6 +588,9 @@ impl Game {
                                         "phase": "Interrupt",
                                     }),
                                 );
+                                if shelter_played && card_id == "E122" {
+                                    decision.context["shelter_followup"] = serde_json::json!(true);
+                                }
                                 return Ok((
                                     Transition::Paused(Box::new(decision)),
                                     Some(crate::pending::ChainStep::AfterCardPlay),
@@ -594,6 +602,18 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
+                        if let Some(decision) = crate::on_play_real_actions::shelter_pending_offer(
+                            card,
+                            &self.public.players[player],
+                            action.space,
+                            card_index,
+                            effect_index,
+                        ) {
+                            return Ok((
+                                Transition::Paused(Box::new(decision)),
+                                Some(crate::pending::ChainStep::AfterCardPlay),
+                            ));
+                        }
                         if matches!(effect, crate::cards::CardEffect::OnPlayFurrows)
                             && crate::on_play_real_actions::is_furrows(card)
                         {

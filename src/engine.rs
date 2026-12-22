@@ -2919,6 +2919,35 @@ impl Game {
         ) {
             return Err("this work action did not grant the Dwelling Plan renovation".into());
         }
+        let previous = &self.public.players[id];
+        let owner = &next.public.players[id];
+        let shelter_sites = next.card_set.definition("A001").and_then(|card| {
+            if crate::on_play_real_actions::shelter_work_space(action.space)
+                && !previous.played_cards.iter().any(|id| id == "A001")
+                && owner.played_cards.iter().any(|id| id == "A001")
+            {
+                crate::on_play_real_actions::shelter_work_offer(card, owner)
+            } else {
+                None
+            }
+        });
+        if let Some(sites) = shelter_sites {
+            let choice = match construction {
+                Some(crate::pending::PendingResolution::BuildStable { site_index }) => {
+                    construction = None;
+                    *site_index
+                }
+                // Only headless projections reach here without the person's
+                // choice. Their default matches the existing stable policy.
+                _ => Some(0),
+            };
+            crate::on_play_real_actions::finish_shelter(&mut next, id, &sites, choice)?;
+        } else if matches!(
+            construction,
+            Some(crate::pending::PendingResolution::BuildStable { .. })
+        ) {
+            return Err("this work action did not grant the Shelter stable".into());
+        }
         // A preview never chooses a field or seed. It can project a given
         // Furrows choice only when this action produced that exact grant.
         let has_furrows = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D003");
