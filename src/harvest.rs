@@ -1795,9 +1795,9 @@ fn feed_animals(p: &mut Player, owed: &mut u32, species: Animal, preserve_pair: 
     // The bonus joins the conversion yield, so it can also cover the
     // remaining meals (BGA commentary: a fireplace cooks a sheep into 3 food).
     let food = food + crate::d_round_and_cooking_ops::slaughterhouse_bonus_per_animal(p, species);
-    let initially_removable = p
-        .animal_count(species)
-        .saturating_sub(if preserve_pair { 2 } else { 0 });
+    let initially_removable =
+        p.animal_count(species)
+            .saturating_sub(if preserve_pair { 2 } else { 0 });
     let mut removable = initially_removable;
     for holding in &mut p.card_animal_holdings {
         if *owed == 0 || removable == 0 {
