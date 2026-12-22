@@ -29,7 +29,7 @@ fn filler(game: &Game) -> Space {
 
 #[test]
 fn e028_real_card_reserves_three_rounds_ahead_and_grants_an_occupation() {
-    let mut set = card_set_for_game(2, true);
+    let set = card_set_for_game(2, true);
     let e028 = set
         .definition("E028")
         .expect("E028 is part of the implemented card catalog");
@@ -37,19 +37,15 @@ fn e028_real_card_reserves_three_rounds_ahead_and_grants_an_occupation() {
     let e028 = e028.clone();
 
     // Seed a normal 7+7 hand while guaranteeing E028 and a cost-free
-    // occupation for the later reservation choice.
+    // occupation for the later reservation choice. A101 料理器具商 (Cookery
+    // Outfitter) only scores at game end, so its free play must neither pay
+    // the Lessons food surcharge nor touch any resource.
     let occupation = set
-        .definitions
-        .iter()
-        .find(|card| {
-            card.kind == CardKind::Occupation
-                && card.cost.is_empty()
-                && card.effects.is_empty()
-                && card.id != "E028"
-        })
-        .expect("a plain occupation exists")
-        .id
-        .clone();
+        .definition("A101")
+        .expect("A101 is an implemented cost-free occupation");
+    assert_eq!(occupation.kind, CardKind::Occupation);
+    assert!(occupation.cost.is_empty());
+    let occupation = occupation.id.clone();
     let mut hands = vec![Vec::new(); 2];
     hands[0].push(occupation.clone());
     hands[0].push("E028".into());
