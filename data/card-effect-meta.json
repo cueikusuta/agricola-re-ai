@@ -532,6 +532,11 @@
       "tag": "after_worker_optional_buy_specific_animal"
     },
     {
+      "variant": "AfterWorkerOptionalDiscardForBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_discard_for_building_resource"
+    },
+    {
       "variant": "AfterWorkerOptionalExchange",
       "phase": "after",
       "tag": "after_worker_optional_exchange"
@@ -625,6 +630,11 @@
       "variant": "AfterWorkerSpacePlaceOnRoundSpaces",
       "phase": "after",
       "tag": "after_worker_space_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterWorkerSpacePlaceStoneBuildFences",
+      "phase": "after",
+      "tag": "after_worker_space_place_stone_build_fences"
     },
     {
       "variant": "AfterWorkerSpacePlowFields",
@@ -1265,6 +1275,11 @@
       "variant": "OnPlayReturnWorkerFromSpace",
       "phase": "before",
       "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_then_grant_major_or_minor_improvement"
     },
     {
       "variant": "OnPlayScheduleNonWoodHouse",

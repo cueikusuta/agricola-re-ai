@@ -231,6 +231,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // E015 釘入れかご: the stone placement and the granted
+                // Build Fences action follow the worker placement on the
+                // used wood accumulation space.
+                crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1333,7 +1339,10 @@ impl CardRegistryBuilder {
                         } => *reed_discount_per_room,
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
-                        | crate::cards::CardEffect::GrantActionAfterSpace { .. } => 1,
+                        | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

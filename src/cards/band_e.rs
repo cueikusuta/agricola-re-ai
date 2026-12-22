@@ -1628,6 +1628,32 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E015 釘入れかご (Nail Basket): minor improvement, cost 1 reed,
+        // 1 printed point. Each time the owner uses a wood accumulation
+        // space (spec selector `any_wood_accumulation` = Forest / Copse /
+        // Grove, docs/bga-card-effect-vocabulary.md V03), the owner may
+        // place 1 stone from their supply onto that space (for the next
+        // player to take; spec `spend_resource` `return_to:
+        // accumulation_space`) and take a Build Fences action (spec
+        // `grant_action build_fences`, `optional: true`, `every_use`).
+        // Source: BGA Agricola card wiki (https://agricola.cloudfree.jp/?p=2738),
+        // recorded in data/bga-card-specs/E015.json. The offer, the
+        // accept/decline decision and the stone+fencing body all run
+        // through the normal after-worker dispatcher (Issue #2263);
+        // player-count eligibility stays as recorded in the ledger
+        // (unknown), and the review gate keeps the card out of official
+        // pools.
+        CardDefinition {
+            use_limit: None,
+            id: "E015".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
