@@ -228,7 +228,7 @@ pub(super) fn handle_prerequisite(
                     card.cost
                         .iter()
                         .filter(|&(good, _)| {
-                            crate::predicate_expr::BUILDING_RESOURCES.contains(&good)
+                            crate::predicate_expr::BUILDING_RESOURCES.contains(good)
                         })
                         .copied()
                         .collect()

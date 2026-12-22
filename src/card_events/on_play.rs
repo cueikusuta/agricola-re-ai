@@ -977,7 +977,13 @@ pub(super) fn handle_on_play_place_on_round_spaces(
             if let Some(card) = ctx.card_set.definition(card_id) {
                 for &(good, amount) in &card.cost {
                     if crate::predicate_expr::BUILDING_RESOURCES.contains(&good) {
-                        at_play.supply.gain(good, amount);
+                        // `Supply::gain` panics on u32 overflow; the snapshot
+                        // only feeds the u64 target math in `resolve`, so a
+                        // saturated stock (u32::MAX fixture / hostile state)
+                        // must not abort the play — it just stays past round
+                        // 14 and schedules nothing.
+                        let next = at_play.supply.get(good).saturating_add(amount);
+                        at_play.supply.set(good, next);
                     }
                 }
             }
