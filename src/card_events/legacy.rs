@@ -215,6 +215,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
                 | crate::cards::PassiveRule::OwnFieldGain(_)
+                | crate::cards::PassiveRule::ActionTiming(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
