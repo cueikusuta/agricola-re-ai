@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 545 |
-| 同・定義の総数（人数別バリアントを含む） | 547 |
-| 既定レジストリに登録されたID | 533 |
+| `src/cards/*.rs` が定義するカードID | 546 |
+| 同・定義の総数（人数別バリアントを含む） | 548 |
+| 既定レジストリに登録されたID | 534 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 514 |
+| 差分が1件以上あるカード | 515 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 501 |
+| 情報提供の差分だけのカード | 502 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 493 件
+- コードにあるが一次台帳が未実装と主張するID: 494 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, D036, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 493 |
+| `preliminary-says-unimplemented` | 情報提供 | 494 |
 | `spec-cost-not-comparable` | 情報提供 | 10 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -468,7 +468,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D006 | 珪化木 | Petrified Wood | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, post_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D007 | 三つ又の矛 | Trident | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play, post_play/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D008 | シダの胞子 | Fern Seeds | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, post_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
-| D009 | 獲物の交換 | Game Trade | minor_improvement/minor_improvement/minor_improvement | 0/sheep2 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | presets.rs; 未登録=verified_exchange_cards | `preliminary-says-unimplemented`, `not-in-default-registry`, `cost-modelled-as-requirement` |
+| D009 | 獲物の交換 | Game Trade | minor_improvement/minor_improvement/minor_improvement | 0/sheep2 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | d009.rs; 未登録=per_card_d009 | `preliminary-says-unimplemented`, `not-in-default-registry`, `cost-modelled-as-requirement` |
 | D011 | 芝生用肥料 | Lawn Fertilzer | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented` |
 | D012 | 搾乳所 | Milking Place | minor_improvement/minor_improvement/minor_improvement | grain1/grain1 | 1/1 | harvest_feeding/harvest_feeding, passive | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D014 | ハンマー破砕機 | Hammer Crusher | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | （なし）/未記録 | 未記録/2, 3, 4 | empty | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
