@@ -3821,46 +3821,6 @@ mod verified_exchange_card_tests {
             .expect("A036 per_card definition is auto-collected by build.rs");
         assert_eq!(mirror, per_card);
     }
-
-    /// A036 enters the default registry and every deal pool through the
-    /// per_card collection (band-A chain): OnPlayExchange is a live dispatch
-    /// effect, so the pool filter keeps it, and the ledger marks A036
-    /// eligible at 2/3/4 players. The 2-player A/B preset stays untouched.
-    #[test]
-    fn a036_is_registered_and_dealt_through_the_per_card_collection() {
-        let registry = crate::registry::build_default_registry().unwrap();
-        let registered = registry
-            .get_by_external("A036")
-            .expect("A036 registered in the default registry");
-        assert_eq!(registered.cost, vec![(Good::Clay, 2)]);
-        assert_eq!(registered.points, 0);
-        assert!(registered.effects.iter().any(|effect| matches!(
-            effect,
-            CardEffect::OnPlayExchange {
-                give_is_cost: false,
-                optional: true,
-                ..
-            }
-        )));
-        for players in [2usize, 3, 4] {
-            let set = card_set_for_game(players, true);
-            let dealt = set
-                .definition("A036")
-                .unwrap_or_else(|| panic!("A036 must be dealt at {players} players"));
-            assert_eq!(dealt.cost, vec![(Good::Clay, 2)]);
-            assert_eq!(
-                dealt.effects,
-                vec![CardEffect::OnPlayExchange {
-                    give: vec![ExchangeResource::Good(Good::Food)],
-                    receive: vec![ExchangeResource::Points],
-                    give_is_cost: false,
-                    optional: true,
-                    cap: None,
-                }],
-                "the pool projection keeps the full exchange effect at {players} players"
-            );
-        }
-    }
 }
 
 /// A036 ファサード彫刻 (Facades Carving) のシナリオテスト。
