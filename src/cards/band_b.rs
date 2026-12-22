@@ -168,6 +168,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             })],
             post_play: PostPlayDestination::PlayedArea,
         },
+        // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
+        // included) takes 3+ stone from a quarry, the owner gains 1 stone
+        // from the general supply. Spec: data/bga-card-specs/B079.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyWorkerQuarryGain {
+                min_taken: 3,
+                good: Good::Stone,
+                amount: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
         // owner's turn each exchange is a separate, repeatable free action.
         CardDefinition {
