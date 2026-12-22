@@ -4292,7 +4292,9 @@ pub fn after_clay_construction(
 /// 7+7 hands require 14 cards of each kind at two players.
 /// The 14 cards of the tile-token / fence-edge-geometry / history-tracking
 /// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
-/// C117, C132, D036, E016, E033, E036, E096.
+/// C117, C132, E016, E033, E036, E096 — plus D036 品種登録, which moved to
+/// src/cards/per_card/D036.rs (Issue #2799) and reaches the default registry
+/// through the build.rs-collected per-card chain in verified_band_a_cards.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
 /// Generalized player-count eligibility table (`D-9` in
@@ -4382,12 +4384,8 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
                 },
             ],
         ),
-        (
-            "D036",
-            vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::SheepLimitAndNeverCooked,
-            }],
-        ),
+        // D036 品種登録 used to be defined here; it lives in
+        // src/cards/per_card/D036.rs since Issue #2799.
         (
             "E016",
             vec![CardEffect::Passive {
@@ -4419,7 +4417,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "D036" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
