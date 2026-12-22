@@ -3645,8 +3645,16 @@ mod m6_extra_passive_tests {
 
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
+///
+/// D009 獲物の交換 (Game Trade) lives in src/cards/per_card/d009.rs since
+/// Issue #2798 and rejoins this pool through the build.rs-collected per-card
+/// definitions, so the protected dispatcher contract tests
+/// (tests/ch06_onplay_exchange.rs) and the scenario fixtures keep seeing it.
+/// The pool is never included in build_default_registry(), so the card stays
+/// unreachable in the shipped card set (spec review.notes); the exact-id
+/// filter keeps the A-deck per-card definitions (A099/A071) out of this pool.
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    vec![
+    let mut cards = vec![
         // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
         // capped at the number of completed harvests. Cost: 2 clay.
         CardDefinition {
@@ -3668,38 +3676,13 @@ pub fn verified_exchange_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
-        // Prerequisite: 2 sheep (cost is animal, not good).
-        CardDefinition {
-            use_limit: None,
-            id: "D009".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Sheep,
-                        number: 2,
-                    },
-                },
-                CardEffect::OnPlayExchange {
-                    give: vec![
-                        ExchangeResource::Animal(Animal::Sheep),
-                        ExchangeResource::Animal(Animal::Sheep),
-                    ],
-                    receive: vec![
-                        ExchangeResource::Animal(Animal::Boar),
-                        ExchangeResource::Animal(Animal::Cattle),
-                    ],
-                    give_is_cost: false,
-                    optional: false,
-                    cap: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-    ]
+    ];
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "D009"),
+    );
+    cards
 }
 
 #[cfg(test)]
@@ -3750,47 +3733,16 @@ mod verified_exchange_card_tests {
         assert_eq!(player, old);
     }
 
-    #[test]
-    fn d009_exchanges_sheep_for_boar_and_cattle() {
-        let mut player = Player::new(0, 0);
-        // 2 sheep in a real pasture; two empty stables receive the boar and
-        // cattle. Animals are placed through the canonical placement vocabulary
-        // (auto_animal_plan + engine::place_animals), never by manufacturing a
-        // cell-less pasture (Round 1 review P2).
-        player.pastures.push(crate::model::Pasture {
-            id: 1,
-            cells: vec![0, 1],
-            animal: Some(Animal::Sheep),
-            quantity: 2,
-        });
-        player.farm[2].stable = true;
-        player.farm[3].stable = true;
-        assert_eq!(player.animal_count(Animal::Sheep), 2);
-        play_card("D009", &mut player).unwrap();
-        // Prerequisite: 2 sheep (consumed by exchange, one 2-sheep price)
-        assert_eq!(player.animal_count(Animal::Sheep), 0);
-        // Receive: 1 boar + 1 cattle
-        assert_eq!(player.animal_count(Animal::Boar), 1);
-        assert_eq!(player.animal_count(Animal::Cattle), 1);
-        assert_eq!(player.played_cards, vec!["D009"]);
-    }
-
-    #[test]
-    fn d009_cannot_play_without_sheep() {
-        let mut player = Player::new(0, 0);
-        let old = player.clone();
-        assert!(play_card("D009", &mut player).is_err());
-        assert_eq!(player, old);
-    }
+    // The D009 tests moved to src/cards/per_card/d009.rs (Issue #2798).
 
     /// Task constraint: the exchange cards live in their own pool and stay OUT
     /// of `verified_basic_card_set` (the 2-player preset), so the preset card
     /// count and the MCTS content-hash digest are unchanged by this PR.
+    /// D009's own preset-exclusion assert lives in its per-card file.
     #[test]
     fn exchange_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("A036").is_none());
-        assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
     }
 }
