@@ -3,12 +3,12 @@
 
 use agricola_re_ai::cards::{card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{
-    Config, Game, Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload, Space,
-};
 use agricola_re_ai::model::Space::{
     ClayPit, DayLaborer, Fishing, Forest, GrainSeeds, Grove, Hollow, Lessons, MeetingPlace,
     ReedBank, ResourceMarket,
+};
+use agricola_re_ai::model::{
+    Config, Game, Good, RoundSpaceAction, RoundSpaceGrantedAction, RoundSpacePayload, Space,
 };
 use agricola_re_ai::pending::{PendingResolution, Transition};
 
@@ -247,7 +247,10 @@ fn a053_excludes_a_reservation_settled_at_the_start_of_the_round() {
         };
         let paused = game.apply_with_decisions(last).unwrap();
         assert!(matches!(paused, Transition::Paused(_)));
-        let goods_only = PendingResolution::RoundSpace { entry: 0, detail: None };
+        let goods_only = PendingResolution::RoundSpace {
+            entry: 0,
+            detail: None,
+        };
         game.resolve_pending_and_resume(goods_only).unwrap();
         assert_eq!(game.public.players[0].supply.stone, 7);
         let spaces = [Forest, DayLaborer, GrainSeeds, Fishing];
@@ -260,8 +263,12 @@ fn a053_excludes_a_reservation_settled_at_the_start_of_the_round() {
 #[test]
 fn a053_count_is_rebuilt_from_current_and_old_saves() {
     let mut game = deal(2, &["A053", "A108"]);
-    let mushroom_collector = Detail::PlayOccupation { card_id: "A108".into() };
-    let claypipe = Detail::PlayMinor { card_id: "A053".into() };
+    let mushroom_collector = Detail::PlayOccupation {
+        card_id: "A108".into(),
+    };
+    let claypipe = Detail::PlayMinor {
+        card_id: "A053".into(),
+    };
     take(&mut game, ClayPit, Detail::None);
     take(&mut game, DayLaborer, Detail::None);
     take(&mut game, Lessons, mushroom_collector);
@@ -284,7 +291,10 @@ fn a053_count_is_rebuilt_from_current_and_old_saves() {
 
     // Old saves carry neither a returning-home ledger nor an integrity stamp.
     let mut old: serde_json::Value = serde_json::from_str(&game.save_json().unwrap()).unwrap();
-    let ledger = old["public"].as_object_mut().unwrap().remove("returning_home");
+    let ledger = old["public"]
+        .as_object_mut()
+        .unwrap()
+        .remove("returning_home");
     assert!(ledger.is_some());
     old["log"]["integrity_hash"] = serde_json::Value::Null;
     let old = Game::load_json(&old.to_string()).unwrap();
