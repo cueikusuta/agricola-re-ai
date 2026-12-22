@@ -615,6 +615,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::BeforeCookingImprovementMoveFromCard { .. }
         | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
         | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
         | CardEffect::GrowFamilyNoRoom
@@ -1552,6 +1553,12 @@ fn farm_and_other_condition_holds(
         | CardEffect::AfterImprovementChooseGain { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
+        // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): never through
+        // the generic phase scan. Minor plays are settled by `dispatch_play`'s
+        // after-play scan and major builds by
+        // `engine::grant_after_improvement_printed_cost_gain`; a scan arm here
+        // would grant the stone a second time.
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => false,
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
