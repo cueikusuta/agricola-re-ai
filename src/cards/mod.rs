@@ -2956,6 +2956,20 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     NonHarvestRoundEndMoveFieldVegetableToSupply,
+    /// A074 厩の木 (Stable Tree): whenever the owner builds at least one
+    /// stable during their own turn, place `amount` of `good` on each of the
+    /// next `rounds` round spaces. Several stables built by one action still
+    /// constitute one trigger. Paired with `StartRoundCollectOwnRoundSpace`.
+    /// This generalizes the A043 堆肥 Food arm
+    /// (`AfterStableBuildPlaceFoodOnRoundSpaces`) with a good parameter while
+    /// keeping that existing variant (and its serde shape) untouched.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes stay unchanged.
+    AfterStableBuildPlaceGoodOnRoundSpaces {
+        good: Good,
+        amount: u32,
+        rounds: u8,
+    },
 }
 
 impl CardEffect {
