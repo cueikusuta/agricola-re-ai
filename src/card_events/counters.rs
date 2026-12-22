@@ -704,7 +704,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }

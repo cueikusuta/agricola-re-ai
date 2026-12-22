@@ -1256,6 +1256,8 @@ impl Game {
 
     fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        // The work phase is over: later gains no longer count for A053.
+        self.public.count_work_phase_building_gains(false);
         let stages = [
             ReturningHomeStage::ReturningHomeStart,
             ReturningHomeStage::WorkerReturning,
