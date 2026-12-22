@@ -4907,7 +4907,7 @@ mod tests {
         session.game = game;
         session
             .play(&json!({"space":Space::Fencing,"detail":
-            Detail::Fence { pastures: vec![vec![6, 7, 8]] }}))
+            Detail::Fence { pastures: vec![vec![6], vec![7, 8]] }}))
             .unwrap();
         session
     }
