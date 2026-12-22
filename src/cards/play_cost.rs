@@ -251,6 +251,36 @@ pub fn raw_card_cost_options(card: &CardDefinition, round: u8) -> Vec<ResolvedPl
     acc
 }
 
+/// Printed cost of a minor improvement in `round`, as `(good, amount)` pairs.
+///
+/// This is what the card is DEFINED with, not what the owner pays: the printed
+/// `cost` field, plus — for cards whose printed cost is a choice
+/// (`CardEffect::PlayCost`, e.g. A064's 「木材1とレンガ4、または石材2」) — the
+/// most expensive branch per good. Choice-cost cards carry no separate base
+/// cost (their `cost` is empty), so the per-good maximum over the branches is
+/// the printed cost the card text names. The value is only used to answer
+/// "does the printed cost contain at least N of this good?" (D080 レンガハンマー
+/// via [`CardEffect::AfterImprovementGainIfPrintedCost`]); it is never charged,
+/// never discounted, and opponents' plays are irrelevant to it.
+pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(Good, u32)> {
+    let mut printed = std::collections::BTreeMap::<Good, u32>::new();
+    let mut options = raw_card_cost_options(card, round);
+    if options.is_empty() {
+        // Overflowed/collapsed expansion: fall back to the printed base cost.
+        options.push(ResolvedPlayCostOption {
+            goods: card.cost.iter().copied().collect(),
+            ..ResolvedPlayCostOption::default()
+        });
+    }
+    for option in options {
+        for (good, amount) in option.goods {
+            let entry = printed.entry(good).or_insert(0);
+            *entry = (*entry).max(amount);
+        }
+    }
+    printed.into_iter().collect()
+}
+
 /// Indices of farm cells holding a stable that can be returned to supply
 /// without orphaning any animals. Prefers empty unfenced stables first, then
 /// stables in pastures whose animals still fit after removing one stable.
@@ -1278,6 +1308,16 @@ fn prerequisites_met_in_context(
             // attribute the current action space, so it defers here like
             // `MinimumPlayers`/`MaximumPlayers` do (documented on the
             // variant).
+            // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a
+            // combined wood/clay/reed/stone stock count, not a per-good
+            // minimum. Judged at play time, before the printed cost is paid.
+            CardRequirement::MinimumBuildingMaterials(min) => {
+                crate::predicate_expr::BUILDING_RESOURCES
+                    .iter()
+                    .map(|&good| player.supply.get(good))
+                    .sum::<u32>()
+                    >= u32::from(*min)
+            }
             CardRequirement::PlayViaMajorImprovementOnly => true,
         }
     })

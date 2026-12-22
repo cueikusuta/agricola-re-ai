@@ -15,8 +15,8 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture, fence_edges,
-    free_single_cell_pasture_candidates,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_pastures_with_plan_on_space,
+    build_specified_pasture, can_fence, fence_edges, free_single_cell_pasture_candidates,
 };
 pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
@@ -37,8 +37,9 @@ mod types;
 mod work;
 pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
-    buy_major_improvement, grant_animals_after_major_improvement, major_cost,
-    major_improvement_cost_on_space, payable_major_cost, schedule_after_major_improvement,
+    buy_major_improvement, grant_after_improvement_printed_cost_gain,
+    grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
+    payable_major_cost, schedule_after_major_improvement,
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,

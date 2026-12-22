@@ -199,6 +199,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -374,6 +375,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. }
         | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::AfterFenceBuildStable { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
@@ -412,6 +414,7 @@ pub(super) fn resolve_effect(
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
         | CardEffect::NonHarvestRoundEndBakeBread
         | CardEffect::NonHarvestRoundEndFoodDebt
+        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply
         | CardEffect::RoundEndGainIfBoardWoodEmpty { .. }
         | CardEffect::RoundEndGainFromVegetables { .. }
         | CardEffect::AfterFireplaceUpgradeGain { .. }
@@ -1276,6 +1279,10 @@ fn resolve_after_worker(
             optional,
         } => {
             handle_grant_action_after_space(ctx, card_id, spaces, *action, *optional, trigger_data)?
+        }
+        // E015 釘入れかご
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {
+            handle_after_worker_space_place_stone_build_fences(ctx, card_id, spaces, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -2254,6 +2261,12 @@ fn resolve_build_and_card_hooks(
         }
         CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
+        // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): the owner's
+        // minor play is settled by `dispatch_play`'s after-play scan and the
+        // owner's major build by
+        // `engine::grant_after_improvement_printed_cost_gain`, so the phase
+        // scan resolves as a no-op (never a second grant).
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => EffectResult::Resolved,
         CardEffect::AfterImprovementGain { good, amount, .. } => {
             if trigger_data.site == EventKind::ClayConstruction
                 && trigger_data.improvement.is_some()
@@ -2479,6 +2492,13 @@ fn resolve_misc_effects(
         }
         CardEffect::NonHarvestRoundEndBakeBread => {
             handle_non_harvest_round_end_bake_bread(ctx, trigger_data)?
+        }
+        // A070 掘り取り機: the condition scan
+        // (`round_phase_condition_holds`) already gated the non-harvest
+        // round end and the planted-vegetable source; the handler only
+        // lifts via the shared card helper.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+            handle_non_harvest_round_end_move_field_vegetable_to_supply(ctx, trigger_data)?
         }
         CardEffect::NonHarvestRoundEndFoodDebt => {
             if ctx.player.supply.food > 0 {

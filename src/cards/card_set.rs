@@ -558,7 +558,9 @@ impl CardSet {
                             .unwrap_or(1)
                             .clamp(1, 30),
                         CardEffect::NonHarvestRoundEndBakeBread
-                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | CardEffect::NonHarvestRoundEndFoodDebt
+                        // A070: the move lifts a printed single vegetable.
+                        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -569,7 +571,8 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
-                        | CardEffect::GrantActionAfterSpace { .. } => 1,
+                        | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
@@ -662,6 +665,7 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterImprovementGain { amount, .. }
+                        | CardEffect::AfterImprovementGainIfPrintedCost { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
