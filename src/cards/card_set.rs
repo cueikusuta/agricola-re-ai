@@ -523,6 +523,9 @@ impl CardSet {
                             amount(first).max(amount(second))
                         }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads, ..
+                        }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()

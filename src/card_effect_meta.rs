@@ -290,6 +290,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_renovation_place_on_round_spaces_repeating",
         ),
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_place_on_round_spaces_stacking",
+        ),
         CardEffect::AfterRenovationRestockCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_restock_card")
         }

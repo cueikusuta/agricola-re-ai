@@ -339,6 +339,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. }
         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. }
@@ -2103,6 +2104,14 @@ fn resolve_build_and_card_hooks(
             *rounds,
             trigger_data,
         )?,
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { targets, payloads } => {
+            if let Some(pattern) = crate::model::RoundSpacePayloads::from_slice(payloads) {
+                crate::model::schedule_round_space_deliveries(
+                    ctx.player, ctx.round, card_id, targets, &pattern,
+                );
+            }
+            EffectResult::Resolved
+        }
         CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating {
             good,
             amount,

@@ -1053,6 +1053,10 @@ fn card_priority(
                                         / 4
                                 }
                                 CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                                | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                                    payloads,
+                                    ..
+                                }
                                 | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                                     payloads, ..
                                 } => payloads
