@@ -558,7 +558,9 @@ impl CardSet {
                             .unwrap_or(1)
                             .clamp(1, 30),
                         CardEffect::NonHarvestRoundEndBakeBread
-                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | CardEffect::NonHarvestRoundEndFoodDebt
+                        // A070: the move lifts a printed single vegetable.
+                        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => 1,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

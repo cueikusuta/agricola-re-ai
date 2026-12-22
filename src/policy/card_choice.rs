@@ -318,6 +318,14 @@ fn card_priority(
                 CardEffect::NonHarvestRoundEndBakeBread => {
                     card_good_value(Good::Food) * horizon / 2
                 }
+                // A070 掘り取り機: the lifted vegetable already belongs to
+                // the owner (field -> supply relocation), so value one
+                // vegetable per remaining non-harvest round end for its
+                // feeding/flexibility utility, mirroring the other
+                // recurring round-end estimates.
+                CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                    card_good_value(Good::Vegetable) * horizon / 2
+                }
                 CardEffect::NonHarvestRoundEndFoodDebt => {
                     let installments = (round..15)
                         .take(horizon as usize)
