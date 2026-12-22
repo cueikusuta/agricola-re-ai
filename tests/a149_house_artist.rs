@@ -22,6 +22,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
     let prefix = match kind {
         CardKind::Occupation => "A149_TEST_OCC",
         CardKind::MinorImprovement => "A149_TEST_MINOR",
+        // Fillers are only built for the two deck kinds; MultiType rides the
+        // minor-improvement channel (D025 gate).
+        CardKind::MultiType => "A149_TEST_MINOR",
     };
     CardDefinition {
         id: format!("{prefix}_{index}"),
@@ -219,7 +222,7 @@ fn a149_identity_cost_points_prerequisites_and_four_player_eligibility() {
         (4, agricola_re_ai::card_pool::Eligibility::Yes),
     ] {
         assert_eq!(review.eligibility_at(players), Some(expected));
-        let pool = CardPool::new(&registry, players, true);
+        let pool = CardPool::new(&registry, players);
         assert_eq!(pool.contains(card_id), players == 4);
     }
     assert!(registry

@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2851",
         "language": "ja",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-15",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-20",
+        "checked_on": "2026-12-15",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -42,8 +42,7 @@
         }
       }
     ],
-    "printed_points": 0,
-    "alternative_cost_notes": null
+    "printed_points": 0
   },
   "effects": [
     {
@@ -58,7 +57,10 @@
             "options": [
               {
                 "action": "pay_and_gain_vegetable",
-                "cost": { "good": "grain", "amount": 1 },
+                "cost": {
+                  "good": "grain",
+                  "amount": 1
+                },
                 "effect": {
                   "operation": "other",
                   "params": {
@@ -91,20 +93,17 @@
     "notes": "Not a traveling card: the official appendix restricts the pass-left move to the per-deck cards 001-009, so this card stays face-up in its owner's played area (Issue #715)."
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.options[0].effect: add_good_to_single_crop_type_fields with max_fields=2 needs vocabulary confirmation",
-      "effects[0].trigger: harvest_field_phase timing for 'before field phase' vs standard harvest_field_phase needs clarification",
-      "effects[0].conditions: how to identify vegetable fields (vegetable_field_count) not in vocabulary"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D070-pay-grain-gain-vegetable",
+      "D070-one-field",
       "D070-decline",
       "D070-insufficient-grain"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: 2 fields. Effect: Before each harvest field phase, may pay 1 grain to add 1 vegetable to up to 2 vegetable fields. Vocabulary for 'up to 2 vegetable fields' and 'before field phase' timing needs formalization. The official appendix restricts passing left to cards 001-009 in each deck (Issue #715); this card remains in played_area. Existing Rust pass-left behavior differs and is outside this spec-only change."
+    "checked_on": "2026-12-15",
+    "implementation_status": "tested",
+    "notes": "Cost: none. Prereq: 2 fields. Before each harvest field phase, may pay 1 grain from supply to place 1 vegetable on up to 2 fields with vegetables (at most 1 per field; 1 field or decline allowed)."
   }
 }

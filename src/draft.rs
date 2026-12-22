@@ -10,14 +10,16 @@
 //! caller-supplied [`DraftPool`]. Card implementation and eligibility live in
 //! the card subsystem (#115/#139); this module must not import them.
 //!
-//! ## Unconfirmed rules stay configurable
+//! ## Project defaults and custom conventions
 //!
-//! The 2016 Lookout rulebook documents the normal 7 + 7 deal only. The pass
-//! direction, phase order, and simultaneous-vs-sequential timing of draft
-//! variants are tournament conventions, not confirmed official rules
-//! (`docs/draft-protocol-m11.md`). They are therefore *required* parameters on
-//! [`DraftRuleset`] with no silent default. Callers that have not decided a
-//! convention must not start a draft.
+//! The 2016 Lookout rulebook documents the normal 7 + 7 deal only; variant
+//! conventions are project decisions rather than official rules. The canonical
+//! project defaults are available from [`DraftRuleset::project_default`], while
+//! [`DraftRuleset::explicit`] remains available for deliberately customized
+//! conventions.
+
+mod checkpoint;
+pub use checkpoint::{restore_draft_checkpoint, save_draft_checkpoint};
 
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -28,9 +30,12 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Version of the on-disk/server draft schema.
 pub const DRAFT_SCHEMA_VERSION: u32 = 2;
 
-/// Canonical ruleset identifier for the official 4-player 10-7 draft rules
-/// confirmed in Issue #155 / `docs/rule-decisions.md` (2026-12-04).
-pub const OFFICIAL_4P_10_7_RULESET_ID: &str = "issue-155-4p-10-7-v1";
+/// Canonical project ruleset identifier for clockwise 10-7 drafts.
+pub const DRAFT_10_7_CLOCKWISE_RULESET_ID: &str = "draft-10-7-clockwise";
+/// Historical ruleset identifier retained for reading existing saves.
+pub const LEGACY_OFFICIAL_4P_10_7_RULESET_ID: &str = "issue-155-4p-10-7-v1";
+/// Backwards-compatible constant name, now referring to the canonical ID.
+pub const OFFICIAL_4P_10_7_RULESET_ID: &str = DRAFT_10_7_CLOCKWISE_RULESET_ID;
 
 /// A card is either an occupation or a minor improvement for draft purposes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -130,8 +135,10 @@ impl Direction {
     }
 }
 
-/// Explicit house-rule parameters. There is no `Default` on purpose: the
-/// tournament convention is still an open decision, so a caller must state it.
+/// House-rule parameters for a draft. [`Default`] yields the project-adopted
+/// conventions decided in Issue #155 (2026-12-18), so a caller no longer has to
+/// state a convention to start a draft; [`DraftRuleset::explicit`] remains for
+/// deliberately customized rules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftRuleset {
     /// Free-form identifier shown to players, e.g. `custom-explicit`.
@@ -140,6 +147,10 @@ pub struct DraftRuleset {
     pub direction_minor: Direction,
     /// For 7-7 only: occupations are drafted before minor improvements.
     pub occupation_phase_first: bool,
+    /// Optional host-enforced limit for a simultaneous 10-7 pick. Omission
+    /// keeps existing untimed v2 saves and their hashes byte-compatible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_time_limit_ms: Option<u64>,
 }
 
 impl DraftRuleset {
@@ -154,20 +165,35 @@ impl DraftRuleset {
             direction_occupation,
             direction_minor,
             occupation_phase_first,
+            decision_time_limit_ms: None,
         }
     }
 
-    /// Official 4-player 10-7 draft convention confirmed in Issue #155 /
-    /// `docs/rule-decisions.md` (2026-12-04): clockwise passing
-    /// (`1P -> 2P -> 3P -> 4P -> 1P`) for both kinds, occupations-first order
-    /// when used in sequential modes.
-    pub fn official_4p_10_7() -> Self {
+    fn validate_pick_limit(&self, mode: DraftMode) -> Result<(), String> {
+        if let Some(ms) = self.decision_time_limit_ms {
+            if ms == 0 || mode != DraftMode::Draft10_7Simultaneous {
+                return Err("a positive pick limit requires a simultaneous 10-7 draft".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Project default for clockwise 10-7 drafts: both kinds pass clockwise,
+    /// and occupations precede minors in sequential modes (including 7-7).
+    /// Newly-created drafts use the canonical ID; the former ID remains valid
+    /// when deserializing existing saves.
+    pub fn project_default() -> Self {
         Self::explicit(
-            OFFICIAL_4P_10_7_RULESET_ID,
+            DRAFT_10_7_CLOCKWISE_RULESET_ID,
             Direction::Right,
             Direction::Right,
             true,
         )
+    }
+
+    /// Backwards-compatible name for the former 4-player-specific factory.
+    pub fn official_4p_10_7() -> Self {
+        Self::project_default()
     }
 
     pub fn direction(&self, kind: CardKind) -> Direction {
@@ -175,6 +201,16 @@ impl DraftRuleset {
             CardKind::Occupation => self.direction_occupation,
             CardKind::MinorImprovement => self.direction_minor,
         }
+    }
+}
+
+impl Default for DraftRuleset {
+    /// The conventions decided in Issue #155 (2026-12-18): both kinds pass
+    /// clockwise, occupations precede minors in sequential modes, and the
+    /// canonical `draft-10-7-clockwise` ruleset id. Customized conventions
+    /// must still be stated through [`DraftRuleset::explicit`].
+    fn default() -> Self {
+        Self::project_default()
     }
 }
 
@@ -252,6 +288,7 @@ pub struct DraftSetup {
 impl DraftSetup {
     pub fn validate(&self) -> Result<(), String> {
         self.pool.check_supply(self.mode, self.player_count)?;
+        self.ruleset.validate_pick_limit(self.mode)?;
         if self.mode.uses_clockwise_passing()
             && (self.ruleset.direction_occupation != Direction::Right
                 || self.ruleset.direction_minor != Direction::Right)
@@ -391,10 +428,20 @@ pub struct DraftCommit {
     pub minor: Option<String>,
 }
 
+/// Public timeout evidence: neither private card IDs nor a wall-clock
+/// reading is needed to replay the deterministic replacement pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DraftTimeout {
+    pub seat: usize,
+    pub round: u8,
+    pub limit_ms: u64,
+}
+
 /// Authoritative record of one accepted change, kept for replay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DraftAction {
+    TimeoutPick(DraftTimeout),
     Pick {
         seat: usize,
         occupation: Option<String>,
@@ -756,8 +803,63 @@ impl DraftState {
         occupation: Option<String>,
         minor: Option<String>,
     ) -> Result<(), String> {
+        self.commit_round_pick(viewer, token, DraftCommit { occupation, minor }, None)
+    }
+
+    /// The host detects lateness; the engine derives replacement cards only
+    /// from the seat's own offer. The canonical project ruleset chooses a
+    /// seeded-random legal pick; historical/custom rulesets retain the previous
+    /// lexicographically-first fallback for replay compatibility.
+    pub fn commit_timeout_pick(
+        &mut self,
+        viewer: usize,
+        token: u64,
+    ) -> Result<DraftCommit, String> {
+        let limit_ms = self.ruleset.decision_time_limit_ms.ok_or("untimed draft")?;
+        let obs = self.observe(viewer, token)?;
+        let pick = if self.ruleset.id == DRAFT_10_7_CLOCKWISE_RULESET_ID {
+            let mut rng = ChaCha8Rng::seed_from_u64(
+                self.seed
+                    ^ self.event_index.rotate_left(17)
+                    ^ (viewer as u64).rotate_left(37)
+                    ^ u64::from(self.round)
+                    ^ 0x5449_4d45_4f55_5450,
+            );
+            DraftCommit {
+                occupation: obs.offered_occupation.choose(&mut rng).cloned(),
+                minor: obs.offered_minor.choose(&mut rng).cloned(),
+            }
+        } else {
+            DraftCommit {
+                occupation: obs.offered_occupation.into_iter().min(),
+                minor: obs.offered_minor.into_iter().min(),
+            }
+        };
+        let timeout = DraftTimeout {
+            seat: viewer,
+            round: self.round,
+            limit_ms,
+        };
+        self.commit_round_pick(viewer, token, pick.clone(), Some(timeout))?;
+        Ok(pick)
+    }
+
+    pub fn timeouts(&self) -> impl Iterator<Item = DraftTimeout> + '_ {
+        self.actions.iter().filter_map(|action| match action {
+            DraftAction::TimeoutPick(timeout) => Some(*timeout),
+            _ => None,
+        })
+    }
+
+    fn commit_round_pick(
+        &mut self,
+        viewer: usize,
+        token: u64,
+        pick: DraftCommit,
+        timeout: Option<DraftTimeout>,
+    ) -> Result<(), String> {
         let mut next = self.clone();
-        next.commit_pick_inner(viewer, token, occupation, minor)?;
+        next.commit_pick_inner(viewer, token, pick, timeout)?;
         next.validate_invariants()?;
         *self = next;
         Ok(())
@@ -767,9 +869,10 @@ impl DraftState {
         &mut self,
         viewer: usize,
         token: u64,
-        occupation: Option<String>,
-        minor: Option<String>,
+        pick: DraftCommit,
+        timeout: Option<DraftTimeout>,
     ) -> Result<(), String> {
+        let DraftCommit { occupation, minor } = pick;
         self.check_token(token)?;
         if self.phase != DraftPhase::Drafting {
             return Err("draft is not in the picking phase".into());
@@ -830,11 +933,16 @@ impl DraftState {
             }
             _ => return Err("this mode does not use round picks".into()),
         }
-        let committed = self.commitments[viewer].clone().expect("just set");
-        self.actions.push(DraftAction::Pick {
-            seat: viewer,
-            occupation: committed.occupation,
-            minor: committed.minor,
+        self.actions.push(match timeout {
+            Some(timeout) => DraftAction::TimeoutPick(timeout),
+            None => {
+                let committed = self.commitments[viewer].clone().expect("just set");
+                DraftAction::Pick {
+                    seat: viewer,
+                    occupation: committed.occupation,
+                    minor: committed.minor,
+                }
+            }
         });
         if self.commitments.iter().all(Option::is_some) {
             self.resolve_round()?;
@@ -1104,6 +1212,18 @@ impl DraftState {
         {
             return Err("draft packet direction is not clockwise".into());
         }
+        self.ruleset.validate_pick_limit(self.mode)?;
+        for (index, action) in self.actions.iter().enumerate() {
+            if let DraftAction::TimeoutPick(timeout) = action {
+                if timeout.seat >= self.player_count
+                    || usize::from(timeout.round) != index / self.player_count + 1
+                    || timeout.round > self.round
+                    || Some(timeout.limit_ms) != self.ruleset.decision_time_limit_ms
+                {
+                    return Err("inconsistent draft timeout record".into());
+                }
+            }
+        }
         // Re-derive the public draw from the server-only seed. Reject a
         // superficially valid but forged starter in a restored draft state.
         let mut starter_rng = ChaCha8Rng::seed_from_u64(self.seed ^ 0x5354_4152_545F_5031);
@@ -1210,6 +1330,14 @@ pub fn replay_draft(setup: &DraftSetup, actions: &[DraftAction]) -> Result<Draft
     for action in actions {
         let token = state.event_index;
         match action {
+            DraftAction::TimeoutPick(timeout) => {
+                if state.round != timeout.round
+                    || state.ruleset.decision_time_limit_ms != Some(timeout.limit_ms)
+                {
+                    return Err("draft timeout does not match the round or limit".into());
+                }
+                state.commit_timeout_pick(timeout.seat, token)?;
+            }
             DraftAction::Pick {
                 seat,
                 occupation,
@@ -1363,9 +1491,17 @@ mod tests {
     }
 
     #[test]
+    fn default_ruleset_equals_project_default_without_explicit_input() {
+        // Issue #104 remainder / Issue #155 (2026-12-18): a caller that states
+        // no convention gets the decided defaults instead of a start refusal.
+        assert_eq!(DraftRuleset::default(), DraftRuleset::project_default());
+        assert_eq!(DraftRuleset::default().id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
+    }
+
+    #[test]
     fn official_4p_10_7_ruleset_matches_issue_155() {
         let ruleset = DraftRuleset::official_4p_10_7();
-        assert_eq!(ruleset.id, OFFICIAL_4P_10_7_RULESET_ID);
+        assert_eq!(ruleset.id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
         assert_eq!(ruleset.direction_occupation, Direction::Right);
         assert_eq!(ruleset.direction_minor, Direction::Right);
         assert!(ruleset.occupation_phase_first);
@@ -1382,6 +1518,90 @@ mod tests {
         complete_with_cpu(&mut state);
         assert!(state.is_complete());
         assert_eq!(state.discarded.len(), 24);
+
+        // Existing serialized saves keep their historical ID and remain readable.
+        let legacy = DraftRuleset::explicit(
+            LEGACY_OFFICIAL_4P_10_7_RULESET_ID,
+            Direction::Right,
+            Direction::Right,
+            true,
+        );
+        let legacy_json = serde_json::to_string(&legacy).unwrap();
+        let restored: DraftRuleset = serde_json::from_str(&legacy_json).unwrap();
+        assert_eq!(restored.id, LEGACY_OFFICIAL_4P_10_7_RULESET_ID);
+        DraftSetup {
+            mode: DraftMode::Draft10_7Simultaneous,
+            ruleset: restored,
+            pool: test_pool(40),
+            player_count: 4,
+            seed: 155,
+            deck_version: "legacy-id-test".into(),
+        }
+        .start()
+        .unwrap();
+    }
+
+    #[test]
+    fn default_7_7_is_occupations_then_minors_for_2p_3p_and_4p() {
+        for player_count in [2usize, 3, 4] {
+            let setup = DraftSetup {
+                mode: DraftMode::Draft77,
+                ruleset: DraftRuleset::official_4p_10_7(),
+                pool: test_pool(7 * player_count),
+                player_count,
+                seed: 77 + player_count as u64,
+                deck_version: "default-7-7-test".into(),
+            };
+            let state = setup.start().unwrap();
+            assert_eq!(state.active_kind, Some(CardKind::Occupation));
+        }
+    }
+
+    #[test]
+    fn canonical_timeout_pick_is_seeded_random_legal_and_replayable() {
+        let make_setup = |seed| {
+            let mut ruleset = DraftRuleset::official_4p_10_7();
+            ruleset.decision_time_limit_ms = Some(1_000);
+            DraftSetup {
+                mode: DraftMode::Draft10_7Simultaneous,
+                ruleset,
+                pool: test_pool(40),
+                player_count: 4,
+                seed,
+                deck_version: "timeout-default-test".into(),
+            }
+        };
+
+        let setup = make_setup(42);
+        let mut first = setup.start().unwrap();
+        let token = first.current_token();
+        let offered = first.observe(0, token).unwrap();
+        let pick = first.commit_timeout_pick(0, token).unwrap();
+        assert!(pick
+            .occupation
+            .as_ref()
+            .is_some_and(|id| offered.offered_occupation.contains(id)));
+        assert!(pick
+            .minor
+            .as_ref()
+            .is_some_and(|id| offered.offered_minor.contains(id)));
+
+        let mut repeated = setup.start().unwrap();
+        assert_eq!(
+            repeated
+                .commit_timeout_pick(0, repeated.current_token())
+                .unwrap(),
+            pick
+        );
+        assert_eq!(replay_draft(&setup, &first.actions).unwrap(), first);
+
+        let mut distinct_picks = BTreeSet::new();
+        for seed in 43..75 {
+            let mut state = make_setup(seed).start().unwrap();
+            let pick = state.commit_timeout_pick(0, state.current_token()).unwrap();
+            distinct_picks.insert((pick.occupation.unwrap(), pick.minor.unwrap()));
+        }
+        assert!(distinct_picks.len() > 1);
     }
 
     #[test]

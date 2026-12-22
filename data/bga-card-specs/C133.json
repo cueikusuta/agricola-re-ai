@@ -34,6 +34,12 @@
         "language": "en",
         "checked_on": "2026-12-04",
         "note": "Unofficial Compendium v4.1 C133 entry; effect semantics confirmed"
+      },
+      {
+        "url": "https://en.boardgamearena.com/bug?id=101927",
+        "language": "en",
+        "checked_on": "2026-12-22",
+        "note": "BGA bug #101927 developer answer: stock-referencing scoring effects such as C133 do not consume the wood/stone, so E124's per-wood/per-stone penalty still applies to the paired resources"
       }
     ]
   },
@@ -45,7 +51,7 @@
   },
   "effects": [
     {
-      "trigger": "passive",
+      "trigger": "end_scoring",
       "conditions": [],
       "steps": [
         {
@@ -59,9 +65,9 @@
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
-      "snapshot": "after_event",
+      "frequency": "end_of_game",
+      "duration": "permanent",
+      "snapshot": "live_state",
       "order": 0,
       "decision_owner": "none",
       "notes": "At scoring, gain 1 bonus point per pair of 1 stone + 1 wood in supply. Resources used for this bonus cannot score elsewhere."
@@ -71,17 +77,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: supply stone-wood pair scoring with exclusive-use exclusion ('cannot score additional points for those resources') lacks scoring-exclusion vocabulary (rule semantics confirmed in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C133-normal",
-      "C133-scoring-with-pairs"
+      "C133-scoring-with-pairs",
+      "C133-scoring-exclusive-with-a136",
+      "C133-scoring-e124-penalty-still-applies"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: 1 bonus point per stone+wood pair in personal supply; resources scored here cannot score additional points from other cards. Kept needs_resolution due to missing pair/exclusion vocabulary."
+    "checked_by": "Unofficial Compendium v4.1 cross-check + BGA bug #101927 developer answer",
+    "checked_on": "2026-12-22",
+    "implementation_status": "implemented",
+    "notes": "1 bonus point per stone+wood pair in personal supply; the pairing is automatic (optional=false, decision_owner=none), so min(stone, wood) pairs always score. The exclusivity sentence is wired through the shared scoring pool: paired resources stay in the stock (E124's per-wood/per-stone penalty still applies, BGA bug #101927) while A136's all-building-resources tier reads the pool after the pairs (ScoreBonusRule::StoneWoodPairExclusive + cards::supply_after_soldier_pairs), so the same stone or wood never scores twice. Former scoring-exclusion vocabulary gap resolved by this implementation."
   }
 }

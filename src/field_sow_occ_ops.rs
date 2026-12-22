@@ -460,11 +460,14 @@ pub fn pay_animal_play_cost(
     remove_animals_from_any_location(player, cost.animal, cost.count)?;
     if food_gained > 0 {
         player.supply.gain(Good::Food, food_gained);
+        // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
+        // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
+        crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
     }
     Ok(food_gained)
 }
 
-fn remove_animals_from_any_location(
+pub(crate) fn remove_animals_from_any_location(
     player: &mut Player,
     animal: Animal,
     count: u32,
@@ -758,6 +761,26 @@ impl FlexibleCostSubstitutionRule {
             to_units_per_payment: 1,
             max_from_units_per_good: Some(2),
             max_total_payments: Some(1),
+        }
+    }
+}
+
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
         }
     }
 }
@@ -1147,6 +1170,120 @@ pub fn collect_other_player_field_gain_rewards(
         }
     }
     rewards
+}
+
+/// Only physical field tiles count. B068 uses a farm cell to implement a
+/// vegetable-only card field; neither that cell nor virtual card fields are tiles.
+fn field_tiles(player: &Player) -> [bool; FARM_CELLS] {
+    std::array::from_fn(|i| {
+        matches!(player.farm[i].tile, Tile::Field { .. })
+            && !player.vegetable_only_fields.contains(&i)
+    })
+}
+
+/// Resolve the actual delta at one transaction boundary, never in the speculative
+/// plow planner. No observer state, duplicate log events or card-specific flags.
+pub(crate) fn settle_field_gains(
+    set: &crate::cards::CardSet,
+    players: &mut [Player],
+    before: &Player,
+    round: u8,
+    source: FieldGainSource,
+    chosen: &[usize],
+) -> Result<(), String> {
+    use crate::cards::{CardEffect, PassiveRule};
+    let gainer = before.id;
+    let after = &players[gainer];
+    if !set.enabled() || before.farm_fields() >= after.farm_fields() {
+        return Ok(());
+    }
+    let mut existing = field_tiles(before);
+    let final_tiles = field_tiles(after);
+    let added: Vec<_> = (0..FARM_CELLS)
+        .filter(|&i| final_tiles[i] && !existing[i])
+        .collect();
+    if added.is_empty() {
+        return Ok(());
+    }
+    // Only a card in play before this placement can reward the gainer.
+    // Use the same physical-tile events as the other players' listeners.
+    let mut own_rewards = Vec::new();
+    let mut rules = Vec::new();
+    for owner in std::iter::once(before).chain(players.iter().filter(|p| p.id != gainer)) {
+        for id in &owner.played_cards {
+            let Some(card) = set.definition(id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::Passive { rule } = effect else {
+                    continue;
+                };
+                match rule {
+                    PassiveRule::OwnFieldGain(rule) if owner.id == gainer => {
+                        own_rewards.extend(
+                            rule.per_field_rewards
+                                .iter()
+                                .map(|(&good, &n)| (gainer, good, n)),
+                        );
+                    }
+                    PassiveRule::OtherFieldGain(rule) if owner.id != gainer => {
+                        rules.push((owner.id, rule.clone()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    if rules.is_empty() && own_rewards.is_empty() {
+        return Ok(());
+    }
+    // For simultaneous automatic deliveries the same deterministic selector is
+    // called once per delivered tile. Index order is not placement order.
+    let order = if added.len() == 1 {
+        added
+    } else if !chosen.is_empty() {
+        chosen.to_vec()
+    } else {
+        let mut copy = before.clone();
+        let mut cells = Vec::with_capacity(added.len());
+        for _ in &added {
+            cells.extend(crate::engine::place_auto_fields(&mut copy, 1, true)?);
+        }
+        cells
+    };
+    let mut rewards = Vec::new();
+    for cell in order {
+        if cell >= FARM_CELLS || existing[cell] || !final_tiles[cell] {
+            return Err("invalid field placement sequence".into());
+        }
+        let event = FieldGainEvent {
+            gainer,
+            cell,
+            round,
+            source,
+            is_plow: source.is_plow(),
+            adjacent_to_existing_field: neighbors(cell).iter().any(|&i| existing[i]),
+        };
+        rewards.extend_from_slice(&own_rewards);
+        rewards.extend(collect_other_player_field_gain_rewards(
+            players.len(),
+            &event,
+            &rules,
+        ));
+        existing[cell] = true;
+    }
+    if existing != final_tiles {
+        return Err("incomplete field placement sequence".into());
+    }
+    for (owner, good, amount) in rewards {
+        let stock = &mut players[owner].supply;
+        let next = stock
+            .get(good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        stock.set(good, next);
+    }
+    Ok(())
 }
 
 /// Optional cross-player resource-grant-for-bonus-points offer (e.g. `A132`

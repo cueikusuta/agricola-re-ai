@@ -39,7 +39,14 @@
         "amount": 1
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "round_gte",
+        "params": {
+          "n": 7
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -90,7 +97,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A052-normal",
-      "A052-not-triggered"
+      "A052-not-triggered-no-boar",
+      "A052-boar-threshold",
+      "A052-grove-boundary",
+      "A052-non-wood-space",
+      "A052-play-cost-and-prerequisite",
+      "A052-insufficient-wood",
+      "A052-before-prerequisite",
+      "A052-effect-after-space-event"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

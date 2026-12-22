@@ -71,9 +71,49 @@ pub fn is_unconditional_sow_action(action: &Action) -> bool {
     match (action.space, &action.detail) {
         (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
         (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
-        (Space::Cultivation, Detail::Cultivate { plantings, .. }) => !plantings.is_empty(),
+        (
+            Space::Cultivation,
+            Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. },
+        ) => !plantings.is_empty(),
         _ => false,
     }
+}
+
+/// Apply mandatory grain gains printed to occur before an unconditional sow.
+///
+/// A065 Seed Pellets uses the legacy `AfterSowGain` data shape, but its printed
+/// text explicitly grants the grain *before* the sow. Keep this at the sow
+/// payment boundary so that grain can be spent by the same action and is not
+/// accidentally awarded only after sowing has already resolved.
+pub fn apply_before_sow_gains(
+    card_set: &crate::cards::CardSet,
+    player: &mut crate::model::Player,
+    action: &Action,
+) -> Result<(), String> {
+    if !is_unconditional_sow_action(action) {
+        return Ok(());
+    }
+
+    let gains: Vec<(Good, u32)> = player
+        .played_cards
+        .iter()
+        .filter_map(|card_id| card_set.definition(card_id))
+        .flat_map(|card| card.effects.iter())
+        .filter_map(|effect| match effect {
+            CardEffect::AfterSowGain { good, amount } => Some((*good, *amount)),
+            _ => None,
+        })
+        .collect();
+
+    for (good, amount) in gains {
+        let next = player
+            .supply
+            .get(good)
+            .checked_add(amount)
+            .ok_or_else(|| "before_sow resource overflow".to_string())?;
+        player.supply.set(good, next);
+    }
+    Ok(())
 }
 
 /// Per-field metadata captured for each field sown during a Sow action.
@@ -217,6 +257,24 @@ impl SowPayload {
                     extra_newly_plowed,
                 ))
             }
+            (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
+                if plantings.is_empty() {
+                    return None;
+                }
+                let mut newly_plowed = extra_newly_plowed.to_vec();
+                for cell in cells {
+                    if !newly_plowed.contains(cell) {
+                        newly_plowed.push(*cell);
+                    }
+                }
+                Some(Self::from_plantings(
+                    player,
+                    Some(action.space),
+                    is_unconditional,
+                    plantings,
+                    &newly_plowed,
+                ))
+            }
             (Space::Cultivation, Detail::Cultivate { plow, plantings }) => {
                 if plantings.is_empty() {
                     return None;
@@ -357,9 +415,8 @@ pub fn collect_before_sow_hooks(card_set: &CardSet, player: &Player) -> Vec<Befo
 
 /// Evaluate a [`BeforeSowHook`] against the acting player and impending sow `action`.
 ///
-/// For `BeforeSowSubAction::PlowField`, this computes legal plow sites (deprioritizing
-/// any cell already planned by `Detail::Cultivate { plow: Some(planned), .. }` so the
-/// default site doesn't collide with the subsequent Cultivation plow) and returns
+/// For `BeforeSowSubAction::PlowField`, this excludes sites that would make the
+/// submitted Cultivation plow or sow fail and returns
 /// [`BeforeSowOutcome::Suspended`] with a `PendingKind::PlowFields` decision ready for
 /// the engine's `Continuation::BeforeWork` suspend/resume pipeline.
 pub fn evaluate_before_sow_hook(
@@ -394,16 +451,35 @@ pub fn evaluate_before_sow_hook(
             if valid_sites.len() < *amount as usize {
                 return Ok(BeforeSowOutcome::NotApplicable);
             }
-            if let Detail::Cultivate {
-                plow: Some(planned),
-                ..
-            } = &action.detail
-            {
-                if let Some(pos) = valid_sites.iter().position(|&s| s == *planned) {
-                    if valid_sites.len() > 1 {
-                        let cell = valid_sites.remove(pos);
-                        valid_sites.push(cell);
+            let cultivation = match &action.detail {
+                Detail::Cultivate { plow, plantings } => {
+                    Some((plow.as_slice(), plantings.as_slice()))
+                }
+                Detail::CultivateTwo { cells, plantings } => {
+                    Some((cells.as_slice(), plantings.as_slice()))
+                }
+                _ => None,
+            };
+            if let Some((cells, plantings)) = cultivation {
+                // A before-sow extra field cannot occupy a selected cell or
+                // make the planned plowing illegal. On an empty farm, an
+                // unrelated first field could otherwise block the planned cells.
+                valid_sites.retain(|site| {
+                    if cells.contains(site) {
+                        return false;
                     }
+                    let mut next = player.clone();
+                    // The offered placement must permit the submitted sow as
+                    // well. It may create the field the owner intends to sow.
+                    cost.is_none_or(|(good, amount)| next.supply.pay(good, amount).is_ok())
+                        && crate::engine::plow_at(&mut next, *site, true).is_ok()
+                        && cells
+                            .iter()
+                            .all(|&cell| crate::engine::plow_at(&mut next, cell, true).is_ok())
+                        && crate::engine::sow(&mut next, plantings).is_ok()
+                });
+                if valid_sites.len() < *amount as usize {
+                    return Ok(BeforeSowOutcome::NotApplicable);
                 }
             }
             let decision = PendingDecision::new(
@@ -843,6 +919,90 @@ mod tests {
             }
             other => panic!("expected Suspended, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn drill_harrow_still_offers_plowing_when_sowing_and_baking_together() {
+        let mut player = Player::new(0, 0);
+        make_field(&mut player, 2);
+        player.supply.food = 3;
+        let hook = BeforeSowHook {
+            card_id: "D017".into(),
+            require_unconditional: true,
+            optional: true,
+            sub_action: BeforeSowSubAction::PlowField {
+                amount: 1,
+                cost: Some((Good::Food, 3)),
+                once_per_game: false,
+            },
+        };
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 1,
+            },
+        };
+
+        let result = evaluate_before_sow_hook(&hook, 0, &action, &mut player, &BTreeMap::new())
+            .expect("D017 should inspect the planting independently of baking");
+        assert!(matches!(
+            result,
+            BeforeSowOutcome::Suspended(decision)
+                if matches!(&decision.kind, PendingKind::PlowFields { source_card, .. }
+                    if source_card == "D017")
+        ));
+    }
+
+    #[test]
+    fn drill_harrow_never_offers_the_planned_cultivation_cell() {
+        let mut player = Player::new(0, 0);
+        for site in 0..player.farm.len() {
+            player.farm[site].stable = false;
+            make_field(&mut player, site);
+        }
+        player.farm[4].tile = Tile::Empty;
+        player.supply.grain = 1;
+        let hook = BeforeSowHook {
+            card_id: "D017".into(),
+            require_unconditional: true,
+            optional: true,
+            sub_action: BeforeSowSubAction::PlowField {
+                amount: 1,
+                cost: None,
+                once_per_game: false,
+            },
+        };
+        let action = Action {
+            space: Space::Cultivation,
+            detail: Detail::Cultivate {
+                plow: Some(4),
+                plantings: vec![Plant {
+                    cell: 4,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+            },
+        };
+        let uses = BTreeMap::new();
+        assert_eq!(
+            evaluate_before_sow_hook(&hook, 0, &action, &mut player, &uses).unwrap(),
+            BeforeSowOutcome::NotApplicable
+        );
+        player.farm[8].tile = Tile::Empty;
+        let BeforeSowOutcome::Suspended(decision) =
+            evaluate_before_sow_hook(&hook, 0, &action, &mut player, &uses).unwrap()
+        else {
+            panic!("the distinct site should be offered")
+        };
+        let PendingKind::PlowFields { valid_sites, .. } = decision.kind else {
+            panic!("expected plow selection")
+        };
+        assert_eq!(valid_sites, vec![8]);
     }
 
     #[test]

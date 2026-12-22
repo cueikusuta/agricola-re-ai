@@ -7,6 +7,8 @@ use agricola_re_ai::cards::verified_exchange_cards;
 use agricola_re_ai::engine::{Detail, Plant};
 use agricola_re_ai::harvest::FeedingPlan;
 use agricola_re_ai::model::{Animal, Crop, Good, House, Improvement, RoundCard, Space};
+use agricola_re_ai::pending::{PendingResolution, Transition};
+use serde_json::json;
 
 // ---------------------------------------------------------------------------
 // A008 食材かご (Food Basket): cost 1 reed; prereq 2 occs + 2 imps; +1 grain, +1 veg.
@@ -879,6 +881,61 @@ fn a112_on_play_and_harvest_extra_grain() {
     }
 }
 
+#[test]
+fn a112_a064_count_harvested_grain_from_declared_card_fields() {
+    use agricola_re_ai::card_field::{
+        register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+    };
+
+    let mut s = Scenario::new(2);
+    s.set_round(4)
+        .place_played_card(0, "A112")
+        .place_played_card(0, "A064")
+        .set_good(0, Good::Grain, 8)
+        .set_good(0, Good::Food, 4)
+        .set_good(1, Good::Food, 10)
+        .set_field(0, 2, Some((Crop::Grain, 1)));
+    let p = &mut s.game.public.players[0];
+    for (id, crop) in [
+        ("grain-one", Some(CardFieldCrop::Grain)),
+        ("grain-two", Some(CardFieldCrop::Grain)),
+        ("vegetable", Some(CardFieldCrop::Vegetable)),
+        ("empty", None),
+    ] {
+        register_card_field(p, CardFieldSpec::standard(id)).unwrap();
+        if let Some(crop) = crop {
+            resow_card_field_free(p, id, 0, crop).unwrap();
+        }
+    }
+    register_card_field(p, CardFieldSpec::wood_like_grain("wood", 2, 2)).unwrap();
+    resow_card_field_free(p, "wood", 0, CardFieldCrop::Wood).unwrap();
+
+    // In the simple reward path only the two card rules grant goods.
+    let mut reward_probe = p.clone();
+    agricola_re_ai::cards::harvest_field_rewards(&s.game.card_set, &mut reward_probe).unwrap();
+    let helper_grain = reward_probe.supply.grain;
+    let helper_food = reward_probe.supply.food;
+
+    // A real field phase yields one wheat on each of three wheat fields.
+    for space in [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::DayLaborer,
+    ] {
+        s.must_apply(space, Detail::None);
+    }
+    assert_eq!(s.game.public.round, 5);
+    assert_eq!(s.good(0, Good::Grain), 8 + 3 + 3, "3 base + 3 A112");
+    assert_eq!(
+        s.good(0, Good::Food),
+        3,
+        "A064, with four starting food used for feeding"
+    );
+    assert_eq!(helper_grain, 8 + 3);
+    assert_eq!(helper_food, 4 + 3);
+}
+
 // ---------------------------------------------------------------------------
 // A116 木こり (Wood Cutter): Forest / Copse / Grove -> +1 wood.
 // ---------------------------------------------------------------------------
@@ -1209,22 +1266,25 @@ fn a143_stone_discount_improvements_rooms_renovation() {
 fn a145_after_harvest_vs_non_harvest_round() {
     // Harvest round (round 4) -> +1 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(4)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0)
             .set_good(0, Good::Food, 10)
-            .set_good(1, Good::Food, 10);
+            .set_good(1, Good::Food, 10)
+            .set_good(2, Good::Food, 10);
         s.must_apply(Space::Forest, Detail::None);
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 1);
     }
 
     // Non-harvest round (round 1) -> 0 reed
     {
-        let mut s = Scenario::new(2);
+        let mut s = Scenario::new(3);
         s.set_round(1)
             .place_played_card(0, "A145")
             .set_good(0, Good::Reed, 0);
@@ -1232,6 +1292,8 @@ fn a145_after_harvest_vs_non_harvest_round() {
         s.must_apply(Space::ClayPit, Detail::None);
         s.must_apply(Space::DayLaborer, Detail::None);
         s.must_apply(Space::Fishing, Detail::None);
+        s.must_apply(Space::ReedBank, Detail::None);
+        s.must_apply(Space::GrainSeeds, Detail::None);
         assert_eq!(s.good(0, Good::Reed), 0);
     }
 }
@@ -1261,5 +1323,237 @@ fn a155_traveling_players_vs_forest() {
         s.must_apply(Space::Forest, Detail::None);
         assert_eq!(s.good(0, Good::Wood), accum);
         assert_eq!(s.good(0, Good::Grain), 0);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A034 剪定ばさみ (Loppers): after a fence-building action, optionally pay
+// 1 wood + 1 stock (unbuilt) fence for 2 food and 1 bonus point. The stock
+// fence is booked on the shared `fences_paid` ledger, so every payment lowers
+// the usable 15-segment cap by one; built fences are never demolished.
+// ---------------------------------------------------------------------------
+
+fn a034_ready_scenario() -> Scenario {
+    let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::Fencing)
+        .place_played_card(0, "A034")
+        // Two real occupations satisfy the printed prerequisite (A101 and
+        // A098 are pure end-game scorers, so they add no other triggers).
+        .place_played_card(0, "A101")
+        .place_played_card(0, "A098")
+        .set_good(0, Good::Wood, 5);
+    s
+}
+
+#[test]
+fn a034_normal_pays_stock_fence_and_lowers_the_cap() {
+    let mut s = a034_ready_scenario();
+    let wood_before = s.good(0, Good::Wood);
+    let food_before = s.good(0, Good::Food);
+    let transition = s
+        .apply_with_decisions(
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![2]],
+            },
+        )
+        .expect("Fencing is legal");
+    assert!(
+        matches!(transition, Transition::Paused(_)),
+        "an affordable A034 owner must get the exchange choice"
+    );
+    assert_eq!(s.player(0).fences.len(), 4, "one-cell pasture = 4 segments");
+    assert_eq!(s.player(0).fences_paid, 0, "nothing paid before the choice");
+    assert_eq!(
+        s.player(0).fence_materials_remaining(),
+        11,
+        "4 built segments leave 11 stock materials"
+    );
+
+    let resolved = s
+        .resolve_pending(PendingResolution::Custom {
+            payload: json!({ "confirmed": true }),
+        })
+        .expect("the confirmed exchange resolves");
+    assert_eq!(resolved, Transition::Completed);
+    assert_eq!(
+        s.good(0, Good::Wood),
+        wood_before - 4 - 1,
+        "4 wood for the pasture, then 1 wood for the exchange"
+    );
+    assert_eq!(s.good(0, Good::Food), food_before + 2, "2 food received");
+    assert_eq!(s.player(0).bonus_points, 1, "1 bonus point received");
+    assert_eq!(
+        s.player(0).fences_paid,
+        1,
+        "one UNBUILT fence material booked on the shared ledger"
+    );
+    assert_eq!(
+        s.player(0).fence_budget_used(),
+        5,
+        "built 4 + paid 1 share the 15-segment budget"
+    );
+    assert_eq!(
+        s.player(0).fence_materials_remaining(),
+        10,
+        "the usable cap dropped from 15 to 14"
+    );
+    assert_eq!(
+        s.player(0).fences.len(),
+        4,
+        "the payment never demolishes a built fence"
+    );
+}
+
+#[test]
+fn a034_declined_pays_nothing() {
+    let mut s = a034_ready_scenario();
+    let food_before = s.good(0, Good::Food);
+    let transition = s
+        .apply_with_decisions(
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![2]],
+            },
+        )
+        .expect("Fencing is legal");
+    assert!(matches!(transition, Transition::Paused(_)));
+    let wood_at_pause = s.good(0, Good::Wood);
+    s.resolve_pending(PendingResolution::Custom {
+        payload: json!({ "confirmed": false }),
+    })
+    .expect("the declined exchange resolves");
+    assert_eq!(
+        s.good(0, Good::Wood),
+        wood_at_pause,
+        "a decline pays no wood"
+    );
+    assert_eq!(
+        s.good(0, Good::Food),
+        food_before,
+        "a decline receives no food"
+    );
+    assert_eq!(s.player(0).bonus_points, 0, "a decline receives no point");
+    assert_eq!(
+        s.player(0).fences_paid,
+        0,
+        "a decline pays no fence material"
+    );
+    assert_eq!(s.player(0).fences.len(), 4, "the built fences stay put");
+}
+
+#[test]
+fn a034_not_offered_without_a_fence_build() {
+    let mut s = Scenario::new(2);
+    s.place_played_card(0, "A034")
+        .place_played_card(0, "A101")
+        .place_played_card(0, "A098")
+        .set_good(0, Good::Wood, 1);
+    let food_before = s.good(0, Good::Food);
+    let transition = s
+        .apply_with_decisions(Space::Forest, Detail::None)
+        .expect("Forest is legal");
+    assert_eq!(
+        transition,
+        Transition::Completed,
+        "no fence was built, so no exchange is offered"
+    );
+    assert_eq!(
+        s.good(0, Good::Food),
+        food_before,
+        "no exchange means no food"
+    );
+    assert_eq!(s.player(0).bonus_points, 0);
+    assert_eq!(s.player(0).fences_paid, 0);
+}
+
+#[test]
+fn a034_not_offered_when_the_fence_budget_is_exhausted() {
+    let mut s = a034_ready_scenario();
+    // Previous exchanges already consumed 11 stock materials; building the
+    // four-segment pasture uses the remaining four, leaving nothing to pay.
+    s.game.public.players[0].fences_paid = 11;
+    let transition = s
+        .apply_with_decisions(
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![2]],
+            },
+        )
+        .expect("Fencing is still legal while the budget covers the build");
+    assert_eq!(
+        transition,
+        Transition::Completed,
+        "no unbuilt material remains, so the exchange is not offered"
+    );
+    assert_eq!(s.player(0).fences.len(), 4);
+    assert_eq!(s.player(0).fences_paid, 11);
+    assert_eq!(
+        s.player(0).fence_budget_used(),
+        15,
+        "4 built + 11 paid exhaust the budget"
+    );
+    assert_eq!(s.player(0).fence_materials_remaining(), 0);
+}
+
+#[test]
+fn a034_paid_material_gates_the_next_fence_build() {
+    let mut s = a034_ready_scenario();
+    s.game.public.players[0].fences_paid = 12;
+    assert_eq!(
+        s.player(0).fence_materials_remaining(),
+        3,
+        "12 paid materials leave only 3 segments for building"
+    );
+    assert_eq!(
+        s.game.fence_hints().remaining_segments,
+        3,
+        "the hint budget reads the same shared ledger"
+    );
+    let err = s
+        .apply(
+            Space::Fencing,
+            Detail::Fence {
+                pastures: vec![vec![2]],
+            },
+        )
+        .expect_err("a four-segment pasture no longer fits the reduced cap");
+    assert!(
+        err.contains("fence limit 15"),
+        "the shared budget must reject the build, got: {err}"
+    );
+    assert_eq!(s.player(0).fences.len(), 0, "the rejection changed nothing");
+}
+
+#[test]
+fn a034_requires_two_occupations() {
+    // One occupation is not enough.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .set_round(1)
+            .place_played_card(0, "A101")
+            .give_hand_card(0, "A034");
+        assert!(
+            s.play_minor("A034").is_err(),
+            "one occupation must not satisfy the 職業2 prerequisite"
+        );
+        assert_eq!(s.good(0, Good::Wood), 1, "the failed play paid nothing");
+    }
+
+    // Two occupations are enough.
+    {
+        let mut s = Scenario::new(2);
+        s.set_good(0, Good::Wood, 1)
+            .set_round(1)
+            .place_played_card(0, "A101")
+            .place_played_card(0, "A098")
+            .give_hand_card(0, "A034");
+        s.play_minor("A034").expect("two occupations allow A034");
+        assert_eq!(s.good(0, Good::Wood), 0, "the 1-wood cost was paid");
+        assert!(
+            s.player(0).played_cards.iter().any(|id| id == "A034"),
+            "A034 reached the played area"
+        );
     }
 }

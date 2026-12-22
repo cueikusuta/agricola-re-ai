@@ -429,6 +429,138 @@ pub fn apply_emergency_seller_exchange(
     Ok(food_gained)
 }
 
+/// Payment option for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackPayment {
+    /// Pay 1 grain -> immediately gain 1 vegetable.
+    Grain,
+    /// Pay 1 reed -> immediately gain 4 wood.
+    Reed,
+}
+
+/// Validation and payment errors for C040 Canvas Sack (ズタ袋).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CanvasSackError {
+    /// Requires exactly 0 played occupations.
+    PrerequisiteNotMet {
+        played_occupations: u32,
+    },
+    InsufficientResource {
+        good: Good,
+    },
+}
+
+/// Applies C040 Canvas Sack (ズタ袋) `on_play` alternative cost + immediate gain:
+/// requires 0 played occupations; pay 1 grain -> +1 vegetable, or pay 1 reed -> +4 wood.
+pub fn apply_canvas_sack_on_play(
+    supply: &mut Supply,
+    played_occupations: u32,
+    payment: CanvasSackPayment,
+) -> Result<(Good, u32), CanvasSackError> {
+    if played_occupations != 0 {
+        return Err(CanvasSackError::PrerequisiteNotMet { played_occupations });
+    }
+    let (cost_good, gain_good, gain_amount) = match payment {
+        CanvasSackPayment::Grain => (Good::Grain, Good::Vegetable, 1),
+        CanvasSackPayment::Reed => (Good::Reed, Good::Wood, 4),
+    };
+    if supply.get(cost_good) < 1 {
+        return Err(CanvasSackError::InsufficientResource { good: cost_good });
+    }
+    let _ = supply.pay(cost_good, 1);
+    supply.set(gain_good, supply.get(gain_good).saturating_add(gain_amount));
+    Ok((gain_good, gain_amount))
+}
+
+/// Resource choice for E145 Parvenu (成金) `on_play` supply doubling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParvenuResource {
+    Clay,
+    Reed,
+}
+
+/// Applies E145 Parvenu (成金) `on_play` conditional doubling:
+/// if played in round 1..=7, doubles current personal supply of Clay or Reed;
+/// if played in round 8..=14, no resource is gained (returns `Ok(0)`).
+pub fn apply_parvenu_on_play(
+    supply: &mut Supply,
+    current_round: u8,
+    choice: ParvenuResource,
+) -> Result<u32, String> {
+    if !(1..=14).contains(&current_round) {
+        return Err(format!("invalid round for E145 Parvenu: {current_round}"));
+    }
+    if current_round > 7 {
+        return Ok(0);
+    }
+    let good = match choice {
+        ParvenuResource::Clay => Good::Clay,
+        ParvenuResource::Reed => Good::Reed,
+    };
+    let current = supply.get(good);
+    supply.set(good, current.saturating_add(current));
+    Ok(current)
+}
+
+/// Outcome of A054 Credit (信用貸し) at the end of a round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreditRoundEndOutcome {
+    /// Harvest round: no repayment due.
+    HarvestRoundExempt,
+    /// Non-harvest round: paid 1 food.
+    PaidOneFood,
+    /// Non-harvest round with 0 food: took 1 begging marker.
+    TookBeggingMarker,
+}
+
+/// Applies A054 Credit (信用貸し) `on_play`: immediately gain 5 food.
+pub fn apply_credit_on_play(supply: &mut Supply) {
+    supply.set(Good::Food, supply.get(Good::Food).saturating_add(5));
+}
+
+/// Applies A054 Credit (信用貸し) end-of-round upkeep:
+/// at the end of each non-harvest round, pay 1 food or take 1 begging marker.
+pub fn apply_credit_non_harvest_round_end(
+    supply: &mut Supply,
+    round: u8,
+) -> Result<CreditRoundEndOutcome, String> {
+    if !(1..=14).contains(&round) {
+        return Err(format!("invalid round for A054 Credit: {round}"));
+    }
+    if HARVEST_ROUNDS.contains(&round) {
+        return Ok(CreditRoundEndOutcome::HarvestRoundExempt);
+    }
+    if supply.get(Good::Food) >= 1 {
+        let _ = supply.pay(Good::Food, 1);
+        Ok(CreditRoundEndOutcome::PaidOneFood)
+    } else {
+        Ok(CreditRoundEndOutcome::TookBeggingMarker)
+    }
+}
+
+/// Action space trigger for C121 Clay Kneader (レンガこね) passive clay gain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClayKneaderTriggerSpace {
+    GrainSeeds,
+    VegetableSeeds,
+}
+
+/// Applies C121 Clay Kneader (レンガこね) `on_play`: immediately gain 1 wood and 2 clay.
+pub fn apply_clay_kneader_on_play(supply: &mut Supply) {
+    supply.set(Good::Wood, supply.get(Good::Wood).saturating_add(1));
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(2));
+}
+
+/// Applies C121 Clay Kneader (レンガこね) passive trigger after using Grain Seeds or Vegetable Seeds:
+/// immediately gain 1 clay (confirmed via Compendium v4.1).
+pub fn apply_clay_kneader_after_seeds_space(
+    supply: &mut Supply,
+    _space: ClayKneaderTriggerSpace,
+) -> u32 {
+    supply.set(Good::Clay, supply.get(Good::Clay).saturating_add(1));
+    1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

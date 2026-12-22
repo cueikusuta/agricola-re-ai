@@ -83,7 +83,12 @@
       "A095-normal",
       "A095-not-triggered",
       "A095-boundary",
-      "A095-before-after-snapshot"
+      "A095-before-after-snapshot",
+      "A095-zero-food",
+      "A095-one-food",
+      "A095-owner-only",
+      "A095-no-legal-candidate",
+      "A095-cost-minor-payment"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

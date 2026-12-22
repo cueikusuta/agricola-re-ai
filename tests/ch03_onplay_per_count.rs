@@ -14,10 +14,9 @@
 //!   `cards::improvement_count_in_front` (the A117 木材調達人 precedent).
 //!   The spec notes say "major improvement owned"; this repo's canonical
 //!   `improvement` count covers all improvements in front (see PR body P2-8).
-//! - B007 bottom row = {Joinery, Pottery, Basketry}: the bottom row of the
-//!   major-improvement supply board (3 good-conversion improvements), pinned
-//!   by B007-normal (bottom row 2 -> food_delta 4). Composition is not
-//!   derivable from repo-internal spec data alone (see PR body).
+//! - B007 bottom row = {ClayOven, StoneOven, Joinery, Pottery, Basketry}: the bottom row of the
+//!   major-improvement supply board (5 major improvements per Official 2016 Rules PDF p.2), pinned
+//!   by B007-normal (bottom row 2 -> food_delta 4).
 
 use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
@@ -69,6 +68,7 @@ fn dispatch_card(set: &CardSet, player: &mut Player, hand: &mut [String], id: &s
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -154,10 +154,10 @@ fn ch03_cards_reachable_via_default_registry() {
         "B037 must carry OnPlayGain {{ food, 1 }}"
     );
 
-    // B004 must NOT be registered (held as needs_resolution).
+    // B004 is now registered after pass-left implementation.
     assert!(
-        registry.card_id("B004").is_none(),
-        "B004 must not be registered"
+        registry.card_id("B004").is_some(),
+        "B004 must be registered"
     );
 }
 
@@ -557,6 +557,7 @@ fn dispatch_card_result(
         player.supply.pay(*good, *amount)?;
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -957,20 +958,32 @@ fn c005_cost_food_1_pinned() {
 }
 
 #[test]
-fn d005_cost_food_1_pinned() {
+fn d005_requires_one_food_and_a_cultivated_field() {
     let defs = real_defs();
     let set = new_set(defs.clone());
     let card = real_card(&defs, "D005");
-    assert_eq!(card.cost, vec![(Good::Food, 1)], "D005 cost must be food 1");
+    assert_eq!(card.cost, vec![(Good::Food, 1)]);
     let mut player = player_with_food(1);
+    player.farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    assert!(
+        !can_play(&set, card, &player, 1, 0),
+        "an empty field is insufficient"
+    );
+    player.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
     assert!(
         can_play(&set, card, &player, 1, 0),
-        "food 1 -> D005 playable"
+        "one cultivated field is sufficient"
     );
     player.supply.food = 0;
     assert!(
         !can_play(&set, card, &player, 1, 0),
-        "food 0 -> D005 unplayable"
+        "the food cost still applies"
     );
 }
 
@@ -1079,6 +1092,19 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                     rule: CardRequirement::MinimumOccupations(1)
                 }
             )));
+        } else if id == "D005" {
+            assert_eq!(
+                prerequisites,
+                &[serde_json::json!({
+                    "predicate": "cultivated_fields_at_least", "params": {"n": 1}
+                })]
+            );
+            assert!(card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(1)
+                }
+            )));
         } else if id == "B037" {
             // The spec's play prerequisites (field_count n=6 +
             // all_animal_types) are deliberately unenforced: the
@@ -1119,11 +1145,11 @@ fn spec_cost_prereq_parity_with_verified_cards() {
 }
 
 #[test]
-fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
+fn b004_present_in_verified_cards_after_pass_left_implementation() {
     let defs = real_defs();
     assert!(
-        defs.iter().all(|d| d.id != "B004"),
-        "B004 must not be in the verified band cards (needs_resolution)"
+        defs.iter().any(|d| d.id == "B004"),
+        "B004 must be in the verified band cards"
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("data")
@@ -1131,7 +1157,12 @@ fn b004_absent_from_verified_cards_and_spec_held_needs_resolution() {
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert!(spec["effects"].is_null(), "B004 spec effects must be null");
+    // Effects are now defined (spec resolved), but implementation is blocked on
+    // DispatchContext exposing person_on_accumulation_space counts (Issue #347).
+    assert!(
+        spec["effects"].is_array(),
+        "B004 spec effects should be an array"
+    );
     assert_eq!(
         spec["review"]["status"].as_str().unwrap(),
         "needs_resolution"

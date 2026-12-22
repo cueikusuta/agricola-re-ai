@@ -24,7 +24,8 @@ use agricola_re_ai::cards::{
     CardDefinition, CardKind, CardSet, PostPlayDestination, RoundSpaceTargets,
 };
 use agricola_re_ai::model::{
-    Config, Good, Improvement, Player, RoundCard, RoundSpaceDelivery, RoundSpacePayload,
+    Config, Good, Improvement, Player, RoundCard, RoundSpaceAction, RoundSpaceDelivery,
+    RoundSpacePayload,
 };
 use agricola_re_ai::pending::PendingDecision;
 use std::collections::{BTreeMap, BTreeSet};
@@ -73,8 +74,45 @@ fn play_card(player: &Player, card_id: &str, round: u8) -> Player {
     play_card_with_set(player, card_id, round, &chapter_set())
 }
 
+fn ensure_occupation_prerequisites(player: &mut Player, card_id: &str, set: &CardSet) {
+    let required = set
+        .definition(card_id)
+        .map(|def| {
+            def.effects
+                .iter()
+                .filter_map(|e| match e {
+                    agricola_re_ai::cards::CardEffect::Prerequisite {
+                        rule: agricola_re_ai::cards::CardRequirement::MinimumOccupations(min),
+                    } => Some(*min as usize),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    let mut current = player
+        .played_cards
+        .iter()
+        .filter(|id| {
+            set.definition(id)
+                .map(|c| c.kind == CardKind::Occupation)
+                .unwrap_or(false)
+        })
+        .count();
+    for def in &set.definitions {
+        if current >= required {
+            break;
+        }
+        if def.kind == CardKind::Occupation && !player.played_cards.contains(&def.id) {
+            player.played_cards.push(def.id.clone());
+            current += 1;
+        }
+    }
+}
+
 fn play_card_with_set(player: &Player, card_id: &str, round: u8, set: &CardSet) -> Player {
     let mut players = vec![player.clone(), Player::new(1, 0)];
+    ensure_occupation_prerequisites(&mut players[0], card_id, set);
     players[0].played_cards.push(card_id.to_owned());
     let mut cards = Default::default();
     let mut market: Vec<Improvement> = vec![];
@@ -156,6 +194,13 @@ fn fixture_b018_target_uses_stock_snapshot_and_b014_uses_absolute_round() {
     owner.supply.reed = 1;
     owner.supply.stone = 1;
     owner.supply.food = 20;
+    // Production pays the printed cost (`pay_for_card_play`) BEFORE it calls
+    // `dispatch_play`, and the stock-counting target handler adds the printed
+    // building materials back to recover the play-time stock (the presets.rs
+    // harness reproduces the same order). This fixture bypasses
+    // `pay_for_card_play`, so deduct A019's printed wood 1 here to keep the
+    // pre-payment snapshot at 5 materials -> round 3 + 5 = 8.
+    owner.supply.wood -= 1;
     let mut scheduled = play_card_with_set(&owner, "A019", 3, &set);
     assert_eq!(scheduled_rounds(&scheduled, "A019"), vec![8]);
     scheduled.supply.wood = 0;
@@ -184,8 +229,9 @@ fn round_space_selection_validates_consecutive_and_odd_targets() {
     assert!(odd.validate_selection(4, &[5, 5]).is_err());
 }
 
-/// Run the round-start collection for `round`, returning the owner.
-fn start_round(player: &Player, round: u8) -> Player {
+/// Run the round-start collection for `round`, returning the owner and any
+/// queued interactive pending decision.
+fn start_round_with_pending(player: &Player, round: u8) -> (Player, Option<PendingDecision>) {
     let set = chapter_set();
     let mut players = vec![player.clone(), Player::new(1, 0)];
     let mut cards = Default::default();
@@ -216,7 +262,12 @@ fn start_round(player: &Player, round: u8) -> Player {
         &revealed,
     )
     .expect("round-start dispatch must resolve the collection");
-    players[0].clone()
+    (players[0].clone(), pending)
+}
+
+/// Run the round-start collection for `round`, returning the owner.
+fn start_round(player: &Player, round: u8) -> Player {
+    start_round_with_pending(player, round).0
 }
 
 fn scheduled_rounds(player: &Player, card_id: &str) -> Vec<u8> {
@@ -261,12 +312,15 @@ fn empty_player() -> Player {
 
 #[test]
 fn ch04_all_five_cards_exist_with_the_expected_shape() {
-    for (id, kind, wood) in [
-        ("A019", CardKind::MinorImprovement, 1u32),
-        ("A044", CardKind::MinorImprovement, 1),
-        ("A047", CardKind::MinorImprovement, 1),
-        ("B020", CardKind::MinorImprovement, 3),
-        ("D043", CardKind::MinorImprovement, 1),
+    // `wood` is u32 (cost amounts) and `points` is i32 (CardDefinition::points).
+    for (id, kind, wood, points) in [
+        ("A019", CardKind::MinorImprovement, 1u32, 0i32),
+        ("A044", CardKind::MinorImprovement, 1, 1),
+        ("A047", CardKind::MinorImprovement, 1, 0),
+        ("B020", CardKind::MinorImprovement, 3, 0),
+        // D043's printed point is part of its definition: the band_d `card()`
+        // helper used to pin it at 0 (Issue #2128).
+        ("D043", CardKind::MinorImprovement, 1, 1),
     ] {
         let set = chapter_set();
         let card = set
@@ -275,19 +329,24 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
         assert_eq!(card.kind, kind, "{id} kind");
         assert_eq!(card.cost.first().map(|(good, _)| *good), Some(Good::Wood));
         assert_eq!(card.cost.first().map(|(_, amount)| *amount), Some(wood));
+        assert_eq!(card.points, points, "{id} printed points");
         assert_eq!(card.use_limit, None);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(card.effects.len(), 2, "{id} effects: place + collect");
-        // First effect is the placement; second is the collection.
+        let non_prereq: Vec<_> = card
+            .effects
+            .iter()
+            .filter(|e| !matches!(e, agricola_re_ai::cards::CardEffect::Prerequisite { .. }))
+            .collect();
+        assert_eq!(non_prereq.len(), 2, "{id} effects: place + collect");
         assert!(
             matches!(
-                card.effects[0],
+                non_prereq[0],
                 agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { .. }
             ),
             "{id} first effect must be the placement"
         );
         assert_eq!(
-            card.effects[1],
+            *non_prereq[1],
             agricola_re_ai::cards::CardEffect::StartRoundCollectOwnRoundSpace,
             "{id} second effect must be the collection"
         );
@@ -297,11 +356,18 @@ fn ch04_all_five_cards_exist_with_the_expected_shape() {
 #[test]
 fn ch04_offsets_are_absolute_from_the_play_round() {
     let set = chapter_set();
-    let offsets = |id: &str| match &set.definition(id).unwrap().effects[0] {
-        agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => {
-            targets.clone()
-        }
-        other => panic!("{id}: unexpected first effect {other:?}"),
+    let offsets = |id: &str| {
+        set.definition(id)
+            .unwrap()
+            .effects
+            .iter()
+            .find_map(|e| match e {
+                agricola_re_ai::cards::CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. } => {
+                    Some(targets.clone())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{id}: missing placement effect"))
     };
     assert_eq!(
         offsets("A019"),
@@ -520,10 +586,28 @@ fn a019_plows_one_field_at_the_scheduled_round_start() {
     let player = empty_player();
     let played = play_card(&player, "A019", 1);
     assert_eq!(played.fields(), 0);
-    let after = start_round(&played, 6);
-    assert_eq!(after.fields(), 1, "the round-6 start plows the placed tile");
+    let (after, pending) = start_round_with_pending(&played, 6);
+    assert_eq!(
+        after.fields(),
+        0,
+        "A019 defers placement to the owner's RoundSpace choice (#2723)"
+    );
     assert_eq!(after.supply.food, 0, "a field tile grants no food");
-    assert!(!after.round_space_deliveries.contains_key(&6));
+    assert!(
+        pending.is_none(),
+        "dispatch_start_round leaves action-bearing reservations for round_boundary"
+    );
+    let entries = after
+        .round_space_deliveries
+        .get(&6)
+        .expect("the action-bearing A019 reservation stays queued for round_boundary");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].card_id, "A019");
+    assert_eq!(entries[0].payload, RoundSpacePayload::FieldTile);
+    assert_eq!(
+        entries[0].action,
+        Some(RoundSpaceAction::Plow { food_cost: 0 })
+    );
 }
 
 #[test]
@@ -578,6 +662,7 @@ fn a047_collects_one_food_per_fence_built() {
 fn two_cards_on_the_same_round_stay_separate() {
     let set = chapter_set();
     let mut players = vec![empty_player(), Player::new(1, 0)];
+    ensure_occupation_prerequisites(&mut players[0], "A044", &set);
     players[0].played_cards.push("A044".to_owned());
     players[0].played_cards.push("D043".to_owned());
     let mut cards = Default::default();
@@ -649,6 +734,7 @@ fn two_cards_on_the_same_round_stay_separate() {
 fn another_players_card_is_never_collected() {
     let set = chapter_set();
     let mut players = vec![empty_player(), Player::new(1, 0)];
+    ensure_occupation_prerequisites(&mut players[0], "A044", &set);
     players[0].played_cards.push("A044".to_owned());
     let mut cards = Default::default();
     let mut market: Vec<Improvement> = vec![];

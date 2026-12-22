@@ -15,7 +15,7 @@
 //!   and direct begging card grants.
 
 use crate::breeding::BirthDestination;
-use crate::model::{Animal, Crop, Game, Good, Improvement, Player, Tile, FARM_CELLS};
+use crate::model::{Animal, Cell, Crop, Game, Good, Improvement, Player, Tile, FARM_CELLS};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Number of rows on a standard Agricola Revised Edition farmyard board.
@@ -159,6 +159,19 @@ pub fn field_components(player: &Player) -> Vec<Vec<usize>> {
         .filter(|&c| is_field_cell(player, c))
         .collect();
     connected_components(&fields)
+}
+
+/// Physical fields normally form one connected region. C017 requires three
+/// existing field tiles and can add one detached tile; ordinary plowing still
+/// has to touch an existing field, so up to two regions can remain afterward.
+pub(crate) fn field_connectivity_is_legal(player: &Player) -> bool {
+    match field_components(player).as_slice() {
+        [] | [_] => true,
+        [first, second] => {
+            first.len() + second.len() >= 4 && player.played_cards.iter().any(|id| id == "C017")
+        }
+        _ => false,
+    }
 }
 
 /// Orthogonal connected components of unused cells on `player`'s farm.
@@ -590,10 +603,20 @@ pub fn add_crop_to_matching_fields(
     crop: Crop,
     amount_per_field: u8,
 ) -> Result<u32, String> {
+    add_crop_to_matching_cells(&mut player.farm, cells, crop, amount_per_field)
+}
+
+/// Slice-based entry point for effects that pay from the supply separately.
+pub(crate) fn add_crop_to_matching_cells(
+    farm: &mut [Cell],
+    cells: &[usize],
+    crop: Crop,
+    amount_per_field: u8,
+) -> Result<u32, String> {
     if amount_per_field == 0 {
         return Err("amount_per_field must be greater than zero".into());
     }
-    let limit = player.farm.len().min(FARM_CELLS);
+    let limit = farm.len().min(FARM_CELLS);
     let mut seen = BTreeSet::new();
     for &c in cells {
         if c >= limit {
@@ -602,7 +625,7 @@ pub fn add_crop_to_matching_fields(
         if !seen.insert(c) {
             return Err(format!("duplicate field cell {c}"));
         }
-        match player.farm[c].tile {
+        match farm[c].tile {
             Tile::Field {
                 crop: Some(existing),
                 remaining,
@@ -618,7 +641,7 @@ pub fn add_crop_to_matching_fields(
     }
     let mut added = 0u32;
     for &c in cells {
-        if let Tile::Field { remaining, .. } = &mut player.farm[c].tile {
+        if let Tile::Field { remaining, .. } = &mut farm[c].tile {
             *remaining += amount_per_field;
             added += u32::from(amount_per_field);
         }

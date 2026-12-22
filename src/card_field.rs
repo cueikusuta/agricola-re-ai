@@ -6,8 +6,9 @@
 //! - `C070` レタス畑 (Lettuce Patch): vegetable-only field; harvested vegetable
 //!   may be turned into 4 food.
 //! - `D025` 魔女の踊り場 (Witch's Dance Floor): standard sowable card field.
-//! - `D075` 樹木畑 (Wood Field): wood-only, `counts_as_fields = 2`,
-//!   `plants_as_fields = 2`, wood sown & harvested like grain (3 placed).
+//! - `D075` 樹木畑 (Wood Field): wood-only, `counts_as_fields = 1` (the card
+//!   prints as 1 field), `plants_as_fields = 2`, wood sown & harvested like
+//!   grain (3 placed per sowing).
 //! - `E068` サクランボ果樹園 (Cherry Orchard): wood-only like grain; removing the
 //!   last wood on harvest triggers a vegetable gain.
 //! - `E069` スイカ畑 (Melon Patch): vegetable-only; removing the last vegetable
@@ -30,8 +31,8 @@
 //!   player's first farmyard plow to be adjacent to a non-existent cell
 //!   (`Player::farm_fields()` vs `Player::fields()`).
 //! - [`Player::fields()`] includes `counts_as_fields` from every virtual card
-//!   field for end-game field scoring and card prerequisites, while
-//!   [`Player::total_crop()`] includes grain/vegetables currently planted on
+//!   field for card field-count checks, but end-game field-tile points use
+//!   only `Player::farm_fields()`. Separately, [`Player::total_crop()`] includes grain/vegetables currently planted on
 //!   virtual card fields (wood and stone on card fields never inflate crop scores).
 
 use crate::model::{Crop, Good, Player};
@@ -122,7 +123,8 @@ impl SowHarvestLike {
 pub struct CardFieldSpec {
     /// Card ID providing this virtual field (e.g. `"C070"`, `"D075"`, `"E080"`).
     pub card_id: String,
-    /// How many fields this card counts as for scoring & field-count checks (default 1; `D075` = 2).
+    /// How many fields this card declares for card field-count checks (default 1;
+    /// `D075` 樹木畑 prints as 1 field while planting as if it were 2 fields).
     #[serde(default = "default_one")]
     pub counts_as_fields: u8,
     /// How many independent sowable slots this card provides (default 1; `D075` = 2, `E080` = 3).

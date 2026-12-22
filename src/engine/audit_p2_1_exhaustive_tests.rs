@@ -735,6 +735,13 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
                     card_id: card_id.to_string(),
                 },
             },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: card_id.to_string(),
+                },
+            },
         };
         game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
             .expect("passive card must be playable through the production path");
@@ -842,6 +849,12 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
         let mut game =
             Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
         let p = 0;
+        // The dealt card already occupies exactly one zone; move it to the
+        // acting player's hand instead of duplicating its ID.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != case.card);
+        }
+        game.cards.undealt.retain(|id| id != case.card);
         game.cards.hands[p].push(case.card.to_string());
         game.public.players[p].supply.food = 20;
         game.public.players[p].supply.wood = 20;
@@ -858,6 +871,13 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
                 },
             },
             crate::cards::CardKind::MinorImprovement => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: case.card.to_string(),
+                },
+            },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: case.card.to_string(),

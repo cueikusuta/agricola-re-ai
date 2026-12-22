@@ -114,7 +114,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A036-normal",
-      "A036-capped"
+      "A036-capped",
+      "A036-timing-before-first-harvest",
+      "A036-timing-after-first-harvest",
+      "A036-boundary-equal",
+      "A036-boundary-cap-plus-one",
+      "A036-declined",
+      "A036-owner-only",
+      "A036-play-cost"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",

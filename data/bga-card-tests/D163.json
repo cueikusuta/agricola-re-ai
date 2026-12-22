@@ -53,6 +53,24 @@
       "notes": "When another player builds a stone room, D163 owner gains 1 stone."
     },
     {
+      "id": "D163-other-player-two-stone-rooms",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "owner_stone": 0,
+        "other_player_house": "stone"
+      },
+      "action": {
+        "actor": "other_player",
+        "build_room_count": 2,
+        "room_material": "stone"
+      },
+      "expected": {
+        "owner_stone_delta": 2
+      },
+      "notes": "One action building two stone rooms grants 1 stone per room (Revised edition wording \"builds a stone room\"; docs/rule-decisions.md 2026-12-14 D162-D166 plan A)."
+    },
+    {
       "id": "D163-other-player-clay-renovation-no-trigger",
       "scope": "integration",
       "setup": {
