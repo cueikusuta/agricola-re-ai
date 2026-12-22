@@ -1,3 +1,0 @@
-# TEMPORARY (CI diagnosis for #2252). Delete before review.
-[profile.default]
-fail-fast = false

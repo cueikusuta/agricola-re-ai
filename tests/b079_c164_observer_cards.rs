@@ -44,6 +44,8 @@ fn game_with(card: &str, round_cards: &[RoundCard]) -> Game {
     }
     game.hidden_round_deck = deck;
     game.public.round = game.public.revealed.len() as u8;
+    // A card lives in exactly one zone: take it out of the undealt pile.
+    game.cards.undealt.retain(|id| id != card);
     game.public.players[OWNER].played_cards.push(card.into());
     game
 }
