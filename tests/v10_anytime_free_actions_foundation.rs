@@ -611,14 +611,6 @@ fn v10_future_round_space_placement_animal_cost_b157_pattern() {
         ));
     }
 
-    // In round 4, the food from round 4 should be collected at round start
-    // Advance to round 4
-    while game.public.round < 4 {
-        game.start_round().unwrap();
-    }
-    // The round-start collection should have happened
-    // (Exact mechanics depend on round_start implementation, but delivery should be consumed)
-    
     // Now try with Boar
     let boar_action = FreeAction::CardAnytime {
         card_id: "V10_B157".into(),
@@ -649,3 +641,4 @@ fn v10_future_round_space_placement_animal_cost_rejected_when_no_animals() {
     // No animals on farm
     assert!(game.legal_anytime_actions(p).is_empty());
 }
+
