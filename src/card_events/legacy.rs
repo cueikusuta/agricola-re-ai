@@ -319,6 +319,9 @@ pub fn apply_on_play_effects_legacy(
             // A043: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // A074: post-worker scheduling effect like A043, just with a
+            // good parameter; the legacy play projection does nothing too.
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
@@ -352,7 +355,10 @@ pub fn apply_on_play_effects_legacy(
             // take-and-exchange belongs to the non-harvest round-end
             // dispatcher (`field_crop_ops` A058 helper); playing the card
             // never exchanges anything, so the legacy on-play projection
-            // ignores it via the catch-all below.
+            // ignores it via the catch-all below. Do NOT add an explicit
+            // no-op arm here: the coverage guard treats any `CardEffect::`
+            // reference in this file as handled and would flag the allowlist
+            // entry as stale.
             _ => {}
         }
     }
