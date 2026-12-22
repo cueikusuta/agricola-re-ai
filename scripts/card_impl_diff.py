@@ -970,6 +970,12 @@ def collect_sources() -> dict[str, str]:
         sources[f"src/cards/{path.name}"] = strip_cfg_test_and_comments(
             path.read_text(encoding="utf-8")
         )
+    # Per-card definition files (Issue #2772's build.rs collection) live in a
+    # subdirectory; scan them so migrated cards stay in the report.
+    for path in sorted((CARDS_DIR / "per_card").glob("*.rs")):
+        sources[f"src/cards/per_card/{path.name}"] = strip_cfg_test_and_comments(
+            path.read_text(encoding="utf-8")
+        )
     return sources
 
 
@@ -1032,14 +1038,32 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
             key=lambda function: function.body_end - function.body_start,
         )
         definition["enclosing_functions"] = [function.name for function in enclosing]
+        # Per-card files (src/cards/per_card/, collected by build.rs) enclose
+        # their definitions in a shared `card_definition` helper, so the
+        # enclosing-name match below cannot see their pool. build.rs appends
+        # `all_per_card_definitions()` to every pool that chains it; attribute
+        # those pools directly.
+        per_card_pools: list[str] = []
+        if definition["file"].replace("\\", "/").startswith("src/cards/per_card/"):
+            per_card_pools = sorted(
+                name
+                for name in registered
+                if any(
+                    "all_per_card_definitions" in function.body
+                    for function in index.functions.get(name, [])
+                )
+            )
         applicable = [
             fn for fn in enclosing if fn.name != "new_mechanism_card_definitions"
             or live_ids is None or definition["card_id"] in live_ids
         ]
         definition["registered_pools"] = sorted(
-            fn.name for fn in applicable if fn.name in registered
+            set(fn.name for fn in applicable if fn.name in registered)
+            | set(per_card_pools)
         )
-        in_registry = any(fn.name in reachable for fn in applicable)
+        in_registry = (
+            any(fn.name in reachable for fn in applicable) or bool(per_card_pools)
+        )
         definition["in_default_registry"] = in_registry
         definition["implemented"] = in_registry or (
             definition["card_id"].startswith(("A", "B"))

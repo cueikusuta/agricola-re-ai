@@ -60,6 +60,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "in_progress",
-    "notes": "A071 is wired as a CardAnytime move-crop free action in the active player's pre-work window. It moves one crop from a field with at least two crops to an empty field, without sow/harvest triggers. The printed anytime timing across other turns and harvest phases is not supported by the current window model; keep this record in_progress and this effect unresolved until those windows and deterministic replay are supported."
+    "notes": "A071 lives in src/cards/per_card/a071.rs and is wired as a CardAnytime move-crop free action (move one crop from a field with at least two crops to an empty field, without sow/harvest triggers). The definition declares the owner's four own-turn windows: turn start, after a worker placement, harvest feeding, and before breeding. Turn start is open through Game::current_action_window; the after-placement window opens in the engine's mid-turn continuation states (B094 confirmed fencing follow-up, extra-action returns). The two harvest sub-windows remain declared but the current engine has no open window state there (harvest runs inside the placement application and pauses only as pending decisions), so their activation still needs the V10 window-boundary wiring tracked separately; keep this record needs_resolution and in_progress until that lands. Opponent turns and unresolved decisions are rejected via ActionWindow::Closed; non-turn activation vocabulary stays out of scope."
   }
 }

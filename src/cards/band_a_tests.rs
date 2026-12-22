@@ -6491,75 +6491,8 @@ mod a138_scenario_tests {
     }
 }
 
-/// A071 integrated anytime-action regression: move exactly one crop without
-/// invoking sowing or harvest machinery.
-#[cfg(test)]
-mod a071_clearing_spade_tests {
-    use super::super::*;
-    use crate::cards::verified_basic_card_set;
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Config, Crop, Game, Tile};
-
-    fn game_with_a071() -> Game {
-        let mut set = verified_basic_card_set(2).expect("two-player base set");
-        set.definitions.extend(
-            verified_band_a_cards()
-                .into_iter()
-                .filter(|card| card.id == "A071"),
-        );
-        let config = Config {
-            players: 2,
-            seed: 71,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards(config, set).expect("game setup");
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != "A071");
-        }
-        game.cards.undealt.retain(|id| id != "A071");
-        game.public.players[0].played_cards.push("A071".to_owned());
-        game.public.active_player = 0;
-        game.public.players[0].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        game.public.players[0].farm[3].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-        game
-    }
-
-    #[test]
-    fn a071_move_crop_through_card_anytime() {
-        let mut game = game_with_a071();
-        let action = FreeAction::CardAnytime {
-            card_id: "A071".to_owned(),
-            effect_index: 0,
-            payload: AnytimePayload::MoveCrop {
-                from_field: 2,
-                to_field: 3,
-            },
-        };
-        assert!(game.legal_anytime_actions(0).contains(&action));
-        game.apply_free(0, action)
-            .expect("A071 move should succeed");
-        assert_eq!(
-            game.public.players[0].farm[2].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            }
-        );
-        assert_eq!(
-            game.public.players[0].farm[3].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            }
-        );
-    }
-}
+// A071 掘り返しシャベル (Clearing Spade) tests moved with the definition to
+// `src/cards/per_card/a071.rs` (Issue #2774).
 
 /// A010 板張りの小屋 (Wooden Shed) contract cases (data/bga-card-tests/A010.json:
 /// A010-normal / A010-renovation / A010-wrong-action) plus the printed
