@@ -506,6 +506,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceImprovementAction { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_improvement_action")
         }
+        CardEffect::AfterWorkerSpaceAddCropToPlantedFields { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_add_crop_to_planted_fields",
+        ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",

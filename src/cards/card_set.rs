@@ -569,6 +569,9 @@ impl CardSet {
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        // A072 石灰肥料: the per-field crop addition grants no
+                        // fixed good amount, so the same neutral unit applies.
+                        | CardEffect::AfterWorkerSpaceAddCropToPlantedFields { .. }
                         | CardEffect::GrantActionAfterSpace { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {

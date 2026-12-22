@@ -577,6 +577,16 @@ pub enum CardEffect {
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
+    /// A072 石灰肥料 (Calcium Fertilizers): each time the owner uses a Quarry
+    /// accumulation space, add 1 of each planted field's own crop to that
+    /// field. The printed target ("fields planted with a single crop kind")
+    /// covers every planted field: a field holds exactly one crop kind by
+    /// engine invariant, and the AgricolaDB A072* source note records that
+    /// the playtest never distinguished a mixed field (which the engine
+    /// cannot represent anyway). The addition is mandatory and automatic.
+    AfterWorkerSpaceAddCropToPlantedFields {
+        spaces: Vec<Space>,
+    },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
     /// Fired from the play dispatcher's after-play scan for improvements;
@@ -3582,6 +3592,13 @@ pub(crate) fn apply_on_play_effects_at_round(
             // after-worker decision (`PendingKind::GrantedAction`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::GrantActionAfterSpace { .. } => {}
+            // A072 石灰肥料: the Quarry-use crop growth fires through the
+            // after-worker scan
+            // (`card_events::worker::handle_after_worker_space_add_crop_to_planted_fields`),
+            // not at play time; the legacy on-play projection intentionally
+            // does nothing here, exactly like the sibling AfterWorkerSpace*
+            // effects (which are legacy-unhandled by allowlist).
+            CardEffect::AfterWorkerSpaceAddCropToPlantedFields { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

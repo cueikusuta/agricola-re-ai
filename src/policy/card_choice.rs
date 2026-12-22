@@ -783,6 +783,24 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // A072 石灰肥料: each Quarry use adds one of
+                                // each planted field's own crop; value the
+                                // expected per-use gain with the owner's
+                                // planted-field count at food value (a field
+                                // keeps one crop kind by engine invariant).
+                                CardEffect::AfterWorkerSpaceAddCropToPlantedFields { .. } => {
+                                    let planted = after
+                                        .farm
+                                        .iter()
+                                        .filter(|cell| {
+                                            matches!(
+                                                cell.tile,
+                                                crate::model::Tile::Field { crop: Some(_), .. }
+                                            )
+                                        })
+                                        .count() as i64;
+                                    planted * horizon
+                                }
                                 // E115 Seed Servant: a granted Bake Bread or
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.

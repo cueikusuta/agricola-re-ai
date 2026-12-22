@@ -93,6 +93,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Prerequisite no field tiles; each quarry accumulation-space use adds 1 more of its own crop type to every field planted with a single crop type."
+    "notes": "Prerequisite no field tiles; each quarry accumulation-space use adds 1 more of its own crop type to every field planted with a single crop type. Engine note (implementation, 2026-12): a field already at the model's field-stack cap (grain 3 / vegetable 2, src/model/validation_state.rs) cannot receive the token and is skipped so the use never fails the placement."
   }
 }

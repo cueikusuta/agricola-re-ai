@@ -1978,6 +1978,33 @@ pub(super) fn handle_after_worker_space_build_stable(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// A072 石灰肥料 (Calcium Fertilizers): each time the owner uses one of the
+// Quarry accumulation spaces, every planted field of the owner receives one
+// more of its own crop. The printed "fields planted with a single crop kind"
+// covers all planted fields: a field holds exactly one crop kind by engine
+// invariant, and the AgricolaDB A072* source note records that the playtest
+// never distinguished a mixed field (which the engine cannot represent). The
+// addition is mandatory and automatic (no decision), so it resolves in place;
+// a field that refuses the push fails the use loudly instead of silently
+// skipping (the shared field_crop_ops helper owns the exact semantics).
+pub(super) fn handle_after_worker_space_add_crop_to_planted_fields(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    Ok(EffectResult::Resolved)
+}
+
 // A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
 // Farmland or Cultivation, plow 2 fields. Creates a typed pending decision for
 // choosing which fields to plow. Enforces `first_person_of_round` (actor is the

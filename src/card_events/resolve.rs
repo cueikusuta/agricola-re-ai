@@ -196,6 +196,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToPlantedFields { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
@@ -1268,6 +1269,11 @@ fn resolve_after_worker(
         // A115 森林官
         CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
             handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?
+        }
+        // A072 石灰肥料: every Quarry use grows each planted field by one of
+        // its own crop (mandatory, automatic — no decision to pause on).
+        CardEffect::AfterWorkerSpaceAddCropToPlantedFields { spaces } => {
+            handle_after_worker_space_add_crop_to_planted_fields(ctx, spaces, trigger_data)?
         }
         // E115 種の下僕
         CardEffect::GrantActionAfterSpace {

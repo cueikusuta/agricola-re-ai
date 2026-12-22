@@ -341,9 +341,29 @@ pub fn apply_a071_turning_shovel(
     move_crop(farm, from_index, to_index, 2)
 }
 
+/// Maximum crop tokens the engine's field-stack invariant allows on one field
+/// (`src/model/validation_state.rs`: grain 3, vegetable 2 — the printed sow
+/// amounts). Card effects must not push a field past its cap.
+fn field_stack_cap(crop: Crop) -> u8 {
+    match crop {
+        Crop::Grain => 3,
+        Crop::Vegetable => 2,
+    }
+}
+
 /// A072 石灰肥料 (Lime Fertilizer):
-/// Whenever the owner uses the Quarry action space, adds +1 matching crop to
-/// every field currently containing exactly 1 crop token.
+/// Whenever the owner uses a Quarry accumulation space, adds 1 of each
+/// planted field's own crop to that field. The printed target ("fields
+/// planted with a single crop kind", 農作物1種類だけ植えてある畑) covers every
+/// planted field: a field holds exactly one crop kind by engine invariant,
+/// and the AgricolaDB A072* source note records that the playtest never
+/// distinguished a mixed field (which the engine cannot represent anyway).
+/// A field already at the engine's field-stack cap (grain 3, vegetable 2)
+/// cannot receive the printed +1 — the engine has no larger stack — so it is
+/// skipped and the use still grows the remaining fields instead of failing
+/// the placement (same fail-closed reading as A115's "nothing legal to sow").
+/// Empty fields and non-field cells are left untouched; the updated cell
+/// indices are returned in farm order.
 pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, String> {
     let targets: Vec<(usize, Crop)> = farm
         .iter()
@@ -351,8 +371,8 @@ pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, Strin
         .filter_map(|(idx, cell)| match cell.tile {
             Tile::Field {
                 crop: Some(c),
-                remaining: 1,
-            } => Some((idx, c)),
+                remaining,
+            } if remaining >= 1 && remaining < field_stack_cap(c) => Some((idx, c)),
             _ => None,
         })
         .collect();
@@ -485,15 +505,21 @@ mod tests {
     }
 
     #[test]
-    fn a072_adds_one_only_to_single_crop_fields() {
+    fn a072_adds_one_to_every_planted_field() {
         let mut farm = empty_farm();
         set_field(&mut farm, 1, Some(Crop::Grain), 1);
         set_field(&mut farm, 2, Some(Crop::Vegetable), 1);
+        // A multi-token single-kind field qualifies: the printed target is
+        // "fields planted with ONE KIND of crop", not "fields with exactly
+        // one crop token" (that wording is C008 植物性肥料).
         set_field(&mut farm, 3, Some(Crop::Grain), 2);
         set_field(&mut farm, 4, None, 0);
+        // Fields at the engine's stack cap cannot grow further.
+        set_field(&mut farm, 5, Some(Crop::Grain), 3);
+        set_field(&mut farm, 6, Some(Crop::Vegetable), 2);
 
         let updated = apply_a072_lime_fertilizer(&mut farm).unwrap();
-        assert_eq!(updated, vec![1, 2]);
+        assert_eq!(updated, vec![1, 2, 3]);
         assert_eq!(
             farm[1].tile,
             Tile::Field {
@@ -512,6 +538,27 @@ mod tests {
             farm[3].tile,
             Tile::Field {
                 crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(
+            farm[4].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        );
+        assert_eq!(
+            farm[5].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(
+            farm[6].tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
                 remaining: 2
             }
         );
