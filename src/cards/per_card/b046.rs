@@ -78,13 +78,14 @@ mod tests {
 
     use super::card_definition;
 
-    /// The band-B pool: the chain inside `verified_band_b_cards` must deliver
-    /// this file's definition, so every test below plays B046 from the pool
-    /// it will be dealt from (and the definition lookup fails loudly if the
-    /// wiring regresses).
+    /// The band-A pool: build.rs auto-collection wires every per-card file
+    /// into `all_per_card_definitions()`, which `verified_band_a_cards`
+    /// appends (the registration route B014 鷹の塔 rides since Issue #2793),
+    /// so every test below plays B046 from the pool it will be dealt from
+    /// (and the definition lookup fails loudly if the wiring regresses).
     fn b046_set() -> CardSet {
         CardSet {
-            definitions: verified_band_b_cards(),
+            definitions: verified_band_a_cards(),
         }
     }
 
@@ -222,22 +223,25 @@ mod tests {
         );
     }
 
-    /// The per-card wiring: B046 must ride the band-B pool (so it is dealt in
-    /// registry games) and must never leak into the band-A pool, which chains
-    /// only its own band since the same change.
+    /// The per-card wiring: build.rs collects this file's definition into
+    /// `all_per_card_definitions()`, which `verified_band_a_cards` appends so
+    /// B046 is dealt in registry games (the shared route for every per-card
+    /// file, band letter notwithstanding — B014 rides the same pool). The
+    /// band-B pool chains no per-card definitions, so B046 must not appear
+    /// there.
     #[test]
-    fn b046_joins_the_band_b_pool_and_not_band_a() {
+    fn b046_joins_the_band_a_per_card_route_and_not_band_b() {
         assert!(
-            verified_band_b_cards().iter().any(|card| card.id == "B046"),
-            "B046 must be collected into verified_band_b_cards"
+            verified_band_a_cards().iter().any(|card| card.id == "B046"),
+            "B046 must be collected into verified_band_a_cards"
         );
         assert!(
-            !verified_band_a_cards().iter().any(|card| card.id == "B046"),
-            "B046 is a band-B card and must stay out of verified_band_a_cards"
+            !verified_band_b_cards().iter().any(|card| card.id == "B046"),
+            "verified_band_b_cards chains no per-card definitions"
         );
         assert!(
             verified_band_a_cards().iter().any(|card| card.id == "A071"),
-            "the band filter keeps the existing band-A per-card definitions"
+            "the shared chain keeps the existing per-card definitions"
         );
     }
 
@@ -315,7 +319,7 @@ mod tests {
     #[test]
     fn b046_alternative_cost_is_3_wood_or_2_clay() {
         let set = b046_set();
-        let card = set.definition("B046").expect("B046 in the band-B pool");
+        let card = set.definition("B046").expect("B046 in the band-A pool");
         let mut p = Player::new(0, 0);
         assert!(!can_play(&set, card, &p, 1, 0), "no resources at all");
         p.supply.wood = 2;

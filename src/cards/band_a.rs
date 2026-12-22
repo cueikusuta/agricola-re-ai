@@ -2002,18 +2002,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
-    // Per-card band-A definitions (src/cards/per_card/*.rs, collected by
-    // build.rs) join the band-A output here: A099's (Issue #2772), A071's
-    // (Issue #2774), and A010's (Issue #2791) definitions live in their own
-    // files, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. The
-    // band filter scopes the chain to the A deck so per-card files of other
-    // decks (e.g. B046 会館 since Issue #2797, chained inside
-    // verified_band_b_cards) never enter this pool. The registry groups
-    // cards by external ID before insertion, so the appended position does
-    // not affect CardIds, pools, or the registry digest.
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-A output here: A099's (Issue #2772), A071's (Issue
+    // #2774), and A010's (Issue #2791) definitions live in their own files,
+    // and every band-A CardSet
+    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
+    // keep seeing them. The
+    // registry groups cards by external ID before insertion, so the appended
+    // position does not affect CardIds, pools, or the registry digest.
     .into_iter()
-    .chain(crate::cards::per_card_definitions_for_band("A"))
+    .chain(crate::cards::all_per_card_definitions())
     .collect()
 }
 

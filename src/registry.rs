@@ -662,10 +662,8 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
         // Per-card definitions from src/cards/per_card/ (Issue #2772) arrive
-        // through the band pools: each verified_band_*_cards appends the
-        // build.rs-collected definitions of its own deck letter
-        // (per_card_definitions_for_band; A071/A099 since Issue #2774, B046
-        // 会館 since Issue #2797).
+        // through verified_band_a_cards, which appends
+        // all_per_card_definitions() for the band-A CardSet fixtures.
     ];
     for cards in independent_cards {
         for players in 2..=4 {

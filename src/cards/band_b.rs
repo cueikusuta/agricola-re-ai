@@ -1599,16 +1599,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
-    // Per-card band-B definitions (src/cards/per_card/*.rs, collected by
-    // build.rs) join the band-B output here: B046 会館 (Club House) lives in
-    // its own file since Issue #2797. The band filter scopes the chain to
-    // the B deck so per-card files of other decks (e.g. A071/A099, chained
-    // inside verified_band_a_cards) never enter this pool. The registry
-    // groups cards by external ID before insertion, so the appended position
-    // does not affect CardIds, pools, or the registry digest.
-    .into_iter()
-    .chain(crate::cards::per_card_definitions_for_band("B"))
-    .collect()
 }
 
 /// B-deck chapter 1: bga-checked on-play cards (B002/B003/B005/B008/B009)

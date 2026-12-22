@@ -3,7 +3,7 @@
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
     "code_cards": 551,
-    "default_registry_cards": 534,
+    "default_registry_cards": 539,
     "code_definitions": 553,
     "ledger_rows": 840,
     "preliminary_rows": 840,
@@ -22,7 +22,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 17,
+      "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
       "preliminary-says-unimplemented": 499,
@@ -543,12 +543,7 @@
       "E166"
     ],
     "code_ids_not_in_default_registry": [
-      "A010",
       "A036",
-      "A071",
-      "A099",
-      "B014",
-      "B046",
       "B149",
       "C016",
       "C035",
@@ -1133,11 +1128,13 @@
         "HouseIs",
         "PlayViaMajorImprovementOnly"
       ],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
       "enclosing_functions": [
         "per_card_a010"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/A010.rs"
       ],
@@ -1145,14 +1142,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -4324,11 +4319,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
       "enclosing_functions": [
         "per_card_a071"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/a071.rs"
       ],
@@ -4336,14 +4333,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -5399,11 +5394,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
       "enclosing_functions": [
         "per_card_a099"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/A099.rs"
       ],
@@ -5411,14 +5408,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -9410,11 +9405,13 @@
       "requirements": [
         "RoundIn"
       ],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
       "enclosing_functions": [
         "per_card_b014"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/B014.rs"
       ],
@@ -9422,14 +9419,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -10563,11 +10558,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
       "enclosing_functions": [
         "per_card_b046"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/b046.rs"
       ],
@@ -10576,7 +10573,6 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec",
         "spec-cost-not-comparable"
       ],
@@ -10584,7 +10580,6 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec",
           "spec-cost-not-comparable"
         ],
@@ -32411,11 +32406,17 @@
       "verified_worker_bonus_cards"
     ],
     "reachable_pool_functions": [
+      "all_per_card_definitions",
       "card",
       "def",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
+      "per_card_a010",
+      "per_card_a071",
+      "per_card_a099",
+      "per_card_b014",
+      "per_card_b046",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
