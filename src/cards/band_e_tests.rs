@@ -18,6 +18,14 @@ mod verified_band_e_tests {
 
         assert_eq!(player.supply.wood, 2);
         assert_eq!(player.supply.stone, 2);
+
+        // The penalty includes the goods granted by E124 itself if left
+        // unspent: 2 wood + 2 stone in the stock score -4 (PR #754 regression).
+        player.played_cards.push("E124".into());
+        assert_eq!(
+            end_game_bonus_for_definitions(&set.definitions, &player),
+            -4
+        );
     }
 
     #[test]

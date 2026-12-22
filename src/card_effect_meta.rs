@@ -611,6 +611,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
+        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_gain_points_per_newborn_from_space",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
@@ -693,6 +697,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::NonHarvestRoundEndFoodDebt => {
             EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
         }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_take_vegetable_from_field_exchange",
+        ),
         CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectMeta::new(
             TriggerPhase::After,
             "non_harvest_round_end_move_field_vegetable_to_supply",
