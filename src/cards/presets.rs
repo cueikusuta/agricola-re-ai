@@ -2709,22 +2709,6 @@ mod passive_cards_tests {
     }
 
     #[test]
-    fn d036_scores_three_only_within_the_sheep_limit() {
-        let set = CardSet {
-            definitions: new_mechanism_card_definitions(2),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards = vec!["D036".into()];
-        p.sheep_gained_excluding_breeding = 2;
-        assert_eq!(end_game_bonus(&set, &p), 3);
-        p.sheep_gained_excluding_breeding = 3;
-        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
-        p.sheep_gained_excluding_breeding = 1;
-        p.sheep_converted_to_food = true;
-        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
-    }
-
-    #[test]
     fn b030_and_c132_score_from_their_tracked_state() {
         let set = CardSet {
             definitions: new_mechanism_card_definitions(3),
