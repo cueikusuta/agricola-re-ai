@@ -3814,7 +3814,7 @@ mod b103_field_merchant_tests {
     use super::super::super::*;
     use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
     use crate::engine::{Action, Detail};
-    use crate::model::{pasture_border, Config, Game, Good, Pasture, Player, Space};
+    use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
         CardSet {
