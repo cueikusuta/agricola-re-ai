@@ -94,6 +94,7 @@
     "action_timing_rules",
     "played_card_rounds",
     "field_sow_special",
-    "frame_builder_substitution"
+    "frame_builder_substitution",
+    "granted_actions"
   ]
 }
