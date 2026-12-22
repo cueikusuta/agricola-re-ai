@@ -6378,8 +6378,8 @@ fn e117_harvest_field_gain_does_not_fire_on_after_harvest_bake() {
 }
 
 // Reproduction test for Audit P0-1 Finding 1: EndGameBonus should not trigger
-// ChooseTriggerOrder pause during post-work chain. A099 and A101 both have
-// EndGameBonus effects (in verified_band_a_cards). When a worker action triggers
+// ChooseTriggerOrder pause during post-work chain. A101 (band A) and A099
+// (per_card, Issue #2772) both have EndGameBonus effects. When a worker action triggers
 // dispatch_after_worker with allow_pause=true, the two EndGameBonus effects are
 // collected as triggerable (since effect_condition_holds returns true), causing a
 // ChooseTriggerOrder pause. On resume, this fails with "unexpected pause
