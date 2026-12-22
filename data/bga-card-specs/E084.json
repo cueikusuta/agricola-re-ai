@@ -82,11 +82,14 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "E084-normal",
-      "E084-hold-sheep"
+      "E084-hold-sheep",
+      "E084-capacity",
+      "E084-one-sheep-breeds",
+      "E084-boar-and-cattle-keep-threshold-two"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "During harvest breeding, only 1 sheep needed for breeding; this card can hold 1 sheep. Stays in played area (permanent effect plus 1 printed point)."
   }
 }

@@ -174,6 +174,65 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+/// D079 Carrot Museum: at the end of a listed round (`EventKind::RoundEnd`),
+/// gain one stone per vegetable field still growing vegetables and one wood
+/// per vegetable in the owner's personal supply. The field count uses the
+/// shared declared-field helper, so a farm field with several vegetables
+/// counts once and a declared card field counts only up to its declared
+/// field count; vegetables on fields and in supply are counted separately.
+/// The round set itself is judged by the condition scan
+/// (`effect_condition_holds`); this handler only grants.
+pub(super) fn handle_round_end_gain_from_vegetables(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let stone = crate::cards::declared_crop_fields_growing(ctx.player, Crop::Vegetable);
+    let wood = ctx.player.supply.get(Good::Vegetable);
+    let p = &mut ctx.player;
+    let next_stone = p
+        .supply
+        .get(Good::Stone)
+        .checked_add(stone)
+        .ok_or("resource overflow")?;
+    let next_wood = p
+        .supply
+        .get(Good::Wood)
+        .checked_add(wood)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Stone, next_stone);
+    p.supply.set(Good::Wood, next_wood);
+    Ok(EffectResult::Resolved)
+}
+
+/// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
+/// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
+/// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
+/// printed tier: `food_rounds_1_4` food in rounds 1-4, `food_round_5_plus`
+/// food from round 5 on. The board-wood condition is judged by the condition
+/// scan from the accumulations map threaded read-only through
+/// `Game::dispatch_round_end` (the V03
+/// `board_accumulation_total(Good(Wood)) == 0` reading); this handler only
+/// grants, so a map-less dispatch never reaches it. Food comes from the
+/// general supply.
+pub(super) fn handle_round_end_gain_if_board_wood_empty(
+    ctx: &mut DispatchContext<'_>,
+    food_rounds_1_4: u32,
+    food_round_5_plus: u32,
+) -> Result<EffectResult, String> {
+    let amount = if ctx.round <= 4 {
+        food_rounds_1_4
+    } else {
+        food_round_5_plus
+    };
+    let p = &mut ctx.player;
+    let next = p
+        .supply
+        .get(Good::Food)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Food, next);
+    Ok(EffectResult::Resolved)
+}
+
 /// B070 新規購入 (New Purchase): before each round that ends with a harvest
 /// starts, the owner may buy crops with food, at most 1 unit per kind
 /// (printed: 2 food -> 1 grain, 4 food -> 1 vegetable). The spec marks the
@@ -353,15 +412,19 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     options: &[Good],
 ) -> Result<EffectResult, String> {
     let cost = u32::from(ctx.player.family);
+    let Some(good) = options.first().copied() else {
+        return Ok(EffectResult::Resolved);
+    };
     if ctx.player.supply.food < cost {
         return Ok(EffectResult::Resolved);
     }
-    let mut paid = ctx.player.supply.clone();
-    paid.pay(Good::Food, cost)?;
-    ctx.player.supply = paid;
-    if let Some(good) = options.first().copied() {
-        gain_good(ctx, good, 1)?;
-    }
+    let mut purchased = ctx.player.supply.clone();
+    purchased.pay(Good::Food, cost)?;
+    let Some(new_amount) = purchased.get(good).checked_add(1) else {
+        return Ok(EffectResult::Resolved);
+    };
+    purchased.set(good, new_amount);
+    ctx.player.supply = purchased;
     Ok(EffectResult::Resolved)
 }
 
@@ -392,6 +455,49 @@ pub(super) fn handle_work_phase_start_optional_exchange(
     ctx.player.supply = paid;
     for (good, amount) in receive {
         gain_good(ctx, *good, *amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` resource gain (e.g. C123 フリーメイソン):
+/// at the start of each work phase (after preparation/accumulation refill, before
+/// the first worker placement), grant `amount` of `good` when the optional
+/// `house` type and exact `rooms` count conditions hold.
+pub(super) fn handle_work_phase_start_gain(
+    ctx: &mut DispatchContext<'_>,
+    good: Good,
+    amount: u32,
+    house: &Option<House>,
+    rooms: &Option<u8>,
+) -> Result<EffectResult, String> {
+    let house_ok = house.is_none_or(|h| ctx.player.house == h);
+    let rooms_ok = rooms.is_none_or(|r| ctx.player.rooms() == usize::from(r));
+    if house_ok && rooms_ok {
+        gain_good(ctx, good, amount)?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// Reusable `trigger: work_phase_start` bonus-point gain gated by supply
+/// thresholds (e.g. E100 博物館の館長): at the start of each work phase, if the
+/// owner's supply holds at least `min` of every `(good, min)` in
+/// `required_goods`, add `points` to `Player::bonus_points` (leaving printed
+/// `card_points` untouched).
+pub(super) fn handle_work_phase_start_gain_points_if_resources(
+    ctx: &mut DispatchContext<'_>,
+    required_goods: &[(Good, u32)],
+    points: u32,
+) -> Result<EffectResult, String> {
+    if required_goods
+        .iter()
+        .all(|(good, min)| ctx.player.supply.get(*good) >= *min)
+    {
+        let add = i32::try_from(points).map_err(|_| "bonus point overflow".to_owned())?;
+        ctx.player.bonus_points = ctx
+            .player
+            .bonus_points
+            .checked_add(add)
+            .ok_or("bonus point overflow")?;
     }
     Ok(EffectResult::Resolved)
 }
@@ -467,95 +573,9 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
         .get(*gain)
         .checked_add(amount)
         .ok_or("resource overflow")?;
-    p.supply.set(*gain, next);
-    Ok(EffectResult::Resolved)
-}
-
-// C084 ライ麦飼料 (Perennial Rye) family (A084/C084/D167): at the end of a
-// round WITHOUT a harvest, the owner may pay `grain` grain to breed exactly
-// one eligible species (1 offspring). This is NOT a breeding phase: nothing
-// here goes through the harvest breeding plan machinery and no
-// breeding-phase trigger can fire from it. The condition scan already gated
-// the site to `EventKind::RoundEnd` + a non-harvest round; this handler
-// re-checks both for the chosen-order executor parity, then applies the
-// shared `breeding::special_breed_one` helper (eligibility = same-species
-// >= 2 plus room for one more; species picked in sheep -> boar -> cattle
-// order; grain from the supply, plus field grain only when the card allows
-// it). A failed payment or no eligible species is a silent no-op — the
-// round-end dispatcher cannot represent a player decision, so the card's
-// printed "may" is resolved greedily (breed when able), exactly like every
-// other round-boundary effect in the engine.
-pub(super) fn handle_special_breed(
-    ctx: &mut DispatchContext<'_>,
-    grain: u32,
-    allow_field_grain: bool,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    crate::breeding::special_breed_one(ctx.player, grain, allow_field_grain);
-    Ok(EffectResult::Resolved)
-}
-
-// A054 信用貸し (Credit): at the end of each round WITHOUT a harvest,
-// pay `amount` food or take one begging marker when the stock cannot
-// cover it (spec `otherwise: begging_marker`; the payment is forced, so
-// no decision is needed and the round-end dispatcher resolves it, the
-// same greedy rule every round-boundary effect uses). The condition
-// scan already gated the site to `EventKind::RoundEnd` + a non-harvest
-// round; re-checked here for chosen-order executor parity.
-pub(super) fn handle_round_end_pay_food_or_begging(
-    ctx: &mut DispatchContext<'_>,
-    amount: u32,
-    trigger: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
-        return Ok(EffectResult::Resolved);
-    }
-    let p = &mut ctx.player;
-    if p.supply.food >= amount {
-        p.supply.pay(Good::Food, amount)?;
-    } else {
-        p.begging += 1;
-    }
-    Ok(EffectResult::Resolved)
-}
-
-// A033 新しい土地 (Big Country) / B033 暖炉 (Mantlepiece): on play, gain
-// `points_per_round` bonus points per complete round that has not started yet
-// (`cards::remaining_rounds(round) = 14 - round`; current round excluded).
-// Points accumulate in `Player::bonus_points` (B132 precedent) and count at
-// final scoring; printed card points stay in `card_points`.
-pub(super) fn handle_on_play_gain_points_per_remaining_round(
-    ctx: &mut DispatchContext<'_>,
-    points_per_round: u32,
-    round: u8,
-) -> Result<EffectResult, String> {
-    let remaining_rounds = crate::cards::remaining_rounds(round);
-    let gain = points_per_round
-        .checked_mul(u32::from(remaining_rounds))
-        .ok_or("bonus points overflow")?;
-    let p = &mut ctx.player;
-    let next = p
-        .bonus_points
-        .checked_add(i32::try_from(gain).map_err(|_| "bonus points overflow")?)
-        .ok_or("bonus points overflow")?;
-    p.bonus_points = next;
-    Ok(EffectResult::Resolved)
-}
-
-// A020 畝立て鋤 (Double-Turn Plow): plow UP TO `fields` fields,
-// stopping when no legal cell remains (「畑2つまで耕せる」). The
-// exact-placement sibling (`auto_plow_fields`) fails instead when the
-// farm runs out of legal cells; this card's printed "up to" keeps the
-// play alive.
-pub(super) fn handle_on_play_plow_up_to_fields(
-    ctx: &mut DispatchContext<'_>,
-    fields: u32,
-    adjacent: bool,
-) -> Result<EffectResult, String> {
-    crate::engine::auto_plow_up_to_fields(ctx.player, fields, adjacent)?;
+    // Printed "after each work phase", so A053 must not count it. Gains "at
+    // the end of" the phase share this event and do count.
+    p.supply.set_uncounted(*gain, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -622,25 +642,6 @@ pub(super) fn handle_start_round_copy_unused_round_space(
     // vocabulary for. Documented limitation; the scan never reaches this
     // handler (see the `effect_condition_holds` note), and reaching it stays
     // a resolved no-op rather than an unresolvable pending decision.
-    Ok(EffectResult::Resolved)
-}
-
-// A152 夜学生 (Night-School Student): at each round start, if the Lessons
-// space was used by fewer players than any other action space this round,
-// may pay 1 food to play an occupation from hand.
-// ENGINE LIMITATION: dormant — needs all players' used-space analysis plus
-// a hand-card choice channel.
-pub(super) fn handle_start_round_play_occupation_if_lessons_underused(
-    _ctx: &mut DispatchContext<'_>,
-    _player: usize,
-    _food_cost: u32,
-    _trigger_data: &PhaseTriggerData,
-) -> Result<EffectResult, String> {
-    // Dormant by design: the condition ("Lessons used by fewer players than
-    // any other space") needs every player's used-space set, and the effect
-    // needs a hand-card choice the round-start dispatcher cannot represent
-    // (see the `effect_condition_holds` note). Resolved no-op, never an
-    // unresolvable pending decision (PR #385 finding (c)).
     Ok(EffectResult::Resolved)
 }
 
@@ -745,7 +746,7 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
-/// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B020 spec steps
 /// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
@@ -754,7 +755,10 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// placement plan, and a field tile is plowed with the engine's deterministic
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
-/// Deliveries belonging to other cards are put back untouched.
+/// Deliveries belonging to other cards are put back untouched. Action-bearing
+/// reservations (A019 手押し鋤's free plow choice since Issue #2723, D091's
+/// paid plow, the granted-action grants) are never collected here: they ride
+/// the `PendingKind::RoundSpace` owner-choice queue instead.
 pub(super) fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -790,8 +794,13 @@ pub(super) fn handle_start_round_collect_own_round_space(
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch.
-                let _ = ctx.player.plow_field();
+                // the round-start dispatch. Only the action-less B020
+                // 鎖状農具 deliveries reach this arm (A019 手押し鋤's free
+                // plow is an owner choice since Issue #2723); they share the
+                // up-to helper with A020 (PR #813) so placement follows the
+                // same legal-cell and adjacency rules as the other plow
+                // placements.
+                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -845,89 +854,4 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
         .ok_or("resource overflow")?;
     ctx.player.supply.set(good, next);
     Ok(())
-}
-
-// --- Public Dispatcher Entry Points ---
-// Dispatch all phases for a card play action.
-//
-// Returns `Ok(Transition::Completed)` when the play's Replace/Before phases
-// fully resolved. A play-time interrupt (a choice in a card's Before phase)
-// canNOT be represented here — the cost/zone move prerequisites are already
-// mid-flight on the caller's working clone — so it is aborted with a precise
-// `Err` rather than silently dropping a `Transition::Paused` (Issue #268
-// R2-P0-2). Test-only probes pause via `dispatch_after_worker` instead; the
-// resume contract covers the post-work chain.
-// Only the newly played card's Replace/Before effects are resolved (prerequisites gate the play,
-// on-play gains/passives apply once). Already-played cards' effects are NOT re-fired.
-//
-// `is_improvement_action` indicates whether this play originates from a "Major or Minor
-// Improvement" action (2016 Lookout p.8: "Each time you take a 'Major or Minor Improvement'
-// action to play an improvement from your hand, you also get 3 food."). Only when true does
-// the Phase 4b scan for `AfterImprovementPlayedGain` (A109 小商人) run. This excludes
-// FamilyGrowthWithRoom/ModestFamilyGrowth + GrowWithMinor (family growth action) and
-// Lessons/ExtraLessons + PlayOccupation (occupation action).
-///
-/// Dispatch the field-gain event for `player`.
-///
-/// Fires once per field-gaining event after all field tiles in that event
-/// have been placed. `DispatchContext::fields_gained_this_event` is set to
-/// `fields_gained` so listening effects can grant per-tile rewards/costs
-/// (e.g. `custom(["count", "fields_gained_this_event"])`).
-///
-/// - The `FieldGained` site always fires (any field gain: plow or card-placed
-///   field/card field).
-/// - When `is_plow` is true, the `FieldPlowed` site fires too, so
-///   plow-only triggers (`after_field_plowed`, E164) can distinguish plowing
-///   from non-plowing field gains (`after_field_gained`, D104).
-///
-/// Returns `Transition::Paused` if a listening effect requests a player
-/// decision (the generic PendingDecision channel); the engine resumes via
-/// `resolve_pending_and_resume`.
-pub fn dispatch_field_gained(
-    ctx: &mut DispatchContext<'_>,
-    player: usize,
-    fields_gained: u32,
-    is_plow: bool,
-    all_players: &[Player],
-) -> Result<Transition, String> {
-    ctx.fields_gained_this_event = fields_gained;
-    let trigger_data = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: std::collections::BTreeSet::new(),
-        site: EventKind::FieldGained,
-        event_kind: EventKind::FieldGained,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-        all_accumulated_animals_accommodated: false,
-    };
-    // All field gains (plow or card-placed) fire `after_field_gained`.
-    let mut result = resolve_phase(
-        ctx,
-        player,
-        TriggerPhase::After,
-        &trigger_data,
-        all_players,
-        false, // field-gain dispatch is not part of the post-work chain
-    )?;
-    if is_plow {
-        // Plowing also fires `after_field_plowed` for plow-only triggers.
-        let plowed_trigger = PhaseTriggerData {
-            site: EventKind::FieldPlowed,
-            event_kind: EventKind::FieldPlowed,
-            ..trigger_data
-        };
-        result = resolve_phase(
-            ctx,
-            player,
-            TriggerPhase::After,
-            &plowed_trigger,
-            all_players,
-            false,
-        )?;
-    }
-    Ok(result)
 }

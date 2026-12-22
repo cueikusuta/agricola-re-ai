@@ -158,3 +158,79 @@ fn recorded_turns_carry_only_each_actors_own_observation() {
         assert!(turn.observation.hand.len() <= turn.observation.hand_counts[turn.player]);
     }
 }
+
+#[test]
+fn automatic_resolutions_keep_their_own_verified_observations_and_events() {
+    use agricola_re_ai::cards::card_definition;
+    use agricola_re_ai::episode_data::{from_jsonl, to_jsonl};
+    use agricola_re_ai::policy::{CardChoiceDetails, GreedyPolicy};
+
+    // With seed 20 these 28 cards deal B060 to seat 0 (auto-decline)
+    // and A015 to seat 1 (auto-place a stable). Neither seat's hand should
+    // depend on additions or removals from the production preset.
+    let cards = CardSet {
+        definitions: [
+            "A110", "A116", "B098", "B114", "B126", "A085", "A119", "A098", "B102", "A121", "A118",
+            "A087", "A088", "B118", "A015", "C066", "B013", "A032", "D061", "C013", "A005", "A080",
+            "C078", "B057", "D081", "B060", "B064", "A049",
+        ]
+        .into_iter()
+        .map(|id| {
+            card_definition(id).unwrap_or_else(|| panic!("missing episode fixture card {id}"))
+        })
+        .collect(),
+    };
+    let record = record_episode(
+        config(20, 2),
+        cards,
+        EpisodeMeta::new("test", "fixture", vec!["greedy".into(); 2]),
+        &GreedyPolicy,
+        &CardChoiceDetails,
+    )
+    .unwrap();
+    let mut decoded = from_jsonl(&to_jsonl(&[record]).unwrap())
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert!(decoded.finished);
+    assert_eq!(decoded.turns.len(), decoded.events.len());
+    decoded.verify().unwrap();
+    let replay = Episode::replay(
+        decoded.config.clone(),
+        decoded.card_set.clone(),
+        &decoded.events,
+    )
+    .unwrap();
+    assert_eq!(replay.state_hash(), decoded.final_state_hash);
+
+    let mut replies = Vec::new();
+    for (i, event) in decoded.events.iter().enumerate() {
+        if event.kind == "pending_resolution" {
+            let turn = &decoded.turns[i];
+            assert_eq!(turn.before, decoded.events[i - 1].after);
+            assert_eq!(turn.observation.player_id, event.player.unwrap());
+            assert_eq!(turn.action, event.payload);
+            replies.push(i);
+        }
+    }
+    assert!(replies.len() >= 2);
+    for viewer in 0..2 {
+        let samples = decoded.training_samples(viewer).unwrap();
+        assert!(samples
+            .iter()
+            .any(|s| s.action.get("PendingResolution").is_some()));
+        for sample in samples {
+            assert_eq!(sample.observation.player_id, viewer);
+            sample.assert_public().unwrap();
+        }
+    }
+    let i = replies[0];
+    let mut different = decoded.clone();
+    different.turns[i].observation = different.turns[i - 1].observation.clone();
+    assert!(
+        different.verify().is_err(),
+        "the pre-worker observation must not replace a paused view"
+    );
+    decoded.turns.remove(i);
+    assert!(decoded.verify().is_err());
+}

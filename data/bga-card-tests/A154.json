@@ -9,11 +9,28 @@
         "grain": 1
       },
       "action": {
-        "other_player_sows": true,
+        "other_player_uses": "fishing",
         "give": true
       },
       "expected": {
         "grain_delta": -1,
+        "other_grain_delta": 1,
+        "points_delta": 1
+      }
+    },
+    {
+      "id": "A154-traveling-players",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2
+      },
+      "action": {
+        "other_player_uses": "traveling_players",
+        "give": true
+      },
+      "expected": {
+        "grain_delta": -1,
+        "other_grain_delta": 1,
         "points_delta": 1
       }
     },
@@ -24,12 +41,141 @@
         "grain": 1
       },
       "action": {
-        "other_player_sows": true,
+        "other_player_uses": "fishing",
         "give": false
       },
       "expected": {
-        "grain_delta": 0
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
       }
+    },
+    {
+      "id": "A154-no-grain",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 0
+      },
+      "action": {
+        "other_player_uses": "traveling_players"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A154-self",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "owner_uses": "fishing"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A154-other-accumulation",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_uses": "forest"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A154-food-without-accumulation",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_uses": "day_laborer"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A154-meeting-place",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_uses": "meeting_place"
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      }
+    },
+    {
+      "id": "A154-not-sow",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_sows": true
+      },
+      "expected": {
+        "grain_delta": 0,
+        "other_grain_delta": 0,
+        "points_delta": 0
+      },
+      "notes": "Sow is A132's trigger, not A154's."
+    },
+    {
+      "id": "A154-after-event-ordering",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 1
+      },
+      "action": {
+        "other_player_uses": "fishing",
+        "give": true,
+        "space_reward_collected_first": true
+      },
+      "expected": {
+        "grain_delta": -1,
+        "other_grain_delta": 1,
+        "points_delta": 1
+      },
+      "notes": "snapshot: after_event: the space's own food is collected before the gift runs."
+    },
+    {
+      "id": "A154-every-use",
+      "scope": "effect_only",
+      "setup": {
+        "grain": 2
+      },
+      "action": {
+        "other_player_uses": "fishing",
+        "give": true,
+        "uses": 2
+      },
+      "expected": {
+        "grain_delta": -2,
+        "other_grain_delta": 2,
+        "points_delta": 2
+      },
+      "notes": "frequency: every_use: each successive use grants once."
     }
   ]
 }

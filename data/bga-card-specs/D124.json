@@ -20,14 +20,26 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2797",
         "language": "ja",
-        "checked_on": "2026-11-14",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-14",
+        "note": "BGA wiki card page; anytime place 1 distinct good from supply on card to gain 1 stone (food counts as a good); commentary also mentions sheep"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Unofficial Compendium v4.1 D124 entry: at any time, place a good from your supply on this card to get 1 stone; must place different goods (food is also considered a good)"
+      },
+      {
+        "url": "https://zh.boardgamearena.com/bug?id=165015",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "BGA bug #165015 (Fixed 2026-03-04 by alexwjb): confirms placing the same good type multiple times was a bug; each good placed on Emissary must be distinct"
       }
     ]
   },
@@ -38,28 +50,7 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": [
-    {
-      "trigger": "passive",
-      "conditions": [],
-      "steps": [
-        {
-          "operation": "other",
-          "target": "owner",
-          "params": {
-            "action": "Anytime: place 1 good from supply on this card to gain 1 stone. Each good placed must be different (food counts as a good)."
-          },
-          "notes": "Effect summary from BGA wiki; formalization pending"
-        }
-      ],
-      "optional": false,
-      "frequency": "always",
-      "duration": "permanent",
-      "snapshot": "after_event",
-      "order": 0,
-      "decision_owner": "none"
-    }
-  ],
+  "effects": null,
   "post_play": {
     "destination": "played_area",
     "notes": "Occupation stays in play area"
@@ -67,17 +58,18 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: anytime exchange with uniqueness constraint on placed goods needs stateful tracking formalization",
-      "effects: 'food counts as a good' expands good types; needs engine good-type enum alignment"
+      "rules/eligible_goods_set: Official Appendix distinguishes personal supply goods (wood, clay, reed, stone, grain, vegetable, food) from farmyard animals (sheep, boar, cattle), whereas BGA wiki (?p=2797) commentary mentions sheep; direct BGA verification needed on whether animals (and stone itself) are accepted",
+      "vocabulary/V10: anytime free-action trigger window (allowed windows, consecutive execution, cancellation boundary, replay hash) is not yet finalized in engine contract",
+      "vocabulary/V07: add_to_card_storage with unique_types:true and irretrievable:true stateful tracking is a V07 proposal not yet finalized in core vocabulary/engine"
     ],
     "test_case_ids": [
       "D124-exchange-wood-for-stone",
       "D124-exchange-food-for-stone",
       "D124-uniqueness-constraint"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_by": "Primary source + BGA verification (Lane-C C2-4)",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Occupation. Anytime ability: place 1 good from supply on card to gain 1 stone. Each good type can only be placed once. Food counts as a good. Status: needs_resolution due to stateful uniqueness constraint."
+    "notes": "Confirmed via Compendium v4.1, BGA wiki (?p=2797), and BGA bug #165015 (fixed 2026-03-04): anytime place 1 good from supply on card (irretrievable, excluded from scoring) to gain 1 stone; each placed good type must be distinct; food counts as a good. Open rule question: whether BGA restricts eligible types to the 7 personal-supply goods or also permits farmyard animals as mentioned in BGA wiki commentary (Option A vs Option B in docs/rule-decisions.md). Also blocked on V10 (anytime window) and V07 (unique-type card storage). Kept effects:null fail-closed. See docs/rule-decisions.md (Lane-C C2-4)."
   }
 }

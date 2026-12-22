@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Rule semantics fully resolved via Compendium v4.1 and BGA wiki (Fishing only, 2 occupations prerequisite, before_event pre-use food lookup). Remains needs_resolution solely due to V03 expression vocabulary gap; not official Lookout verification."
   }
 }

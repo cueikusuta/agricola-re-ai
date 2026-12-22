@@ -461,7 +461,6 @@ fn detail_variants_invariants() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2, 3]],
-            clay_segments: 0,
         }, // Cells 2,3 are Empty
     };
     let validate_result = game.validate_action(&action);
@@ -714,7 +713,7 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
         let mut game =
             Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
         let p = 0;
-        give_card_exclusively(&mut game, p, card_id);
+        game.cards.hands[p].push(card_id.to_string());
         game.public.players[p].supply.food = 20;
         game.public.players[p].supply.wood = 20;
         game.public.players[p].supply.clay = 20;
@@ -731,6 +730,13 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
                 },
             },
             crate::cards::CardKind::MinorImprovement => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: card_id.to_string(),
+                },
+            },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: card_id.to_string(),
@@ -843,7 +849,13 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
         let mut game =
             Game::with_cards(Config::default(), card_set.clone()).expect("game with card set");
         let p = 0;
-        give_card_exclusively(&mut game, p, case.card);
+        // The dealt card already occupies exactly one zone; move it to the
+        // acting player's hand instead of duplicating its ID.
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != case.card);
+        }
+        game.cards.undealt.retain(|id| id != case.card);
+        game.cards.hands[p].push(case.card.to_string());
         game.public.players[p].supply.food = 20;
         game.public.players[p].supply.wood = 20;
         game.public.players[p].supply.clay = 20;
@@ -864,14 +876,16 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
                     card_id: case.card.to_string(),
                 },
             },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: case.card.to_string(),
+                },
+            },
         };
         game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
-            .unwrap_or_else(|e| {
-                panic!(
-                    "on-play card {} must be playable through the production path: {e}",
-                    case.card
-                )
-            });
+            .expect("on-play card must be playable through the production path");
         assert!(
             (case.expect)(&game.public.players[p]),
             "M2 mutation would kill this: {} (got {:?})",
@@ -879,16 +893,4 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
             game.public.players[p].supply
         );
     }
-}
-
-// ---- give_card_exclusively (PR #754 stack helper) ----
-fn give_card_exclusively(game: &mut Game, player: usize, id: &str) {
-    game.cards.undealt.retain(|card| card != id);
-    for hand in &mut game.cards.hands {
-        hand.retain(|card| card != id);
-    }
-    for owner in &mut game.public.players {
-        owner.played_cards.retain(|card| card != id);
-    }
-    game.cards.hands[player].push(id.to_owned());
 }

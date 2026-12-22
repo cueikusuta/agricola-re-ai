@@ -21,7 +21,7 @@
         "url": "https://agricola.cloudfree.jp/?p=2804",
         "language": "ja",
         "checked_on": "2026-11-20",
-        "note": "BGA wiki card page; effect: on play gain 2 wood; each improvement played, up to 2 wood in cost substituted with 1 food each"
+        "note": "BGA wiki card page; effect: on play gain 2 wood; each improvement played, up to 2 wood in cost substituted with 1 food"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
@@ -60,14 +60,7 @@
     },
     {
       "trigger": "when_buying",
-      "conditions": [
-        {
-          "predicate": "improvement_played_from_hand",
-          "params": {
-            "via_major_or_minor_action": true
-          }
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "other",
@@ -77,17 +70,18 @@
             "material_from": "wood",
             "material_to": "food",
             "scope": "improvement_cost",
-            "segment_cap": 2
+            "segment_cap": 2,
+            "food_per_purchase": 1
           }
         }
       ],
-      "optional": false,
+      "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "before_effect",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "Each improvement played from hand: up to 2 wood in its cost can be paid with 1 food each."
+      "notes": "Optional per purchase: pay one food total to replace either one or two wood."
     }
   ],
   "post_play": {
@@ -103,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Classification: stage 4 P3 (on play + constant improvement cost substitution). Uses TR-SITE, DEF. Two effects: on_play gain 2 wood; when_buying substitute up to 2 wood with food per improvement."
   }
 }

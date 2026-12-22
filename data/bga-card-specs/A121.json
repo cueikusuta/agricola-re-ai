@@ -98,11 +98,13 @@
     "test_case_ids": [
       "A121-normal",
       "A121-lessons",
+      "A121-clay-pit",
+      "A121-extra-lessons",
       "A121-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "On play and after each Lessons or Clay Pit use: 1 clay."
   }
 }

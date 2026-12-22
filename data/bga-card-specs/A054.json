@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-09",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/A054.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-18",
+        "note": "Printed Credit: maximum three occupations, five immediate food, and the non-harvest round-end debt."
       }
     ]
   },
@@ -105,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Gain 5 food on play; at the end of each non-harvest round pay 1 food or take a begging marker."
   }
 }

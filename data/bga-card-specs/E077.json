@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-19",
-    "implementation_status": "implemented",
+    "implementation_status": "not_started",
     "notes": "Each time you get reed and/or stone from an action space, gain 1 additional clay."
   }
 }

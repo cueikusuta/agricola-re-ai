@@ -47,7 +47,12 @@
           "target": "board",
           "params": {
             "kind": "place_sheep_on_future_rounds",
-            "offsets": [2, 5, 8, 10],
+            "offsets": [
+              2,
+              5,
+              8,
+              10
+            ],
             "sheep_per_round": 1
           }
         }
@@ -67,10 +72,13 @@
   "review": {
     "status": "bga_checked",
     "unresolved_fields": [],
-    "test_case_ids": ["B164-normal"],
+    "test_case_ids": [
+      "B164-normal",
+      "B164-overflow-round-14"
+    ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "On play: place sheep 1 on rounds current+2/+5/+8/+10, receive at round starts. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

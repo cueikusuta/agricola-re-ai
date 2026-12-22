@@ -150,7 +150,7 @@
 | ID | カード | 仕様の符号化 | Rust | 備考 |
 |---|---|---|---|---|
 | A025 | Bassinet | `use_first_space_of_work_phase`（語彙未登録の kind） | **実装済み**（`PassiveRule::BassinetFirstOccupied`、`src/cards/presets.rs:2291`、既定レジストリ登録） | 対象は「最初に使われた累積でないスペース・占有者 1 人・他プレイヤー」 |
-| A026 | Sleeping Corner | `ignore_occupation {space: "wish_for_children"}` | **実装済み**（`PassiveRule::SleepingCornerWishForChildren`、`src/cards/presets.rs:2299`） | 対象は `FamilyGrowthWithRoom` のみ。追加スペース側の家族増員は意図的に除外と仕様備考に明記 |
+| A026 | Sleeping Corner | `ignore_occupation {space: "wish_for_children"}` | **実装済み**（`PassiveRule::SleepingCornerWishForChildren`、`src/cards/presets.rs:2299`） | 対象は `FamilyGrowthWithRoom`（基本）と `FamilyGrowthNoRoom`（急ぎ、ラウンド12–13）の2スペース。`ModestFamilyGrowth`（追加スペース）は仕様備考のとおり除外 |
 | B151 | Little Peasant | `ignore_occupation {except_space: "meeting_place"}` | **実装済み**（`PassiveRule::IgnoreOccupationExceptMeetingPlace`、`src/cards/band_b.rs:435` の定義がレジストリ登録側） | 4 人戦のみ。注意: 同ファイル :745 に「未実装フォローアップ」扱いの重複定義があるが、そちらの関数は登録経路が無い休眠コード（U10） |
 | A028 | Forest School | `ignore_occupation {space: "lessons"}` | 未実装 | `bga_checked` だが Rust に ID が無い。Lessons を常に空き扱い |
 | C129 | Second Spouse | `use_action_space_even_if_occupied {space: "urgent_child_wish", rounds: [12,13]}` | 未実装 | `urgent_child_wish` に相当する `Space` 変種がエンジンに無い。スペース同定から未確定（U11） |

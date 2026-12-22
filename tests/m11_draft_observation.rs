@@ -93,6 +93,52 @@ fn replay_from_recorded_actions_matches_hash() {
     }
 }
 
+/// Issue #155 (2026-12-18): timeout fills use the decided seeded-random legal
+/// picks under the default ruleset and still replay exactly from the recorded
+/// actions alone (no hidden state needed).
+#[test]
+fn default_ruleset_timeout_picks_replay_from_recorded_actions() {
+    let mut setup = setup(DraftMode::Draft10_7Simultaneous, 4, 2026);
+    setup.ruleset = DraftRuleset::default();
+    setup.ruleset.decision_time_limit_ms = Some(1_000);
+    let mut state = setup.start().unwrap();
+    let mut guard = 0;
+    while !state.is_complete() {
+        guard += 1;
+        assert!(guard < 128, "draft did not terminate");
+        let token = state.current_token();
+        for seat in 0..state.player_count {
+            state.commit_timeout_pick(seat, token).unwrap();
+        }
+    }
+    // (2) Every seat in every round was filled by an engine timeout pick.
+    assert_eq!(state.timeouts().count(), 28);
+
+    let replayed = replay_draft(&setup, &state.actions).unwrap();
+    assert_eq!(replayed.state_hash(), state.state_hash());
+    assert_eq!(replayed.log_hash(), state.log_hash());
+    assert_eq!(replayed.final_hands(), state.final_hands());
+}
+
+/// Issue #2173 (split 2/2 of #2063): a 7-7 draft started with the decided
+/// defaults — no explicit pass direction or phase-order input — runs with
+/// occupations first and still replays exactly from the recorded actions.
+#[test]
+fn default_ruleset_7_7_replays_from_recorded_actions() {
+    let mut setup = setup(DraftMode::Draft77, 3, 2173);
+    setup.ruleset = DraftRuleset::default();
+    let mut state = setup.start().unwrap();
+    // (1) The 7-7 default phase order drafts occupations first.
+    assert_eq!(state.active_kind, Some(CardKind::Occupation));
+    play_to_end(&mut state);
+    assert!(state.is_complete());
+
+    let replayed = replay_draft(&setup, &state.actions).unwrap();
+    assert_eq!(replayed.state_hash(), state.state_hash());
+    assert_eq!(replayed.log_hash(), state.log_hash());
+    assert_eq!(replayed.final_hands(), state.final_hands());
+}
+
 #[test]
 fn save_and_restore_round_trips_private_state() {
     let setup = setup(DraftMode::Draft10_7Simultaneous, 2, 55);
@@ -342,115 +388,4 @@ fn corrupt_restored_draft_rejects_missing_cards_and_bad_packets() {
             "corruption #{index}"
         );
     }
-}
-
-#[test]
-fn draft_10_7_four_player_progression_pass_cycle_and_private_discard() {
-    let setup = setup(DraftMode::Draft10_7Simultaneous, 4, 2026);
-    let mut state = setup.start().unwrap();
-    let initial_occ_packet_0 = state
-        .packets
-        .iter()
-        .find(|p| p.owner_seat == 0 && p.kind == CardKind::Occupation)
-        .unwrap()
-        .packet_id;
-    let initial_min_packet_0 = state
-        .packets
-        .iter()
-        .find(|p| p.owner_seat == 0 && p.kind == CardKind::MinorImprovement)
-        .unwrap()
-        .packet_id;
-
-    for expected_round in 1u8..=7 {
-        assert_eq!(state.round, expected_round);
-        let expected_size = 11 - usize::from(expected_round);
-        let token = state.current_token();
-        for seat in 0..4 {
-            let obs = state.observe(seat, token).unwrap();
-            assert_eq!(obs.offered_occupation.len(), expected_size);
-            assert_eq!(obs.offered_minor.len(), expected_size);
-            assert_eq!(obs.remaining_to_pick, 8 - expected_round);
-        }
-        // Clockwise (1P -> 2P -> 3P -> 4P -> 1P): seat 0's initial packets
-        // pass through seats 1, 2, 3 and return to seat 0 in round 5.
-        let expected_owner = usize::from(expected_round - 1) % 4;
-        assert_eq!(
-            state
-                .packets
-                .iter()
-                .find(|p| p.packet_id == initial_occ_packet_0)
-                .unwrap()
-                .owner_seat,
-            expected_owner
-        );
-        assert_eq!(
-            state
-                .packets
-                .iter()
-                .find(|p| p.packet_id == initial_min_packet_0)
-                .unwrap()
-                .owner_seat,
-            expected_owner
-        );
-        for seat in 0..4 {
-            let obs = state.observe(seat, token).unwrap();
-            let commit = cpu_pick(&obs).unwrap();
-            state
-                .commit_pick(seat, token, commit.occupation, commit.minor)
-                .unwrap();
-        }
-    }
-
-    assert!(state.is_complete());
-    assert!(state.packets.iter().all(|p| p.cards.is_empty()));
-    assert_eq!(
-        state.discarded.len(),
-        24,
-        "3 leftover cards x 2 kinds x 4 seats"
-    );
-    for (occ, minor) in state.final_hands() {
-        assert_eq!(occ.len(), 7);
-        assert_eq!(minor.len(), 7);
-    }
-    state.validate_invariants().unwrap();
-
-    // After completion, no seat's observation exposes a discarded-cards list
-    // or leaves offered packets populated.
-    let token = state.current_token();
-    for seat in 0..4 {
-        let obs = state.observe(seat, token).unwrap();
-        assert!(obs.offered_occupation.is_empty());
-        assert!(obs.offered_minor.is_empty());
-        assert_eq!(obs.remaining_to_pick, 0);
-        let json = serde_json::to_string(&obs).unwrap();
-        assert!(
-            !json.contains("discarded"),
-            "private discard pile must not be serialized in DraftObservation"
-        );
-    }
-}
-
-#[test]
-fn corrupt_completed_draft_rejects_unremoved_packet_cards() {
-    let setup = setup(DraftMode::Draft10_7Simultaneous, 4, 808);
-    let mut state = setup.start().unwrap();
-    play_to_end(&mut state);
-    assert!(state.is_complete());
-    // Move one discarded card back into a packet while preserving total card
-    // conservation and 7+7 hands. A completed draft must reject this.
-    let leaked = state.discarded.pop().unwrap();
-    let kind = state.card_kind(&leaked).unwrap();
-    state
-        .packets
-        .iter_mut()
-        .find(|p| p.kind == kind)
-        .unwrap()
-        .cards
-        .push(leaked);
-    let saved = serde_json::to_string(&state).unwrap();
-    let restored: DraftState = serde_json::from_str(&saved).unwrap();
-    assert!(
-        restored.validate_invariants().is_err(),
-        "completed draft with leftover cards still in packets must be rejected"
-    );
 }

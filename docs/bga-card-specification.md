@@ -9,15 +9,13 @@
 - 日本語: https://agricola.cloudfree.jp/cardlist/
 - 英語（IDつき）: https://agricola.cloudfree.jp/cardlist_en/
 
-外部の画像は収録しない。仕様データ（`data/bga-card-specs/` ・ `data/bga-card-tests/`）は自作の構造化処理と短い説明・出典ポインタに限定する（`AGENTS.md` §6）。**例外として台帳 `data/bga-card-base-ledger.csv` の `card_text` 列に限り、第三者のBGA向けWikiの日本語参照文を `source_url` 付きで原文どおり転記してよい**（`AGENTS.md` §6 の台帳層の例外。転記規則は `docs/card-text-transcription.md` を正本とする）。サイト側の利用規約と取得方法に従うこと。
+外部のカード説明全文・画像は収録しない。自作の構造化処理と短い説明・出典ポインタに限定する（`AGENTS.md` §6）。サイト側の利用規約と取得方法に従うこと。
 
 ## 保存形式
 
 | 内容 | 場所 | 更新単位 |
 |---|---|---|
 | 840件の既存基本台帳 | `docs/card-catalog-ae-preliminary.csv` | 既存ID保持 |
-| 840件の基本台帳（カードID・日英名称・適格情報） | `data/bga-card-base-ledger.csv` | 行追加と出典更新 |
-| 基本台帳のカード本文 | `data/bga-card-base-ledger.csv` の `card_text` 列（末尾） | 出典ページ本文どおりに転記 |
 | 840件の公式照合台帳（別管理） | `docs/card-catalog-ae-audit.csv` | #115 |
 | BGA参照の効果仕様 | `data/bga-card-specs/<ID>.json` | 1カード/ファイル |
 | 効果テストの期待値 | `data/bga-card-tests/<ID>.json` | 1カード/ファイル |
@@ -33,9 +31,12 @@ C帯を含む各JSONの出典は `bga.references` にカード単位で記録す
 
 - `identity`: 種別・日英名称（既存CSVと同一のIDで突合）。
 - `bga`: Wiki掲載・BGA使用可能・禁止区分・基本セット・人数別適格（`unknown` 可）・言語別参照URL・確認日。
-- `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。
+- `play`: 使用アクション、コスト・前提・印刷得点。`null` は **未確認**、`[]` は **無料/前提なしが確認済み**、`0` は **0点確認済み**。これらを混同しない。`play.action` は基本台帳の `action` と検証する。`special` を、実際のプレイ可能アクションをメモしただけの理由で通常の職業/小進歩へ置き換えない。
 - `effects`: 各発動イベントの条件、原子操作の順序、選択者、発動頻度、持続期間、状態参照時点。`null` は未調査、`[]` は効果なし確認済み。
 - `post_play`: 使用後のカード移動先。手札の左隣移動など、原子効果から独立して記録。
+  **`left_neighbor_hand` は各デッキの `001`–`009`（矢印アイコンの traveling カード）だけに使う**（Lookout 公式付録）。
+  番号 `010` 以降はすべて `played_area`（所有者の前）であり、`scripts/validate_bga_card_specs.py` がこの範囲を検査して
+  `left_neighbor_hand` をエラーにする（Issue #715）。
 - `review.status`: `inventory_only` / `partial` / `bga_checked` / `needs_resolution` / `blocked`。
 - `review.implementation_status`: `not_started` / `in_progress` / `implemented` / `tested`。BGA情報照合とは別軸。
 - `review.test_case_ids`: 期待テストID。正常発動に加え非発動・境界・保存復元・秘匿・相互作用を可能な範囲で段階追加。

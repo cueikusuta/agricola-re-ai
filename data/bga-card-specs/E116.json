@@ -28,6 +28,18 @@
         "language": "en",
         "checked_on": "2026-11-24",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; confirms immediate 1 food on play and 1/1/2/2/3 wood after using an animal accumulation space with 1st/2nd/3rd/4th/5th person"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Lookout Official Appendix p.4; animal accumulation spaces definition (Sheep Market, Pig/Boar Market, Cattle Market)"
       }
     ]
   },
@@ -63,13 +75,16 @@
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_animal_accumulation",
-          "params": {}
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_animal_accumulation"
+          }
         },
         {
-          "predicate": "worker_ordinal",
+          "predicate": "worker_placement_ordinal",
           "params": {
-            "n": 1
+            "n": 1,
+            "scope": "owner"
           }
         }
       ],
@@ -89,19 +104,22 @@
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "none",
-      "notes": "1st worker using an animal accumulation space gains 1 wood."
+      "notes": "1st person of the round using an animal accumulation space gains 1 wood."
     },
     {
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_animal_accumulation",
-          "params": {}
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_animal_accumulation"
+          }
         },
         {
-          "predicate": "worker_ordinal",
+          "predicate": "worker_placement_ordinal",
           "params": {
-            "n": 2
+            "n": 2,
+            "scope": "owner"
           }
         }
       ],
@@ -121,19 +139,22 @@
       "snapshot": "after_event",
       "order": 2,
       "decision_owner": "none",
-      "notes": "2nd worker using an animal accumulation space gains 1 wood."
+      "notes": "2nd person of the round using an animal accumulation space gains 1 wood."
     },
     {
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_animal_accumulation",
-          "params": {}
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_animal_accumulation"
+          }
         },
         {
-          "predicate": "worker_ordinal",
+          "predicate": "worker_placement_ordinal",
           "params": {
-            "n": 3
+            "n": 3,
+            "scope": "owner"
           }
         }
       ],
@@ -153,19 +174,22 @@
       "snapshot": "after_event",
       "order": 3,
       "decision_owner": "none",
-      "notes": "3rd worker using an animal accumulation space gains 2 wood."
+      "notes": "3rd person of the round using an animal accumulation space gains 2 wood."
     },
     {
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_animal_accumulation",
-          "params": {}
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_animal_accumulation"
+          }
         },
         {
-          "predicate": "worker_ordinal",
+          "predicate": "worker_placement_ordinal",
           "params": {
-            "n": 4
+            "n": 4,
+            "scope": "owner"
           }
         }
       ],
@@ -185,19 +209,22 @@
       "snapshot": "after_event",
       "order": 4,
       "decision_owner": "none",
-      "notes": "4th worker using an animal accumulation space gains 2 wood."
+      "notes": "4th person of the round using an animal accumulation space gains 2 wood."
     },
     {
       "trigger": "after_worker_space",
       "conditions": [
         {
-          "predicate": "space_is_animal_accumulation",
-          "params": {}
+          "predicate": "worker_space_used",
+          "params": {
+            "space": "any_animal_accumulation"
+          }
         },
         {
-          "predicate": "worker_ordinal",
+          "predicate": "worker_placement_ordinal",
           "params": {
-            "n": 5
+            "n": 5,
+            "scope": "owner"
           }
         }
       ],
@@ -217,7 +244,7 @@
       "snapshot": "after_event",
       "order": 5,
       "decision_owner": "none",
-      "notes": "5th worker using an animal accumulation space gains 3 wood."
+      "notes": "5th person of the round using an animal accumulation space gains 3 wood."
     }
   ],
   "post_play": {
@@ -226,20 +253,21 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects[1-5].conditions: predicates 'space_is_animal_accumulation' and 'worker_ordinal' are custom; engine must identify sheep/boar/cattle accumulation spaces and track worker placement order per round",
-      "effects[1-5].frequency: 'every_use' means each time the nth worker uses an animal space; ordinal resets each round",
-      "effects[0].trigger: 'on_play' immediate food gain confirmed"
+      "effects[1-5].conditions: V02 predicate 'worker_placement_ordinal' (1st-5th person placed by owner in the current round) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine",
+      "effects[1-5].conditions: V03 space category selector 'any_animal_accumulation' (sheep_market, boar_market, cattle_market) is proposed in docs/bga-card-effect-vocabulary.md but not yet registered/implemented in the core engine"
     ],
     "test_case_ids": [
       "E116-on-play-food",
       "E116-first-worker-wood",
+      "E116-second-worker-wood",
       "E116-third-worker-two-wood",
+      "E116-fourth-worker-two-wood",
       "E116-fifth-worker-three-wood",
       "E116-non-animal-space-no-wood"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-24",
-    "implementation_status": "implemented",
-    "notes": "On play: gain 1 food. Workers 1-5 using animal accumulation spaces (Sheep/Boar/Cattle) gain 1/1/2/2/3 wood respectively. Ordinal is per-round worker placement order. Classified as Stage 4 (P1) in classification doc."
+    "checked_on": "2026-12-14",
+    "implementation_status": "not_started",
+    "notes": "Semantics resolved (Compendium v4.1 + Lookout Official Appendix p.4 + BGA wiki): on play immediately gain 1 food; each time after the owner uses an animal accumulation space (sheep_market, boar_market, cattle_market) with their 1st/2nd/3rd/4th/5th person of the round, gain 1/1/2/2/3 wood (ordinal resets each round). Remains needs_resolution solely due to V02 (worker_placement_ordinal) and V03 (any_animal_accumulation) vocabulary/engine gaps."
   }
 }

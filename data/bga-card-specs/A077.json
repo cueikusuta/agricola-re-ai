@@ -103,12 +103,13 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A077-normal",
+      "A077-owner-uses",
       "A077-other-player",
       "A077-not-triggered"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Gain 1 clay on play; each Pig Market use by any player gives 2 clay."
   }
 }

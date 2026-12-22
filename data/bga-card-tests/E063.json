@@ -10,17 +10,19 @@
       },
       "action": {
         "play": "E063",
-        "free_bake": true
+        "bake_bread": true
       },
       "expected": {
         "food_delta": 6,
         "grain_delta": -1
-      }
+      },
+      "notes": "Playing E063 grants an optional immediate Bake Bread action using its 1 grain -> 6 food slot."
     },
     {
       "id": "E063-normal-bake",
       "scope": "effect_only",
       "setup": {
+        "this_card": "in_play",
         "grain": 1
       },
       "action": {
@@ -29,7 +31,26 @@
       "expected": {
         "food_delta": 6,
         "grain_delta": -1
-      }
+      },
+      "notes": "During a normal Bake Bread action, E063 converts 1 grain into 6 food."
+    },
+    {
+      "id": "E063-cap-one-grain-per-action",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "grain": 2,
+        "other_baking_improvements": []
+      },
+      "action": {
+        "bake_bread_with_e063": 2
+      },
+      "expected": {
+        "max_grain_converted_by_e063": 1,
+        "food_delta": 6,
+        "grain_delta": -1
+      },
+      "notes": "E063 converts at most 1 grain per Bake Bread action; additional grain requires another baking improvement."
     }
   ]
 }

@@ -85,7 +85,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rooms and renovation no longer need reed. Requires 3 grain fields to play (grain_field_count n=3, same threshold vocabulary as A026)."
   }
 }

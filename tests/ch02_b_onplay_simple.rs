@@ -10,7 +10,8 @@ use agricola_re_ai::card_events::dispatch_play;
 use agricola_re_ai::cards::{
     apply_on_play_effects, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
 };
-use agricola_re_ai::model::{neighbors, Animal, Game, Good, Pasture, Player};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{neighbors, Animal, Config, Game, Good, Pasture, Player, Space};
 use agricola_re_ai::registry::build_default_registry;
 
 fn new_set(defs: Vec<CardDefinition>) -> CardSet {
@@ -62,6 +63,7 @@ fn dispatch_card(
             .unwrap_or_else(|e| panic!("pay {id} cost: {e}"));
     }
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.to_vec(), vec![]],
         ..Default::default()
     };
@@ -507,58 +509,81 @@ fn b005_8_occupations_grants_nothing() {
 
 // ---------------- B008 露店 (Market Stall) ----------------
 
+fn b008_game(players: usize) -> Game {
+    let set = agricola_re_ai::cards::card_set_for_game(players, true);
+    let mut hands = vec![Vec::new(); players];
+    hands[0].push("B008".to_owned());
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut choices = set
+            .definitions
+            .iter()
+            .filter(|def| def.kind == kind && def.id != "B008");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                6
+            } else {
+                7
+            };
+            hand.extend(choices.by_ref().take(count).map(|def| def.id.clone()));
+        }
+    }
+    let config = Config {
+        players,
+        seed: 23,
+        ..Config::default()
+    };
+    Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap()
+}
+
+fn play_b008(game: &mut Game) -> Result<(), String> {
+    assert_eq!(game.public.active_player, 0);
+    game.apply(Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "B008".to_owned(),
+        },
+    })
+}
+
 #[test]
 fn b008_normal_exchange_grain_for_vegetable() {
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B008".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![(Good::Grain, 1)],
-        points: 0,
-        effects: vec![CardEffect::OnPlayExchangeGain {
-            give: Good::Grain,
-            give_amount: 1,
-            receive: Good::Vegetable,
-            receive_amount: 1,
-        }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
-    let mut player = Player::new(0, 0);
-    player.supply.grain = 2; // 1 for cost, 1 for exchange
-                             // Pay the card cost first (apply_on_play_effects doesn't pay costs)
-    player.supply.pay(Good::Grain, 1).unwrap();
-    apply_on_play_effects(&set, &mut player, "B008").expect("apply B008");
-    assert_eq!(
-        player.supply.grain, 0,
-        "1 grain paid for cost, 1 for exchange -> 0 left"
-    );
-    assert_eq!(player.supply.vegetable, 1, "received 1 vegetable");
+    for players in 2..=4 {
+        for reserve in 0..=1 {
+            let mut game = b008_game(players);
+            game.public.players[0].supply.grain = reserve;
+            game.apply(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+            for space in [Space::DayLaborer, Space::Forest, Space::ReedBank]
+                .into_iter()
+                .take(players - 1)
+            {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+            assert_eq!(game.public.players[0].supply.grain, reserve + 1);
+            play_b008(&mut game).unwrap();
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.grain, reserve);
+            assert_eq!(player.supply.vegetable, 1);
+            assert!(!player.played_cards.iter().any(|id| id == "B008"));
+            assert!(!game.cards.hands[0].iter().any(|id| id == "B008"));
+            assert!(game.cards.hands[1].iter().any(|id| id == "B008"));
+        }
+    }
 }
 
 #[test]
 fn b008_not_triggered_when_no_grain() {
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B008".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![(Good::Grain, 1)],
-        points: 0,
-        effects: vec![CardEffect::OnPlayExchangeGain {
-            give: Good::Grain,
-            give_amount: 1,
-            receive: Good::Vegetable,
-            receive_amount: 1,
-        }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
-    let mut player = Player::new(0, 0);
-    player.supply.grain = 1; // Only enough for cost
-                             // Pay the card cost first (apply_on_play_effects doesn't pay costs)
-    player.supply.pay(Good::Grain, 1).unwrap();
-    apply_on_play_effects(&set, &mut player, "B008").expect("apply B008");
-    // Exchange doesn't fire (no grain left after paying cost)
-    assert_eq!(player.supply.grain, 0, "grain paid for cost");
-    assert_eq!(player.supply.vegetable, 0, "no exchange -> no vegetable");
+    let mut game = b008_game(2);
+    let before = game.save_json().unwrap();
+    assert!(play_b008(&mut game).is_err());
+    assert_eq!(game.save_json().unwrap(), before);
 }
 
 // ---------------- B009 むち (Beating Rod) ----------------
@@ -740,6 +765,7 @@ fn pass_left_zone_transition_and_card_points() {
 
     // Need a proper CardState with two hands to test left-neighbor transfer
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![hand.clone(), vec![]], // player 0 hand, player 1 hand
         ..Default::default()
     };
@@ -812,6 +838,7 @@ fn pass_left_with_nonzero_points_subtraction() {
     let player = Player::new(0, 0);
     // Card NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![], vec![]],
         ..Default::default()
     };
@@ -868,19 +895,23 @@ fn pass_left_with_nonzero_points_subtraction() {
 fn pass_left_requires_two_players() {
     // Test that pass-left is a no-op in 1-player games (P2-4 guard).
     // The card should stay in the owner's played area.
-    let set = new_set(vec![CardDefinition {
-        use_limit: None,
-        id: "B003".to_owned(),
-        kind: CardKind::MinorImprovement,
-        cost: vec![],
-        points: 0,
-        effects: vec![CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost: 2 }],
-        post_play: PostPlayDestination::LeftNeighborHand,
-    }]);
+    let set = new_set(vec![
+        CardDefinition {
+            use_limit: None,
+            id: "B003".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost: 2 }],
+            post_play: PostPlayDestination::LeftNeighborHand,
+        },
+        occ_def("test_occ"),
+    ]);
     let mut player = Player::new(0, 0);
     player.supply.food = 0; // Force pass branch
                             // B003 NOT in hand - already in played_cards
     let mut cards = agricola_re_ai::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec!["test_occ".to_owned()]], // Only 1 hand, B003 not in it
         ..Default::default()
     };
@@ -919,7 +950,11 @@ fn pass_left_requires_two_players() {
         "B003 should stay in played area in 1-player game"
     );
     // No left neighbor hand exists, so no transfer
-    assert_eq!(cards.hands.len(), 1, "only 1 hand in 1-player game");
+    assert_eq!(
+        cards.hands,
+        vec![vec!["test_occ".to_owned()]],
+        "the lone player's hand must not change without a left neighbor"
+    );
 
     agricola_re_ai::card_zones::validate_card_partition(&set, &cards, &players)
         .expect("card partition must remain valid");
@@ -927,36 +962,17 @@ fn pass_left_requires_two_players() {
 
 // ---------------- P1-1: pass-left via the engine's production card-play path ----------------
 
-/// Build a valid game whose deck satisfies `CardSet::validate` (7 minor
-/// improvements and 7 occupations per player) and whose hands satisfy
-/// `from_hands` (7 + 7 cards per seat).
+/// Build a valid 2-player game whose deck satisfies `CardSet::validate` (7 of
+/// each kind per player) and whose hands satisfy `from_hands` (7 occupations
+/// + 7 minor improvements per seat).
 ///
-/// `pass_left_id` is a MinorImprovement in player 0's hand. `post_play`
-/// selects the encoding under test and `players` the seat count.
+/// `pass_left_id` is a MinorImprovement with `post_play = LeftNeighborHand`
+/// placed in player 0's hand.
 fn build_pass_left_game(pass_left_id: &str, points: i32, effects: Vec<CardEffect>) -> Game {
-    build_pass_left_game_with(
-        pass_left_id,
-        points,
-        effects,
-        PostPlayDestination::LeftNeighborHand,
-        2,
-    )
-}
-
-fn build_pass_left_game_with(
-    pass_left_id: &str,
-    points: i32,
-    effects: Vec<CardEffect>,
-    post_play: PostPlayDestination,
-    players: usize,
-) -> Game {
     use agricola_re_ai::model::{Config, Game};
 
-    assert!(players >= 2, "pass-left tests need at least two seats");
-    let dummy_mi: Vec<String> = (0..players * 7 - 1)
-        .map(|i| format!("dummy_mi_{i}"))
-        .collect();
-    let dummy_oc: Vec<String> = (0..players * 7).map(|i| format!("dummy_oc_{i}")).collect();
+    let dummy_mi: Vec<String> = (0..13).map(|i| format!("dummy_mi_{i}")).collect();
+    let dummy_oc: Vec<String> = (0..14).map(|i| format!("dummy_oc_{i}")).collect();
 
     let mut mi_defs: Vec<CardDefinition> = vec![CardDefinition {
         use_limit: None,
@@ -965,7 +981,7 @@ fn build_pass_left_game_with(
         cost: vec![],
         points,
         effects,
-        post_play,
+        post_play: PostPlayDestination::LeftNeighborHand,
     }];
     mi_defs.extend(dummy_mi.iter().map(|id| CardDefinition {
         use_limit: None,
@@ -994,37 +1010,18 @@ fn build_pass_left_game_with(
         definitions: mi_defs.into_iter().chain(oc_defs).collect(),
     };
 
-    let mut hands: Vec<Vec<String>> = Vec::with_capacity(players);
-    hands.push(
-        std::iter::once(pass_left_id.to_owned())
-            .chain(dummy_mi[0..6].iter().cloned())
-            .chain(dummy_oc[0..7].iter().cloned())
-            .collect(),
-    );
-    for p in 1..players {
-        let mi_start = 6 + (p - 1) * 7;
-        hands.push(
-            dummy_mi[mi_start..mi_start + 7]
-                .iter()
-                .cloned()
-                .chain(dummy_oc[p * 7..p * 7 + 7].iter().cloned())
-                .collect(),
-        );
-    }
+    let hand0: Vec<String> = std::iter::once(pass_left_id.to_owned())
+        .chain(dummy_mi[0..6].iter().cloned())
+        .chain(dummy_oc[0..7].iter().cloned())
+        .collect();
+    let hand1: Vec<String> = dummy_mi[6..13]
+        .iter()
+        .cloned()
+        .chain(dummy_oc[7..14].iter().cloned())
+        .collect();
 
-    // Fix the start seat so the pass-left test is deterministic (the drawn
-    // start player depends on the seed and makes `MeetingPlace` unavailable to
-    // seat 0 in some games).
-    Game::with_cards_and_hands_with_start_player(
-        Config {
-            players,
-            ..Config::default()
-        },
-        set,
-        hands,
-        0,
-    )
-    .expect("game with hands builds")
+    Game::with_cards_and_hands(Config::default(), set, vec![hand0, hand1])
+        .expect("game with hands builds")
 }
 
 /// Exercises `dispatch_play`'s post-play block through the engine production
@@ -1122,49 +1119,94 @@ fn pass_left_via_engine_nonzero_points_balance() {
     game.validate().expect("game state must remain valid");
 }
 
-/// Direction regression: in a 4-player game the left neighbour is the seat
-/// that plays immediately before the owner in turn order (seat 3 for seat 0),
-/// not the next seat. Covers both encodings of the pass-left destination so
-/// the `post_play` field and the `PostPlayPassLeft` effect cannot drift apart
-/// again (they did: the field path used `(player + 1) % players`).
 #[test]
-fn pass_left_engine_direction_matches_draft_in_four_players() {
-    use agricola_re_ai::engine::{Action, Detail};
-    use agricola_re_ai::model::Space;
+fn pass_left_both_encodings_preserve_scores_in_three_and_four_player_games() {
+    const CARD: &str = "TEST_PASS_LEFT";
+    for players in 3..=4 {
+        for owner in 0..players {
+            for printed_points in [-2, 2] {
+                // Also test a definition with both markers: no double transfer or deduction.
+                for (structured, legacy) in [(true, false), (false, true), (true, true)] {
+                    let mut traveler = minor_def(CARD);
+                    traveler.points = printed_points;
+                    traveler
+                        .effects
+                        .push(CardEffect::OnPlayGainPerRemainingRound {
+                            good: Good::Wood,
+                            amount: 0,
+                            bonus_points: 1,
+                        });
+                    if structured {
+                        traveler.post_play = PostPlayDestination::LeftNeighborHand;
+                    }
+                    if legacy {
+                        traveler.effects.push(CardEffect::PostPlayPassLeft);
+                    }
+                    let mut definitions = vec![traveler];
+                    let mut hands = vec![vec![]; players];
+                    for (seat, hand) in hands.iter_mut().enumerate() {
+                        if seat == owner {
+                            hand.push(CARD.to_owned());
+                        }
+                        for n in 0..(7 - usize::from(seat == owner)) {
+                            let id = format!("minor_{seat}_{n}");
+                            definitions.push(minor_def(&id));
+                            hand.push(id);
+                        }
+                        for n in 0..7 {
+                            let id = format!("occupation_{seat}_{n}");
+                            definitions.push(occ_def(&id));
+                            hand.push(id);
+                        }
+                    }
+                    let mut game = Game::with_cards_and_hands_with_start_player(
+                        Config {
+                            players,
+                            ..Config::default()
+                        },
+                        new_set(definitions),
+                        hands,
+                        owner,
+                    )
+                    .unwrap();
+                    assert_eq!(game.public.round, 1);
+                    assert_eq!(game.public.active_player, owner);
+                    game.apply(Action {
+                        space: Space::MeetingPlace,
+                        detail: Detail::PlayMinor {
+                            card_id: CARD.to_owned(),
+                        },
+                    })
+                    .unwrap();
 
-    let encodings = [
-        (PostPlayDestination::LeftNeighborHand, vec![]),
-        (
-            PostPlayDestination::PlayedArea,
-            vec![CardEffect::PostPlayPassLeft],
-        ),
-    ];
-    for (post_play, effects) in encodings {
-        let mut game = build_pass_left_game_with("PASS_LEFT", 0, effects, post_play, 4);
-        game.start_round().expect("start round 1");
-
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "PASS_LEFT".to_owned(),
-            },
-        })
-        .expect("playing pass-left card via MeetingPlace succeeds");
-
-        assert!(
-            !game.public.players[0]
-                .played_cards
-                .contains(&"PASS_LEFT".to_string()),
-            "card must leave player 0's played area (encoding {post_play:?})"
-        );
-        assert!(
-            game.cards.hands[3].contains(&"PASS_LEFT".to_string()),
-            "seat 0 must pass left to seat 3 in a 4-player game (encoding {post_play:?})"
-        );
-        assert!(
-            !game.cards.hands[1].contains(&"PASS_LEFT".to_string()),
-            "seat 1 is the right neighbour and must not receive the card (encoding {post_play:?})"
-        );
-        game.validate().expect("game state must remain valid");
+                    // Compare with ordinary next-seat arithmetic, not the transfer helper.
+                    let left = (owner + 1) % players;
+                    assert_eq!(game.public.active_player, left);
+                    for (seat, player) in game.public.players.iter().enumerate() {
+                        assert_eq!(
+                            game.cards.hands[seat]
+                                .iter()
+                                .filter(|id| id.as_str() == CARD)
+                                .count(),
+                            usize::from(seat == left)
+                        );
+                        assert!(!player.played_cards.iter().any(|card| card == CARD));
+                        let score = agricola_re_ai::score::score(player);
+                        assert_eq!(
+                            score.categories["cards"], 0,
+                            "printed points for seat {seat}"
+                        );
+                        assert_eq!(
+                            score.categories["bonus_points"],
+                            if seat == owner { 13 } else { 0 },
+                            "the earned on-play bonus belongs only to seat {owner}"
+                        );
+                    }
+                    game.validate().unwrap();
+                    let save = game.save_json().unwrap();
+                    assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
+                }
+            }
+        }
     }
 }

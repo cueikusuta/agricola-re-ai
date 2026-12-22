@@ -14,9 +14,64 @@
       "expected": {
         "play_legal": true,
         "cost_paid": [],
-        "printed_points": "unknown"
+        "printed_points": 0
       },
-      "notes": "Verify occupation can be played for free with no prerequisites."
+      "notes": "Verify occupation can be played for free with no prerequisites and 0 printed points."
+    },
+    {
+      "id": "E144-build-buy-with-mode",
+      "scope": "effect_only",
+      "setup": {
+        "owner_has_E144": true,
+        "buyer_builds": "Joinery via the Major Improvement space purchase path (Detail::BuyWithMode, the UI purchase shape)"
+      },
+      "action": {
+        "another_player_built_converter": true
+      },
+      "expected": {
+        "gain_per_build": {
+          "wood": 1,
+          "reed": 1
+        },
+        "trigger_sites": "every major improvement build path including BuyWithMode/BuyDetailed, the HouseRedevelopment bonus build, offered purchases and counter-paid builds (regression for the trigger gap fixed in the PR #954 split)"
+      },
+      "notes": "The printed trigger fires on every BUILD of a converting card, not only on the Detail::Buy purchase shape."
+    },
+    {
+      "id": "E144-build-qualifying-set",
+      "scope": "effect_only",
+      "setup": {
+        "qualifying_cards_defined_on_main": [
+          "A034",
+          "A108",
+          "A138",
+          "B053",
+          "B109",
+          "C055",
+          "C139",
+          "D046",
+          "D108",
+          "E153"
+        ],
+        "excluded": "C054 (store stall: its exchange is neither a play nor a build of a converting card; PR #953 exclusion kept)"
+      },
+      "action": {
+        "scan_effect_shapes": "building_resources_converted_to_food_by_card for each qualifying card"
+      },
+      "expected": {
+        "A034": ["wood"],
+        "A108": ["wood"],
+        "A138": ["wood"],
+        "B053": ["wood", "stone"],
+        "B109": ["wood"],
+        "C055": ["wood", "clay", "stone"],
+        "C139": ["reed"],
+        "D046": ["reed"],
+        "D108": ["stone"],
+        "E153": ["stone"],
+        "gain_per_trigger": "the building resource just converted plus 1 reed"
+      },
+      "notes": "Covers the converter-shape scan matrix. Multi-resource plays (C055/B053) still auto-grant the first resource; owner choice per BGA Bug #168281 is tracked in the split Issue."
     }
   ]
 }

@@ -3,7 +3,7 @@
 //! - A016 踏み粘土 (Rammed Clay): on play gain 1 clay; clay may substitute for
 //!   wood when building fences (unlimited per action, mixed wood+clay allowed).
 //! - D117 木の専門家 (Wood Expert): on play gain 2 wood; up to 2 wood in an
-//!   improvement's cost may be paid with 1 food each.
+//!   improvement's cost may be replaced by a single food.
 
 use agricola_re_ai::cards::{
     affordable as card_affordable, verified_band_a_cards, verified_band_d_cards,
@@ -109,7 +109,6 @@ fn a016_on_play_gains_clay_and_substitutes_clay_for_all_fences() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -150,7 +149,6 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![2]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -170,7 +168,6 @@ fn a016_allows_mixed_wood_and_clay_and_respects_free_fence_wood() {
         space: Space::Fencing,
         detail: Detail::Fence {
             pastures: vec![vec![3]],
-            clay_segments: 0,
         },
     })
     .unwrap();
@@ -210,7 +207,6 @@ fn a016_rejects_fencing_when_combined_wood_and_clay_are_insufficient() {
             space: Space::Fencing,
             detail: Detail::Fence {
                 pastures: vec![vec![2]],
-                clay_segments: 0,
             },
         })
         .is_err());
@@ -255,7 +251,7 @@ fn d117_on_play_gains_wood_and_substitutes_up_to_two_wood_on_minor_improvements(
     assert_eq!(game.public.players[0].supply.wood, 2);
     assert_eq!(game.public.players[0].supply.food, 5);
 
-    // D117-substitute-wood-cost: with wood=0, food=5, a 2-wood minor costs 2 food.
+    // D117-substitute-wood-cost: with wood=0, food=5, a 2-wood minor costs 1 food.
     game.public.players[0].supply.wood = 0;
     game.apply(Action {
         space: Space::DayLaborer,
@@ -270,17 +266,17 @@ fn d117_on_play_gains_wood_and_substitutes_up_to_two_wood_on_minor_improvements(
     })
     .unwrap();
     assert_eq!(game.public.players[0].supply.wood, 0);
-    assert_eq!(game.public.players[0].supply.food, 3);
+    assert_eq!(game.public.players[0].supply.food, 4);
 
     // D117-substitute-cap-2: a 4-wood minor cannot be paid with only 1 wood + 10 food
     // because D117 caps substitution at 2 wood per improvement.
     game.public.players[0].supply.wood = 1;
     game.public.players[0].supply.food = 10;
-    assert!(!card_affordable(&minor_4w, &game.public.players[0], 0, 0));
+    assert!(!card_affordable(&minor_4w, &game.public.players[0], 0));
 
-    // With 2 wood + 10 food, it IS affordable and pays 2 wood + 2 food.
+    // With 2 wood + 10 food, it IS affordable and pays 2 wood + 1 food.
     game.public.players[0].supply.wood = 2;
-    assert!(card_affordable(&minor_4w, &game.public.players[0], 0, 0));
+    assert!(card_affordable(&minor_4w, &game.public.players[0], 0));
     game.apply(Action {
         space: Space::Forest,
         detail: Detail::None,
@@ -295,7 +291,7 @@ fn d117_on_play_gains_wood_and_substitutes_up_to_two_wood_on_minor_improvements(
     })
     .unwrap();
     assert_eq!(game.public.players[0].supply.wood, 0);
-    assert_eq!(game.public.players[0].supply.food, 8);
+    assert_eq!(game.public.players[0].supply.food, 9);
     game.validate().unwrap();
 }
 
@@ -323,20 +319,15 @@ fn d117_does_not_double_spend_food_and_applies_to_major_improvements() {
     })
     .unwrap();
 
-    // Primary food cost (1) + 2 substituted wood requires 3 food total, not 2.
+    // Printed food (1) plus the entire substitution (1) requires two food.
     game.public.players[0].supply.wood = 0;
+    game.public.players[0].supply.food = 1;
+    assert!(!card_affordable(&minor_2w_1f, &game.public.players[0], 0));
     game.public.players[0].supply.food = 2;
-    assert!(!card_affordable(
-        &minor_2w_1f,
-        &game.public.players[0],
-        0,
-        0
-    ));
-    game.public.players[0].supply.food = 3;
-    assert!(card_affordable(&minor_2w_1f, &game.public.players[0], 0, 0));
+    assert!(card_affordable(&minor_2w_1f, &game.public.players[0], 0));
 
-    // Major improvement: Joinery costs 2 wood + 2 stone. With wood=0, stone=2, food=3,
-    // D117 substitutes 2 wood with 2 food and leaves food=1, stone=0.
+    // Major improvement: Joinery costs 2 wood + 2 stone. With wood=0, stone=2, food=2,
+    // D117 substitutes 2 wood with 1 food and leaves food=1, stone=0.
     game.public.players[0].supply.stone = 2;
     game.apply(Action {
         space: Space::DayLaborer,
@@ -359,6 +350,128 @@ fn d117_does_not_double_spend_food_and_applies_to_major_improvements() {
         .improvements
         .contains(&Improvement::Joinery));
     game.validate().unwrap();
+}
+
+#[test]
+fn d117_explicit_purchase_can_preserve_wood_or_decline_the_discount() {
+    use agricola_re_ai::model::{CostSubstitutionEntry, CostSubstitutionPlan};
+
+    let d117 = find_card(verified_band_d_cards(), "D117");
+    let minor = CardDefinition {
+        id: "TEST_D117_TWO_WOOD".to_owned(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Wood, 2)],
+        points: 0,
+        effects: vec![],
+        use_limit: None,
+        post_play: PostPlayDestination::PlayedArea,
+    };
+    let mut game = game_with_extra_cards(201, vec![d117, minor]);
+    ensure_in_hand(&mut game, 0, "D117");
+    ensure_in_hand(&mut game, 0, "TEST_D117_TWO_WOOD");
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D117".to_owned(),
+        },
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    game.public.players[0].supply.food = 1;
+
+    for (wood_replaced, food_paid) in [(0, 0), (1, 1), (2, 1)] {
+        let mut branch = game.clone();
+        let plan = if wood_replaced == 0 {
+            CostSubstitutionPlan::default()
+        } else {
+            CostSubstitutionPlan::new(vec![CostSubstitutionEntry {
+                material_from: Good::Wood,
+                material_to: Good::Food,
+                amount: wood_replaced,
+            }])
+        };
+        branch
+            .apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::WithCostSubstitution {
+                    detail: Box::new(Detail::PlayMinor {
+                        card_id: "TEST_D117_TWO_WOOD".to_owned(),
+                    }),
+                    plan,
+                },
+            })
+            .unwrap();
+        let owner = &branch.public.players[0];
+        assert_eq!(owner.supply.wood, wood_replaced);
+        assert_eq!(owner.supply.food, 1 - food_paid);
+    }
+}
+
+#[test]
+fn d117_d095_can_replace_two_wood_and_one_stone_without_double_charging() {
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+
+    let d117 = find_card(verified_band_d_cards(), "D117");
+    let d095 = agricola_re_ai::cards::card_definition("D095").expect("registered D095");
+    let mut game = game_with_extra_cards(201, vec![d117, d095]);
+    for id in ["D117", "D095"] {
+        ensure_in_hand(&mut game, 0, id);
+    }
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "D117".to_owned(),
+        },
+    })
+    .unwrap();
+    for space in [Space::DayLaborer, Space::MeetingPlace, Space::Forest] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!((game.public.round, game.public.active_player), (2, 0));
+    game.public.players[0].supply.wood = 0;
+    game.public.players[0].supply.stone = 1;
+    game.public.players[0].supply.food = 3;
+    let Transition::Paused(pending) = game
+        .apply_with_decisions(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "D095".to_owned(),
+            },
+        })
+        .unwrap()
+    else {
+        panic!("payable D095 purchase");
+    };
+    let PendingKind::SiteManagerPurchase { options } = pending.kind else {
+        panic!("D095 payment options");
+    };
+    let option_index = options
+        .iter()
+        .position(|option| {
+            option.improvement == Improvement::Joinery
+                && option.cost == [(Good::Food, 2), (Good::Stone, 1)].into_iter().collect()
+        })
+        .expect("one extra food covers two wood, the other covers one stone");
+    game.resolve_pending_and_resume(PendingResolution::SiteManagerPurchase {
+        option_index,
+        baking: vec![],
+    })
+    .unwrap();
+    let owner = &game.public.players[0];
+    assert_eq!(owner.supply.food, 0);
+    assert_eq!(owner.supply.stone, 0);
+    assert_eq!(owner.supply.wood, 0);
+    assert!(owner.improvements.contains(&Improvement::Joinery));
 }
 
 #[test]
@@ -399,14 +512,14 @@ fn occupation_cost_substitution_scope_and_serialization_compatibility() {
     };
     let mut player = Player::new(0, 0);
     player.supply.wood = 1;
-    assert!(!card_affordable(&dummy_occ, &player, 0, 1));
+    assert!(!card_affordable(&dummy_occ, &player, 1));
     player.cost_substitutions.push(CostSubstitutionRule {
         scope: CostSubstitutionScope::OccupationCost,
         material_from: Good::Food,
         material_to: Good::Wood,
         max_per_action: None,
     });
-    assert!(card_affordable(&dummy_occ, &player, 0, 1));
+    assert!(card_affordable(&dummy_occ, &player, 1));
     let _ = occ_sub_card;
 }
 

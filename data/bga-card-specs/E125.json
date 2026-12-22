@@ -20,7 +20,7 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2628",
         "language": "ja",
-        "checked_on": "2026-11-14",
+        "checked_on": "2026-12-14",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
@@ -32,8 +32,20 @@
       {
         "url": "https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1",
         "language": "en",
-        "checked_on": "2026-12-03",
+        "checked_on": "2026-12-14",
         "note": "Agricola (Revised Edition) Unofficial Compendium v4.1; English card text and rulings"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Rules PDF (personal supply people, work phase, returning home phase)"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-14",
+        "note": "Official 2016 Revised Edition Appendix PDF (section 5 building resources definition)"
       }
     ]
   },
@@ -65,11 +77,13 @@
       "decision_owner": "owner"
     },
     {
-      "trigger": "round_end",
+      "trigger": "after_work_phase",
       "conditions": [
         {
           "predicate": "all_persons_placed",
-          "params": {}
+          "params": {
+            "played_this_round": true
+          }
         }
       ],
       "steps": [
@@ -77,18 +91,19 @@
           "operation": "grant_action",
           "target": "owner",
           "params": {
-            "action": "place_person",
-            "from_stock": 1
+            "action": "place_person_from_supply",
+            "amount": 1,
+            "temporary_for_round": true
           }
         }
       ],
-      "optional": false,
-      "frequency": "once_per_round",
+      "optional": true,
+      "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
       "order": 1,
       "decision_owner": "owner",
-      "notes": "After all persons placed this round, may place 1 person from stock"
+      "notes": "Only in the round this card is played: after all players have placed all their people (end of work phase, before returning home), may place 1 person from personal supply onto an unoccupied action space for this round"
     }
   ],
   "post_play": {
@@ -97,15 +112,17 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 全プレイヤーの人物配置完了後（労働フェイズ末尾）に一般ストックから1人物を追加配置する操作（after_all_workers_placed_extra_worker）が語彙・エンジンに未定義"
+      "effects.1: 語彙・基盤不足 — プレイしたラウンド限りの労働フェイズ末尾（全プレイヤーの人物配置完了後・帰宅フェイズ前）に個人ストックから一時的な人物1人を配置し帰宅時にストックへ戻す操作（V05/V09 相当の temporary supply worker 配置）と複数プレイヤー同時発火時の解決順が語彙・エンジンに未定義"
     ],
     "test_case_ids": [
       "E125-normal",
-      "E125-extra-person"
+      "E125-extra-person",
+      "E125-not-next-round",
+      "E125-no-person-in-supply"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時に任意の建築資材1を獲得。各ラウンドで全プレイヤーが全人物を配置し終えた後、一般ストックから追加の人物1人を配置できる。残課題は語彙・基盤不足のみ。"
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2628 / 公式ルール・付録）: プレイ時に好きな建築資材1（木・レンガ・葦・石）を即時獲得。さらにこのカードを出したラウンド限り、全プレイヤーの全人物配置完了後（労働フェイズ終了時・帰宅フェイズ前）に任意で個人ストックの人物1人を配置できる（ストック残0＝5人家族済みの場合は不可。既存specの毎ラウンド・強制・round_end誤記を修正）。残課題は語彙・エンジン基盤不足（一時ストック人物配置・プレイラウンド限定遅延発火・同時発火順）のみ。"
   }
 }

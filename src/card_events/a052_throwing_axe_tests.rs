@@ -246,6 +246,7 @@ fn run_dispatcher_path(
     round: u8,
 ) -> Result<Player, String> {
     let mut cards = crate::cards::CardState {
+        discarded: Default::default(),
         hands: vec![vec![card_id.to_string()]],
         undealt: vec![],
     };
@@ -463,6 +464,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         player: &mut players[0],
         card_accumulations: &mut card_accumulations,
         cards: &mut crate::cards::CardState {
+            discarded: Default::default(),
             hands: vec![vec![]],
             undealt: vec![],
         },
@@ -486,7 +488,6 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
-        fields_gained_this_event: 0,
     };
     let trigger = PhaseTriggerData {
         space: None,
@@ -499,6 +500,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         revealed_round_cards: vec![],
         c066_take_food_instead: false,
         sow_detail: None,
+        worker_gain: None,
         all_accumulated_animals_accommodated: false,
     };
     resolve_phase(
