@@ -3666,6 +3666,307 @@ mod verified_band_c_tests {
         );
     }
 
+    // ------------------------------------------------------------------
+    // C024 小麦畑のベッド (Bed in the Grain Field), Issue #2200. The main
+    // scenario inherits the setup of the old PR #1147 test
+    // `c024_bed_in_the_grain_field_prereq_and_next_harvest_only_family_growth`:
+    // a sown grain field satisfies the prerequisite, a third room tile
+    // gives the newborn space, and `Game::harvest` runs the round-4 (then
+    // a second) harvest directly.
+    // ------------------------------------------------------------------
+
+    /// Round-1 game (full game card set) with seven occupations and seven
+    /// minor improvements per seat and C024 dealt only into seat 0's hand
+    /// (mirrors the `c105_test_hands` fixture above).
+    fn c024_game(seed: u64) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("C024").is_some(), "C024 must be defined");
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); 2];
+        hands[0].push("C024".to_owned());
+        let mut occupations = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .map(|card| card.id.clone());
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C024")
+            .map(|card| card.id.clone());
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take_occ = if seat == 0 { 6 } else { 7 };
+            for _ in 0..take_occ {
+                hand.push(occupations.next().expect("enough occupations"));
+            }
+            for _ in 0..7 {
+                hand.push(minors.next().expect("enough minors"));
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C024 test game setup is valid")
+    }
+
+    fn c024_breeding_plan() -> crate::breeding::BreedingPlan {
+        crate::breeding::BreedingPlan {
+            births: Vec::new(),
+            before_birth: None,
+            e090_plows: 0,
+        }
+    }
+
+    /// Run `Game::harvest` with default (decline-all-optional) plans.
+    fn c024_run_harvest(game: &mut crate::model::Game) {
+        let feeding = vec![crate::harvest::FeedingPlan::default(); 2];
+        let breeding = vec![c024_breeding_plan(); 2];
+        game.harvest(&feeding, &breeding)
+            .expect("C024 harvest succeeds");
+        assert!(game.pending.is_none(), "C024 harvest must not pause");
+    }
+
+    /// Play C024 from seat 0's hand through the Meeting Place.
+    fn c024_play(game: &mut crate::model::Game) {
+        use crate::engine::{Action, Detail};
+
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C024".to_owned(),
+            },
+        })
+        .expect("C024 plays with 1 grain field");
+        assert!(
+            game.public.players[0].c024_next_harvest_family_growth,
+            "playing C024 arms the one-shot next-harvest growth"
+        );
+        assert_eq!(
+            game.public.players[0].family, 2,
+            "no growth happens at play time"
+        );
+    }
+
+    #[test]
+    fn c024_definition_matches_spec_fields() {
+        let def = set().definition("C024").expect("C024 must be defined");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert!(def.cost.is_empty(), "C024 has no printed cost");
+        assert_eq!(def.points, 0, "C024 has 0 printed points");
+        assert!(def.use_limit.is_none());
+        assert_eq!(
+            def.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(
+            def.effects.contains(&CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumCropFields {
+                    crop: Crop::Grain,
+                    number: 1,
+                },
+            }),
+            "C024 prerequisite is 1 grain field"
+        );
+        assert!(
+            def.effects
+                .contains(&CardEffect::NextHarvestFamilyGrowthWithRoom),
+            "C024 arms the next-harvest family growth"
+        );
+    }
+
+    /// Inherited from old PR #1147: the grain-field prerequisite gates
+    /// play; with a newborn's room the first harvest grows the family
+    /// exactly once (the newborn eats in that harvest), and a later
+    /// harvest does not grow again.
+    #[test]
+    fn c024_bed_in_the_grain_field_prereq_and_next_harvest_only_family_growth() {
+        // Prerequisite: 1 grain field.
+        let band_set = set();
+        let def = band_set.definition("C024").unwrap();
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&band_set, def, &p, 1, 0),
+            "C024 cannot be played without a grain field"
+        );
+        p.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        assert!(
+            can_play(&band_set, def, &p, 1, 0),
+            "C024 can be played with 1 grain field"
+        );
+
+        // Room for a newborn: a third room tile (3 rooms, 2 family).
+        let mut game = c024_game(602);
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[0].farm[2].tile = Tile::Room;
+        c024_play(&mut game);
+
+        // First harvest: growth at harvest start, before fields/feeding —
+        // 2 adults (4 food) + 1 newborn (1 food) = 5 food owed.
+        game.public.round = 4;
+        for player in &mut game.public.players {
+            player.supply.set(Good::Food, 10);
+        }
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 3, "the next harvest grows the family by 1");
+        assert_eq!(owner.newborns, 1, "the C024 child is this harvest's newborn");
+        assert_eq!(owner.supply.get(Good::Food), 5);
+        assert_eq!(
+            owner.supply.get(Good::Grain),
+            1,
+            "the grain field still yields in the same field phase"
+        );
+        assert!(
+            !owner.c024_next_harvest_family_growth,
+            "the one-shot flag is consumed at the first harvest"
+        );
+
+        // Second harvest (a fourth room is available): no second growth.
+        game.public.players[0].farm[3].tile = Tile::Room;
+        game.public.players[0].newborns = 0;
+        game.public.players[0].supply.set(Good::Food, 10);
+        game.public.players[1].supply.set(Good::Food, 10);
+        game.public.round = 7;
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 3, "C024 must not trigger again");
+        assert_eq!(owner.newborns, 0);
+        assert_eq!(owner.supply.get(Good::Food), 4, "3 adults owe 6 food");
+    }
+
+    /// No room for the newborn at the next harvest: no growth, and the
+    /// flag is still consumed (building a room later does not defer the
+    /// effect to a following harvest).
+    #[test]
+    fn c024_no_room_at_next_harvest_consumes_without_growth_or_deferral() {
+        let mut game = c024_game(603);
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        // Default farm: 2 rooms for a family of 2 — no newborn space.
+        c024_play(&mut game);
+
+        game.public.round = 4;
+        for player in &mut game.public.players {
+            player.supply.set(Good::Food, 10);
+        }
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 2, "no room, no growth");
+        assert_eq!(owner.supply.get(Good::Food), 6, "2 adults owe 4 food");
+        assert!(
+            !owner.c024_next_harvest_family_growth,
+            "the flag is consumed even without a room"
+        );
+
+        // A third room before the following harvest must not resurrect it.
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.set(Good::Food, 10);
+        game.public.players[1].supply.set(Good::Food, 10);
+        game.public.round = 7;
+        c024_run_harvest(&mut game);
+        assert_eq!(
+            game.public.players[0].family, 2,
+            "consumed C024 never defers to a later harvest"
+        );
+    }
+
+    /// C024 played during round 14's work phase triggers at round 14's
+    /// harvest start (the next harvest on or after the play round).
+    #[test]
+    fn c024_played_in_round_14_triggers_at_that_rounds_harvest() {
+        let mut game = c024_game(604);
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[0].farm[2].tile = Tile::Room;
+        while game.public.round < 14 {
+            game.start_round().expect("advance to round 14");
+        }
+        game.public.active_player = 0;
+        c024_play(&mut game);
+
+        for player in &mut game.public.players {
+            player.supply.set(Good::Food, 10);
+        }
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 3, "round-14 play grows at round-14 harvest");
+        assert_eq!(owner.supply.get(Good::Food), 5);
+        assert!(!owner.c024_next_harvest_family_growth);
+    }
+
+    /// C108 overlap (decided for Issue #2200): a C108-skipped harvest is
+    /// skipped entirely for the owner, so C024 does not grow there; its
+    /// flag is consumed at that harvest start (no deferral), while C108's
+    /// own skip consumption is unchanged.
+    #[test]
+    fn c024_under_c108_skipped_harvest_is_consumed_without_growth() {
+        let mut game = c024_game(605);
+        game.public.players[0].farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        game.public.players[0].farm[2].tile = Tile::Room;
+        c024_play(&mut game);
+        // C108's on-play arming without spending a second action; the
+        // C108 play path itself is covered by its own tests.
+        game.public.players[0].c108_next_harvest_skip.arm();
+
+        game.public.round = 4;
+        for player in &mut game.public.players {
+            player.supply.set(Good::Food, 10);
+        }
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 2, "a skipped harvest grows no newborn");
+        assert_eq!(
+            owner.supply.get(Good::Food),
+            10,
+            "C108 still skips the owner's feeding phase"
+        );
+        assert!(
+            !owner.c024_next_harvest_family_growth,
+            "C024 is consumed at the skipped harvest start"
+        );
+        assert!(
+            !owner.c108_next_harvest_skip.armed,
+            "C108's skip is consumed as before"
+        );
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            6,
+            "the other player's harvest resolves normally"
+        );
+
+        // The following harvest is not skipped, but C024 does not defer:
+        // a room is available, yet the family does not grow.
+        for player in &mut game.public.players {
+            player.supply.set(Good::Food, 10);
+        }
+        game.public.round = 7;
+        c024_run_harvest(&mut game);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.family, 2, "consumed C024 never defers past C108");
+        assert_eq!(owner.supply.get(Good::Food), 6);
+    }
+
     /// C073 海藻肥料: dispatch one Sow through the shared after-sow
     /// dispatcher at `round` and return the owner.
     fn c073_after_sow(

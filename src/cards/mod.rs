@@ -2787,6 +2787,18 @@ pub enum CardEffect {
         /// over `round_min`/`round_max` when present.
         allowed_rounds: Option<Vec<u8>>,
     },
+    /// C024 小麦畑のベッド (Bed in the Grain Field): on play, arm a one-shot
+    /// flag on the owner; at the start of the next harvest the flag is
+    /// consumed (regardless of room) and the family grows by one newborn
+    /// only when the house has space for a newborn. The arming resolves on
+    /// `EventKind::CardPlayed` like [`CardEffect::SkipNextHarvest`]; the
+    /// harvest-start consumption/growth itself runs plan-driven at the top
+    /// of `Game::harvest_fields` (before the field phase, so the newborn
+    /// eats in that harvest's feeding phase), mirroring how C108's armed
+    /// flag is read by the harvest route. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    NextHarvestFamilyGrowthWithRoom,
 }
 
 impl CardEffect {
@@ -3396,6 +3408,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::PostPlayPassLeft => {
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
+            }
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth so
+            // legacy on-play projections agree with the dispatcher handler;
+            // the harvest route consumes it at the next harvest start.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
             }
             // E138: the species choice is queued by the engine's post-work
             // AfterCardPlay scan (the play executor cannot pause); this
