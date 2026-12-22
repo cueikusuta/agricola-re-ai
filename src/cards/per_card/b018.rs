@@ -52,8 +52,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        can_play, prerequisites_met, verified_basic_card_set, CardEffect, CardKind,
-        CardRequirement, RoundSpaceTargets,
+        can_play, card_set_for_game, prerequisites_met, CardEffect, CardKind, CardRequirement,
+        RoundSpaceTargets,
     };
     use crate::engine::{place_auto_fields, Action, Detail};
     use crate::model::{Config, Game, Good, RoundSpacePayload, Space, Tile};
@@ -61,7 +61,7 @@ mod tests {
     /// Seat 0 holds B018; the remaining minors/occupations fill the two hands
     /// (the a019_handplow_tests harness shape).
     fn b018_game(seed: u64) -> Game {
-        let set = verified_basic_card_set(2).expect("two-player base set");
+        let set = card_set_for_game(2, true);
         assert!(
             set.definition("B018").is_some(),
             "B018 joins the pool through the per-card collection"
@@ -107,7 +107,7 @@ mod tests {
         for hand in &game.cards.hands {
             in_hand.extend(hand.iter().cloned());
         }
-        let mut picked: Vec<String> = game
+        let picked: Vec<String> = game
             .cards
             .undealt
             .iter()
@@ -261,7 +261,7 @@ mod tests {
     /// 職業2 is satisfied by construction here.
     #[test]
     fn b018_building_material_prerequisite_follows_the_d022_reading() {
-        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        let mut set = card_set_for_game(2, true);
         for id in ["OCC1", "OCC2"] {
             set.definitions.push(crate::cards::CardDefinition {
                 use_limit: None,
