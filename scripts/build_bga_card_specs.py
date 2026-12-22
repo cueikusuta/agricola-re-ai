@@ -1700,11 +1700,13 @@ CARDS = {
     },
     "C072": {
         "post": "played_area",
+        # Keep generated status aligned with the implemented Rust definition.
+        "implementation_status": "tested",
         "effects": [
             effect("on_play", [special("run_field_phase", only_owner=True)], order=0),
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
-        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action.",
+        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action. The immediate field phase is the phase itself (harvest-field card effects, crop yields, field stones and card fields; never feeding/breeding or harvest plan steps); improvement candidates are computed after the yields, a decline is refused while a candidate exists, and no candidate resolves without pausing (engine scope contract, Issue #2199).",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
                  {"grain_delta": 2, "field_phase_run": True,

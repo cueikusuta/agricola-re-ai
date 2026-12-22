@@ -638,6 +638,11 @@ pub fn dispatch_play_with_accumulations<'a>(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    // No public board accumulations or card stacks on this legacy path:
+    // the C072 immediate field phase reads empty accumulations and skips
+    // the D126 stack take (production callers use the `_and_space` entry).
+    let accumulations = BTreeMap::new();
+    let mut card_stacks = crate::card_stack::CardStackRegistry::new();
     dispatch_play_with_accumulations_and_space(
         card_set,
         player,
@@ -656,6 +661,8 @@ pub fn dispatch_play_with_accumulations<'a>(
         pending,
         is_improvement_action,
         None,
+        &accumulations,
+        &mut card_stacks,
     )
 }
 
@@ -682,6 +689,13 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
     played_on_space: Option<Space>,
+    // Public board accumulations (read-only) and card stacks (mutable),
+    // threaded for C072's immediate field phase: harvest-field rules such
+    // as A104 count the wood piles, and the D126 stack take draws from the
+    // registry. Production callers pass the real public state; the legacy
+    // `dispatch_play_with_accumulations` wrapper passes empty ones.
+    accumulations: &BTreeMap<Space, u32>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<(), String> {
     let placements = used_spaces.into();
     let used_spaces = placements.spaces;
@@ -777,6 +791,80 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     }
                 }
             }
+        }
+    }
+    // C072 収穫祭計画 (Harvest Festival Planning): on play, immediately run
+    // the owner's field phase, then grant a "Major or Minor Improvement"
+    // action. The play executor cannot pause its Before phase (Issue #268
+    // R2-P0-2), so — like B109 above — this dedicated scan runs the field
+    // phase and stamps the decision into `pending` directly; the engine's
+    // post-work pause chain (`ChainStep::AfterWorker`) then owns the
+    // resume, exactly as for A095's grant. The generic Before scan stays
+    // dormant for this variant (see `effect_condition_holds`).
+    if pending.is_none()
+        && card_set.definition(new_card_id).is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement)
+        })
+    {
+        // Field-phase card effects first (they count the standing fields),
+        // into a throwaway pending slot: harvest-field effects never pause
+        // here, mirroring `harvest_fields` discarding that dispatch's
+        // Transition.
+        let mut field_pending = None;
+        dispatch_harvest_field_with_accumulations(
+            card_set,
+            player,
+            cards,
+            players,
+            card_accumulations,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            &mut field_pending,
+        )?;
+        // Then the crops themselves (plus field stones, card fields and
+        // the D126/E072 inline hooks).
+        crate::harvest::yield_field_phase_for_player(
+            &mut players[player],
+            player,
+            card_set,
+            Some(card_stacks),
+        )?;
+        // Candidates are computed AFTER the field phase, so a major or
+        // minor the yielded crops can pay for is offered. The printed
+        // action is mandatory: with candidates the owner cannot decline,
+        // and with none the effect resolves without pausing (A023/A095
+        // precedent).
+        let options = super::worker::major_or_minor_improvement_options(
+            card_set,
+            &players[player],
+            &cards.hands[player],
+            improvement_market,
+            round,
+        );
+        if !options.is_empty() {
+            // The granting space is informational on this decision kind:
+            // the play's own space when the caller knows it, else the
+            // canonical Major-or-Minor action space.
+            let trigger_space = played_on_space.unwrap_or(Space::MajorImprovement);
+            *pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                    source_card: new_card_id.to_string(),
+                    options,
+                    trigger_space,
+                    declinable: false,
+                },
+                String::new(),
+                serde_json::json!({ "card": new_card_id, "space": trigger_space }),
+            ));
         }
     }
     // start_player and card_uses_game are only needed for AfterWorkerSpace

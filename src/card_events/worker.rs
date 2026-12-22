@@ -2268,6 +2268,76 @@ pub(super) fn handle_after_worker_space_bake_bread(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Candidate list for one granted "Major or Minor Improvement" action:
+/// market majors the owner can pay for right now (discounts included, in
+/// market order) followed by hand minors whose cost and prerequisites the
+/// owner satisfies at grant time (in hand order). A hand minor whose
+/// on-play effect asks for a choice (`OnPlayChoiceGain`) is never offered
+/// because the granted action has no channel for its option index.
+/// Shared by the A095 after-worker grant and C072's play-time grant
+/// (Issue #2199) so both offers narrow candidates identically; the caller
+/// computes the list at grant time (for C072: after its field phase).
+pub(super) fn major_or_minor_improvement_options(
+    card_set: &CardSet,
+    player: &Player,
+    hand: &[String],
+    improvement_market: &[crate::model::Improvement],
+    round: u8,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
+    // Majors: market entries the owner can pay for right now (engine
+    // affordability, discounts included). `Improvement::id()` is the stable
+    // identifier the resolution re-resolves against, so a shrinking market
+    // never shifts the choice to another improvement.
+    for improvement in improvement_market.iter().copied() {
+        if !crate::engine::affordable(player, improvement) {
+            continue;
+        }
+        let cost: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
+            .into_iter()
+            .collect();
+        options.push(crate::pending::MajorOrMinorOption::Major {
+            improvement_id: improvement.id().to_string(),
+            cost,
+        });
+    }
+    // Minors: hand cards whose cost AND prerequisites the owner satisfies at
+    // the moment the action is granted (a granted action is still a normal
+    // action, so it cannot play a card the player could not play).
+    for card_id in hand {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        // A minor whose on-play effect asks for a choice (C007 `OnPlayChoiceGain`)
+        // needs an option index the granted action has no channel for, so it is
+        // not offered: the action would otherwise play it and silently skip the
+        // printed gain.
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(card_set, card, player, round, 0) {
+            continue;
+        }
+        // `card_costs` reports `None` only when the aggregated cost overflows;
+        // such a card is not payable and is not offered.
+        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        options.push(crate::pending::MajorOrMinorOption::Minor {
+            card_id: card_id.clone(),
+            cost,
+        });
+    }
+    options
+}
+
 // A095 釣り師 (Angler): after the owner uses the Fishing space, if that space
 // held AT MOST `max_food` food in its PRE-placement snapshot, grant one
 // "Major or Minor Improvement" action.
@@ -2308,58 +2378,13 @@ pub(super) fn handle_after_worker_accumulation_at_most_grant_improvement_action(
         return Ok(EffectResult::Resolved);
     }
 
-    let player = &*ctx.player;
-    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
-    // Majors: market entries the owner can pay for right now (engine
-    // affordability, discounts included). `Improvement::id()` is the stable
-    // identifier the resolution re-resolves against, so a shrinking market
-    // never shifts the choice to another improvement.
-    for improvement in ctx.improvement_market.iter().copied() {
-        if !crate::engine::affordable(player, improvement) {
-            continue;
-        }
-        let cost: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
-            .into_iter()
-            .collect();
-        options.push(crate::pending::MajorOrMinorOption::Major {
-            improvement_id: improvement.id().to_string(),
-            cost,
-        });
-    }
-    // Minors: hand cards whose cost AND prerequisites the owner satisfies at
-    // the moment the action is granted (a granted action is still a normal
-    // action, so it cannot play a card the player could not play).
-    for card_id in &ctx.cards.hands[ctx.card_owner] {
-        let Some(card) = ctx.card_set.definition(card_id) else {
-            continue;
-        };
-        if card.kind != crate::cards::CardKind::MinorImprovement {
-            continue;
-        }
-        // A minor whose on-play effect asks for a choice (C007 `OnPlayChoiceGain`)
-        // needs an option index the granted action has no channel for, so it is
-        // not offered: the action would otherwise play it and silently skip the
-        // printed gain.
-        if card
-            .effects
-            .iter()
-            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
-        {
-            continue;
-        }
-        if !crate::cards::can_play(ctx.card_set, card, player, ctx.round, 0) {
-            continue;
-        }
-        // `card_costs` reports `None` only when the aggregated cost overflows;
-        // such a card is not payable and is not offered.
-        let Some(cost) = crate::cards::card_costs(card, player, 0, None) else {
-            continue;
-        };
-        options.push(crate::pending::MajorOrMinorOption::Minor {
-            card_id: card_id.clone(),
-            cost,
-        });
-    }
+    let options = major_or_minor_improvement_options(
+        ctx.card_set,
+        ctx.player,
+        &ctx.cards.hands[ctx.card_owner],
+        ctx.improvement_market,
+        ctx.round,
+    );
     if options.is_empty() {
         // Nothing legal to play: the mandatory action has no candidate, so the
         // effect resolves instead of forcing a decision nobody can satisfy.

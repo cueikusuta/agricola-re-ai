@@ -928,6 +928,26 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             })],
         ),
+        // C072 収穫祭計画 (Harvest Festival Planning): minor improvement
+        // costing 1 food, prerequisite 2 occupations, 0 printed points. On
+        // play, immediately run the field phase of a harvest for the
+        // owner's farm only, then gain a "Major or Minor Improvement"
+        // action. Executed by `dispatch_play`'s dedicated scan (the field
+        // phase first, then the pausing grant with candidates computed
+        // after the yields); spec data/bga-card-specs/C072.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3017 (cross-checked against the English
+        // list).
+        card(
+            "C072",
+            minor,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement,
+            ],
+        ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
         // the owner's own supply holds at most 5 wood, gain 1 food (BGA wiki
