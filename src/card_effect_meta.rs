@@ -329,15 +329,17 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterFieldGainedOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_field_gained_optional_exchange")
         }
-        CardEffect::AfterSowVegetableGainPerVegField { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_vegetable_gain_per_veg_field")
-        }
+        CardEffect::AfterSowVegetableGainPerVegField { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_sow_vegetable_gain_per_veg_field",
+        ),
         CardEffect::AfterFieldGainedOnce { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_field_gained_once")
         }
-        CardEffect::AfterFieldGainedGainAnimalPerField { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_field_gained_gain_animal_per_field")
-        }
+        CardEffect::AfterFieldGainedGainAnimalPerField { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_field_gained_gain_animal_per_field",
+        ),
         CardEffect::AfterSowGainPerStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_sow_gain_per_stable")
         }
