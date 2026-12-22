@@ -253,8 +253,17 @@ mod tests {
         (game, [inert[0].clone(), inert[1].clone()])
     }
 
-    /// Equips seat `seat` for baking: one grain and a fireplace.
+    /// Equips seat `seat` for baking: one grain and a fireplace. A major
+    /// improvement lives in exactly one place (the market starts with
+    /// `Improvement::ALL`, `Game::validate` rejects duplicates), so the
+    /// fireplace is moved off the market onto the player's table.
     fn equip_baker(game: &mut Game, seat: usize) {
+        let market = &mut game.public.improvement_market;
+        let pos = market
+            .iter()
+            .position(|imp| *imp == Improvement::Fireplace2)
+            .expect("Fireplace2 starts in the improvement market");
+        market.remove(pos);
         let player = &mut game.public.players[seat];
         player.improvements.push(Improvement::Fireplace2);
         player.supply.set(Good::Grain, 1);
@@ -374,11 +383,8 @@ mod tests {
     #[test]
     fn b025_does_not_offer_when_the_owner_cannot_bake() {
         let (mut game, inert) = game_with_b025(true);
-        {
-            let owner = &mut game.public.players[0];
-            owner.improvements.push(Improvement::Fireplace2);
-            owner.supply.set(Good::Grain, 0);
-        }
+        equip_baker(&mut game, 0);
+        game.public.players[0].supply.set(Good::Grain, 0);
 
         let tr = game
             .apply_with_decisions(play_occupation(&inert[0]))
