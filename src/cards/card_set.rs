@@ -587,6 +587,7 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
