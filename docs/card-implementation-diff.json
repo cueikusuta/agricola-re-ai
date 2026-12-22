@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 566,
-    "default_registry_cards": 555,
-    "code_definitions": 568,
+    "code_cards": 568,
+    "default_registry_cards": 557,
+    "code_definitions": 570,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 535,
+    "cards_with_findings": 537,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 522,
+    "cards_with_informational_findings_only": 524,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 514,
+      "preliminary-says-unimplemented": 516,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -103,6 +103,7 @@
       "A070",
       "A071",
       "A072",
+      "A073",
       "A074",
       "A076",
       "A077",
@@ -280,6 +281,7 @@
       "C007",
       "C008",
       "C009",
+      "C010",
       "C011",
       "C012",
       "C013",
@@ -4779,6 +4781,61 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/a072.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A073",
+      "name_ja": "農業用肥料",
+      "name_en": "Agricultural Fertilizers",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a073"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a073.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -16636,6 +16693,71 @@
       "implemented": true,
       "files": [
         "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C010",
+      "name_ja": "二段ベッド",
+      "name_en": "Bunk Beds",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumMajorImprovements"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c010"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c010.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -33363,12 +33485,14 @@
       "per_card_a070",
       "per_card_a071",
       "per_card_a072",
+      "per_card_a073",
       "per_card_a074",
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
       "per_card_b044",
       "per_card_b046",
+      "per_card_c010",
       "per_card_d009",
       "per_card_d036",
       "scoring",

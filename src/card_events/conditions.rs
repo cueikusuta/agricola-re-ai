@@ -456,6 +456,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
@@ -955,6 +956,13 @@ fn worker_condition_holds(
         CardEffect::GrantActionAfterSpace { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // A073 農業用肥料: fires on every own worker placement; the
+        // farmyard-conversion threshold itself is judged inside the
+        // handler from the pre-action snapshot (missing snapshot fails
+        // closed there, the B015 guard).
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
         }
         // E015 釘入れかご: only the owner's OWN use of a printed wood
         // accumulation space opens the offer. The after-worker scan only

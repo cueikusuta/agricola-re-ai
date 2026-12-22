@@ -2699,6 +2699,98 @@ pub(super) fn handle_grant_action_after_space(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// A073 農業用肥料 (Agricultural Fertilizers): each time ONE of the owner's
+// own worker actions converts at least `min_spaces` previously-unused
+// farmyard spaces into used ones, grant one additional Sow action (ledger
+// card_text: 「アクション1回で未使用の農場スペース2以上を使用済みにするたびに、
+// 追加で「種をまく」アクションを得る。」; spec
+// `farmyard_unused_became_used` n>=2, `grant_action sow`,
+// `frequency: every_use`, data/bga-card-specs/A073.json). One qualifying
+// action grants exactly ONE Sow action — never one per converted space.
+//
+// The conversion count is the per-action farm diff against the pre-action
+// snapshot (`PhaseTriggerData::previous_player`, the A068/E140 pattern): a
+// cell is unused while it holds neither a tile nor a stable, and used once
+// either appears — the same used/unused boundary the engine already applies
+// to A040 陶工の中庭's clay collection (`engine::take_clay_from_cells` runs
+// at plow / fence / room-build / stable-on-empty sites), so plowing,
+// fencing and building all feed the same predicate. A dispatch path
+// without the snapshot fails closed (B015 guard) instead of guessing zero.
+//
+// The granted sow is offered only when it is currently performable (an
+// empty plowed field plus a crop in supply, the E115 `can_perform` gate);
+// taking the offered action stays the owner's choice as with every granted
+// action, so the decision carries `optional: true` and the one-shot
+// headless path resolves without pausing (E115/B016 precedent) even though
+// the grant itself is automatic (spec `optional: false` gates the grant,
+// `decision_owner: none` — not the use of the offered action).
+pub(super) fn handle_a073_sow_grant_if_farmyard_spaces_converted(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_spaces: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    // Without the pre-action snapshot the per-action conversion count is
+    // unknowable; resolve with no grant rather than guessing (B015 guard).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let converted = previous
+        .farm
+        .iter()
+        .zip(ctx.player.farm.iter())
+        .filter(|(before, after)| farmyard_unused(before) && !farmyard_unused(after))
+        .count() as u32;
+    if converted < min_spaces {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // E115 gate: the granted Sow is only performable with an empty plowed
+    // field and a crop in supply.
+    let can_sow_now = ctx.player.farm.iter().any(|cell| {
+        matches!(
+            cell.tile,
+            crate::model::Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        )
+    }) && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0);
+    if !can_sow_now || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: card_id.to_string(),
+        action: crate::turn_flow_ops::GrantedActionKind::Sow,
+        trigger_space: space,
+        optional: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "action": "sow",
+            "converted": converted,
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// Whether a farmyard cell is UNUSED in the A073/A040 sense: no tile (room,
+// field or pasture) and no stable standing on it.
+fn farmyard_unused(cell: &crate::model::Cell) -> bool {
+    matches!(cell.tile, crate::model::Tile::Empty) && !cell.stable
+}
+
 // E015 釘入れかご (Nail Basket): after the owner uses one of the printed
 // wood accumulation spaces (Forest / Copse / Grove), they may place 1 stone
 // from supply onto that space (for the next player to take) and take a
