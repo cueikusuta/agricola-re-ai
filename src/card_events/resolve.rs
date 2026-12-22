@@ -375,6 +375,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. }
         | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::AfterFenceBuildStable { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
@@ -2259,6 +2260,12 @@ fn resolve_build_and_card_hooks(
         }
         CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. } => EffectResult::Resolved,
+        // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): the owner's
+        // minor play is settled by `dispatch_play`'s after-play scan and the
+        // owner's major build by
+        // `engine::grant_after_improvement_printed_cost_gain`, so the phase
+        // scan resolves as a no-op (never a second grant).
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => EffectResult::Resolved,
         CardEffect::AfterImprovementGain { good, amount, .. } => {
             if trigger_data.site == EventKind::ClayConstruction
                 && trigger_data.improvement.is_some()
