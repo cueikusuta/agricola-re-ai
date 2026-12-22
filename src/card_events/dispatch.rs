@@ -1221,7 +1221,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             // decision is only meaningful when the owner can actually bake,
             // and declining stays the printed "may" via
             // `PendingResolution::BakeBread { confirmed: false }`.
-            if pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
                 'b025_scan: for id in &played[..owned] {
                     let Some(card) = card_set.definition(id) else {
                         continue;
@@ -1237,7 +1237,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                             check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
                             let trigger_space =
                                 played_on_space.unwrap_or(crate::model::Space::Lessons);
-                            *pending = Some(PendingDecision::new(
+                            *ctx.pending = Some(PendingDecision::new(
                                 0,
                                 player,
                                 crate::pending::PendingKind::BakeBread {
