@@ -357,6 +357,11 @@ impl CardSet {
                             food_rounds_1_4,
                             food_round_5_plus,
                         } => (*food_rounds_1_4).max(*food_round_5_plus),
+                        // D079: the printed unit is one good per counted
+                        // field/vegetable, so the dynamic total is
+                        // state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
                         // supply goods, but reports the same fixed amount).
@@ -453,7 +458,13 @@ impl CardSet {
                             all_player_end_game_bonus_points(*rule).max(0) as u32
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
-                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        // The fee REPLACES the drawn occupation's own play
+                        // cost (A003 ペーパーナイフ prints 「職業コストを払わず
+                        // に出せる」 = fee 0), so it is not a grant amount:
+                        // the bounded quantity is the one drawn occupation.
+                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
+                            (*food_cost).max(1)
+                        }
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -754,7 +765,8 @@ impl CardSet {
                             | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
                             | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
                             | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
-                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. } => {
+                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. }
+                            | CardEffect::RoundEndGainFromVegetables { rounds: filter } => {
                                 filter.validate().is_err()
                             }
                             _ => false,
