@@ -1278,6 +1278,16 @@ fn prerequisites_met_in_context(
             // attribute the current action space, so it defers here like
             // `MinimumPlayers`/`MaximumPlayers` do (documented on the
             // variant).
+            // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a
+            // combined wood/clay/reed/stone stock count, not a per-good
+            // minimum. Judged at play time, before the printed cost is paid.
+            CardRequirement::MinimumBuildingMaterials(min) => {
+                crate::predicate_expr::BUILDING_RESOURCES
+                    .iter()
+                    .map(|&good| player.supply.get(good))
+                    .sum::<u32>()
+                    >= u32::from(*min)
+            }
             CardRequirement::PlayViaMajorImprovementOnly => true,
         }
     })

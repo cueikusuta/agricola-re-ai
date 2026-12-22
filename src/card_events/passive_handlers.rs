@@ -213,6 +213,16 @@ pub(super) fn handle_prerequisite(
         // a granted "Major or Minor Improvement" action is still an
         // improvement action, so it stays playable (the same unattributable
         // reading B059 食料箱 documents for `played_on_space = None`).
+        // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a combined
+        // wood/clay/reed/stone stock count. Judged at play time, before the
+        // printed cost is paid.
+        crate::cards::CardRequirement::MinimumBuildingMaterials(min) => {
+            crate::predicate_expr::BUILDING_RESOURCES
+                .iter()
+                .map(|&good| p.supply.get(good))
+                .sum::<u32>()
+                >= u32::from(*min)
+        }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),
