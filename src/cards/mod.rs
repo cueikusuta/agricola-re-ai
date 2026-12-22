@@ -2853,6 +2853,34 @@ pub enum CardEffect {
     RoundEndGainFromVegetables {
         rounds: RoundFilter,
     },
+    /// D080 レンガハンマー (Brick Hammer): each time the OWNER plays a minor
+    /// improvement or builds a major improvement whose PRINTED cost contains
+    /// at least `cost_min_amount` of `cost_good` (printed: 2 clay), the owner
+    /// gains `amount` of `good` (printed: 1 stone) after that improvement
+    /// resolved. The judgment uses the printed cost only — the card text names
+    /// the cost the improvement is DEFINED with, never what the owner actually
+    /// paid (docs/rule-decisions.md, D080; the same printed-cost reading as
+    /// `improvement_matches(cost_includes_good, cost_min_amount)` in
+    /// `src/predicate_expr.rs`). Opponents' builds never fire it and nothing is
+    /// optional.
+    ///
+    /// Wiring: minor plays are scanned by `dispatch_play`'s after-play scan
+    /// (`src/card_events/dispatch.rs`), major builds by
+    /// `crate::engine::grant_after_improvement_printed_cost_gain` at every site
+    /// that adds an improvement to a player (the `buy_improvement` funnel and
+    /// the granted/free builds that bypass it). Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    AfterImprovementGainIfPrintedCost {
+        /// Good the owner gains (printed: stone).
+        good: Good,
+        /// Amount gained (printed: 1).
+        amount: u32,
+        /// Good that must appear in the built improvement's printed cost.
+        cost_good: Good,
+        /// Minimum printed amount of the cost good (printed: 2).
+        cost_min_amount: u32,
+    },
     /// B146 イリュージョニスト (Illusionist): after each use of a
     /// building-resource accumulation space
     /// ([`building_resource_accumulation_spaces`]), the owner may discard one
@@ -3601,6 +3629,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // path; its accept/decline offer is Issue #2700), so the legacy
             // on-play projection intentionally applies nothing here.
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
+            // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
+            // on-play effect. The owner's own plays are settled by
+            // `dispatch_play`'s after-play scan and the owner's major builds by
+            // `engine::grant_after_improvement_printed_cost_gain`, so the
+            // legacy on-play projection intentionally applies nothing here.
+            CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
             _ => {}
         }
     }
