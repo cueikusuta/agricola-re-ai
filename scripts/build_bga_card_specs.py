@@ -1700,11 +1700,13 @@ CARDS = {
     },
     "C072": {
         "post": "played_area",
+        # Keep generated status aligned with the implemented Rust definition.
+        "implementation_status": "tested",
         "effects": [
             effect("on_play", [special("run_field_phase", only_owner=True)], order=0),
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
-        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action.",
+        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action. The immediate field phase is the phase itself (harvest-field card effects, crop yields, field stones and card fields; never feeding/breeding or harvest plan steps); improvement candidates are computed after the yields, a decline is refused while a candidate exists, and no candidate resolves without pausing (engine scope contract, Issue #2199).",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
                  {"grain_delta": 2, "field_phase_run": True,
@@ -4636,17 +4638,36 @@ CARDS = {
     },
     "A053": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
-            effect("round_end", [gain("food", 2)],
+            effect("returning_home_phase", [gain("food", 2)],
                    cond=[cond("resources_gained_in_work_phase_at_least", n=7)],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 food if at least 7 building resources were gained in the work phase.",
+        "notes": "Each returning-home phase before harvest: 2 food if at least 7 building resources were gained during that round's work phase, spent or not.",
         "tests": [
             case("A053-normal", {"resources_gained": 7}, {"run_round": True},
                  {"food_delta": 2}),
             case("A053-boundary", {"resources_gained": 6}, {"run_round": True},
                  {"food_delta": 0}),
+            case("A053-eight", {"resources_gained": 8}, {"run_round": True},
+                 {"food_delta": 2}),
+            case("A053-spent-in-same-action",
+                 {"resources_gained": 7, "resources_spent": 1},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-resource-market",
+                 {"resources_gained": 7, "via": "resource_market"},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-card-gain",
+                 {"resources_gained": 7, "via": "card_effect"},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-feed-same-harvest",
+                 {"round": 4, "resources_gained": 7, "food": 2},
+                 {"final_worker": True, "run_harvest": True},
+                 {"preview_food": 4, "food_after_feeding": 0, "begging_cards": 0}),
+            case("A053-old-save", {"resources_gained": 7},
+                 {"load_save_and_finish_round": True}, {"food_delta": 2},
+                 scope="saved_replay"),
         ],
     },
     "A058": {

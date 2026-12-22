@@ -219,7 +219,7 @@ pub enum Crop {
     Vegetable,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Supply {
     pub wood: u32,
     pub clay: u32,
@@ -228,7 +228,32 @@ pub struct Supply {
     pub food: u32,
     pub grain: u32,
     pub vegetable: u32,
+    /// Never saved or hashed: [`Game::load_json`] rebuilds it by replay.
+    #[serde(skip)]
+    pub work_phase_building_gains: WorkPhaseBuildingGains,
 }
+
+/// Building resources gained so far in the current work phase (A053).
+///
+/// Gross: [`Supply::set`] adds every increase and paying takes none back, so
+/// resources spent within the same action still count. Off by default, so cost
+/// bundles and card piles count nothing.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WorkPhaseBuildingGains {
+    counting: bool,
+    total: u32,
+}
+
+/// Equal supplies hold the same goods, however those goods were gained.
+impl PartialEq for Supply {
+    fn eq(&self, other: &Self) -> bool {
+        crate::returning_home::ALL_GOODS
+            .iter()
+            .all(|&good| self.get(good) == other.get(good))
+    }
+}
+impl Eq for Supply {}
+
 impl Supply {
     pub fn get(&self, k: Good) -> u32 {
         match k {
@@ -242,6 +267,11 @@ impl Supply {
         }
     }
     pub fn set(&mut self, k: Good, n: u32) {
+        let increase = n.saturating_sub(self.get(k));
+        let gains = &mut self.work_phase_building_gains;
+        if gains.counting && crate::returning_home::BUILDING_RESOURCES.contains(&k) {
+            gains.total = gains.total.saturating_add(increase);
+        }
         match k {
             Good::Wood => self.wood = n,
             Good::Clay => self.clay = n,
@@ -269,6 +299,17 @@ impl Supply {
     }
     pub fn building_total(&self) -> u32 {
         self.wood + self.clay + self.reed + self.stone
+    }
+    /// [`Self::set`] for goods gained just after the work phase, while its
+    /// count is still open (B117).
+    pub(crate) fn set_uncounted(&mut self, k: Good, n: u32) {
+        let gains = self.work_phase_building_gains;
+        self.set(k, n);
+        self.work_phase_building_gains = gains;
+    }
+    /// Building resources gained in this round's work phase, spent or not.
+    pub fn work_phase_building_resources_gained(&self) -> u32 {
+        self.work_phase_building_gains.total
     }
 }
 
@@ -671,6 +712,16 @@ pub struct Player {
     /// `LOG_VERSION=5` compatibility.
     #[serde(default, skip_serializing_if = "Player::c108_skip_is_unarmed")]
     pub c108_next_harvest_skip: crate::field_crop_batch3_ops::C108NextHarvestSkip,
+    /// C024 小麦畑のベッド (Bed in the Grain Field) one-shot flag: armed when
+    /// C024 is played, consumed at the start of the next harvest regardless
+    /// of room (the family grows only when the house has space for a
+    /// newborn). Mirrors the C108 flag above: excluded from
+    /// `PlayerHashMaterialV5` and skipped when false for `LOG_VERSION=5`
+    /// compatibility. Registered in `data/player-model-allowlist.json`
+    /// because the plan-driven harvest route reads it directly in both the
+    /// live harvest and its previews.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub c024_next_harvest_family_growth: bool,
     /// Active round-gated resource-choice rules (e.g. A114 Seasonal Worker: grain or
     /// vegetable from round 6+ on Day Laborer). Excluded from `PlayerHashMaterialV5`
     /// and skipped when empty for `LOG_VERSION=5` compatibility.
@@ -1073,6 +1124,14 @@ impl PublicState {
             workers_placed: &self.workers_placed,
             additional_action_space_enabled: &self.additional_action_space_enabled,
             finished: &self.finished,
+        }
+    }
+
+    /// Open or close every player's count of work-phase building resources.
+    /// Closing keeps the total until the next round starts.
+    pub(crate) fn count_work_phase_building_gains(&mut self, counting: bool) {
+        for player in &mut self.players {
+            player.supply.work_phase_building_gains.counting = counting;
         }
     }
 
@@ -2036,7 +2095,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -2334,6 +2393,11 @@ impl Game {
             // the file was tampered with.
             return Err("legacy save must not carry a pending decision".into());
         }
+        // No save of any age holds this count; the replayed gains supply it.
+        for (seat, player) in result.public.players.iter_mut().enumerate() {
+            let rebuilt = &replayed.public.players[seat].supply;
+            player.supply.work_phase_building_gains = rebuilt.work_phase_building_gains;
+        }
         Ok(result)
     }
     pub fn start_round(&mut self) -> Result<(), String> {
@@ -2354,6 +2418,7 @@ impl Game {
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
             p.work_phase_used_spaces.clear();
+            p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
         // first-occupant identities).
@@ -2504,6 +2569,9 @@ impl Game {
     }
 
     pub(super) fn finish_round_opening(&mut self) -> Result<Transition, String> {
+        // The work phase opens here. Its own start-of-phase gains (A076) count
+        // for A053; the start-of-round deliveries before this point do not.
+        self.public.count_work_phase_building_gains(true);
         if self.card_set.enabled() {
             // Work-phase-start triggers (A076 わら粘土「各労働フェイズのはじめに」):
             // a distinct, later point than the round-start dispatch. The
@@ -2630,8 +2698,11 @@ impl Game {
                 continuation: crate::pending::Continuation::RoundSpace,
             };
             self.pending = Some(pending.clone());
+            // Due reservations are start-of-round income, not work-phase gains.
+            self.public.count_work_phase_building_gains(false);
             return Ok(Transition::Paused(Box::new(pending)));
         }
+        self.public.count_work_phase_building_gains(true);
         Ok(Transition::Completed)
     }
 

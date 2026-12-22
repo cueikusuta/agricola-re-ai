@@ -57,6 +57,27 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: PostPlayDestination::PlayedArea,
         },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
+        // From round 5 on, each own use of the Sheep Market also grows the
+        // family by one, if there is room. A021's
+        // `AfterWorkerSpaceFamilyGrowth` has no round gate, so the definition
+        // carries the `ActionTimingRule` instead. The rule is not dispatched
+        // in real games yet: that wiring is split 2/2 of Issue #2197, and
+        // `registry.rs` keeps the card out of deals until then.
+        // Spec: data/bga-card-specs/B092.json; ledger row B092.
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: super::PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::b092_little_stick_knitter(),
+                ),
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
@@ -909,6 +930,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B146 イリュージョニスト (Illusionist): occupation, no cost, 0 points.
+        // Each time the owner uses a building-resource accumulation space,
+        // they may discard one hand card to gain 1 more of the good that
+        // accumulates there (agricola.cloudfree.jp ?p=3111; spec
+        // data/bga-card-specs/B146.json). Only available at 3+ players (spec
+        // eligibility "2": "no" -> MinimumPlayers(3), as B142/B144/B147).
+        CardDefinition {
+            use_limit: None,
+            id: "B146".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B147 緑衣の狩人 (Green Huntsman): occupation, no cost, 0 points.
         // Each time the owner uses a wood accumulation space (Forest / Copse /
         // Grove), they may pay 1 grain to gain 1 boar (agricola.cloudfree.jp
@@ -1425,14 +1466,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
         // (data/bga-card-specs/B082.json): after each harvest, the owner may
         // buy exactly one building resource (1 food -> 1 wood, 1 food ->
-        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase
-        // per harvest. The printed purchase table is the 収穫後任意購入トリガー
-        // vocabulary ([`crate::harvest_and_trigger_ops::AssetValuePurchase`]);
-        // the harvest-tail dispatcher resolves
-        // [`CardEffect::AfterHarvestOptionalPurchase`] with the fixed engine
-        // policy (C113 冬場の管理人 / C103 青果商 / E102 獲得者 family), and the
-        // interactive owner decision stays in
-        // [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`].
+        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone) or decline. The engine
+        // never buys automatically: the harvest's post-harvest purchase stage
+        // (src/harvest.rs) pauses for the owner's explicit choice, and the
+        // answer is applied on resume (src/model/pending_resume.rs). Headless
+        // and Web-CPU play default to declining (src/pending.rs). The price
+        // table is [`crate::harvest_and_trigger_ops::AssetValuePurchase`].
         CardDefinition {
             use_limit: None,
             id: "B082".to_owned(),

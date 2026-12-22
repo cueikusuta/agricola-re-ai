@@ -552,11 +552,10 @@ fn card_priority(
                                                                         - card_good_value(*cost) * i64::from(*cost_amount);
                                                                     net.max(0) * horizon / 2
                                                                 }
-                                                                // B082 資産価値: the fixed-policy end-of-harvest purchase
-                                                                // buys the first affordable printed option (printed
-                                                                // order: wood 1 food, clay 1 food, reed 2 food, stone
-                                                                // 2 food), so value that option's net like the sibling
-                                                                // C113 arm, halved like the optional exchanges.
+                                                                // B082 資産価値: card-choice heuristic only. It values the card
+                                                                // by the net of one 1-food -> 1-wood purchase per harvest, halved
+                                                                // like the optional exchanges. The actual purchase is an explicit
+                                                                // owner decision (the headless default declines).
                                                                 CardEffect::AfterHarvestOptionalPurchase => {
                                                                     let net = card_good_value(Good::Wood)
                                                                         - card_good_value(Good::Food);
@@ -797,6 +796,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction {
                                     ..
                                 } => horizon * 5,
+                                // C072 収穫祭計画: an immediate field phase (a
+                                // crop per planted field plus field-phase
+                                // bonuses) followed by the same granted
+                                // improvement action as A095 above.
+                                CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                                    horizon * 5
+                                }
                                 // A115 森林官: a granted one-field sow. The
                                 // field's growth is worth a small conditional
                                 // action grant, valued like the sibling
@@ -1267,6 +1273,12 @@ fn card_priority(
                                 // this heuristic cannot read; valued like a small
                                 // one-shot gain.
                                 CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => 4,
+                                // B146 イリュージョニスト: one building resource per use,
+                                // at the discount of the other optional payments because
+                                // every use also costs a hand card.
+                                CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount } => {
+                                    card_good_value(Good::Wood) * i64::from(*amount) * horizon / 4
+                                }
                                 // No guaranteed gain: the owner needs standing crops and pays once.
                                 CardEffect::HarvestFieldOptionalAddCrop { .. }
                                 | CardEffect::HarvestFieldBonusExchange { .. } => 0,
@@ -1274,6 +1286,7 @@ fn card_priority(
                                     on_play_animal_double_priority(player, round, *max_round)
                                 }
                                 CardEffect::SkipNextHarvest
+                                | CardEffect::NextHarvestFamilyGrowthWithRoom
                                 | CardEffect::ReplantLastCropAfterHarvest
                                 | CardEffect::StableFertilizerExtraHarvest
                                 | CardEffect::SowYieldDelta { .. }

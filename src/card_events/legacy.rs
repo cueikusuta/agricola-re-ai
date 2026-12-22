@@ -215,6 +215,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
                 | crate::cards::PassiveRule::OwnFieldGain(_)
+                | crate::cards::PassiveRule::ActionTiming(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
@@ -323,6 +324,21 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::SpendResource { .. } => {}
+            // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
+            // — field-phase rewards and yields only (no market/hand here, so
+            // the granted improvement action belongs to the production
+            // `dispatch_play` scan).
+            CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
+            // mirroring the dispatcher handler and
+            // `apply_on_play_effects_at_round` so the legacy play
+            // projection agrees; the harvest route consumes the flag.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
+            }
             _ => {}
         }
     }

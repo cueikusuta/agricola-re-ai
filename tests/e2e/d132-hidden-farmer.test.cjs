@@ -55,7 +55,8 @@ test("D132: pay or decline through the normal final-harvest UI, then reload", { 
       const space = food[0] ?? ["grain_seeds", "reed_bank", "clay_pit", "hollow", "grove", "forest"]
         .find(space => view.legal.includes(space));
       assert.ok(space, `ordinary resource action at R${view.public.round}`);
-      view = await post("/api/play", { space, detail: "None" });
+      const detail = space === "resource_market" ? { MarketChoice: "stone" } : "None";
+      view = await post("/api/play", { space, detail });
     }
     assert.equal(view.public.round, 14);
     assert.equal(view.harvest?.phase, "feeding");

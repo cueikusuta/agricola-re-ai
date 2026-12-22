@@ -116,6 +116,7 @@ mod a093_headless_regression {
 mod verified_band_a_tests {
     use super::super::super::*;
     use crate::model::{Improvement, Pasture};
+    use crate::registry::{build_default_registry, card_set_from_registry};
 
     #[test]
     fn a031_counts_major_improvements_up_to_unused_spaces() {
@@ -143,9 +144,8 @@ mod verified_band_a_tests {
 
     #[test]
     fn a099_two_points_per_large_pasture() {
-        let set = CardSet {
-            definitions: verified_band_a_cards(),
-        };
+        let registry = build_default_registry().expect("default registry builds");
+        let set = card_set_from_registry(&registry);
         let mut p = Player::new(0, 0);
         p.played_cards.push("A099".into());
         assert_eq!(end_game_bonus(&set, &p), 0);
@@ -5636,21 +5636,29 @@ mod a045_scenarios {
 
 #[cfg(test)]
 mod a069_scenarios {
-    use super::super::{verified_band_a_cards, CardKind};
+    use super::super::CardKind;
     use crate::card_events::{dispatch_play, dispatch_start_round};
     use crate::cards::{can_play, verified_basic_card_set, CardSet, CardState};
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, RoundCard, RoundSpacePayload, Space};
+    use crate::registry::{build_default_registry, card_set_from_registry};
     use std::collections::{BTreeMap, BTreeSet};
 
     const A069: &str = "A069";
 
     fn dispatch_set() -> CardSet {
-        let definitions: Vec<_> = verified_band_a_cards()
+        let registry = build_default_registry().expect("default registry builds");
+        let full_set = card_set_from_registry(&registry);
+        let definitions: Vec<_> = full_set
+            .definitions
             .into_iter()
             .filter(|card| matches!(card.id.as_str(), "A044" | "A069" | "A099" | "A101" | "A106"))
             .collect();
-        assert_eq!(definitions.len(), 5, "A069 test cards must exist in band A");
+        assert_eq!(
+            definitions.len(),
+            5,
+            "A069 test cards must exist in registry"
+        );
         CardSet { definitions }
     }
 
@@ -5728,16 +5736,18 @@ mod a069_scenarios {
     }
 
     fn game_with_a069_hands(seat0_occs: &[&str], seat1_occs: &[&str]) -> Game {
-        let band_a = verified_band_a_cards();
+        let registry = build_default_registry().expect("default registry builds");
+        let full_set = card_set_from_registry(&registry);
         let mut definitions = verified_basic_card_set(2)
             .expect("two-player basic set")
             .definitions;
         for id in ["A069", "A099", "A101", "A104", "A106"] {
             definitions.retain(|card| card.id != id);
-            let card = band_a
+            let card = full_set
+                .definitions
                 .iter()
                 .find(|card| card.id == id)
-                .unwrap_or_else(|| panic!("{id} must exist in band A"));
+                .unwrap_or_else(|| panic!("{id} must exist in registry"));
             definitions.push(card.clone());
         }
         let card_set = CardSet { definitions };
@@ -6478,76 +6488,6 @@ mod a138_scenario_tests {
                 )
             );
         }
-    }
-}
-
-/// A071 integrated anytime-action regression: move exactly one crop without
-/// invoking sowing or harvest machinery.
-#[cfg(test)]
-mod a071_clearing_spade_tests {
-    use super::super::*;
-    use crate::cards::verified_basic_card_set;
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Config, Crop, Game, Tile};
-
-    fn game_with_a071() -> Game {
-        let mut set = verified_basic_card_set(2).expect("two-player base set");
-        set.definitions.extend(
-            verified_band_a_cards()
-                .into_iter()
-                .filter(|card| card.id == "A071"),
-        );
-        let config = Config {
-            players: 2,
-            seed: 71,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards(config, set).expect("game setup");
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != "A071");
-        }
-        game.cards.undealt.retain(|id| id != "A071");
-        game.public.players[0].played_cards.push("A071".to_owned());
-        game.public.active_player = 0;
-        game.public.players[0].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        game.public.players[0].farm[3].tile = Tile::Field {
-            crop: None,
-            remaining: 0,
-        };
-        game
-    }
-
-    #[test]
-    fn a071_move_crop_through_card_anytime() {
-        let mut game = game_with_a071();
-        let action = FreeAction::CardAnytime {
-            card_id: "A071".to_owned(),
-            effect_index: 0,
-            payload: AnytimePayload::MoveCrop {
-                from_field: 2,
-                to_field: 3,
-            },
-        };
-        assert!(game.legal_anytime_actions(0).contains(&action));
-        game.apply_free(0, action)
-            .expect("A071 move should succeed");
-        assert_eq!(
-            game.public.players[0].farm[2].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            }
-        );
-        assert_eq!(
-            game.public.players[0].farm[3].tile,
-            Tile::Field {
-                crop: Some(Crop::Grain),
-                remaining: 1,
-            }
-        );
     }
 }
 

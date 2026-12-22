@@ -409,6 +409,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
+        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -631,6 +632,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets
         | CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
         | CardEffect::SowYieldDelta { .. }
         | CardEffect::ReplantLastCropAfterHarvest
         | CardEffect::StableFertilizerExtraHarvest
@@ -683,7 +685,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         // E026 日時計: the end-of-work-phase sow offer; the round gate is
@@ -998,6 +1001,9 @@ fn worker_condition_holds(
                 && crate::bonus_scoring_ops::card_play_round(player, card_id)
                     .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
         }
+        CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => {
+            worker::discard_for_building_resource_offer(ctx, trigger).is_some()
+        }
         _ => unreachable!("unexpected effect variant in worker_condition_holds"),
     }
 }
@@ -1083,6 +1089,10 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayBuildFences => true,
+        // C072: owned by `dispatch_play`'s dedicated scan (the play-time
+        // grant must pause through the post-work chain, which the generic
+        // Before-phase scan cannot represent), so it never fires here.
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
@@ -1285,9 +1295,9 @@ fn harvest_condition_holds(
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => false,
-        CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
-            trigger.site == EventKind::CardPlayed
-        }
+        CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
+        | CardEffect::SowYieldDelta { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
