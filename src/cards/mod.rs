@@ -3710,9 +3710,8 @@ pub(crate) fn apply_on_play_effects_at_round(
             // A058 アスパラガスナイフ (NonHarvestRoundEndTakeVegetableFrom
             // FieldExchange): not an on-play effect. The printed exchange is
             // dispatched by the non-harvest round-end dispatcher (`card_events`
-            // resolve path), so the legacy on-play projection intentionally
-            // applies nothing here.
-            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
+            // resolve path). It stays unhandled here on purpose and is tracked
+            // by the tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST.
             _ => {}
         }
     }
