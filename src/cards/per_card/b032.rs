@@ -323,7 +323,13 @@ mod tests {
         let player = &game.public.players[0];
         assert_eq!(player.supply.get(Good::Grain), 0, "3 + 1 + 3 grain paid");
         assert_eq!(player.supply.get(Good::Food), 4 + 3 + 4);
-        assert_eq!(player.bonus_points, 1 + 0 + 1);
+        // Bonus points per exchange, taken from the tier table: 1 + 0 + 1.
+        assert_eq!(
+            player.bonus_points,
+            kettle_tier_spec(KettleTier::ThreeGrain).2
+                + kettle_tier_spec(KettleTier::OneGrain).2
+                + kettle_tier_spec(KettleTier::ThreeGrain).2
+        );
     }
 
     /// The exchange is rejected on another player's turn (the printed
