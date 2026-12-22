@@ -329,9 +329,9 @@ mod tests {
         // `src/engine/anytime.rs`).
         assert_eq!(
             player.bonus_points,
-            i32::from(kettle_tier_spec(KettleTier::ThreeGrain).2)
-                + i32::from(kettle_tier_spec(KettleTier::OneGrain).2)
-                + i32::from(kettle_tier_spec(KettleTier::ThreeGrain).2)
+            kettle_tier_spec(KettleTier::ThreeGrain).2 as i32
+                + kettle_tier_spec(KettleTier::OneGrain).2 as i32
+                + kettle_tier_spec(KettleTier::ThreeGrain).2 as i32
         );
     }
 
