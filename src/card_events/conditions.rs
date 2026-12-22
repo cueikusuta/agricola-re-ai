@@ -313,6 +313,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -632,6 +633,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterFenceNewPastureGain { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
         | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -1410,6 +1412,9 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
+            renovation_qualifies(player, trigger)
+        }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }
@@ -1694,7 +1699,8 @@ fn farm_and_other_condition_holds(
                         && player.stables_committed() > prev.stables_committed()
                 })
         }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id)
