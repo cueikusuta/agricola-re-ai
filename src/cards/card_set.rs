@@ -351,6 +351,13 @@ impl CardSet {
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -563,6 +570,10 @@ impl CardSet {
                         | CardEffect::NonHarvestRoundEndFoodDebt
                         // A070: the move lifts a printed single vegetable.
                         | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => 1,
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food (the 1 bonus point is not a supply resource);
+                        // the taken vegetable leaves a field, not the supply.
+                        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {

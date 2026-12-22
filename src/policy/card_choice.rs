@@ -333,6 +333,15 @@ fn card_priority(
                         .count() as i64;
                     -card_good_value(Good::Food) * installments
                 }
+                // A058 アスパラガスナイフ: each firing trades one field
+                // vegetable for the printed 3 food + 1 bonus point (points
+                // valued like the sibling point arms); scale by half the
+                // horizon like B053's recurring round-end exchange.
+                CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+                    (card_good_value(Good::Food) * 3 + 6 - card_good_value(Good::Vegetable))
+                        * horizon
+                        / 2
+                }
                                 // A140 ショベル運搬人: the food amount equals the OTHER
                                 // accumulation's current clay count, which this heuristic
                                 // cannot read; approximate with a typical mid-game
@@ -978,6 +987,17 @@ fn card_priority(
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
+                                // A035 水泳教室: bonus points per newborn
+                                // returned from the space; roughly one
+                                // attributed newborn lands in the window, so
+                                // value the printed points once per remaining
+                                // round at the point weight the sibling
+                                // point arms use (×6, discounted /6 like the
+                                // conditional return-home arm above).
+                                CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                                    points_per_newborn,
+                                    ..
+                                } => i64::from(*points_per_newborn).max(0) * horizon,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

@@ -2840,6 +2840,31 @@ pub enum CardEffect {
     RoundEndGainFromVegetables {
         rounds: RoundFilter,
     },
+    /// A035 水泳教室 (Swimming Class), 帰宅フェイズの新生児ボーナス
+    /// (printed, ledger `card_text`): 「各ラウンドの帰宅フェイズに累積スペース
+    /// 「漁」の人物を戻したら、同時に戻した新生児1人につきボーナス2点を得る。」
+    /// At the end-of-round returning-home phase, when the persons at the
+    /// accumulation space 「漁」 (Fishing) are returned home, the owner gains
+    /// 2 bonus points per newborn (新生児) returned simultaneously with them.
+    ///
+    /// The "simultaneously returned newborns" count is the placement.newborn@1
+    /// attribution: how many newborns the owner's placements at `space` created
+    /// that round (the newborns that returned home together with those
+    /// placements). `points_per_newborn` is the printed 2. The gain schedules at
+    /// the `DuringReturningHome` stage (the vocabulary maps 帰宅フェイズ to that
+    /// stage; see A033/D052) and resolves once per round per played copy; with
+    /// zero attributed newborns the gain is skipped, matching the BGA contract
+    /// case `A035-not-triggered` (and `A035-normal`: two newborns on 漁 grant
+    /// 2 × 2 = 4 bonus points).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    ReturningHomeGainPointsPerNewbornFromSpace {
+        /// The accumulation space whose placements' newborns score (A035: `Space::Fishing`).
+        space: Space,
+        /// Bonus points per attributed newborn (A035 printed: 2).
+        points_per_newborn: i32,
+    },
     /// E015 釘入れかご (Nail Basket): after the owner uses one of `spaces`
     /// (printed: any wood accumulation space — Forest / Copse / Grove, the
     /// `any_wood_accumulation` selector in `data/bga-card-specs/E015.json`),
@@ -2899,6 +2924,20 @@ pub enum CardEffect {
     AfterWorkerOptionalDiscardForBuildingResource {
         amount: u32,
     },
+    /// A058 アスパラガスナイフ (Asparagus Knife): at the end of each
+    /// non-harvest round in rounds 8, 10 and 12 (the printed
+    /// 「帰宅フェイズ」; `crate::field_crop_ops::A058_ROUNDS`), the owner may
+    /// take 1 vegetable from one of their planted vegetable fields and
+    /// immediately exchange it for 3 food and 1 bonus point. Like B053's
+    /// round-end exchange, the round-end dispatcher cannot pause
+    /// (`pause_permitted: false`), so the optional offer resolves
+    /// deterministically through the shared A058 helper; the exchange is the
+    /// value-dominant use of the vegetable (3 food + 1 point against one
+    /// field vegetable) and it declines when no planted vegetable field
+    /// exists. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    NonHarvestRoundEndTakeVegetableFromFieldExchange,
     /// A070 掘り取り機 (Lifting Machine): at the end of each round without a
     /// harvest, the owner may move 1 vegetable from exactly ONE own planted
     /// vegetable field to their personal supply; the move never counts as a
