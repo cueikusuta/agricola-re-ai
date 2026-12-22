@@ -3816,7 +3816,9 @@ mod verified_band_c_tests {
             crop: Some(Crop::Grain),
             remaining: 2,
         };
-        game.public.players[0].farm[2].tile = Tile::Room;
+        // Start rooms are cells 0 and 5; the third room goes adjacent to
+        // cell 5 (cell 6) so the rooms stay connected (farm invariants).
+        game.public.players[0].farm[6].tile = Tile::Room;
         c024_play(&mut game);
 
         // First harvest: growth at harvest start, before fields/feeding —
@@ -3844,7 +3846,7 @@ mod verified_band_c_tests {
         );
 
         // Second harvest (a fourth room is available): no second growth.
-        game.public.players[0].farm[3].tile = Tile::Room;
+        game.public.players[0].farm[7].tile = Tile::Room;
         game.public.players[0].newborns = 0;
         game.public.players[0].supply.set(Good::Food, 10);
         game.public.players[1].supply.set(Good::Food, 10);
@@ -3883,7 +3885,7 @@ mod verified_band_c_tests {
         );
 
         // A third room before the following harvest must not resurrect it.
-        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].farm[6].tile = Tile::Room;
         game.public.players[0].supply.set(Good::Food, 10);
         game.public.players[1].supply.set(Good::Food, 10);
         game.public.round = 7;
@@ -3903,7 +3905,7 @@ mod verified_band_c_tests {
             crop: Some(Crop::Grain),
             remaining: 2,
         };
-        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].farm[6].tile = Tile::Room;
         while game.public.round < 14 {
             game.start_round().expect("advance to round 14");
         }
@@ -3931,7 +3933,7 @@ mod verified_band_c_tests {
             crop: Some(Crop::Grain),
             remaining: 2,
         };
-        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].farm[6].tile = Tile::Room;
         c024_play(&mut game);
         // C108's on-play arming without spending a second action; the
         // C108 play path itself is covered by its own tests.
