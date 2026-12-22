@@ -2904,6 +2904,7 @@ CARDS = {
         ],
     },
     "E028": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -2913,7 +2914,7 @@ CARDS = {
                    optional=True, freq="every_round", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost.",
+        "notes": "Reserve exactly the round current_round+3; at its start the owner may play 1 occupation without the Lessons action surcharge. The occupation's own printed cost and prerequisites still apply. Engine reservation delivery is supported; Web/CPU decision presentation remains outside this card-definition change.",
         "tests": [
             case("E028-normal", {"round": 4}, {"play": "E028"},
                  {"marked_round": 7}),
