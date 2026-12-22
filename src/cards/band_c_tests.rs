@@ -3696,14 +3696,21 @@ mod verified_band_c_tests {
             .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C024")
             .map(|card| card.id.clone());
         for hand in hands.iter_mut() {
-            let take_occ = 7;
-            for _ in 0..take_occ {
+            for _ in 0..7 {
                 hand.push(occupations.next().expect("enough occupations"));
             }
             for _ in 0..7 {
                 hand.push(minors.next().expect("enough minors"));
             }
         }
+        // Seat 0 already holds C024 (one of its 7 minor improvements), so
+        // drop the extra minor dealt above to keep the hand at 7 cards:
+        // remove the last non-C024 card.
+        let extra = hands[0]
+            .iter()
+            .rposition(|id| id != "C024")
+            .expect("seat 0 dealt a non-C024 card");
+        hands[0].remove(extra);
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
