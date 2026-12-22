@@ -355,6 +355,51 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e112_grain_thief_is_registered_occupation_no_cost() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E112").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(card.post_play, PostPlayDestination::PlayedArea));
+    }
+
+    #[test]
+    fn e112_leave_crop_yields_without_removing_the_stack() {
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Tile};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: verified_band_e_cards(),
+        });
+        game.public.round = 4;
+        let field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let p = &mut game.public.players[0];
+        p.farm[2].tile = field;
+        p.farm[3].tile = field;
+        let before = p.supply.grain;
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        game.public.players[0].played_cards.push("E112".into());
+        plans[0].e112_leave_crop_fields.push(2);
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        plans[0].e112_leave_crop_fields.pop();
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before + 2);
+        assert_eq!(p.farm[2].tile, field);
+        assert_ne!(p.farm[3].tile, field);
+    }
+
+    #[test]
     fn e107_food_by_field_count_thresholds() {
         let set = CardSet {
             definitions: verified_band_e_cards(),
