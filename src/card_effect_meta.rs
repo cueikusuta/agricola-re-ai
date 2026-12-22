@@ -514,6 +514,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",
         ),
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_place_stone_build_fences",
+        ),
         CardEffect::AfterWorkerSpacePlowFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
         }
@@ -689,6 +693,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::NonHarvestRoundEndFoodDebt => {
             EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
         }
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_move_field_vegetable_to_supply",
+        ),
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => EffectMeta::new(
             TriggerPhase::After,
             "on_any_player_building_resource_converter_played",

@@ -454,6 +454,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
@@ -526,7 +527,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::NonHarvestRoundEndFoodDebt => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::NonHarvestRoundEndBakeBread => {
+        CardEffect::NonHarvestRoundEndBakeBread
+        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::RoundEndGainFromVegetables { .. } => {
@@ -945,6 +947,17 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // E015 釘入れかご: only the owner's OWN use of a printed wood
+        // accumulation space opens the offer. The after-worker scan only
+        // walks the actor's played cards (actor == card_owner by
+        // construction), and the explicit guard keeps that contract in the
+        // condition itself so a future dispatcher change cannot silently
+        // offer another seat's nail basket.
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1190,6 +1203,22 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundEnd
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
+        }
+        // A070 掘り取り機: the printed lift offer only exists at the end of
+        // a non-harvest round AND while the owner still has a planted
+        // vegetable field to lift from; otherwise the round end declines.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && player.farm.iter().any(|cell| {
+                    matches!(
+                        cell.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining: 1..,
+                        }
+                    )
+                })
         }
         // D079 Carrot Museum: the printed round set is enforced here, so
         // the handler only reads the two scaled counts.
