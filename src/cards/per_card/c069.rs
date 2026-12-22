@@ -308,12 +308,8 @@ impl Game {
             c063_field_cell: state.c063_field_cell().to_vec(),
             next_decision_id: self.next_decision_id,
         };
-        let mut pending = build_harvest_window_pending_decision(
-            self,
-            &first,
-            continuation,
-            decision_id,
-        );
+        let mut pending =
+            build_harvest_window_pending_decision(self, &first, continuation, decision_id);
         pending.continuation = Continuation::HarvestReplan(Box::new(state));
         pending.context[REPLAN_FEEDING] =
             serde_json::to_value(feeding).map_err(|err| err.to_string())?;
@@ -332,14 +328,12 @@ impl Game {
         pending: &PendingDecision,
         state: crate::harvest::HarvestReplanContinuation,
     ) -> Result<Transition, String> {
-        let mut remaining: Vec<QueuedHarvestOffer> = serde_json::from_value(
-            pending.context[REPLAN_OFFERS].clone(),
-        )
-        .map_err(|err| format!("invalid C069 replan offers: {err}"))?;
-        let plans: Vec<crate::harvest::FeedingPlan> = serde_json::from_value(
-            pending.context[REPLAN_FEEDING].clone(),
-        )
-        .map_err(|err| format!("invalid C069 replan feeding plan: {err}"))?;
+        let mut remaining: Vec<QueuedHarvestOffer> =
+            serde_json::from_value(pending.context[REPLAN_OFFERS].clone())
+                .map_err(|err| format!("invalid C069 replan offers: {err}"))?;
+        let plans: Vec<crate::harvest::FeedingPlan> =
+            serde_json::from_value(pending.context[REPLAN_FEEDING].clone())
+                .map_err(|err| format!("invalid C069 replan feeding plan: {err}"))?;
         if !remaining.is_empty() {
             let next = remaining.remove(0);
             return self.pause_for_c069_replan(next, remaining, state, &plans);
@@ -722,11 +716,9 @@ mod tests {
                     && payload.offer.stage == HarvestSubStage::FieldPhaseAfterFields
         ));
         assert!(matches!(
-            game.resolve_pending_and_resume(
-                PendingResolution::HarvestBonusAndRefreshPlans {
-                    choice: HarvestDecisionChoice::Decline,
-                }
-            ),
+            game.resolve_pending_and_resume(PendingResolution::HarvestBonusAndRefreshPlans {
+                choice: HarvestDecisionChoice::Decline,
+            }),
             Ok(Transition::Paused(_))
         ));
         assert!(matches!(
@@ -735,7 +727,9 @@ mod tests {
         ));
         let feeding = vec![FeedingPlan::default(); game.public.players.len()];
         let offer = paused(game.resolve_pending_and_resume(
-            PendingResolution::HarvestFeedingPlans { plans: feeding.clone() },
+            PendingResolution::HarvestFeedingPlans {
+                plans: feeding.clone(),
+            },
         ));
         assert_eq!(
             harvest_stage(&offer),
@@ -1107,13 +1101,8 @@ mod tests {
         let mut definitions = fillers();
         definitions.push(card_definition());
         let set = CardSet { definitions };
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            config(),
-            set,
-            hands,
-            0,
-        )
-        .expect("deal");
+        let mut game =
+            Game::with_cards_and_hands_with_start_player(config(), set, hands, 0).expect("deal");
         for action in [
             Action {
                 space: Space::MeetingPlace,
