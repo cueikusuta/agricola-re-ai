@@ -213,6 +213,33 @@ pub(super) fn handle_prerequisite(
         // a granted "Major or Minor Improvement" action is still an
         // improvement action, so it stays playable (the same unattributable
         // reading B059 食料箱 documents for `played_on_space = None`).
+        // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a combined
+        // wood/clay/reed/stone stock count. Judged at play time, before the
+        // printed cost is paid: this Replace phase runs on the working clone
+        // after the play transaction (printed cost payment + hand->played
+        // zone move) was applied, so the printed cost's building materials
+        // are added back to recover the play-time stock. Cards without a
+        // printed building-material cost are unaffected.
+        crate::cards::CardRequirement::MinimumBuildingMaterials(min) => {
+            let printed: std::collections::BTreeMap<crate::model::Good, u32> = ctx
+                .card_set
+                .definition(card_id)
+                .map(|card| {
+                    card.cost
+                        .iter()
+                        .filter(|&(good, _)| {
+                            crate::predicate_expr::BUILDING_RESOURCES.contains(good)
+                        })
+                        .copied()
+                        .collect()
+                })
+                .unwrap_or_default();
+            crate::predicate_expr::BUILDING_RESOURCES
+                .iter()
+                .map(|&good| p.supply.get(good) + printed.get(&good).copied().unwrap_or(0))
+                .sum::<u32>()
+                >= u32::from(*min)
+        }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),
