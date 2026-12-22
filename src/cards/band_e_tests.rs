@@ -3895,3 +3895,150 @@ mod verified_band_e_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod e166_roastmaster_tests {
+    use crate::cards::card_set_for_game;
+    use crate::model::{Animal, Config, Game, Good, Space};
+
+    fn e166_game() -> Game {
+        let set = card_set_for_game(4, true);
+        assert!(set.definition("E166").is_some());
+        let config = Config {
+            players: 4,
+            seed: 0xE166,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("valid E166 game");
+        game.public.players[0].played_cards.push("E166".into());
+        game
+    }
+
+    fn take_worker_action(game: &mut Game, space: Space) {
+        game.apply_with_plans(
+            crate::engine::Action {
+                space,
+                detail: crate::engine::Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .unwrap_or_else(|error| panic!("worker action on {space:?} failed: {error}"));
+    }
+
+    fn cattle_pet_plan() -> serde_json::Value {
+        serde_json::to_value(crate::engine::AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: true,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        })
+        .expect("AnimalPlan serializes")
+    }
+
+    #[test]
+    fn e166_is_in_the_normal_four_player_experimental_card_pool() {
+        assert!(card_set_for_game(2, true).definition("E166").is_none());
+        assert!(card_set_for_game(3, true).definition("E166").is_none());
+        assert!(card_set_for_game(4, true).definition("E166").is_some());
+        let definition = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E166")
+            .expect("E166 has a standard card definition");
+        assert_eq!(definition.kind, crate::cards::CardKind::Occupation);
+        assert!(definition.cost.is_empty());
+        assert_eq!(definition.points, 0);
+        assert_eq!(definition.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(definition.effects.len(), 3);
+        assert!(definition.effects.iter().any(|effect| matches!(
+            effect,
+            crate::cards::CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::MinimumPlayers(4)
+            }
+        )));
+    }
+
+    #[test]
+    fn e166_normal_fishing_action_offers_owner_choice_and_applies_food_transfer() {
+        let mut game = e166_game();
+        game.public.accumulations.insert(Space::Fishing, 2);
+        game.public.accumulations.insert(Space::TravelingPlayers, 3);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+
+        take_worker_action(&mut game, Space::Fishing);
+
+        let pending = game.pending.as_ref().expect("E166 offers its optional exchange");
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.context.get("type").and_then(serde_json::Value::as_str),
+            Some("e166_roastmaster")
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&3),
+            "the destination does not change before the answer"
+        );
+        let food_at_offer = game.public.players[0].supply.get(Good::Food);
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "plan": cattle_pet_plan()}),
+        })
+        .expect("accepting E166 resolves the worker action");
+
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_at_offer - 1,
+            "one of the normally collected food is transferred"
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&4),
+            "the transferred food lands on the paired accumulation"
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Cattle),
+            cattle_before + 1
+        );
+        assert!(food_at_offer > food_before);
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn e166_decline_keeps_all_food_and_does_not_change_the_other_accumulation() {
+        let mut game = e166_game();
+        game.public.accumulations.insert(Space::TravelingPlayers, 2);
+        game.public.accumulations.insert(Space::Fishing, 5);
+
+        take_worker_action(&mut game, Space::TravelingPlayers);
+
+        let food_at_offer = game.public.players[0].supply.get(Good::Food);
+        let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+        assert!(game.pending.is_some(), "Traveling Players uses the same E166 path");
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("declining E166 resolves the worker action");
+
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_at_offer);
+        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&5));
+        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), cattle_before);
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn e166_does_not_offer_when_the_used_space_was_empty_before_collection() {
+        let mut game = e166_game();
+        game.public.accumulations.remove(&Space::Fishing);
+        game.public.accumulations.insert(Space::TravelingPlayers, 1);
+
+        take_worker_action(&mut game, Space::Fishing);
+
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.accumulations.get(&Space::TravelingPlayers), Some(&1));
+    }
+}
