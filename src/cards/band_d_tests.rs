@@ -4766,20 +4766,26 @@ mod verified_band_d_tests {
 
     use crate::player_targeting::commit_unused_space_food_exemption;
 
-    /// A D132 owner on a fresh farm: all 15 farm cells are unused scoring
-    /// spaces, so `unused` starts at -15 before any exemption.
+    /// A D132 owner on a fresh farm whose starting rooms at cells 0 and 5
+    /// are cleared: all 15 farm cells are unused scoring spaces, so `unused`
+    /// starts at -15 before any exemption.
     fn d132_owner(id: usize, food: u32) -> Player {
         let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
         player.supply.set(Good::Food, food);
         player.played_cards.push("D132".to_owned());
         player
     }
 
-    /// A finished farm whose only negative component is the unused farm
-    /// space(s) left at cells 0 and 5 (two planted fields, three occupied
-    /// pastures; the band-C C135 村長 fixture shape).
+    /// A finished farm whose only negative component is the two unused farm
+    /// spaces left at cells 0 and 5: the starting rooms there are cleared
+    /// while the two planted fields and three occupied pastures keep the
+    /// band-C C135 村長 fixture shape.
     fn d132_zero_negative_farmer(id: usize) -> Player {
         let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
         player.farm[1].tile = Tile::Field {
             crop: Some(Crop::Grain),
             remaining: 1,
