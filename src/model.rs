@@ -856,6 +856,84 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// How payloads map onto resolved future round slots in
+/// [`schedule_round_space_deliveries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayloads {
+    /// Place the same payload on every resolved future round (`Some(r)`).
+    Uniform(RoundSpacePayload),
+    /// Positional 1-to-1 mapping against `targets.resolve(...)`: any `None`
+    /// slot (e.g., round > 14 overflow) discards its paired payload without
+    /// shifting later payloads into earlier rounds.
+    Positional(Vec<RoundSpacePayload>),
+    /// Cycle through `sequence` in fixed order (`index % sequence.len()`)
+    /// across resolved target slots, discarding any `None` overflow.
+    Alternating(Vec<RoundSpacePayload>),
+}
+
+impl RoundSpacePayloads {
+    /// Convert a raw payload slice into the standard placement pattern:
+    /// single element -> [`Self::Uniform`], multiple elements -> [`Self::Positional`].
+    pub fn from_slice(payloads: &[RoundSpacePayload]) -> Option<Self> {
+        match payloads {
+            [] => None,
+            [single] => Some(Self::Uniform(*single)),
+            many => Some(Self::Positional(many.to_vec())),
+        }
+    }
+}
+
+/// Unified multi-use stacking placement helper (V09 foundation).
+///
+/// Resolves `targets` at `current_round` for `player`, maps `payloads` using
+/// uniform, positional (with `None` overflow discard and no shifting), or
+/// fixed-order alternating patterns, and **appends** each valid future
+/// delivery (`current_round < r <= 14`) to `player.round_space_deliveries` so
+/// repeated triggers stack cleanly on the same future round.
+pub fn schedule_round_space_deliveries(
+    player: &mut Player,
+    current_round: u8,
+    source_card: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &RoundSpacePayloads,
+) -> usize {
+    let resolved = targets.resolve(current_round, player);
+    let mut scheduled = 0usize;
+    for (index, target) in resolved.into_iter().enumerate() {
+        let Some(round) = target else { continue };
+        if round <= current_round || round > 14 {
+            continue;
+        }
+        let payload = match payloads {
+            RoundSpacePayloads::Uniform(payload) => *payload,
+            RoundSpacePayloads::Positional(list) => match list.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            },
+            RoundSpacePayloads::Alternating(sequence) => {
+                if sequence.is_empty() {
+                    continue;
+                }
+                sequence[index % sequence.len()]
+            }
+        };
+        let before = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        player.schedule_round_space_delivery(round, source_card, payload);
+        let after = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        if after > before {
+            scheduled += 1;
+        }
+    }
+    scheduled
+}
+
 /// Layer 0: the single canonical structure of public game state.
 ///
 /// Every path that reads or writes public state (engine, dispatcher, apply,
@@ -2593,6 +2671,16 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Drain automatic deliveries left by sources without a collection hook.
+            for offset in 0..players {
+                let seat = (self.public.start_player + offset) % players;
+                crate::card_events::collect_round_deliveries(
+                    &mut self.public.players[seat],
+                    self.public.round,
+                    None,
+                    &self.card_set,
+                )?;
+            }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
