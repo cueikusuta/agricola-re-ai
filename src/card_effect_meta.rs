@@ -124,6 +124,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_pig_market_gain")
         }
+        CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_worker_pig_market_gain_animal",
+        ),
+        CardEffect::AfterAnyWorkerQuarryGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_worker_quarry_gain")
+        }
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_place_on_card")
         }

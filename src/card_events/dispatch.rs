@@ -1444,6 +1444,8 @@ fn dispatch_after_worker_any_player(
                     effect,
                     CardEffect::AfterAnyWorkerPigMarketGain { .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
                         | CardEffect::AfterOtherPlayerWorkerGain {
                             space: Space::Forest,
                             ..
@@ -1459,7 +1461,22 @@ fn dispatch_after_worker_any_player(
                     continue;
                 }
                 let effect_space = match effect {
-                    CardEffect::AfterAnyWorkerPigMarketGain { .. } => Space::PigMarket,
+                    CardEffect::AfterAnyWorkerPigMarketGain { .. }
+                    | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => Space::PigMarket,
+                    CardEffect::AfterAnyWorkerQuarryGain { min_taken, .. } => {
+                        // The quarry pays out its whole pile, so the
+                        // pre-placement snapshot is the amount taken.
+                        let stone_taken = previous_accumulations
+                            .and_then(|before| before.get(&space))
+                            .copied()
+                            .unwrap_or(0);
+                        if !matches!(space, Space::WesternQuarry | Space::EasternQuarry)
+                            || stone_taken < *min_taken
+                        {
+                            continue;
+                        }
+                        space
+                    }
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
@@ -1526,7 +1543,8 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
                     | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                     | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount }
-                    | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
+                    | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
+                    | CardEffect::AfterAnyWorkerQuarryGain { good, amount, .. } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
                         let next = p
@@ -1535,6 +1553,13 @@ fn dispatch_after_worker_any_player(
                             .checked_add(*amount)
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
+                    }
+                    CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
+                        let owner = &mut players[card_owner];
+                        let plan = auto_animal_plan(owner, *animal, *amount);
+                        crate::engine::place_animals(owner, &plan, *amount, &card_set.definitions)
+                            .map_err(|e| format!("pig market animal gain failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(card_set, owner)?;
                     }
                     CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
                         // Grant to all players EXCEPT card owner
@@ -1958,7 +1983,13 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     if matches!(
         space,
-        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank | Space::TravelingPlayers
+        Space::PigMarket
+            | Space::Forest
+            | Space::Grove
+            | Space::ReedBank
+            | Space::TravelingPlayers
+            | Space::WesternQuarry
+            | Space::EasternQuarry
     ) {
         dispatch_after_worker_any_player(
             card_set,
