@@ -4316,7 +4316,8 @@ CARDS = {
                    cond=[cond("person_returned_from_fishing")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space.",
+        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space. Implemented as CardEffect::ReturningHomeGainPointsPerNewbornFromSpace in src/cards/band_a.rs on the placement.newborn@1 attribution; contract tests in tests/a035_swimming_class.rs.",
+        "implementation_status": "tested",
         "tests": [
             case("A035-normal", {"newborns_on_fishing": 2}, {"run_round": True},
                  {"points_delta": 4}),

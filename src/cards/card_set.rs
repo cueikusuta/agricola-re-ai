@@ -354,6 +354,13 @@ impl CardSet {
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -386,6 +393,7 @@ impl CardSet {
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
@@ -517,6 +525,9 @@ impl CardSet {
                             amount(first).max(amount(second))
                         }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads, ..
+                        }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()

@@ -985,6 +985,17 @@ fn card_priority(
                                 CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeGainIf { good, amount, .. } => card_good_value(*good) * i64::from(*amount) * horizon / 6,
                                 CardEffect::ReturningHomeCopyEffect { max_round } => i64::from(*max_round).min(horizon) * 20,
+                                // A035 水泳教室: bonus points per newborn
+                                // returned from the space; roughly one
+                                // attributed newborn lands in the window, so
+                                // value the printed points once per remaining
+                                // round at the point weight the sibling
+                                // point arms use (×6, discounted /6 like the
+                                // conditional return-home arm above).
+                                CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                                    points_per_newborn,
+                                    ..
+                                } => i64::from(*points_per_newborn).max(0) * horizon,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1040,6 +1051,10 @@ fn card_priority(
                                         / 4
                                 }
                                 CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                                | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                                    payloads,
+                                    ..
+                                }
                                 | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                                     payloads, ..
                                 } => payloads
@@ -1259,6 +1274,18 @@ fn card_priority(
                                     rounds,
                                 } => {
                                     card_good_value(Good::Food)
+                                        * i64::from(*amount)
+                                        * i64::from(*rounds)
+                                        / 2
+                                }
+                                // A074 厩の木: the same stable-gated future
+                                // placement as A043, parameterized by good.
+                                CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                                    good,
+                                    amount,
+                                    rounds,
+                                } => {
+                                    card_good_value(*good)
                                         * i64::from(*amount)
                                         * i64::from(*rounds)
                                         / 2

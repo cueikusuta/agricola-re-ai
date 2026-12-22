@@ -319,6 +319,9 @@ pub fn apply_on_play_effects_legacy(
             // A043: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // A074: post-worker scheduling effect like A043, just with a
+            // good parameter; the legacy play projection does nothing too.
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
@@ -352,6 +355,11 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // A058: this exchange belongs to the non-harvest round end
+            // (帰宅フェイズ in rounds 8/10/12); playing the card never
+            // exchanges anything. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
     }

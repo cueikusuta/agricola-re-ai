@@ -856,6 +856,84 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// How payloads map onto resolved future round slots in
+/// [`schedule_round_space_deliveries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayloads {
+    /// Place the same payload on every resolved future round (`Some(r)`).
+    Uniform(RoundSpacePayload),
+    /// Positional 1-to-1 mapping against `targets.resolve(...)`: any `None`
+    /// slot (e.g., round > 14 overflow) discards its paired payload without
+    /// shifting later payloads into earlier rounds.
+    Positional(Vec<RoundSpacePayload>),
+    /// Cycle through `sequence` in fixed order (`index % sequence.len()`)
+    /// across resolved target slots, discarding any `None` overflow.
+    Alternating(Vec<RoundSpacePayload>),
+}
+
+impl RoundSpacePayloads {
+    /// Convert a raw payload slice into the standard placement pattern:
+    /// single element -> [`Self::Uniform`], multiple elements -> [`Self::Positional`].
+    pub fn from_slice(payloads: &[RoundSpacePayload]) -> Option<Self> {
+        match payloads {
+            [] => None,
+            [single] => Some(Self::Uniform(*single)),
+            many => Some(Self::Positional(many.to_vec())),
+        }
+    }
+}
+
+/// Unified multi-use stacking placement helper (V09 foundation).
+///
+/// Resolves `targets` at `current_round` for `player`, maps `payloads` using
+/// uniform, positional (with `None` overflow discard and no shifting), or
+/// fixed-order alternating patterns, and **appends** each valid future
+/// delivery (`current_round < r <= 14`) to `player.round_space_deliveries` so
+/// repeated triggers stack cleanly on the same future round.
+pub fn schedule_round_space_deliveries(
+    player: &mut Player,
+    current_round: u8,
+    source_card: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &RoundSpacePayloads,
+) -> usize {
+    let resolved = targets.resolve(current_round, player);
+    let mut scheduled = 0usize;
+    for (index, target) in resolved.into_iter().enumerate() {
+        let Some(round) = target else { continue };
+        if round <= current_round || round > 14 {
+            continue;
+        }
+        let payload = match payloads {
+            RoundSpacePayloads::Uniform(payload) => *payload,
+            RoundSpacePayloads::Positional(list) => match list.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            },
+            RoundSpacePayloads::Alternating(sequence) => {
+                if sequence.is_empty() {
+                    continue;
+                }
+                sequence[index % sequence.len()]
+            }
+        };
+        let before = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        player.schedule_round_space_delivery(round, source_card, payload);
+        let after = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        if after > before {
+            scheduled += 1;
+        }
+    }
+    scheduled
+}
+
 /// Layer 0: the single canonical structure of public game state.
 ///
 /// Every path that reads or writes public state (engine, dispatcher, apply,
@@ -1901,6 +1979,30 @@ impl Game {
                     .expect("fence reserve serialization"),
             );
         }
+        // placement.newborn@1: bind the per-placement newborn attribution
+        // (A035 水泳教室's contract) whenever it is non-empty, so a save that
+        // carries attribution cannot be edited without recomputing the stamp.
+        // A game without attribution keeps the historical digest exactly (the
+        // same non-empty pattern `card_storage` established).
+        if self
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .any(|rec| rec.newborns_created != 0)
+        {
+            let attribution = self
+                .public
+                .returning_home
+                .placements
+                .iter()
+                .map(|rec| rec.newborns_created)
+                .collect::<Vec<_>>();
+            combined.extend_from_slice(
+                &serde_json::to_vec(&("placement_newborns", attribution))
+                    .expect("placement newborn attribution serialization"),
+            );
+        }
         format!("{:x}", Sha256::digest(&combined))
     }
 
@@ -2365,6 +2467,34 @@ impl Game {
         {
             return Err("saved vegetable-only fields differ from logged action replay".into());
         }
+        // placement.newborn@1 (A035 水泳教室): the per-placement newborn
+        // attribution is derived from placement events and excluded from the
+        // v5 `state_hash` (like the reservation ledger above), so a save that
+        // carries attribution must match what the logged actions replay, or a
+        // save could fabricate newborns while keeping the v5 hash. Saves with
+        // zero attribution throughout are pre-contract saves: they are
+        // re-derived from the replay below instead of rejected.
+        let saved_attribution = result
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        let replayed_attribution = replayed
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        if saved_attribution.iter().any(|&count| count != 0)
+            && saved_attribution != replayed_attribution
+        {
+            return Err(
+                "saved placement newborn attribution differs from logged action replay".into(),
+            );
+        }
         // C024's one-shot reservation changes the next harvest even when
         // the saved board and the v5 state hash are otherwise identical.
         if result
@@ -2395,6 +2525,25 @@ impl Game {
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
             player.supply.work_phase_building_gains = rebuilt.work_phase_building_gains;
+        }
+        // placement.newborn@1 old-save restoration: saves written before the
+        // per-placement newborn attribution existed carry the placement
+        // records without `newborns_created` (the field defaults to zero).
+        // Re-derive it from the logged action replay, but only now — after
+        // the original saved integrity stamp and event chain have been
+        // validated — so the reconstruction cannot launder a forged save.
+        if saved_attribution != replayed_attribution
+            && saved_attribution.iter().all(|&count| count == 0)
+        {
+            for (record, replayed_record) in result
+                .public
+                .returning_home
+                .placements
+                .iter_mut()
+                .zip(&replayed.public.returning_home.placements)
+            {
+                record.newborns_created = replayed_record.newborns_created;
+            }
         }
         Ok(result)
     }
@@ -2522,6 +2671,16 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Drain automatic deliveries left by sources without a collection hook.
+            for offset in 0..players {
+                let seat = (self.public.start_player + offset) % players;
+                crate::card_events::collect_round_deliveries(
+                    &mut self.public.players[seat],
+                    self.public.round,
+                    None,
+                    &self.card_set,
+                )?;
+            }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
