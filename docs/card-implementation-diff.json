@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 560,
-    "default_registry_cards": 549,
-    "code_definitions": 562,
+    "code_cards": 562,
+    "default_registry_cards": 551,
+    "code_definitions": 564,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 529,
+    "cards_with_findings": 531,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 516,
+    "cards_with_informational_findings_only": 518,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 202,
+      "effect-hook-differs-from-spec": 204,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 508,
+      "preliminary-says-unimplemented": 510,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -90,6 +90,7 @@
       "A055",
       "A056",
       "A057",
+      "A058",
       "A059",
       "A061",
       "A062",
@@ -3854,6 +3855,70 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A058",
+      "name_ja": "アスパラガスナイフ",
+      "name_en": "Asparagus Knife",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a058"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a058.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -33058,6 +33123,7 @@
       "per_card_a003",
       "per_card_a010",
       "per_card_a053",
+      "per_card_a058",
       "per_card_a059",
       "per_card_a061",
       "per_card_a070",
