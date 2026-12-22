@@ -231,6 +231,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A073 農業用肥料: the extra Sow action follows the worker
+                // placement whose action converted the farmyard spaces.
+                crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // E015 釘入れかご: the stone placement and the granted
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
@@ -295,6 +300,7 @@ impl CardRegistryBuilder {
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
@@ -455,11 +461,16 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family / B053 / D064: fires at the round-end dispatch.
+                // C084 ライ麦飼料 family / B053 / D064 / A058 / A070: fires at
+                // the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => EventKind::RoundEnd,
+                | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                | crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
+                | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                    EventKind::RoundEnd
+                }
                 // B139 森林科学者: fires at the round-end dispatch in EVERY
                 // round (printed trigger: each round's Return Home phase,
                 // harvest rounds included).
@@ -595,6 +606,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
                 | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                // A035 水泳教室: fired by the returning-home phase machinery,
+                // not the generic event kinds.
+                | crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -633,6 +647,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
@@ -1035,11 +1050,18 @@ impl CardRegistryBuilder {
                             gain_amount,
                             ..
                         } => *gain_amount,
-                        // C084 / B053 / D064: non-harvest round-end effects.
+                        // C084 / B053 / D064 / A070: non-harvest round-end
+                        // effects (A070 moves a printed single vegetable).
                         crate::cards::CardEffect::SpecialBreed { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                         | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
-                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                        | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+                            1
+                        }
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food; the 1 bonus point is not a supply resource.
+                        crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1112,6 +1134,13 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
@@ -1251,6 +1280,10 @@ impl CardRegistryBuilder {
                         },
                         crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                             payloads,
                             ..
@@ -1334,6 +1367,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
                             ..
                         } => 1,
@@ -1425,6 +1459,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
                             amount,
                             ..

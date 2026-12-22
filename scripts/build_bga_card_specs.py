@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
@@ -3564,11 +3565,12 @@ CARDS = {
                    cond=[cond("room_count", n=4)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "With 4 rooms the house holds 5 people.",
+        "notes": "Requires 2 major improvements. Four physical rooms can hold five people.",
         "tests": [
-            case("C010-normal", {"rooms": 4}, {"play": "C010"}, {"housing_capacity": 5}),
-            case("C010-not-triggered", {"rooms": 3}, {"play": "C010"},
-                 {"housing_capacity": 4}),
+            case("C010-normal", {"rooms": 4, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 5}),
+            case("C010-not-triggered", {"rooms": 3, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 3}),
         ],
     },
     "C011": {
@@ -4316,7 +4318,8 @@ CARDS = {
                    cond=[cond("person_returned_from_fishing")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space.",
+        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space. Implemented as CardEffect::ReturningHomeGainPointsPerNewbornFromSpace in src/cards/band_a.rs on the placement.newborn@1 attribution; contract tests in tests/a035_swimming_class.rs.",
+        "implementation_status": "tested",
         "tests": [
             case("A035-normal", {"newborns_on_fishing": 2}, {"run_round": True},
                  {"points_delta": 4}),

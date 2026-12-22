@@ -283,6 +283,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_renovation_place_on_round_spaces_repeating",
         ),
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_place_on_round_spaces_stacking",
+        ),
         CardEffect::AfterRenovationRestockCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_restock_card")
         }
@@ -329,6 +333,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_stable_build_place_food_on_round_spaces",
+        ),
+        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_stable_build_place_good_on_round_spaces",
         ),
         CardEffect::AfterStableOrdinalGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_stable_ordinal_gain")
@@ -611,6 +619,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }
+        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_gain_points_per_newborn_from_space",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
@@ -630,6 +642,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::GrantActionAfterSpace { .. } => {
             EffectMeta::new(TriggerPhase::After, "grant_action_after_space")
         }
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_grant_sow_if_farmyard_spaces_converted",
+        ),
         CardEffect::GrowFamilyNoRoom => EffectMeta::new(TriggerPhase::After, "grow_family_no_room"),
         CardEffect::HarvestBreedingOptionalBuy { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_breeding_optional_buy")
@@ -693,6 +709,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::NonHarvestRoundEndFoodDebt => {
             EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
         }
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_take_vegetable_from_field_exchange",
+        ),
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => EffectMeta::new(
+            TriggerPhase::After,
+            "non_harvest_round_end_move_field_vegetable_to_supply",
+        ),
         CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => EffectMeta::new(
             TriggerPhase::After,
             "on_any_player_building_resource_converter_played",

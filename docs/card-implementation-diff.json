@@ -2,31 +2,31 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 556,
-    "default_registry_cards": 544,
-    "code_definitions": 558,
+    "code_cards": 567,
+    "default_registry_cards": 556,
+    "code_definitions": 569,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 525,
+    "cards_with_findings": 536,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 512,
+    "cards_with_informational_findings_only": 523,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 200,
+      "effect-hook-differs-from-spec": 206,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
-      "effect-wired-outside-definition": 2,
+      "effect-wired-outside-definition": 3,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 12,
+      "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 504,
-      "spec-cost-not-comparable": 12,
+      "preliminary-says-unimplemented": 515,
+      "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -71,6 +71,7 @@
       "A031",
       "A033",
       "A034",
+      "A035",
       "A036",
       "A037",
       "A040",
@@ -90,6 +91,8 @@
       "A055",
       "A056",
       "A057",
+      "A058",
+      "A059",
       "A061",
       "A062",
       "A064",
@@ -97,7 +100,10 @@
       "A066",
       "A068",
       "A069",
+      "A070",
       "A071",
+      "A073",
+      "A074",
       "A076",
       "A077",
       "A079",
@@ -274,6 +280,7 @@
       "C007",
       "C008",
       "C009",
+      "C010",
       "C011",
       "C012",
       "C013",
@@ -523,6 +530,7 @@
       "E107",
       "E110",
       "E111",
+      "E112",
       "E113",
       "E114",
       "E115",
@@ -558,7 +566,6 @@
       "C117",
       "C132",
       "D009",
-      "D036",
       "E016",
       "E033",
       "E036",
@@ -2586,6 +2593,70 @@
       }
     },
     {
+      "card_id": "A035",
+      "name_ja": "水泳教室",
+      "name_en": "Swimming Class",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_a_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A036",
       "name_ja": "ファサード彫刻",
       "name_en": "Facades Carving",
@@ -3858,6 +3929,134 @@
       }
     },
     {
+      "card_id": "A058",
+      "name_ja": "アスパラガスナイフ",
+      "name_en": "Asparagus Knife",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a058"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a058.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A059",
+      "name_ja": "じゃがいも畝立て機",
+      "name_en": "Potato Ridger",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_field_phase"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest_vegetable_gain"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a059"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a059.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A061",
       "name_ja": "箕",
       "name_en": "Winnowing Fan",
@@ -4418,6 +4617,73 @@
       }
     },
     {
+      "card_id": "A070",
+      "name_ja": "掘り取り機",
+      "name_en": "Lifting Machine",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumFields"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a070"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a070.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A071",
       "name_ja": "掘り返しシャベル",
       "name_en": "Clearing Spade",
@@ -4473,6 +4739,127 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A073",
+      "name_ja": "農業用肥料",
+      "name_en": "Agricultural Fertilizers",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a073"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a073.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A074",
+      "name_ja": "厩の木",
+      "name_en": "Stable Tree",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_stable_built",
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a074"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a074.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -16269,6 +16656,71 @@
       }
     },
     {
+      "card_id": "C010",
+      "name_ja": "二段ベッド",
+      "name_en": "Bunk Beds",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumMajorImprovements"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c010"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c010.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C011",
       "name_ja": "動物園",
       "name_en": "Wildlife Reserve",
@@ -23113,7 +23565,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "end_scoring"
+        "end_scoring",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -23128,28 +23581,30 @@
         3,
         4
       ],
-      "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [
-        "new_mechanism_card_definitions"
+      "requirements": [
+        "AnimalCountLess"
       ],
-      "implemented": false,
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d036"
+      ],
+      "implemented": true,
       "files": [
-        "src/cards/mod.rs"
+        "src/cards/per_card/D036.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -31523,6 +31978,54 @@
       }
     },
     {
+      "card_id": "E112",
+      "name_ja": "穀物泥棒",
+      "name_en": "Grain Thief",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E113",
       "name_ja": "教母",
       "name_en": "Godmother",
@@ -32923,14 +33426,21 @@
       "per_card_a003",
       "per_card_a010",
       "per_card_a053",
+      "per_card_a058",
+      "per_card_a059",
       "per_card_a061",
+      "per_card_a070",
       "per_card_a071",
+      "per_card_a073",
+      "per_card_a074",
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
       "per_card_b044",
       "per_card_b046",
+      "per_card_c010",
       "per_card_d009",
+      "per_card_d036",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",

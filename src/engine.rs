@@ -1048,11 +1048,14 @@ impl Game {
         let newborn_delta = self.public.players[player]
             .newborns
             .saturating_sub(previous_player.newborns);
-        for _ in 0..newborn_delta {
-            self.public
-                .returning_home
-                .record_newborn_placement(player, space);
-        }
+        // placement.newborn@1: attribute the newborns this placement's action
+        // created to the just-committed placement through the single update
+        // funnel (this is the commit path for every worker-placement commit
+        // site; the late-birth resume path in `crate::model::pending_resume`
+        // is the funnel's other entry).
+        self.public
+            .returning_home
+            .attribute_newborns_to_placement(player, space, newborn_delta);
         let after_player = self.public.players[player].clone();
         self.public
             .returning_home

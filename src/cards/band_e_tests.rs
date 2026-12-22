@@ -18,6 +18,14 @@ mod verified_band_e_tests {
 
         assert_eq!(player.supply.wood, 2);
         assert_eq!(player.supply.stone, 2);
+
+        // The penalty includes the goods granted by E124 itself if left
+        // unspent: 2 wood + 2 stone in the stock score -4 (PR #754 regression).
+        player.played_cards.push("E124".into());
+        assert_eq!(
+            end_game_bonus_for_definitions(&set.definitions, &player),
+            -4
+        );
     }
 
     #[test]
@@ -352,6 +360,122 @@ mod verified_band_e_tests {
             preset.definition("E061").is_none(),
             "E061 must stay out of the A/B two-player preset"
         );
+    }
+
+    #[test]
+    fn e112_grain_thief_is_registered_occupation_no_cost() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E112").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(card.post_play, PostPlayDestination::PlayedArea));
+    }
+
+    #[test]
+    fn e112_leave_crop_yields_without_removing_the_stack() {
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Tile};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: verified_band_e_cards(),
+        });
+        game.public.round = 4;
+        let field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let p = &mut game.public.players[0];
+        p.farm[2].tile = field;
+        p.farm[3].tile = field;
+        let before = p.supply.grain;
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        game.public.players[0].played_cards.push("E112".into());
+        plans[0].e112_leave_crop_fields.push(2);
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        plans[0].e112_leave_crop_fields.pop();
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before + 2);
+        assert_eq!(p.farm[2].tile, field);
+        assert_ne!(p.farm[3].tile, field);
+    }
+
+    /// E112 replaces the retained field's harvest entirely: the field's grain
+    /// token stays AND the 1 grain comes from the general supply, so nothing
+    /// is harvested from that tile and D126 畑の耕作者 (Field Cultivator) —
+    /// which takes its top stack good "each time the owner harvests from a
+    /// field tile" — must not fire for the retained field. The non-retained
+    /// grain field still harvests normally and takes exactly one stack good.
+    #[test]
+    fn e112_retained_field_does_not_trigger_d126_field_cultivator() {
+        use crate::card_stack::{get_stack, CardStack, CardStackKey, CardStackToken};
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Good, Tile};
+
+        // Band E set plus D126 so the per-harvest field hook is armed.
+        let mut definitions = verified_band_e_cards();
+        definitions.extend(
+            verified_band_d_cards()
+                .into_iter()
+                .filter(|card| card.id == "D126"),
+        );
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.public.round = 4;
+        let retained_field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let (before_grain, before_wood, before_clay) = {
+            let p = &mut game.public.players[0];
+            p.farm[2].tile = retained_field;
+            p.farm[3].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+            p.played_cards.push("E112".into());
+            p.played_cards.push("D126".into());
+            // Seed D126's LIFO stack exactly as its on-play CardStackLoad
+            // does. TWO tokens make the trigger site observable: taking once
+            // (only the harvested field 3) leaves the bottom wood; taking
+            // twice (the old buggy order popped at the retained field too)
+            // would empty the stack.
+            let _previous = game.public.card_stacks.insert(
+                CardStackKey {
+                    player: 0,
+                    card_id: "D126".to_owned(),
+                },
+                CardStack::new_stack(vec![
+                    CardStackToken::Good(Good::Wood),
+                    CardStackToken::Good(Good::Clay),
+                ]),
+            );
+            (p.supply.grain, p.supply.wood, p.supply.clay)
+        };
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        // Field 2 keeps its planted grain and yields its supply grain; field 3
+        // harvests its own 1 grain.
+        assert_eq!(p.farm[2].tile, retained_field);
+        assert_eq!(p.supply.grain, before_grain + 2);
+        // D126 took its top good exactly ONCE — for the harvested field 3
+        // (clay), never for the E112-retained field 2, from which nothing
+        // was harvested. The bottom wood stays on the card.
+        assert_eq!(p.supply.clay, before_clay + 1);
+        assert_eq!(p.supply.wood, before_wood);
+        let stack = get_stack(&game.public.card_stacks, 0, "D126")
+            .expect("one take must keep the stack registered");
+        assert_eq!(stack.len(), 1);
+        assert_eq!(stack.peek().unwrap(), &CardStackToken::Good(Good::Wood));
     }
 
     #[test]
