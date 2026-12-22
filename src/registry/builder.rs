@@ -295,6 +295,7 @@ impl CardRegistryBuilder {
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
@@ -641,6 +642,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
@@ -1273,6 +1275,10 @@ impl CardRegistryBuilder {
                         },
                         crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                             payloads,
                             ..
@@ -1447,6 +1453,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
                             amount,
                             ..
