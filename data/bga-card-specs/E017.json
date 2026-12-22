@@ -12,9 +12,9 @@
     "ban_status": "none",
     "base_2016": "no",
     "eligibility": {
-      "2": "unknown",
-      "3": "unknown",
-      "4": "unknown"
+      "2": "yes",
+      "3": "yes",
+      "4": "yes"
     },
     "references": [
       {
@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-14",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/E017.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-16",
+        "note": "Lookout printed card: no player-count restriction; wood 1 and 2 occupations. Paper eligibility, not live BGA deal observation."
       }
     ]
   },
@@ -115,7 +121,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Each Farmland or Cultivation space use lets you plow 2 fields instead of 1; each sow places 1 fewer good on every field sown."
   }
 }

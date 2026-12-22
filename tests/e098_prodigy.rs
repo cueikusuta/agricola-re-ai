@@ -9,18 +9,23 @@ use agricola_re_ai::{Config, Game};
 
 const PRODIGY: &str = "E098";
 
-fn board(prior: bool) -> Game {
+fn board_with_occupations(prior: bool, extra: &[&str]) -> Game {
     let set = card_set_for_game(2, true);
     // Leave E098 first in B003's existing sorted occupation choice, other
     // than the contrasting prior occupation which is played in round one.
     let mut occupations = vec![PRODIGY.to_owned()];
     if prior {
-        occupations.push("D143".to_owned());
+        occupations.push("D100".to_owned());
     }
+    occupations.extend(extra.iter().map(|id| (*id).to_owned()));
     occupations.extend(
         set.definitions
             .iter()
-            .filter(|c| c.kind == CardKind::Occupation && c.id.as_str() > PRODIGY)
+            .filter(|c| {
+                c.kind == CardKind::Occupation
+                    && c.id.as_str() > PRODIGY
+                    && !extra.contains(&c.id.as_str())
+            })
             .map(|c| c.id.clone())
             .take(7 - occupations.len()),
     );
@@ -89,8 +94,16 @@ fn minor(id: &str) -> Detail {
     Detail::PlayMinor { card_id: id.into() }
 }
 
+fn board(prior: bool) -> Game {
+    board_with_occupations(prior, &[])
+}
+
 fn already_has_two(prior: bool) -> Game {
-    let mut g = board(prior);
+    two_improvements(prior, &[])
+}
+
+fn two_improvements(prior: bool, extra: &[&str]) -> Game {
+    let mut g = board_with_occupations(prior, extra);
     work(&mut g, Space::Forest, Detail::None);
     work(&mut g, Space::ReedBank, Detail::None);
     work(&mut g, Space::MeetingPlace, minor("B062"));
@@ -109,7 +122,7 @@ fn already_has_two(prior: bool) -> Game {
     work(&mut g, Space::Fishing, Detail::None);
     assert_eq!((g.public.round, g.public.active_player), (3, 0));
     if prior {
-        work(&mut g, Space::Lessons, lessons("D143"));
+        work(&mut g, Space::Lessons, lessons("D100"));
         work(&mut g, Space::Fishing, Detail::None);
     }
     assert_eq!(
@@ -159,6 +172,7 @@ fn e098_lessons_snapshots_one_major_and_one_minor_not_hand_or_later_cards() {
         .played_cards
         .iter()
         .any(|id| id == PRODIGY));
+    assert_eq!(g.public.card_uses.get("E098:CardPlayed"), Some(&1));
     check_reload_and_score(&g, 2);
     work(&mut g, Space::ReedBank, Detail::None);
     work(&mut g, Space::MeetingPlace, minor("D066"));
@@ -188,9 +202,33 @@ fn e098_moonshine_counts_no_traveling_card_and_no_bonus_as_second_occupation() {
 }
 
 #[test]
+fn e098_second_occupation_does_not_consume_a_trigger_even_with_an_improvement() {
+    let mut g = board(true);
+    work(&mut g, Space::Forest, Detail::None);
+    work(&mut g, Space::Fishing, Detail::None);
+    work(&mut g, Space::Lessons, lessons("D100"));
+    work(&mut g, Space::ClayPit, Detail::None);
+    assert_eq!(g.public.round, 2);
+    work(&mut g, Space::MeetingPlace, minor("B062"));
+    work(&mut g, Space::Fishing, Detail::None);
+    assert_eq!(
+        improvement_count_in_front(&g.card_set, &g.public.players[0]),
+        1
+    );
+    work(&mut g, Space::Lessons, lessons(PRODIGY));
+    assert_eq!(g.public.players[0].bonus_points, 0);
+    assert!(!g.public.card_uses.contains_key("E098:CardPlayed"));
+    assert_eq!(g.event_budget, agricola_re_ai::model::DEFAULT_EVENT_BUDGET);
+    let saved = g.save_json().unwrap();
+    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+}
+
+#[test]
 fn e098_first_occupation_with_zero_improvements_and_exact_pool_boundary() {
     let mut g = board(false);
     work(&mut g, Space::Lessons, lessons(PRODIGY));
+    assert!(!g.public.card_uses.contains_key("E098:CardPlayed"));
+    assert_eq!(g.event_budget, agricola_re_ai::model::DEFAULT_EVENT_BUDGET);
     assert_eq!(g.public.players[0].bonus_points, 0);
     assert_eq!(g.public.players[0].card_points, 0);
     let json = g.save_json().unwrap();
@@ -203,7 +241,7 @@ fn e098_first_occupation_with_zero_improvements_and_exact_pool_boundary() {
             .definition(PRODIGY)
             .is_none());
     }
-    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 59);
+    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 58);
 }
 
 #[test]
@@ -270,4 +308,18 @@ fn e098_saved_total_also_accepts_bonus_from_existing_big_country() {
     let loaded = Game::load_json(&json).unwrap();
     assert!(loaded.save_json().unwrap() == json);
     assert_eq!(loaded.log.events, g.log.events);
+}
+
+#[test]
+fn e098_and_e101_accumulate_in_one_replayed_player_balance() {
+    let mut g = two_improvements(false, &["E101"]);
+    work(&mut g, Space::Lessons, lessons(PRODIGY));
+    check_reload_and_score(&g, 2);
+
+    for space in [Space::ReedBank, Space::Forest, Space::Fishing] {
+        work(&mut g, space, Detail::None);
+    }
+    assert_eq!((g.public.round, g.public.active_player), (4, 0));
+    work(&mut g, Space::Lessons, lessons("E101"));
+    check_reload_and_score(&g, 7);
 }
