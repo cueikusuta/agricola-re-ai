@@ -60,9 +60,11 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{can_play, card_set_for_game, CardEffect, CardKind, CardSet};
+    use crate::cards::{
+        can_play, card_set_for_game, CardEffect, CardKind, CardSet, PostPlayDestination,
+    };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Improvement, Player, RoundCard, Space, Tile};
+    use crate::model::{Config, Game, Good, Improvement, Player, RoundCard, Space, Tile};
     use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
 
     const CARD: &str = "B027";
@@ -475,7 +477,7 @@ mod tests {
             panic!("B027 must pause after the stable build: {transition:?}");
         };
         assert!(game.public.players[0].farm[site].stable);
-        let options = pending_named_build_options(&game);
+        let options = pending_named_build_options(&game, Space::FarmExpansion);
         assert_eq!(options.len(), 1, "only Joinery is performable");
         match &options[0] {
             MajorOrMinorOption::Major {
@@ -611,7 +613,7 @@ mod tests {
     #[test]
     fn b027_trigger_predicate_counts_only_real_constructions() {
         let before = Player::new(0, 0);
-        let mut after = before.clone();
+        let after = before.clone();
         assert!(
             !after.built_room_stable_or_fence_since(&before),
             "no difference, no trigger"
