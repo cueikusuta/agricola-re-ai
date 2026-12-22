@@ -941,6 +941,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReplantLastCropAfterHarvest => {
             EffectMeta::new(TriggerPhase::After, "replant_last_crop_after_harvest")
         }
+        CardEffect::RoundEndGainFromVegetables { .. } => {
+            EffectMeta::new(TriggerPhase::After, "round_end_gain_from_vegetables")
+        }
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             EffectMeta::new(TriggerPhase::After, "round_end_gain_if_board_wood_empty")
         }

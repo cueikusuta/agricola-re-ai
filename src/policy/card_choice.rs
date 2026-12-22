@@ -957,6 +957,24 @@ fn card_priority(
                                 // tier per remaining round at the conditional
                                 // half-weight like the B117/B160 arm above.
                                 CardEffect::RoundEndGainIfBoardWoodEmpty { food_rounds_1_4, food_round_5_plus } => card_good_value(Good::Food) * i64::from((*food_rounds_1_4).max(*food_round_5_plus)) * horizon / 2,
+                                // D079 Carrot Museum: value the current scaled
+                                // counts once per remaining listed round end;
+                                // floor the vegetable count at one expected
+                                // later vegetable, mirroring the other
+                                // recurring-gain estimates.
+                                CardEffect::RoundEndGainFromVegetables { rounds } => {
+                                    let opportunities =
+                                        (round..=14).filter(|r| rounds.matches(*r)).count() as i64;
+                                    let fields = crate::cards::declared_crop_fields_growing(
+                                        player,
+                                        crate::model::Crop::Vegetable,
+                                    );
+                                    let vegetables = player.supply.get(Good::Vegetable);
+                                    (card_good_value(Good::Stone) * i64::from(fields)
+                                        + card_good_value(Good::Wood)
+                                            * i64::from(vegetables.max(1)))
+                                        * opportunities
+                                }
                                 // Round-space placement chapter
                                 // (A019/A044/A047/B020/B045/D043): the scheduled
                                 // goods arrive over the coming rounds, so each

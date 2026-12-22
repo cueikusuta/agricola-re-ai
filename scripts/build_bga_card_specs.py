@@ -260,6 +260,7 @@ PREREQ = {
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
     "D052": [cond("occupation_count", n=1)],
+    "D079": [cond("round_in", values=list(range(1, 9)))],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -3302,6 +3303,7 @@ CARDS = {
     },
     "D079": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("round_end",
                    [gain("stone", per(count("vegetable_field"), 1)),

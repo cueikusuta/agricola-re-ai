@@ -323,6 +323,10 @@ pub fn apply_on_play_effects_legacy(
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::SpendResource { .. } => {}
+            // D079: this scaled gain belongs to RoundEnd; playing the card
+            // never grants it. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::RoundEndGainFromVegetables { .. } => {}
             _ => {}
         }
     }

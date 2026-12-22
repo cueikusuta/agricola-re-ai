@@ -528,6 +528,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::NonHarvestRoundEndBakeBread => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::RoundEndGainFromVegetables { .. } => {
+            round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1176,6 +1179,11 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundEnd
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
+        }
+        // D079 Carrot Museum: the printed round set is enforced here, so
+        // the handler only reads the two scaled counts.
+        CardEffect::RoundEndGainFromVegetables { rounds } => {
+            trigger.site == EventKind::RoundEnd && rounds.matches(round)
         }
         CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
