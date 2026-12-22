@@ -343,6 +343,11 @@ pub fn apply_on_play_effects_legacy(
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // A072 石灰肥料: the field growth fires after the owner's own
+            // Quarry use, never while playing the card; the legacy on-play
+            // projection intentionally does nothing. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
             _ => {}
         }
     }

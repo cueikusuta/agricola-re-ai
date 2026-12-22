@@ -341,9 +341,15 @@ pub fn apply_a071_turning_shovel(
     move_crop(farm, from_index, to_index, 2)
 }
 
-/// A072 石灰肥料 (Lime Fertilizer):
+/// A072 石灰肥料 (Calcium Fertilizers):
 /// Whenever the owner uses the Quarry action space, adds +1 matching crop to
-/// every field currently containing exactly 1 crop token.
+/// every field planted with a single crop type. The printed
+/// 「農作物1種類だけ植えてある畑」 counts crop TYPES (1種類), not tokens, so a
+/// field holding several tokens of one crop still qualifies; the engine's
+/// `Tile::Field` holds exactly one crop type, which makes the target set
+/// every planted field (`remaining >= 1`). Spec:
+/// data/bga-card-specs/A072.json (`add_good_to_single_crop_type_fields`,
+/// `amount_per_field: 1`, `scope: planted_fields`).
 pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, String> {
     let targets: Vec<(usize, Crop)> = farm
         .iter()
@@ -351,8 +357,8 @@ pub fn apply_a072_lime_fertilizer(farm: &mut [Cell]) -> Result<Vec<usize>, Strin
         .filter_map(|(idx, cell)| match cell.tile {
             Tile::Field {
                 crop: Some(c),
-                remaining: 1,
-            } => Some((idx, c)),
+                remaining,
+            } if remaining >= 1 => Some((idx, c)),
             _ => None,
         })
         .collect();
@@ -485,7 +491,10 @@ mod tests {
     }
 
     #[test]
-    fn a072_adds_one_only_to_single_crop_fields() {
+    fn a072_adds_one_to_every_planted_field_of_a_single_crop_type() {
+        // The printed 「農作物1種類だけ植えてある畑」 is a crop-TYPE condition,
+        // so the multi-token grain field also grows (contract A072-normal:
+        // amount 2 -> delta 1).
         let mut farm = empty_farm();
         set_field(&mut farm, 1, Some(Crop::Grain), 1);
         set_field(&mut farm, 2, Some(Crop::Vegetable), 1);
@@ -493,7 +502,7 @@ mod tests {
         set_field(&mut farm, 4, None, 0);
 
         let updated = apply_a072_lime_fertilizer(&mut farm).unwrap();
-        assert_eq!(updated, vec![1, 2]);
+        assert_eq!(updated, vec![1, 2, 3]);
         assert_eq!(
             farm[1].tile,
             Tile::Field {
@@ -512,7 +521,14 @@ mod tests {
             farm[3].tile,
             Tile::Field {
                 crop: Some(Crop::Grain),
-                remaining: 2
+                remaining: 3
+            }
+        );
+        assert_eq!(
+            farm[4].tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
             }
         );
     }

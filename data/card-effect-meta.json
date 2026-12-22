@@ -527,6 +527,11 @@
       "tag": "after_worker_optional_buy_specific_animal"
     },
     {
+      "variant": "AfterWorkerOptionalDiscardForBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_discard_for_building_resource"
+    },
+    {
       "variant": "AfterWorkerOptionalExchange",
       "phase": "after",
       "tag": "after_worker_optional_exchange"
@@ -585,6 +590,11 @@
       "variant": "AfterWorkerScheduleFood",
       "phase": "after",
       "tag": "after_worker_schedule_food"
+    },
+    {
+      "variant": "AfterWorkerSpaceAddCropToSingleCropTypeFields",
+      "phase": "after",
+      "tag": "after_worker_space_add_crop_to_single_crop_type_fields"
     },
     {
       "variant": "AfterWorkerSpaceBakeBread",
@@ -1260,6 +1270,11 @@
       "variant": "OnPlayReturnWorkerFromSpace",
       "phase": "before",
       "tag": "on_play_return_worker_from_space"
+    },
+    {
+      "variant": "OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement",
+      "phase": "before",
+      "tag": "on_play_run_field_phase_then_grant_major_or_minor_improvement"
     },
     {
       "variant": "OnPlayScheduleNonWoodHouse",
