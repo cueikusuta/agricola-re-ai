@@ -3894,4 +3894,348 @@ mod verified_band_e_tests {
             })
         );
     }
+
+    // E015 釘入れかご (Nail Basket) — Issue #2263. The contract cases
+    // `data/bga-card-tests/E015.json` (`E015-normal` / `E015-declined`)
+    // are mirrored through the real dispatcher: the offer opens only for
+    // the owner's own wood-space use while the printed cost is payable,
+    // and the accepted body pays 1 stone onto the used space plus the
+    // granted Build Fences action, all through `Game::apply`-level play.
+    use crate::engine::{Action, Detail};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    /// A 2-player full-catalog game where seat 0 has paid for and played
+    /// E015 at the Meeting Place, and it is seat 0's turn again (the
+    /// E115-fixture pattern).
+    fn e015_game() -> Game {
+        let cards = card_set_for_game(2, true);
+        assert!(cards.definition("E015").is_some());
+        let mut occupations: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .map(|card| card.id.clone())
+            .collect();
+        occupations.sort();
+        occupations.dedup();
+        let mut minors: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "E015")
+            .map(|card| card.id.clone())
+            .collect();
+        minors.sort();
+        minors.dedup();
+        assert!(occupations.len() >= 12 && minors.len() >= 13);
+        let mut seat0_hand = vec!["E015".to_string()];
+        seat0_hand.extend(occupations.iter().take(6).cloned());
+        seat0_hand.extend(minors.iter().take(6).cloned());
+        let mut seat1_hand: Vec<String> = occupations.iter().skip(6).take(6).cloned().collect();
+        seat1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 2263,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 must start");
+        // E015 costs 1 reed (data/bga-card-specs/E015.json).
+        game.public.players[0].supply.reed = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E015".to_string(),
+            },
+        })
+        .expect("E015 must be playable at the Meeting Place");
+        assert!(
+            game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E015"),
+            "E015 entered the played area"
+        );
+        assert!(!game.has_pending(), "playing E015 raises no decision");
+        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
+        // Seat 1 takes an inert action so seat 0 becomes the actor again.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 acts again");
+        game
+    }
+
+    /// Definition shape + pool placement (experimental only, eligibility
+    /// stays unknown so the review gate keeps E015 out of official pools).
+    #[test]
+    fn e015_definition_is_minor_with_nail_basket_effect_in_experimental_pool() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E015")
+            .expect("E015 is registered in the band-E catalog");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces }]
+                if spaces == &vec![Space::Forest, Space::Copse, Space::Grove]
+        ));
+
+        // Band-E cards join the experimental pool only: reachable through
+        // the full catalog, absent from the A/B two-player preset.
+        let experimental = card_set_for_game(2, true);
+        assert!(experimental.definition("E015").is_some());
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E015").is_none());
+    }
+
+    /// Contract `E015-normal` (data/bga-card-tests/E015.json): the owner's
+    /// own Forest use opens the accept/decline decision; accepting pays
+    /// exactly 1 stone onto that space (`stone_delta -1`,
+    /// `space_stone_after 1`) and takes the granted Build Fences action
+    /// (`fences_action_taken true`).
+    #[test]
+    fn e015_normal_play_pays_stone_onto_space_and_builds_fences() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 2;
+        game.public.players[0].supply.wood = 4;
+        let stone_before = game.public.players[0].supply.stone;
+        let wood_before = game.public.players[0].supply.wood;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E015 must pause with the nail-basket offer"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::AfterWorkerPlaceStoneBuildFences {
+                source_card: "E015".to_string(),
+                trigger_space: Space::Forest,
+            }
+        );
+        // The Forest wood is collected before the offer; the stone stays in
+        // supply until the owner accepts (the printed cost is paid on
+        // acceptance, not on the offer).
+        let wood_after_collect = game.public.players[0].supply.wood;
+        assert!(
+            wood_after_collect >= wood_before,
+            "the space use collects its wood before the decision opens"
+        );
+        assert_eq!(game.public.players[0].supply.stone, stone_before);
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: Some(Detail::Fence {
+                    pastures: vec![vec![4]],
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+
+        let owner = &game.public.players[0];
+        assert_eq!(
+            owner.supply.stone,
+            stone_before - 1,
+            "exactly 1 stone is paid"
+        );
+        assert_eq!(
+            owner.supply.wood,
+            wood_after_collect - 4,
+            "the granted Build Fences action pays its 4 wood"
+        );
+        assert!(
+            matches!(owner.farm[4].tile, Tile::Pasture { .. }),
+            "the granted Build Fences action built cell 4"
+        );
+        assert_eq!(
+            game.public.space_extra_goods[&Space::Forest],
+            std::collections::BTreeMap::from([(Good::Stone, 1)]),
+            "the paid stone waits on the used space for the next visitor"
+        );
+        assert!(!game.has_pending(), "the action completed after resolution");
+    }
+
+    /// Contract `E015-declined`: declining the printed "may" changes
+    /// nothing — no stone leaves the supply, no space is fenced, no stone
+    /// waits on the space.
+    #[test]
+    fn e015_declined_changes_nothing() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E015 must pause with the nail-basket offer"),
+        };
+        let stone_at_pause = game.public.players[0].supply.stone;
+        let wood_at_pause = game.public.players[0].supply.wood;
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: None,
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone_at_pause, "no stone was paid");
+        assert_eq!(owner.supply.wood, wood_at_pause, "no fence was paid for");
+        assert!(
+            matches!(owner.farm[4].tile, Tile::Empty),
+            "no pasture was built"
+        );
+        assert!(
+            !game.public.space_extra_goods.contains_key(&Space::Forest),
+            "no stone waits on the space"
+        );
+    }
+
+    /// The offer is gated: without the printed 1-stone cost there is no
+    /// decision at all (the interactive dispatch completes untouched).
+    #[test]
+    fn e015_not_offered_without_stone() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 0;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(
+            matches!(transition, Transition::Completed),
+            "an unpayable printed cost must not open a decision"
+        );
+        assert!(!game.has_pending());
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(
+            game.public.players[0].farm[4].tile,
+            Tile::Empty
+        ));
+    }
+
+    /// One-shot headless `apply` never stalls on the optional decision and
+    /// never pays without a choice (E115/B016 precedent): the effect
+    /// resolves without opening a pending at all.
+    #[test]
+    fn e015_headless_apply_never_stalls_or_spends() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("headless play must never stall on E015");
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].supply.stone,
+            1,
+            "headless play never spends the stone without a decision"
+        );
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(
+            game.public.players[0].farm[4].tile,
+            Tile::Empty
+        ));
+    }
+
+    /// Another seat's wood-space use never opens the owner's nail basket:
+    /// the after-worker scan only offers the effect for the actor's own
+    /// use (`ctx.actor == ctx.card_owner`).
+    #[test]
+    fn e015_other_seats_wood_use_does_not_trigger() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+        // Seat 0 moves aside so seat 1 becomes the actor.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 1);
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(
+            matches!(transition, Transition::Completed),
+            "another seat's Forest use must not open E015's decision"
+        );
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].supply.stone,
+            1,
+            "the owner's stone is untouched"
+        );
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(
+            game.public.players[0].farm[4].tile,
+            Tile::Empty
+        ));
+    }
+
+    /// A save taken mid-pause keeps the decision and its state hash, and
+    /// the reloaded game accepts the Build Fences detail cleanly.
+    #[test]
+    fn e015_paused_decision_survives_save_load() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+
+        let saved = serde_json::to_string(&game).unwrap();
+        let mut reloaded: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(reloaded.state_hash(), game.state_hash());
+
+        let done = reloaded
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: Some(Detail::Fence {
+                    pastures: vec![vec![4]],
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(reloaded.public.players[0].supply.stone, 0);
+        assert!(matches!(
+            reloaded.public.players[0].farm[4].tile,
+            Tile::Pasture { .. }
+        ));
+    }
 }
