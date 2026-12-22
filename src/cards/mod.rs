@@ -1896,6 +1896,12 @@ pub enum CardEffect {
     OtherPlayerInterruptCard {
         kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind,
     },
+    /// Trigger-driven non-once-per-game stacking placement after any
+    /// renovation (V09 foundation, e.g. D111 内装業者).
+    AfterRenovationPlaceOnRoundSpacesStacking {
+        targets: RoundSpaceTargets,
+        payloads: Vec<RoundSpacePayload>,
+    },
     /// D066 陶磁器 (Potter Ceramics): immediately before a Bake Bread
     /// action, the owner may exchange `give_amount` of `give` for
     /// `receive_amount` of `receive` and `bonus_points` bonus points.
@@ -3687,6 +3693,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             // Fences action are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
             // on-play projection intentionally does nothing here.
+            CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
@@ -3700,14 +3707,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
-            // A058 アスパラガスナイフ
-            // (NonHarvestRoundEndTakeVegetableFromFieldExchange): not an
-            // on-play effect. The optional take-1-vegetable-from-a-field and
-            // exchange-for-3-food-+-1-bonus-point offer opens at the
-            // return-home phase of rounds 8/10/12 and is resolved by the
-            // round-end dispatcher (`Game::dispatch_round_end` ->
-            // `field_crop_ops::apply_a058_asparagus_knife`), so the legacy
-            // on-play projection intentionally applies nothing here.
+            // A058 アスパラガスナイフ (NonHarvestRoundEndTakeVegetableFrom
+            // FieldExchange): not an on-play effect. The printed exchange is
+            // dispatched by the non-harvest round-end dispatcher (`card_events`
+            // resolve path), so the legacy on-play projection intentionally
+            // applies nothing here.
             CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
             _ => {}
         }
