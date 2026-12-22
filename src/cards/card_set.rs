@@ -587,7 +587,12 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B026 耕地の垣根: the granted Build Fences action
+                        // grants no good by itself (the fences' wood is paid
+                        // by the canonical builder), so the neutral unit
+                        // applies.
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
