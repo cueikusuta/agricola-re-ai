@@ -21856,11 +21856,11 @@
       ],
       "registered_pools": [],
       "enclosing_functions": [
-        "verified_exchange_cards"
+        "per_card_d009"
       ],
       "implemented": false,
       "files": [
-        "src/cards/presets.rs"
+        "src/cards/per_card/d009.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -32618,6 +32618,7 @@
       "per_card_a099",
       "per_card_b014",
       "per_card_b044",
+      "per_card_d009",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
