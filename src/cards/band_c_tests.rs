@@ -5193,7 +5193,6 @@ mod c024_web_replay_regression {
         .unwrap()
     }
 
-
     fn play(game: &mut Game, space: Space, detail: Detail) {
         let actor = game.public.active_player;
         let round = game.public.round;
@@ -5328,7 +5327,6 @@ mod c024_web_replay_regression {
         game
     }
 
-
     #[test]
     fn c024_current_reservation_replays_and_normal_r7_web_feeds_the_newborn() {
         for has_room in [true, false] {
@@ -5365,8 +5363,8 @@ mod c024_web_replay_regression {
                 .unwrap();
             let view = session.view();
             assert_eq!(view["harvest"]["phase"], "breeding");
-            let player = serde_json::from_value(view["harvest"]["preview"]["players"][0].clone())
-                .unwrap();
+            let player =
+                serde_json::from_value(view["harvest"]["preview"]["players"][0].clone()).unwrap();
             session
                 .harvest(&json!({"breeding": BreedingPlan::simple(&player)}))
                 .unwrap();
