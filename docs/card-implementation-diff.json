@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 550,
-    "default_registry_cards": 538,
-    "code_definitions": 552,
+    "code_cards": 552,
+    "default_registry_cards": 540,
+    "code_definitions": 554,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 519,
+    "cards_with_findings": 521,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 506,
+    "cards_with_informational_findings_only": 508,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 196,
+      "effect-hook-differs-from-spec": 197,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 498,
+      "preliminary-says-unimplemented": 500,
       "spec-cost-not-comparable": 10,
       "spec-points-pending-official-source": 1
     },
@@ -44,6 +44,7 @@
     "implemented_but_not_declared": [
       "A001",
       "A002",
+      "A003",
       "A004",
       "A006",
       "A007",
@@ -471,6 +472,7 @@
       "E021",
       "E024",
       "E026",
+      "E028",
       "E029",
       "E032",
       "E033",
@@ -706,6 +708,68 @@
       "implemented": true,
       "files": [
         "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A003",
+      "name_ja": "ペーパーナイフ",
+      "name_en": "Paper Knife",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a003"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a003.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -18231,7 +18295,7 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_a_cards"
+        "verified_band_c_cards"
       ],
       "enclosing_functions": [
         "per_card_c069"
@@ -28255,6 +28319,67 @@
       }
     },
     {
+      "card_id": "E028",
+      "name_ja": "しおり",
+      "name_en": "Bookmark",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E029",
       "name_ja": "家宝",
       "name_en": "Heirloom",
@@ -32354,6 +32479,7 @@
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
+      "per_card_a003",
       "per_card_a010",
       "per_card_a071",
       "per_card_a099",

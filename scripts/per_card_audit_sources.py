@@ -1,0 +1,139 @@
+"""Static counterpart of build.rs's per-card input and registry route."""
+
+from collections.abc import Collection, Mapping
+from pathlib import PurePosixPath
+from typing import NamedTuple
+import re
+
+
+PER_CARD_DEFINITION = "card_definition"
+BAND_A_COLLECTOR = "verified_band_a_cards"
+PER_CARD_COLLECTOR = "all_per_card_definitions"
+PER_CARD_DIR = PurePosixPath("src/cards/per_card")
+
+# `src/cards/band_*.rs`, the only card modules allowed to chain the
+# generated per-card collector into a registered pool.
+BAND_SOURCE = re.compile(r"src/cards/band_[a-z0-9_]+\.rs")
+BAND_COLLECTOR_NAME = re.compile(
+    r"^pub fn (verified_band_[a-z0-9_]+_cards)\(", re.MULTILINE
+)
+# Trailing chain of the generated collector: the band must *return* it,
+# so the match is anchored to the end of the function body.
+PER_CARD_CHAIN = re.compile(
+    r"\]\s*\.into_iter\(\s*\)\s*\.chain\(\s*crate::cards::"
+    rf"{PER_CARD_COLLECTOR}\(\)"
+    r"(?P<wrapper>.*?)\)\s*\.collect\(\s*\)\s*\Z",
+    re.DOTALL,
+)
+# Optional id-prefix slice: `.filter(|card| !card.id.starts_with('C'))`
+# or `.filter(|card| card.id.starts_with('C'))` after `.into_iter()`.
+PER_CARD_PREFIX_FILTER = re.compile(
+    r"\.filter\(\s*\|card\|\s*"
+    r"(?P<negate>!)?card\.id\.starts_with\('(?P<prefix>[A-Z])'\)\s*\)"
+)
+
+
+def is_per_card_source(path: str) -> bool:
+    candidate = PurePosixPath(path)
+    return (
+        candidate.parent == PER_CARD_DIR
+        and candidate.suffix == ".rs"
+        and candidate.name != "mod.rs"
+    )
+
+
+def rustfmt_public_function_body(source: str, name: str) -> str | None:
+    """Get the body of one top-level, rustfmt-formatted public Rust function."""
+    function = re.search(
+        rf"^pub fn {re.escape(name)}\([^\n]*\)[^\n{{]*\{{(.*?)^\}}",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    return function[1] if function else None
+
+
+class PerCardRoute(NamedTuple):
+    """One registered band's slice of the generated per-card collector.
+
+    A band either chains the whole collector or narrows it with one
+    id-prefix filter, mirroring the registry's rule that a card id may
+    appear in only one card array: e.g. band A keeps the non-C per-card
+    files while band C chains the C-prefixed ones (Issue #2777).
+    """
+
+    pool: str
+    required_prefix: str | None = None
+    excluded_prefix: str | None = None
+
+    def covers(self, card_id: str) -> bool:
+        if self.required_prefix is not None and not card_id.startswith(
+            self.required_prefix
+        ):
+            return False
+        if self.excluded_prefix is not None and card_id.startswith(
+            self.excluded_prefix
+        ):
+            return False
+        return True
+
+
+def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
+    """Decode the chain argument into a route, or None when unverifiable."""
+    filter_match = PER_CARD_PREFIX_FILTER.search(wrapper) if wrapper else None
+    if filter_match:
+        remainder = wrapper[: filter_match.start()] + wrapper[filter_match.end() :]
+    else:
+        remainder = wrapper
+    if re.sub(r"[\s,]", "", remainder) not in ("", ".into_iter()"):
+        # An unknown combinator would change which cards the band receives;
+        # do not claim a route we cannot verify.
+        return None
+    if not filter_match:
+        return PerCardRoute(pool)
+    prefix = filter_match.group("prefix")
+    if filter_match.group("negate"):
+        return PerCardRoute(pool, excluded_prefix=prefix)
+    return PerCardRoute(pool, required_prefix=prefix)
+
+
+def registered_per_card_routes(
+    production: Mapping[str, str], registry_collectors: Collection[str]
+) -> list[PerCardRoute]:
+    """Recognize the generated inputs only when a registered band collects them.
+
+    Callers supply comment/test-stripped Rust. Each route mirrors the
+    rustfmt layout of one band collector's trailing chain, rather than
+    treating a call anywhere in a band file as registration.
+    """
+    routes: list[PerCardRoute] = []
+    for path in sorted(production):
+        if not BAND_SOURCE.fullmatch(path):
+            continue
+        source = production[path]
+        for name in BAND_COLLECTOR_NAME.findall(source):
+            if name not in registry_collectors:
+                continue
+            body = rustfmt_public_function_body(source, name)
+            if not body:
+                continue
+            match = PER_CARD_CHAIN.search(body)
+            if not match:
+                continue
+            route = _route_from_wrapper(name, match.group("wrapper"))
+            if route is not None and route not in routes:
+                routes.append(route)
+    return routes
+
+
+def registered_per_card_pool(
+    production: Mapping[str, str], registry_collectors: Collection[str]
+) -> str | None:
+    """Pool that receives every per-card definition, or None.
+
+    Kept for callers that only need an unfiltered route; slice-aware
+    callers use :func:`registered_per_card_routes`.
+    """
+    for route in registered_per_card_routes(production, registry_collectors):
+        if route.required_prefix is None and route.excluded_prefix is None:
+            return route.pool
+    return None
