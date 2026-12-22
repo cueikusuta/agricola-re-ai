@@ -2409,7 +2409,8 @@ impl Game {
                     let cost_amount = kind_payload
                         .get("cost_amount")
                         .and_then(|v| v.as_u64())
-                        .ok_or("E166 decision missing food cost")? as u32;
+                        .ok_or("E166 decision missing food cost")?
+                        as u32;
                     let animal: Animal = serde_json::from_value(
                         kind_payload
                             .get("animal")
@@ -2420,9 +2421,12 @@ impl Game {
                     let animal_amount = kind_payload
                         .get("animal_amount")
                         .and_then(|v| v.as_u64())
-                        .ok_or("E166 decision missing cattle amount")? as u32;
-                    if cost_good != Good::Food || cost_amount != 1
-                        || animal != Animal::Cattle || animal_amount != 1
+                        .ok_or("E166 decision missing cattle amount")?
+                        as u32;
+                    if cost_good != Good::Food
+                        || cost_amount != 1
+                        || animal != Animal::Cattle
+                        || animal_amount != 1
                     {
                         return Err("invalid E166 Roastmaster exchange".into());
                     }

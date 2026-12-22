@@ -1172,6 +1172,7 @@ pub(super) fn handle_after_worker_spend_plow_field(
 // set); a decline changes nothing. Animal housing never blocks the offer:
 // the derived placement plan discards overflow, the official destination for
 // animals with no room.
+#[allow(clippy::too_many_arguments)] // carries the resolved animal exchange and trigger snapshot
 pub(super) fn handle_after_worker_spend_animal_exchange(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,

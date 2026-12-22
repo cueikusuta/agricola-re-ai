@@ -3952,7 +3952,10 @@ mod e166_roastmaster_tests {
         assert_eq!(definition.kind, crate::cards::CardKind::Occupation);
         assert!(definition.cost.is_empty());
         assert_eq!(definition.points, 0);
-        assert_eq!(definition.post_play, crate::cards::PostPlayDestination::PlayedArea);
+        assert_eq!(
+            definition.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
         assert_eq!(definition.effects.len(), 3);
         assert!(definition.effects.iter().any(|effect| matches!(
             effect,
@@ -3972,10 +3975,16 @@ mod e166_roastmaster_tests {
 
         take_worker_action(&mut game, Space::Fishing);
 
-        let pending = game.pending.as_ref().expect("E166 offers its optional exchange");
+        let pending = game
+            .pending
+            .as_ref()
+            .expect("E166 offers its optional exchange");
         assert_eq!(pending.player, 0);
         assert_eq!(
-            pending.context.get("type").and_then(serde_json::Value::as_str),
+            pending
+                .context
+                .get("type")
+                .and_then(serde_json::Value::as_str),
             Some("e166_roastmaster")
         );
         assert_eq!(
@@ -4018,7 +4027,10 @@ mod e166_roastmaster_tests {
 
         let food_at_offer = game.public.players[0].supply.get(Good::Food);
         let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
-        assert!(game.pending.is_some(), "Traveling Players uses the same E166 path");
+        assert!(
+            game.pending.is_some(),
+            "Traveling Players uses the same E166 path"
+        );
         game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": false}),
         })
@@ -4026,7 +4038,10 @@ mod e166_roastmaster_tests {
 
         assert_eq!(game.public.players[0].supply.get(Good::Food), food_at_offer);
         assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&5));
-        assert_eq!(game.public.players[0].animal_count(Animal::Cattle), cattle_before);
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Cattle),
+            cattle_before
+        );
         assert!(game.pending.is_none());
     }
 
@@ -4039,6 +4054,9 @@ mod e166_roastmaster_tests {
         take_worker_action(&mut game, Space::Fishing);
 
         assert!(game.pending.is_none());
-        assert_eq!(game.public.accumulations.get(&Space::TravelingPlayers), Some(&1));
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&1)
+        );
     }
 }
