@@ -8072,7 +8072,7 @@ fn buy_improvement_on_space(
     let paid_supply = {
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
-        if exchange.is_none() {
+        let costs = if exchange.is_none() {
             let costs = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
@@ -8081,12 +8081,16 @@ fn buy_improvement_on_space(
                 substitution_plan,
                 active_space,
             )?;
-            for (good, n) in costs {
-                supply.pay(good, n)?;
+            for (good, n) in &costs {
+                supply.pay(*good, *n)?;
             }
-        }
-        supply
+            costs
+        } else {
+            BTreeMap::new()
+        };
+        (supply, costs)
     };
+    let (paid_supply, paid_costs) = paid_supply;
     if let Some(old) = exchange {
         if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
             return Err(
@@ -8105,6 +8109,12 @@ fn buy_improvement_on_space(
     p.supply = paid_supply;
     market.remove(pos);
     p.improvements.push(item);
+    // Emit V01 AfterImprovement trigger event for major improvements.
+    crate::trigger_phase::emit_after_improvement_event(
+        item,
+        true, // is_major
+        &paid_costs,
+    );
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
             delayed_well.entry(r).or_default().push(p.id);

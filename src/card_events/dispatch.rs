@@ -1008,6 +1008,17 @@ pub fn dispatch_play_with_accumulations_and_space(
     if is_improvement_action {
         if let Some(new_card) = card_set.definition(new_card_id) {
             if new_card.kind == crate::cards::CardKind::MinorImprovement {
+                // Emit V01 AfterImprovement trigger event for minor improvements.
+                let paid_cost = crate::cards::payable_costs_with_plan(
+                    new_card,
+                    ctx.player,
+                    extra_food_paid,
+                    Some(round),
+                    None,
+                )
+                .unwrap_or_default();
+                crate::trigger_phase::emit_after_minor_improvement_event(new_card_id, &paid_cost);
+
                 let played = ctx.player.played_cards.clone();
                 let owned = played.len().saturating_sub(1); // exclude the new card
                 for id in &played[..owned] {
