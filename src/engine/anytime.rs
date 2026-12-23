@@ -21,7 +21,11 @@ impl Game {
     ///
     /// - Non-active players always get `Closed` to prevent arbitrary intervention.
     /// - When a pending decision exists, `FeedingPhase` and `RoundBoundary` are
-    ///   determined from the pending decision rather than stubbed as `Closed`.
+    ///   determined from the pending decision rather than stubbed as `Closed`;
+    ///   any other pending keeps `Closed`. These two windows only report the
+    ///   real phase: no `AnytimeWindowKind` matches them yet, and
+    ///   `apply_free` still refuses every free action while a decision is
+    ///   pending (the harvest sub-windows stay closed, #2636).
     /// - An ordinary turn starts before work even when rotation skips players
     ///   who have no people left and returns to the same seat. Only an explicit
     ///   continuation of the just-committed placement opens the after-work window.
@@ -112,6 +116,13 @@ impl Game {
     /// `player` in the current window. Depends strictly on `self.public` and
     /// `self.card_set` (never on hidden hands or undealt decks).
     pub fn legal_anytime_actions(&self, player: usize) -> Vec<FreeAction> {
+        // `apply_free` refuses every free action while a decision is pending,
+        // so the probe must stay empty there too: the `FeedingPhase` and
+        // `RoundBoundary` windows only report the phase and authorize no
+        // card anytime action (probe/executor agreement, #2636).
+        if self.pending.is_some() {
+            return Vec::new();
+        }
         let window = self.current_action_window(player);
         if window == ActionWindow::Closed
             || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
@@ -1416,10 +1427,11 @@ mod tests {
         assert_eq!(game.current_action_window(1), ActionWindow::Closed);
     }
 
-    /// それ以外の pending（ChooseGain 等）中は OwnTurnBeforeWork のまま
-    /// にし、RoundBoundary/FeedingPhase に誤って分類しない.
+    /// それ以外の pending（ChooseGain、B094 の手番保持提案等）中は
+    /// Closed のままにし、RoundBoundary/FeedingPhase に誤って分類しない.
+    /// 判定中の pending は apply_free も拒否するため、窓も閉じている.
     #[test]
-    fn current_action_window_other_pending_keeps_own_turn_before_work() {
+    fn current_action_window_other_pending_stays_closed() {
         let mut game = fresh_game();
         with_pending(
             &mut game,
@@ -1429,10 +1441,7 @@ mod tests {
                 options: vec![],
             },
         );
-        assert_eq!(
-            game.current_action_window(0),
-            ActionWindow::OwnTurnBeforeWork
-        );
+        assert_eq!(game.current_action_window(0), ActionWindow::Closed);
         assert_eq!(game.current_action_window(1), ActionWindow::Closed);
     }
 }

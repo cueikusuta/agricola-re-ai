@@ -549,9 +549,6 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
-            ) | (
-                Self::FeedingPhase { .. },
-                crate::cards::AnytimeWindowKind::HarvestFeeding
             ),
         )
     }
