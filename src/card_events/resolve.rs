@@ -211,6 +211,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
+        | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+        | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
@@ -439,6 +441,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -1401,6 +1404,25 @@ fn resolve_after_worker(
             *wood_cost,
             trigger_data,
         )?,
+        // C090/C091/D090 (PR #809): optional extra plow on repeated use.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            amount,
+            cost,
+            first_person_only,
+        } => handle_after_worker_space_optional_plow(
+            ctx,
+            card_id,
+            spaces,
+            *amount,
+            *cost,
+            *first_person_only,
+            trigger_data,
+        )?,
+        // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
@@ -2677,6 +2699,10 @@ fn resolve_misc_effects(
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        // A029 ビールベンチ: the optional payment is scheduled and resolved by
+        // the returning-home RoundEnd machinery, never by the generic
+        // dispatcher.
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,

@@ -3230,6 +3230,33 @@ pub enum CardEffect {
     /// serde variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterOccupationBakeBread,
+    /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (ported from PR #809):
+    /// each time the owner uses one of `spaces`, they may pay `cost` (when
+    /// present) to plow `amount` additional fields. Unlike A018's
+    /// once-per-game `AfterWorkerSpacePlowFields`, this fires on every use;
+    /// `first_person_only` (C091) restricts it to the owner's first person
+    /// of the round (`DispatchContext::worker_ordinal == 1`, failing closed
+    /// when the dispatch path does not know the ordinal). The optional
+    /// payment is charged only when the player accepts the plow decision,
+    /// which goes through `PendingKind::PlowFields` (its `cost` field is
+    /// charged in `model.rs` only on a non-empty resolution). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `content_hash` stay byte-identical for pre-existing card sets.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        first_person_only: bool,
+    },
+    /// D112 若い農夫 (PR #809): each time the owner uses `space` (the Major
+    /// Improvement space), grant an extra "sow" action through the
+    /// granted-action store (executed later as `FreeAction::Sow`, only
+    /// granted when `can_sow` holds). The paired grain gain is the card's
+    /// separate `AfterWorkerGain` effect, which resolves first in printed
+    /// order. Appended at the enum tail.
+    AfterWorkerSpaceGrantSowOnSpace {
+        space: Space,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -3277,6 +3304,33 @@ pub enum CardEffect {
     /// bytes and `content_hash` stay byte-identical.
     AfterAnyTakeGainFromCardStack {
         thresholds: BTreeMap<Good, u32>,
+    },
+    /// A029 ビールベンチ (Ale-Benches): at each round's returning-home phase
+    /// (printed, ledger `card_text`: 「各ラウンドの帰宅フェイズに、小麦1だけを
+    /// 払えばボーナス1点を得られる。そうしたなら、ほかの各プレイヤーは食料1を
+    /// 得る。」) the owner MAY pay `cost` (printed: 1 grain) to gain
+    /// `gain_goods` and `gain_points` (printed: 1 bonus point); on acceptance
+    /// every other player additionally gains the `grant_to_others` amount
+    /// (printed: 1 food each). The owner gains no goods (printed text).
+    ///
+    /// Scheduling and execution live in the returning-home machinery:
+    /// `returning_home::scheduled_round_end_effects` collects played copies
+    /// at the `RoundEnd` stage (`ReturningHomeOp::OptionalPayment`,
+    /// once per round), the queue pauses with the owner's Accept/Decline
+    /// decision, and the one-shot headless path declines it (the printed
+    /// "may" is never spent without a decision). Spec:
+    /// data/bga-card-specs/A029.json, contract: data/bga-card-tests/A029.json.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    ReturningHomeOptionalPayment {
+        cost: BTreeMap<Good, u32>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        gain_goods: BTreeMap<Good, u32>,
+        #[serde(default)]
+        gain_points: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
     },
 }
 
@@ -4062,6 +4116,9 @@ pub(crate) fn apply_on_play_effects_at_round(
             // path; its accept/decline offer is Issue #2700), so the legacy
             // on-play projection intentionally applies nothing here.
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
+            // These offers resolve on worker placement, never when played.
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by
@@ -4077,6 +4134,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `accumulations` and `space_extra_goods`), so the legacy on-play
             // projection intentionally does nothing here.
             CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
+            // A029 ビールベンチ: the optional returning-home payment is
+            // scheduled and executed by the RoundEnd returning-home machinery
+            // (`returning_home::scheduled_round_end_effects`), so the on-play
+            // projection intentionally applies nothing here.
+            CardEffect::ReturningHomeOptionalPayment { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

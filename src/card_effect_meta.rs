@@ -555,6 +555,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_space_place_stone_build_fences",
         ),
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_optional_plow")
+        }
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_sow_on_space")
+        }
         CardEffect::AfterWorkerSpacePlowFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
         }
@@ -652,6 +658,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_gain_points_per_newborn_from_space",
         ),
+        CardEffect::ReturningHomeOptionalPayment { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_optional_payment")
+        }
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
