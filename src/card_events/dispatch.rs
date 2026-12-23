@@ -1689,8 +1689,8 @@ fn dispatch_after_any_take_card_stacks(
     else {
         return Ok(());
     };
-    for owner in 0..players.len() {
-        let played_cards = players[owner].played_cards.clone();
+    for (owner, player) in players.iter_mut().enumerate() {
+        let played_cards = player.played_cards.clone();
         for card_id in played_cards {
             let Some(card) = card_set.definition(&card_id) else {
                 continue;
@@ -1725,7 +1725,7 @@ fn dispatch_after_any_take_card_stacks(
                 if stack.is_empty() {
                     card_stacks.remove(&key);
                 }
-                players[owner].supply.gain(good, 1);
+                player.supply.gain(good, 1);
                 consume_budget(event_budget)?;
             }
         }
