@@ -1561,8 +1561,8 @@ mod verified_band_c_tests {
 
         // Planted vegetables do not score without the card either.
         p.supply.vegetable = 0;
-        for cell in 1..=3 {
-            p.farm[cell].tile = field(Some(Crop::Vegetable), 2);
+        for cell in &mut p.farm[1..=3] {
+            cell.tile = field(Some(Crop::Vegetable), 2);
         }
         assert_eq!(p.total_crop(Crop::Vegetable), 6);
         assert_eq!(end_game_bonus(&set, &p), 0);
