@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 574,
-    "default_registry_cards": 563,
-    "code_definitions": 576,
+    "code_cards": 576,
+    "default_registry_cards": 565,
+    "code_definitions": 578,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 543,
+    "cards_with_findings": 545,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 530,
+    "cards_with_informational_findings_only": 532,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 522,
+      "preliminary-says-unimplemented": 524,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -2705,11 +2705,11 @@
       "requirements": [],
       "registered_pools": [],
       "enclosing_functions": [
-        "verified_exchange_cards"
+        "per_card_a036"
       ],
       "implemented": false,
       "files": [
-        "src/cards/presets.rs"
+        "src/cards/per_card/A036.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -33968,6 +33968,7 @@
       "occupation",
       "per_card_a003",
       "per_card_a010",
+      "per_card_a036",
       "per_card_a053",
       "per_card_a058",
       "per_card_a059",
