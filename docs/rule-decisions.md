@@ -2940,3 +2940,13 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **実装結果**: `verified_band_e_cards` に無料・0点の職業として登録。Fishing / Traveling Players の通常 worker dispatch で使用前累積食料を確認し、使用前に1個以上ある時だけ所有者へ任意選択を提示する。受諾時は通常獲得食料1の支払い、対スペースへの食料1加算、牛1の配置・家畜獲得フックをpending再開時に一括処理し、辞退は状態を変えない。
 - **検証契約**: `data/bga-card-tests/E166.json` を integration ケースにし、Rust のE166固有シナリオテストは Fishing の受諾、Traveling Players の辞退、使用前0個で選択肢を出さない境界を確認する。
 - **状態**: `data/bga-card-specs/E166.json` の `unresolved_fields` を空にし `bga_checked` / `tested`、`data/bga-card-base-ledger.csv` も `bga_checked` / `tested` とした。公式印刷物の監査状態（`docs/card-catalog-ae-audit.csv`）は変更していない。
+
+## 2026-12-23 C059 シュナップス蒸留所：5つ目・6つ目の野菜の数え方（PR #919 切り分け）
+
+- **決定**: 終了時の「5つ目と6つ目の野菜」は、通常の野菜の得点カテゴリと同じ合計で数える。対象は供給、農場の畑、カード畑の野菜と、B133 が得点計算のはじめに与える野菜。5個で1点、6個以上で2点の上限は変えない。
+- **変更前**: `ScoreBonusRule::VegetablesFifthSixth` は供給の野菜だけを数えていた（PR #546）。同 PR は畑の野菜を対象外としたが、典拠は記していない。
+- **公式の根拠**: 採点時の野菜は、供給と畑にある物の合計で数え、畑と名乗るカードの上の野菜も含む。[公式付録 p.11「The Scoring in Detail」](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)、[公式ルールブック p.12「Details on Scoring」](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=12)。同じ付録は、工房3種のボーナスについては供給にある建築資材だけが対象だと明記している。C059 の本文（台帳 `card_text`）に、供給に限る語は無い。
+- **既存の判断との整合**: 本書「畑タイル・カード畑・作物の数え方（#728）」は、終了時の作物点に畑に残る所有作物を含める。D031・D100・E135 も `Player::total_crop` を使い、D100 は B133 の野菜も加える。
+- **曖昧な点**: C059 を名指しした公式裁定は見つかっていない。上の決定は一般の採点規定の適用である。非公式の OSS 実装は割れており、`titanxxh/open-agricola`（`C059_SchnappsDistillery.ts`、`e0e69a3`）は供給と畑の合計、`dennishorte/battlestar`（`SchnappsDistillery.js`、`ca86146`）は供給だけを数える。BGA の実機ログでの確認は未取得。
+- **影響**: C059 を出したプレイヤーで、供給の野菜が6個未満、かつ畑・カード畑・B133 の野菜を足した合計が5個以上になる場合に、終了時得点が1〜2点増えることがある。点が減る場合は無い。給餌フェイズの交換は供給の野菜だけを払い、変更しない。
+- **残る制約**: Web の給餌画面には C059 の交換を選ぶ項目が無い（エンジンと給餌の入力 `c059_cook` は対応済み）。このため仕様・台帳の `implementation_status` は `in_progress` のままにする。

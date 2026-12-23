@@ -1558,6 +1558,175 @@ mod verified_band_c_tests {
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
         assert_eq!(end_game_bonus(&set, &p), 0);
+
+        // Planted vegetables do not score without the card either.
+        p.supply.vegetable = 0;
+        for cell in 1..=3 {
+            p.farm[cell].tile = field(Some(Crop::Vegetable), 2);
+        }
+        assert_eq!(p.total_crop(Crop::Vegetable), 6);
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    /// C059 definition: minor improvement, 2 stone + 1 vegetable, 2 printed
+    /// points, no prerequisite, one 1 vegetable -> 5 food feeding exchange and
+    /// the 5th/6th vegetable end-game rule.
+    #[test]
+    fn c059_definition_matches_the_printed_cost_points_and_effects() {
+        let set = set();
+        let def = set.definition("C059").expect("C059 missing from band_c");
+        assert_eq!(def.kind, CardKind::MinorImprovement);
+        assert_eq!(def.cost, vec![(Good::Stone, 2), (Good::Vegetable, 1)]);
+        assert_eq!(def.points, 2);
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(
+            def.effects.len(),
+            2,
+            "no prerequisite or other effect is printed"
+        );
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::HarvestFeedingOptionalExchange { options }
+                if options.len() == 1
+                    && options[0].give == vec![(Good::Vegetable, 1)]
+                    && options[0].receive_food == 5
+                    && options[0].receive_points == 0
+                    && !options[0].take_field_grain
+                    && !options[0].receive_animal
+        )));
+        assert!(def.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::VegetablesFifthSixth
+            }
+        )));
+    }
+
+    /// Contract cases `C059-score-field-5th`, `C059-score-field-6th` and
+    /// `C059-score-field-cap`: vegetables still on farm fields are scored
+    /// together with the supply, like the ordinary vegetable category. Grain
+    /// never counts.
+    #[test]
+    fn c059_end_game_counts_vegetables_left_on_farm_fields() {
+        let set = set();
+        let bonus = |supply: u32, planted: &[u8]| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C059".into());
+            p.supply.vegetable = supply;
+            p.supply.grain = 6;
+            p.farm[14].tile = field(Some(Crop::Grain), 3);
+            for (cell, &remaining) in (1..).zip(planted) {
+                p.farm[cell].tile = field(Some(Crop::Vegetable), remaining);
+            }
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(bonus(0, &[]), 0, "grain alone scores nothing");
+        assert_eq!(bonus(2, &[2]), 0, "4 in total: no bonus");
+        assert_eq!(bonus(3, &[2]), 1, "the 5th vegetable is on a field");
+        assert_eq!(bonus(4, &[1, 1]), 2, "5th and 6th are both on fields");
+        assert_eq!(bonus(0, &[2, 2, 2]), 2, "fields alone reach the 6th");
+        assert_eq!(bonus(6, &[2, 2]), 2, "10 in total stays at 2 points");
+    }
+
+    /// Contract case `C059-score-card-field`: a card that is a field holds
+    /// scoring vegetables too, but its grain does not count.
+    #[test]
+    fn c059_end_game_counts_vegetables_on_card_fields() {
+        use crate::card_field::{
+            register_card_field, resow_card_field_free, CardFieldCrop, CardFieldSpec,
+        };
+
+        let set = set();
+        let bonus = |crop: CardFieldCrop| {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("C059".into());
+            p.supply.vegetable = 4;
+            register_card_field(&mut p, CardFieldSpec::standard("E072")).unwrap();
+            resow_card_field_free(&mut p, "E072", 0, crop).unwrap();
+            end_game_bonus(&set, &p)
+        };
+        assert_eq!(bonus(CardFieldCrop::Vegetable), 2, "4 + 2 on the card");
+        assert_eq!(bonus(CardFieldCrop::Grain), 0, "grain is not a vegetable");
+    }
+
+    /// Contract case `C059-score-b133`: B133 grants its vegetables at the
+    /// start of scoring, so they can be the 5th or 6th vegetable of C059 and
+    /// the bonus never disagrees with the ordinary vegetable category.
+    #[test]
+    fn c059_end_game_counts_vegetables_granted_by_b133_before_scoring() {
+        use crate::model::Improvement;
+        use crate::score::score_with_cards;
+
+        let mut set = set();
+        set.definitions.extend(
+            verified_b_afterworker_simple_cards()
+                .into_iter()
+                .filter(|card| card.id == "B133"),
+        );
+
+        let mut p = Player::new(0, 0);
+        p.played_cards.push("C059".into());
+        p.played_cards.push("B133".into());
+        p.supply.vegetable = 1;
+        p.farm[1].tile = field(Some(Crop::Vegetable), 2);
+        // 1 minor and 1 occupation but no major: B133 grants nothing.
+        let without_set = score_with_cards(&p, &set);
+        assert_eq!(without_set.categories["vegetables"], 3);
+        assert_eq!(without_set.categories["card_bonus"], 0);
+
+        p.supply.vegetable = 2;
+        assert_eq!(score_with_cards(&p, &set).categories["card_bonus"], 0);
+
+        // One major completes the set: 2 supply + 2 field + 1 from B133 = 5.
+        p.improvements.push(Improvement::Fireplace2);
+        let with_set = score_with_cards(&p, &set);
+        assert_eq!(with_set.categories["vegetables"], 4);
+        assert_eq!(with_set.categories["card_bonus"], 1);
+    }
+
+    /// Contract cases `C059-cook` and `C059-declined` through a full harvest:
+    /// the owner turns exactly 1 vegetable into 5 food once, may decline, and
+    /// a plan without the played card changes nothing.
+    #[test]
+    fn c059_feeding_exchange_is_optional_and_requires_the_played_card() {
+        use crate::breeding::BreedingPlan;
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Config, Game};
+
+        let run = |owned: bool, cook: bool| {
+            let mut game = Game::new(Config::default());
+            game.card_set = std::sync::Arc::new(CardSet {
+                definitions: verified_band_c_cards()
+                    .into_iter()
+                    .filter(|card| card.id == "C059")
+                    .collect(),
+            });
+            game.public.round = 4;
+            for player in &mut game.public.players {
+                player.supply.food = 4;
+                player.supply.vegetable = 2;
+            }
+            if owned {
+                game.public.players[0].played_cards.push("C059".into());
+            }
+            let mut feeding = vec![FeedingPlan::default(); 2];
+            feeding[0].c059_cook = cook;
+            let breeding: Vec<BreedingPlan> = game
+                .public
+                .players
+                .iter()
+                .map(BreedingPlan::simple)
+                .collect();
+            game.harvest(&feeding, &breeding)
+                .expect("C059 harvest succeeds");
+            let p = &game.public.players[0];
+            assert_eq!(p.begging, 0);
+            (p.supply.vegetable, p.supply.food)
+        };
+        // 2 adults eat the 4 stored food in every case.
+        assert_eq!(run(true, true), (1, 5), "1 vegetable became 5 food");
+        assert_eq!(run(true, false), (2, 0), "declining keeps both vegetables");
+        assert_eq!(run(false, true), (2, 0), "no exchange without the card");
     }
 
     /// C033 緑化計画 (Greening Plan) end-game scoring: 2/4/5/6+ empty
