@@ -60,6 +60,12 @@ pub use types::*;
 pub enum CardKind {
     Occupation,
     MinorImprovement,
+    /// A card that plays as more than one role at once (e.g. D025
+    /// 魔女の踊り場 / Witch's Dance Floor: a sowable field, an occupation,
+    /// and a no-effect major-improvement fireplace). Multi-type cards are not
+    /// part of the 7+7 occupation/minor-improvement deal and count toward at
+    /// most one role in any single condition check.
+    MultiType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

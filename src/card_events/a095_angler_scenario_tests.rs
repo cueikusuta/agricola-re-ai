@@ -42,6 +42,7 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
         cost: match kind {
             CardKind::Occupation => vec![],
             CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            CardKind::MultiType => vec![],
         },
         points: 0,
         effects: vec![],

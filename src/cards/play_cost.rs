@@ -63,6 +63,7 @@ pub(crate) fn payable_costs_with_plan(
     let scope = match card.kind {
         CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+        CardKind::MultiType => crate::model::CostSubstitutionScope::ImprovementCost,
     };
     let costs = card_costs(card, player, extra_food, round)
         .ok_or_else(|| "cannot pay card costs".to_string())?;
@@ -325,6 +326,7 @@ fn resolve_single_option_for_player(
     let scope = match card.kind {
         CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
+        CardKind::MultiType => crate::model::CostSubstitutionScope::ImprovementCost,
     };
     let resolved_goods = player.resolve_cost_with_substitutions(scope, &goods_u32)?;
     for (&animal, &amount) in &raw.animals {
@@ -513,6 +515,7 @@ pub(crate) fn projected_card_supply(
         CardKind::Occupation => {
             payer_before_card_cost(definitions, card, player, context.card_counters)?
         }
+        CardKind::MultiType => payer_before_improvement_cost(definitions, player)?,
     };
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();

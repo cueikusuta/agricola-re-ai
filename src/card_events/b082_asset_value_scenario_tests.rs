@@ -162,6 +162,7 @@ fn b082_dealt_game_with_owner(owner: usize) -> Game {
                     match kind {
                         CardKind::Occupation => "D099",
                         CardKind::MinorImprovement => "B082",
+                        CardKind::MultiType => "B082",
                     }
                     .to_string(),
                 );

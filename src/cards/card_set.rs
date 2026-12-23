@@ -1077,6 +1077,7 @@ impl CardState {
                         match kind {
                             CardKind::Occupation => "occupations",
                             CardKind::MinorImprovement => "minor improvements",
+                            CardKind::MultiType => "multi type cards",
                         }
                     ));
                 }
