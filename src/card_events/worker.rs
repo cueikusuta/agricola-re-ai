@@ -4051,6 +4051,24 @@ pub(super) fn handle_spend_resource(
         }
     };
 
+    // D039 トリュフスライサー (Truffle Slicer): the wood-space food -> point
+    // purchase is offered only while the owner holds at least one wild boar
+    // (spec condition `animal_count_at_least(boar, 1)`), and only right after
+    // a wood accumulation space use. Keyed on the card id so every other
+    // `SpendResource` card is unaffected; the dedicated helper lives with the
+    // card in `src/d_well_and_truffle_ops.rs`. With the gate closed the
+    // effect is a no-op, exactly like a non-matching space.
+    let is_wood_space = matches!(trigger.space, Some(Space::Forest | Space::Copse | Space::Grove));
+    let truffle_slicer_blocked = card_id == "D039"
+        && !crate::d_well_and_truffle_ops::truffle_slicer_can_buy(
+            is_wood_space,
+            ctx.player.animal_count(Animal::Boar),
+            &ctx.player.supply,
+        );
+    if truffle_slicer_blocked {
+        return Ok(EffectResult::Resolved);
+    }
+
     let affordable: Vec<crate::cards::ResolvedSpendOption> = options
         .iter()
         .map(|opt| opt.resolve(ctx.player, market_animal))
