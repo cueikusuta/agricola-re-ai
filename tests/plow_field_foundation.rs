@@ -466,6 +466,10 @@ fn b020_schedules_and_plows_fields_at_plus_7_8_9_rounds() {
             "round {expected_round} keeps B020 FieldTile reservation queued"
         );
         assert_eq!(g.state_hash(), g_loaded.state_hash());
+        // Clear the deferred round-boundary B020 choice before advancing to
+        // verify the remaining queued rounds.
+        g.pending = None;
+        g_loaded.pending = None;
     }
 }
 
