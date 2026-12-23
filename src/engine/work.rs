@@ -605,6 +605,53 @@ impl Game {
         Ok(())
     }
 
+    /// Execute a card-provided action space (A039, A162, D116, E161).
+    fn execute_card_action_space(&mut self, actor_seat: usize, card_id: &str) -> Result<()> {
+        use crate::card_action_space_ops::BoardOccupancySnapshot;
+
+        // Build the board occupancy snapshot for A162's conditional availability.
+        let board = BoardOccupancySnapshot {
+            forest_occupied: self.public.used.contains(&Space::Forest),
+            clay_pit_occupied: self.public.used.contains(&Space::ClayPit),
+        };
+
+        // The registry API works on seat-indexed supply/bonus slices, which
+        // cannot be projected out of `Vec<Player>` directly. Snapshot the
+        // seat-indexed values, let `use_space` mutate the snapshot, then
+        // write the whole snapshot back (use_space only touches the actor
+        // and, for non-owner tolls, the owner seat).
+        let mut supplies: Vec<crate::model::Supply> = self
+            .public
+            .players
+            .iter()
+            .map(|p| p.supply.clone())
+            .collect();
+        let mut bonus_points: Vec<i32> =
+            self.public.players.iter().map(|p| p.bonus_points).collect();
+
+        // Use the card action space. The registry records occupancy and tolls
+        // internally; the outcome details need no further engine bookkeeping.
+        self.public
+            .card_action_spaces
+            .use_space(
+                card_id,
+                actor_seat,
+                &mut supplies,
+                &mut bonus_points,
+                &board,
+            )
+            .map_err(|e| format!("{e:?}"))?;
+
+        for (player, supply) in self.public.players.iter_mut().zip(supplies) {
+            player.supply = supply;
+        }
+        for (player, bonus) in self.public.players.iter_mut().zip(bonus_points) {
+            player.bonus_points = bonus;
+        }
+
+        Ok(())
+    }
+
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
     }
@@ -717,6 +764,10 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
+        // Handle card action spaces (A039, A162, D116, E161) before space-specific logic.
+        if let Detail::UseCardActionSpace { card_id } = detail {
+            return self.execute_card_action_space(id, card_id);
+        }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
         }
