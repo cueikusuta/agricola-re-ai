@@ -17,7 +17,7 @@
 //! `state_hash`, `verified_basic_card_set`, and MCTS digests byte-identical.
 
 use crate::cards::CardSet;
-use crate::model::{Good, Player, PublicState, Space, Tile};
+use crate::model::{Good, Improvement, Player, PublicState, Space, Tile};
 use crate::score::{score_with_cards, Score};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -96,6 +96,11 @@ pub struct HarvestBonusExchangeRule {
     /// (e.g. `Some((Good::Food, 1))` for C029 Beer Table).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_players_gain: Option<(Good, u32)>,
+    /// If set, the exchange is offered only when at least one player (any seat)
+    /// has the named improvement in play (e.g. B101 requires any player's
+    /// Joinery / 家具製作所). `None` means no cross-player precondition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require_any_player_improvement: Option<Improvement>,
 }
 
 impl HarvestBonusExchangeRule {
@@ -110,6 +115,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::Fixed(1),
             max_play_round: None,
             other_players_gain: None,
+            require_any_player_improvement: None,
         }
     }
 
@@ -125,6 +131,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::UpToFamilySize,
             max_play_round: Some(4),
             other_players_gain: None,
+            require_any_player_improvement: None,
         }
     }
 
@@ -140,6 +147,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::Fixed(1),
             max_play_round: None,
             other_players_gain: Some((Good::Food, 1)),
+            require_any_player_improvement: None,
         }
     }
 }
