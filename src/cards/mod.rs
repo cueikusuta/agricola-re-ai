@@ -3203,8 +3203,6 @@ pub enum CardEffect {
         goods: Vec<Good>,
     },
 }
-    },
-}
 
 impl CardEffect {
     /// Stable public name for this implemented effect category. Used to build
