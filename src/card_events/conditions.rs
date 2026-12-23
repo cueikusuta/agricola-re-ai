@@ -260,6 +260,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
@@ -824,6 +825,7 @@ fn worker_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
