@@ -247,6 +247,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
         | CardEffect::AfterAnyWorkerGain { .. }
@@ -447,6 +448,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
@@ -457,6 +459,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
@@ -800,6 +803,12 @@ fn worker_condition_holds(
                     .space
                     .is_some_and(|space| space == *sheep_market || space == *reed_bank)
         }
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+            // A082 労働証明書: every action-space use may qualify; the handler
+            // itself checks whether any accumulation space still holds the
+            // printed 4+ building resources after the ordinary action.
+            trigger.site == EventKind::WorkerPlaced
+        }
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -935,6 +944,10 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -969,6 +982,15 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B026 耕地の垣根: only the owner's OWN use of Grain Utilization
+        // opens the offer (E015's explicit actor guard). Whether the use
+        // still has a replaceable action is checked by the handler against
+        // the trigger's sow detail.
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

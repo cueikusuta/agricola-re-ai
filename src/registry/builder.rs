@@ -209,6 +209,9 @@ impl CardRegistryBuilder {
                 }
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
+                // A072 石灰肥料: the field growth fires after the owner's
+                // own Quarry use, like its sibling space-trigger family.
+                | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -240,6 +243,11 @@ impl CardRegistryBuilder {
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B026 耕地の垣根: the optional Build Fences replacement
+                // follows the worker placement on Grain Utilization.
+                crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -425,6 +433,11 @@ impl CardRegistryBuilder {
                 }
                 // A137 川辺の羊飼い: after-worker optional take from the paired space.
                 crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // A082 労働証明書: after-worker optional take from any
+                // qualifying building-resource accumulation space (any use).
+                crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
@@ -1149,6 +1162,10 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
                             1
                         }
+                        // A082: one building resource per qualifying use.
+                        crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                            1
+                        }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
                         crate::cards::CardEffect::OnPlayBuildPasture { .. } => 1,
                         // C135/E136: highest resource-tier amount (the optional
@@ -1364,11 +1381,19 @@ impl CardRegistryBuilder {
                             reed_discount_per_room,
                             ..
                         } => *reed_discount_per_room,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check (twin of `cards::CardSet::validate`).
+                        | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
                         | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
                         } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/

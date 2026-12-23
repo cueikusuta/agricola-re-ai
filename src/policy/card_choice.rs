@@ -367,6 +367,13 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // A082 労働証明書: one free building resource
+                                // per action use, gated by the printed 4+
+                                // pile threshold, so value one wood per four
+                                // remaining uses of the horizon.
+                                CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
@@ -800,6 +807,15 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // A072 石灰肥料: one extra crop token per planted
+                                // field per Quarry use; the heuristic cannot
+                                // count quarry uses or farm growth, so value one
+                                // per-field grant per remaining round at the
+                                // conditional half-weight like the sibling
+                                // conditional arms.
+                                CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {
+                                    card_good_value(Good::Grain) * horizon / 2
+                                }
                                 // E115 Seed Servant: a granted Bake Bread or
                                 // Sow action after the matching seed space,
                                 // valued like the sibling granted actions.
@@ -816,6 +832,13 @@ fn card_priority(
                                 // stone paid onto the space.
                                 CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                                     (horizon * 5).saturating_sub(card_good_value(Good::Stone))
+                                }
+                                // B026 耕地の垣根: a granted Build Fences
+                                // action after Grain Utilization with no
+                                // resource payment beyond the fences'
+                                // ordinary wood.
+                                CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
+                                    horizon * 5
                                 }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
@@ -1601,7 +1624,7 @@ impl DetailPolicy for CardChoiceDetails {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
-                                if matches!(card_id.as_str(), "A064" | "C044") =>
+                                if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }
