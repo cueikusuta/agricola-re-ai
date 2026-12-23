@@ -487,6 +487,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_optional_take_other_accumulation",
         ),
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_optional_take_building_resource",
+        ),
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_ordinal_accumulation_gain",

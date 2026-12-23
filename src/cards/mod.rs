@@ -3013,6 +3013,31 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// A082 労働証明書 (Work Certificate): after EACH action-space use by the
+    /// owner, the owner MAY take 1 building resource (wood/clay/reed/stone)
+    /// from ONE building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]) that still holds at least
+    /// `min_building_resources` (A082: 4) building resources. The threshold
+    /// is evaluated AFTER the ordinary action resolved (「その後で」), so a
+    /// just-used accumulation space — emptied by its own action — never
+    /// qualifies (spec notes and contract A082-normal-action-drains-space).
+    ///
+    /// The printed choice of whether to take, and from which space, pauses
+    /// the after-worker chain through `PendingKind::Custom` (context type
+    /// `after_worker_optional_take_building_resource`); the decision context
+    /// records the qualifying candidates in canonical space order plus the
+    /// deterministic default choice (the fullest pile, canonical-order
+    /// tie-break — the same substitution family as A003's ID-sorted-first
+    /// policy), which the one-shot headless path accepts because the take is
+    /// free (the A137 free-take precedent). Counts read the public native
+    /// accumulations the dispatcher threads (the A137/A140 precedent);
+    /// heterogeneous `space_extra_goods` piles are not counted.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerOptionalTakeBuildingResource {
+        min_building_resources: u32,
+    },
     /// B026 耕地の垣根 (Agrarian Fences): each time the owner uses Grain
     /// Utilization, they MAY take a Build Fences action at the normal cost
     /// in place of one of the space's two printed actions (sow / bake

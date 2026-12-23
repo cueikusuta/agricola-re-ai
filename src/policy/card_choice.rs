@@ -367,6 +367,13 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // A082 労働証明書: one free building resource
+                                // per action use, gated by the printed 4+
+                                // pile threshold, so value one wood per four
+                                // remaining uses of the horizon.
+                                CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
