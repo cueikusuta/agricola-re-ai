@@ -218,6 +218,8 @@ impl CardRegistryBuilder {
                 // A072 石灰肥料: the field growth fires after the owner's
                 // own Quarry use, like its sibling space-trigger family.
                 | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -641,6 +643,9 @@ impl CardRegistryBuilder {
                 // A035 水泳教室: fired by the returning-home phase machinery,
                 // not the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+                // A029 ビールベンチ: fired by the returning-home RoundEnd
+                // machinery, not the generic event kinds.
+                | crate::cards::CardEffect::ReturningHomeOptionalPayment { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1181,6 +1186,13 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // A029 ビールベンチ: the printed payment, bonus point
+                        // and per-player grant are each 1; the payment bounds
+                        // the bounded quantity (twin of the `CardSet::validate`
+                        // arm in cards/card_set.rs).
+                        crate::cards::CardEffect::ReturningHomeOptionalPayment { cost, .. } => {
+                            cost.values().copied().max().unwrap_or(1)
+                        }
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by
                         // the same `== 0` bound below.
@@ -1401,6 +1413,10 @@ impl CardRegistryBuilder {
                             amount, ..
                         } => *amount,
                         // A015/A018/A021/A023/A024 after_worker_space amounts
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => {
+                            *amount
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }

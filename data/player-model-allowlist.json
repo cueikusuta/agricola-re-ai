@@ -97,6 +97,7 @@
     "field_sow_special",
     "under_crop_overlay",
     "e148_reserved_spaces",
-    "frame_builder_substitution"
+    "frame_builder_substitution",
+    "granted_actions"
   ]
 }
