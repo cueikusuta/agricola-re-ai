@@ -2872,7 +2872,11 @@ impl Game {
             }
             (
                 PendingKind::PlowFields {
-                    source_card, valid_sites, trigger_space, cost, ..
+                    source_card,
+                    valid_sites,
+                    trigger_space,
+                    cost,
+                    ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
@@ -2903,7 +2907,8 @@ impl Game {
                         return Err("invalid B019 extra field".into());
                     }
                     crate::card_events::consume_b019_field_tile(
-                        &mut self.public.card_accumulations, pending.player,
+                        &mut self.public.card_accumulations,
+                        pending.player,
                     )?;
                 }
                 if let Some((good, cost_amt)) = cost {

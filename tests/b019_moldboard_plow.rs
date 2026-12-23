@@ -21,9 +21,15 @@ fn b019_spends_only_two_successfully_placed_extra_fields_and_replays() {
             );
         }
     }
-    let config = Config { seed: 19, ..Config::default() };
+    let config = Config {
+        seed: 19,
+        ..Config::default()
+    };
     let mut game = Game::with_cards_and_hands_with_start_player(
-        config.clone(), cards.clone(), hands.clone(), 0,
+        config.clone(),
+        cards.clone(),
+        hands.clone(),
+        0,
     )
     .unwrap();
     let apply = |game: &mut Game, seat, space, detail| {
@@ -33,18 +39,25 @@ fn b019_spends_only_two_successfully_placed_extra_fields_and_replays() {
     };
     let play_plow = || Action {
         space: Space::MeetingPlace,
-        detail: Detail::PlayMinor { card_id: "B019".into() },
+        detail: Detail::PlayMinor {
+            card_id: "B019".into(),
+        },
     };
     apply(&mut game, 0, Space::Forest, Detail::None);
     apply(&mut game, 1, Space::ClayPit, Detail::None);
     let before = game.save_json().unwrap();
-    assert!(game.apply(play_plow()).is_err(), "requires an occupation despite sufficient wood");
+    assert!(
+        game.apply(play_plow()).is_err(),
+        "requires an occupation despite sufficient wood"
+    );
     assert_eq!(game.save_json().unwrap(), before);
     apply(
         &mut game,
         0,
         Space::Lessons,
-        Detail::PlayOccupation { card_id: "A101".into() },
+        Detail::PlayOccupation {
+            card_id: "A101".into(),
+        },
     );
     apply(&mut game, 1, Space::ReedBank, Detail::None);
     assert_eq!(game.public.round, 2);
@@ -56,14 +69,18 @@ fn b019_spends_only_two_successfully_placed_extra_fields_and_replays() {
     apply(&mut game, 1, Space::Fishing, Detail::None);
 
     let count_tiles = |game: &Game| {
-        game.public.card_accumulations.get(&0)
+        game.public
+            .card_accumulations
+            .get(&0)
             .and_then(|cards| cards.get("B019"))
             .and_then(|goods| goods.get(&Good::Food))
             .copied()
             .unwrap_or(0)
     };
     let count_fields = |game: &Game| {
-        game.public.players[0].farm.iter()
+        game.public.players[0]
+            .farm
+            .iter()
             .filter(|cell| matches!(cell.tile, Tile::Field { .. }))
             .count()
     };
@@ -73,31 +90,47 @@ fn b019_spends_only_two_successfully_placed_extra_fields_and_replays() {
         assert_eq!(game.public.active_player, 0);
         let field_count = count_fields(&game);
         let tile_count = count_tiles(&game);
-        let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
-        let result = game.apply_with_decisions(Action {
-            space: Space::Farmland,
-            detail: Detail::Plow { cell },
-        }).unwrap();
+        let cell =
+            agricola_re_ai::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        let result = game
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            })
+            .unwrap();
         assert_eq!(count_fields(&game), field_count + 1);
         assert_eq!(count_tiles(&game), tile_count);
         if round == 6 {
-            assert!(matches!(result, Transition::Completed), "exhausted offer is absent");
+            assert!(
+                matches!(result, Transition::Completed),
+                "exhausted offer is absent"
+            );
         } else {
-            let Transition::Paused(pending) = result else { panic!("B019 offer missing") };
-            let PendingKind::PlowFields { source_card, valid_sites, .. } = &pending.kind else {
+            let Transition::Paused(pending) = result else {
+                panic!("B019 offer missing")
+            };
+            let PendingKind::PlowFields {
+                source_card,
+                valid_sites,
+                ..
+            } = &pending.kind
+            else {
                 panic!("not a plow");
             };
             assert_eq!(source_card, "B019");
             let held = game.save_json().unwrap();
-            assert!(game.resolve_pending_and_resume(PendingResolution::PlowFields {
-                site_indices: vec![valid_sites.len()],
-            }).is_err());
+            assert!(game
+                .resolve_pending_and_resume(PendingResolution::PlowFields {
+                    site_indices: vec![valid_sites.len()],
+                })
+                .is_err());
             assert_eq!(game.save_json().unwrap(), held);
             let loaded = Game::load_json(&held).unwrap();
             assert_eq!(loaded.pending(), game.pending());
             game.resolve_pending_and_resume(PendingResolution::PlowFields {
                 site_indices: if accept { vec![0] } else { vec![] },
-            }).unwrap();
+            })
+            .unwrap();
         }
         assert_eq!(count_fields(&game), field_count + 1 + usize::from(accept));
         assert_eq!(count_tiles(&game), left);
@@ -108,8 +141,13 @@ fn b019_spends_only_two_successfully_placed_extra_fields_and_replays() {
     let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
     assert_eq!(restored.public, game.public);
     let replay = Game::replay_with_setup_and_start_player(
-        config, cards, Some(hands), Some(0), &game.log.events,
-    ).unwrap();
+        config,
+        cards,
+        Some(hands),
+        Some(0),
+        &game.log.events,
+    )
+    .unwrap();
     assert_eq!(replay.public, game.public);
     assert_eq!(replay.integrity_hash(), game.integrity_hash());
 }
