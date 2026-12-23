@@ -879,6 +879,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {
                                     horizon * 5
                                 }
+                                // B028 林学教育: each Forest use grants a free
+                                // occupation play (after-worker decision), so
+                                // value it like the other granted-action arms
+                                // above rather than as a free gain.
+                                CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
+                                    horizon * 5
+                                }
                                 // B026 耕地の垣根: a granted Build Fences
                                 // action after Grain Utilization with no
                                 // resource payment beyond the fences'
