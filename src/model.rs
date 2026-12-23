@@ -2410,6 +2410,27 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D132 offer differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.unused_space_food_exemptions != actual.unused_space_food_exemptions
+            })
+        {
+            return Err("saved D132 exemption differs from logged action replay".into());
+        }
         // Virtual card fields are not in the state hash. Restore only the
         // per-seat fields, including their rules and crops, that normal play
         // reproduced from the recorded actions.
