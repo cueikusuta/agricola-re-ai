@@ -24,12 +24,13 @@ perf-count-alloc = []
 
 [profile.ci-test]
 # Fast CI test build profile: keep dependencies fully optimized (cached once),
-# and optimize workspace at opt-level=2 so the 5,000-test suite (dominated by
-# full-game simulations and MCTS) runs much faster than opt-level=1.
+# while compiling workspace + bundled test targets at opt-level=1 with high
+# codegen-units. Measured on GitHub Actions: opt-level=2/cgu=16 regressed
+# build time (3m54s -> 8m17s) without speeding up test execution.
 inherits = "release"
-opt-level = 2
+opt-level = 1
 debug = 0
-codegen-units = 16
+codegen-units = 32
 
 [profile.ci-test.package."*"]
 opt-level = 3
