@@ -297,6 +297,12 @@ impl CardSet {
                             *amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        // B015: the printed free fence segment bounds the
+                        // validation check (a single printed segment).
+                        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood {
+                            free_fence_segments,
+                            ..
+                        } => *free_fence_segments,
                         CardEffect::AfterWorkerSpaceBuildRooms {
                             reed_discount_per_room,
                             ..
