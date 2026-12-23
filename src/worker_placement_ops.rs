@@ -68,6 +68,16 @@ impl SpaceOccupancyLedger {
         self.occupants.clear();
     }
 
+    pub(crate) fn move_latest_worker(&mut self, from: Space, to: Space, player: usize) {
+        let tokens = self.occupants.get_mut(&from).expect("just placed");
+        let token = tokens.pop().expect("just placed");
+        debug_assert_eq!(token.player, player);
+        if tokens.is_empty() {
+            self.occupants.remove(&from);
+        }
+        self.record_validated_worker(to, player, token.kind);
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }

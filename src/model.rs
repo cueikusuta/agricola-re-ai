@@ -366,6 +366,12 @@ pub struct Pasture {
     pub quantity: u32,
 }
 
+impl Pasture {
+    pub(crate) fn has_same_cells(&self, cells: &[usize]) -> bool {
+        self.cells.len() == cells.len() && self.cells.iter().all(|cell| cells.contains(cell))
+    }
+}
+
 /// C013 木製スライドハンマー (Wood Slide Hammer): on the owner's first
 /// renovation from a wooden house with at least `min_wooden_rooms` rooms,
 /// renovate directly to a stone house paying `discount` less stone.
@@ -1381,6 +1387,7 @@ impl PublicState {
             available.insert(Space::Lessons);
             if players >= 3 {
                 available.insert(Space::ExtraLessons);
+                available.insert(Space::HardworkingMan);
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
