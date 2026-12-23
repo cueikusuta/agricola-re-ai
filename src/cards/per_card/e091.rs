@@ -53,7 +53,7 @@ mod tests {
         card_set_for_game, major_via_minor_allowed, CardEffect, CardKind, MajorCostOverrideMode,
         MajorViaMinorScope, PassiveRule, PostPlayDestination,
     };
-    use crate::model::{Config, Game, Improvement, Player};
+    use crate::model::{Config, Game, Improvement};
 
     const CARD: &str = "E091";
     const SPEC: &str = include_str!(concat!(
@@ -147,7 +147,7 @@ mod tests {
     fn e091_game_save_and_reload_round_trips() {
         let set = card_set_for_game(2, true);
         assert!(set.definition(CARD).is_some());
-        let mut game = Game::with_cards(
+        let game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 7,

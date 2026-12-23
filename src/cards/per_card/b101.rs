@@ -192,7 +192,7 @@ mod tests {
     fn b101_game_save_and_reload_round_trips() {
         let set = card_set_for_game(2, true);
         assert!(set.definition(CARD).is_some());
-        let mut game = Game::with_cards(
+        let game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 7,
