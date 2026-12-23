@@ -1148,6 +1148,14 @@ pub struct PublicState {
     /// when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+    /// Registry of card-provided action spaces (A039, A162, D116, E161).
+    /// Cleared at each round boundary; excluded from `PublicStateHashMaterialV5`
+    /// so `LOG_VERSION=5` `state_hash` values remain invariant when empty.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::card_action_space_ops::CardActionSpaceRegistry::is_empty"
+    )]
+    pub card_action_spaces: crate::card_action_space_ops::CardActionSpaceRegistry,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1682,6 +1690,7 @@ impl Game {
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
             reaction_execution_guard: ReactionExecutionGuard::default(),
+            card_action_spaces: crate::card_action_space_ops::CardActionSpaceRegistry::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2785,6 +2794,10 @@ impl Game {
 
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
+        // Check if the newly revealed round card is a Quarry (stone accumulation space).
+        // D116 Tree Inspector: "when a Quarry is newly revealed, all wood on this card is discarded".
+        let is_quarry_revealed =
+            matches!(card, RoundCard::WesternQuarry | RoundCard::EasternQuarry);
         self.public.revealed.push(card);
         self.public.used.clear();
         self.public.used_by_player.clear();
@@ -2807,6 +2820,8 @@ impl Game {
         self.public.space_occupancy_ledger.clear();
         // Clear the other-player reaction execution guard for the new round.
         self.public.reaction_execution_guard.clear_round();
+        // Clear card action space occupancy for the new round.
+        self.public.card_action_spaces.clear_round_occupancy();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2841,6 +2856,15 @@ impl Game {
             if let Some((_, n)) = space.accumulation_for(players) {
                 *self.public.accumulations.entry(space).or_default() += n
             }
+        }
+        // Refill card action space accumulations (e.g., D116 Tree Inspector).
+        self.public.card_action_spaces.refill_round_accumulations();
+        // D116 Tree Inspector: when a Quarry is newly revealed, discard accumulated wood.
+        if is_quarry_revealed {
+            let _ = self
+                .public
+                .card_action_spaces
+                .on_stone_accumulation_space_revealed();
         }
         for space in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
             if self.public.revealed.contains(&round_for_space(space)) {

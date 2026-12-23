@@ -5,6 +5,7 @@
 //! passive `allow_major_via_minor` rule required by `E161` (Elder Baker).
 
 use crate::model::{Good, PublicState, Space, Supply};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub(crate) const A162_REWARD: [(Good, u32); 2] = [(Good::Clay, 2), (Good::Wood, 3)];
@@ -102,7 +103,7 @@ pub(crate) fn a162_gap_open(public: &PublicState, seat: usize) -> bool {
 }
 
 /// Access policy for a card-provided action space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpaceAccess {
     /// Only the card's owner may place a worker on this space (`A162`, `D116`, `E161`).
     OwnerOnly,
@@ -111,7 +112,7 @@ pub enum SpaceAccess {
 }
 
 /// Logical identifier for a board space referenced by dynamic availability predicates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum BoardSpaceRef {
     Forest,
     ClayPit,
@@ -134,7 +135,7 @@ impl BoardOccupancySnapshot {
 }
 
 /// Availability condition governing when a card action space can be used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpaceAvailability {
     /// Always available while unoccupied in the current round.
     Always,
@@ -146,14 +147,14 @@ pub enum SpaceAvailability {
 }
 
 /// Transfer required from a non-owner actor to the card owner before using the space.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NonOwnerToll {
     pub good: Good,
     pub amount: u32,
 }
 
 /// Reward granted when a worker uses a card-provided action space.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardSpaceEffect {
     /// Grant fixed bonus points to the actor (`A039`).
     BonusPoints(i32),
@@ -169,7 +170,7 @@ pub enum CardSpaceEffect {
 }
 
 /// Runtime state of a single card-provided action space.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardActionSpace {
     pub card_id: String,
     pub owner_seat: usize,
@@ -220,17 +221,30 @@ pub struct QuarryResetOutcome {
 }
 
 /// Major improvement identifiers that may be unlocked for Minor Improvement actions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum MajorImprovementId {
     StoneOven,
     BasketmakersWorkshop,
 }
 
+/// One granted minor-to-major build override: `seat` may build `major` on a
+/// Minor Improvement action because the owner played `source_cards`.
+///
+/// Stored as a plain entry list (not a keyed map) so the serde JSON
+/// representation stays string-keyed (`serde_json` cannot serialize tuple
+/// map keys, and saving a game with `E161` played must not fail).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinorActionMajorOverride {
+    pub seat: usize,
+    pub major: MajorImprovementId,
+    pub source_cards: Vec<String>,
+}
+
 /// Registry holding all active card-provided action spaces and minor-to-major build overrides.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardActionSpaceRegistry {
     spaces: BTreeMap<String, CardActionSpace>,
-    minor_action_major_overrides: BTreeMap<(usize, MajorImprovementId), Vec<String>>,
+    minor_action_major_overrides: Vec<MinorActionMajorOverride>,
 }
 
 fn add_good(supply: &mut Supply, good: Good, amount: u32) {
@@ -241,6 +255,11 @@ fn add_good(supply: &mut Supply, good: Good, amount: u32) {
 impl CardActionSpaceRegistry {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns true if no card action spaces are registered.
+    pub fn is_empty(&self) -> bool {
+        self.spaces.is_empty() && self.minor_action_major_overrides.is_empty()
     }
 
     /// Registers a generic card-provided action space.
@@ -331,18 +350,30 @@ impl CardActionSpaceRegistry {
     ) {
         let sources = self
             .minor_action_major_overrides
-            .entry((seat, major))
-            .or_default();
-        if !sources.iter().any(|s| s == source_card_id) {
-            sources.push(source_card_id.to_string());
+            .iter_mut()
+            .find(|e| e.seat == seat && e.major == major)
+            .map(|e| &mut e.source_cards);
+        match sources {
+            Some(sources) => {
+                if !sources.iter().any(|s| s == source_card_id) {
+                    sources.push(source_card_id.to_string());
+                }
+            }
+            None => self
+                .minor_action_major_overrides
+                .push(MinorActionMajorOverride {
+                    seat,
+                    major,
+                    source_cards: vec![source_card_id.to_string()],
+                }),
         }
     }
 
     /// Returns whether `seat` may build `major` on a Minor Improvement action.
     pub fn can_build_major_via_minor(&self, seat: usize, major: MajorImprovementId) -> bool {
         self.minor_action_major_overrides
-            .get(&(seat, major))
-            .is_some_and(|sources| !sources.is_empty())
+            .iter()
+            .any(|e| e.seat == seat && e.major == major && !e.source_cards.is_empty())
     }
 
     /// Returns the card space state if registered.

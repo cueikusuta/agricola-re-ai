@@ -201,6 +201,16 @@ ENGINE_WIRED_EFFECTS = {
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "D116": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
+    "E161": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
     "C070": (
         "play_from_hand_in_round registers the vegetable-only card field "
         "(src/card_zones.rs); each vegetable that field yields in a field "
