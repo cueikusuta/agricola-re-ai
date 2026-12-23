@@ -1340,7 +1340,7 @@ impl Game {
         self.run_returning_home_stages(false)
     }
 
-    fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
+    fn run_returning_home_stages(&mut self, allow_offers: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
@@ -1354,17 +1354,17 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let mut effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+            let mut effects = if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 crate::returning_home::night_school_effects(self)
             } else {
                 crate::returning_home::scheduled_gains(self, stage)
             };
-            if allow_night_school && stage == ReturningHomeStage::ReturningHomeStart {
+            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school
+                if allow_offers
                     && (crate::returning_home::is_night_school_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending))
                 {

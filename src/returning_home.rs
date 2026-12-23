@@ -703,9 +703,7 @@ pub enum ReturningHomeOp {
         workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
     },
     /// The owner supplies the normal action detail on acceptance.
-    CopyRoundSpace {
-        space: Space,
-    },
+    CopyRoundSpace { space: Space },
     /// A152: an occupation selected from the owner's hand, not a Lessons use.
     NightSchoolOccupation {
         food_cost: u32,
@@ -1884,7 +1882,10 @@ mod tests {
             game.pending = None;
             apply_returning_home_resolution(&mut game, &pending, &payload).unwrap();
             let owner = &game.public.players[1];
-            assert_eq!(owner.improvements.contains(&Improvement::Fireplace2), accept);
+            assert_eq!(
+                owner.improvements.contains(&Improvement::Fireplace2),
+                accept
+            );
             assert_eq!(owner.supply.get(Good::Clay), if accept { 0 } else { 2 });
             assert_eq!(game.public.workers_placed, placed);
             assert_eq!(game.public.used, used);
