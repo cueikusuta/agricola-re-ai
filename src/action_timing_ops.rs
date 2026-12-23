@@ -165,6 +165,23 @@ pub(crate) fn c112_exchange(
     })
 }
 
+/// Preview the same optional seed payment used by the work-phase decision.
+pub(crate) fn c112_grain_payer(
+    player: &crate::model::Player,
+    card: &crate::cards::CardDefinition,
+    space: Space,
+) -> Option<crate::model::Player> {
+    if !player.played_cards.iter().any(|id| id == &card.id) {
+        return None;
+    }
+    let (pay, cost, gain, amount) = c112_exchange(player, card, space)?;
+    let mut projected = player.clone();
+    projected.supply.pay(pay, cost).ok()?;
+    let total = projected.supply.get(gain).checked_add(amount)?;
+    projected.supply.set(gain, total);
+    Some(projected)
+}
+
 /// Grain charged by the submitted work before any optional acquisition.
 pub(crate) fn c112_requested_grain(
     detail: &crate::engine::Detail,

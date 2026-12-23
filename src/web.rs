@@ -5702,6 +5702,37 @@ mod tests {
         assert_eq!(before.players[0].supply.grain, 0);
         assert!(before.players[0].supply.food >= 4);
         assert!(session.game.legal_spaces().contains(&Space::Cultivation));
+        {
+            use crate::policy::{DetailPolicy, SimpleDetails};
+
+            let proposal = SimpleDetails
+                .produce(&session.game.observation(0).unwrap(), Space::Cultivation)
+                .expect("normal CPU can plow and sow using C112");
+            let Detail::Cultivate {
+                plow: Some(cell),
+                plantings,
+            } = &proposal.detail
+            else {
+                panic!("the normal Cultivation plan must plow one new field");
+            };
+            let cell = *cell;
+            assert_eq!(plantings.len(), 1);
+            assert_eq!(plantings[0].cell, cell);
+            assert_eq!(plantings[0].crop, Crop::Grain);
+            let mut cpu = session.game.clone();
+            cpu.apply(proposal).unwrap();
+            assert_eq!(
+                cpu.public.players[0].supply.food,
+                before.players[0].supply.food - 1
+            );
+            assert!(matches!(
+                cpu.public.players[0].farm[cell].tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 3
+                }
+            ));
+        }
         let action = Detail::Cultivate {
             plow: Some(2),
             plantings: vec![Plant {

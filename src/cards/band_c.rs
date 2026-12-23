@@ -1933,6 +1933,26 @@ mod c112_real_game {
                 baking: vec![],
             },
         };
+        {
+            use crate::policy::{DetailPolicy, SimpleDetails};
+
+            let proposal = SimpleDetails
+                .produce(&game.observation(0).unwrap(), Space::GrainUtilization)
+                .expect("normal CPU can request the seed supplied by C112");
+            assert_eq!(proposal, action);
+            let mut cpu = game.clone();
+            let food = cpu.public.players[0].supply.food;
+            cpu.apply(proposal).unwrap();
+            assert_eq!(cpu.public.players[0].supply.food, food - 1);
+            assert_eq!(cpu.public.players[0].supply.grain, 0);
+            assert!(matches!(
+                cpu.public.players[0].farm[2].tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 3
+                }
+            ));
+        }
         assert!(matches!(
             game.apply_with_decisions(action).unwrap(),
             Transition::Paused(_)

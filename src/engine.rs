@@ -2569,16 +2569,7 @@ impl Game {
         space: Space,
     ) -> Option<crate::model::Player> {
         let card = self.card_set.definition("C112")?;
-        if !player.played_cards.iter().any(|id| id == &card.id) {
-            return None;
-        }
-        let (pay, cost, gain, amount) =
-            crate::action_timing_ops::c112_exchange(player, card, space)?;
-        let mut projected = player.clone();
-        projected.supply.pay(pay, cost).ok()?;
-        let total = projected.supply.get(gain).checked_add(amount)?;
-        projected.supply.set(gain, total);
-        Some(projected)
+        crate::action_timing_ops::c112_grain_payer(player, card, space)
     }
 
     /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
