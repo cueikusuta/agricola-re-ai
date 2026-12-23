@@ -1092,6 +1092,15 @@ pub enum PassiveRule {
     ClayPlasterer,
     /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
     ChimneySweep,
+    /// C125 夜間労働者 (Nightworker): at the start of each work phase the
+    /// owner may place one person on an accumulation space for a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, before the phase's regular placements. The engine offers
+    /// the placement through
+    /// `PendingKind::BeforeWorkPhaseWorkerPlacement` at the work-phase
+    /// opening (`Game::finish_round_opening`, the tail of
+    /// `Game::start_round`); nothing is stored on the player at play time.
+    BeforeWorkPhaseWorkerPlacement,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
     /// E017 地ならし鋤 (Skimmer Plow): every sow by the owner starts each

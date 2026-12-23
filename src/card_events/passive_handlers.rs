@@ -361,6 +361,9 @@ pub(super) fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // C125 夜間労働者: the placement offer is created by the engine's
+        // round-start path and read live through played-card scans.
+        crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
         // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
         // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
         // 1-good sowing payment is unchanged.
