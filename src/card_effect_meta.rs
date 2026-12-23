@@ -128,6 +128,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_pig_market_gain")
         }
+        CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_worker_pig_market_gain_animal",
+        ),
+        CardEffect::AfterAnyWorkerQuarryGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_worker_quarry_gain")
+        }
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_place_on_card")
         }
@@ -1151,6 +1158,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "work_phase_start_take_from_accumulation_threshold",
+        ),
         // E026 日時計: end-of-work-phase sow offer, After phase of
         // `EventKind::WorkPhaseEnd`. Tag kept from PR #919's
         // end-of-work-phase trigger chapter.

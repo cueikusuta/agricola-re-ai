@@ -419,6 +419,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -538,7 +540,8 @@ impl CardRegistryBuilder {
                                 // phase and before the first worker placement.
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. }
                                 | crate::cards::CardEffect::WorkPhaseStartGain { .. }
-                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
+                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
                                 crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -1099,6 +1102,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount, ..
                         }
@@ -1422,6 +1427,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
                         | crate::cards::CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => *take_amount,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
