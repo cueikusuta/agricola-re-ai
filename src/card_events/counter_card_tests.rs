@@ -1284,12 +1284,12 @@ fn b021_real_wheat_stock_receipt_not_sow_and_family_on_r4_harvest() {
     play(&mut game, Space::Fishing, Detail::None);
     play(&mut game, Space::GrainSeeds, Detail::None);
     assert_eq!(food_left(&game), 1);
-    play(&mut game, Space::Forest, Detail::None);
-    play(&mut game, Space::DayLaborer, Detail::None);
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.active_player, 1);
     assert_eq!(game.public.players[0].family, 2);
     let before_last = game.save_json().unwrap();
     game = Game::load_json(&before_last).unwrap();
-    play(&mut game, Space::Fishing, Detail::None);
+    play(&mut game, Space::Forest, Detail::None);
     assert_eq!(game.public.round, 5);
     assert_eq!(food_left(&game), 0);
     assert_eq!(game.public.players[0].family, 3);
@@ -1437,8 +1437,17 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
             .unwrap();
         set.definitions.push(b021);
     }
+    // The current standard pool still withholds A142's optional owner
+    // chooser, but its real dispatch is independently reachable with the
+    // registered definition and a declared legal hand (as in A142 parity tests).
+    if set.definition("A142").is_none() {
+        set.definitions
+            .push(crate::cards::card_definition("A142").unwrap());
+    }
     let featured = ["B021", "B066", "D126", "A142"];
-    assert!(featured.iter().all(|card| set.definition(card).is_some()));
+    for card in featured {
+        assert!(set.definition(card).is_some(), "missing {card} in fixture");
+    }
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
