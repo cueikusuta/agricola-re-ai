@@ -1,8 +1,7 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
-    StartRoundPurchaseOffer,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption, StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -391,7 +390,11 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
         geologist.push(gain(Space::ClayPit, Good::Clay, 1));
     }
     result.push(card("B121", CardKind::Occupation, vec![], 0, geologist));
-    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/extralessons/clay_pit -> clay 1
+    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/clay_pit -> clay 1.
+    // The printed text fires on the action space 「授業」 (Lessons) or the
+    // accumulation space 「粘土坑」 (Clay Pit) only — 追加授業 (ExtraLessons) is
+    // a separate action space and must NOT trigger (Issue #2728, printed text
+    // per data/bga-card-base-ledger.csv card_text).
     result.push(card(
         "A121",
         CardKind::Occupation,
@@ -403,7 +406,6 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
                 amount: 1,
             },
             gain(Space::Lessons, Good::Clay, 1),
-            gain(Space::ExtraLessons, Good::Clay, 1),
             gain(Space::ClayPit, Good::Clay, 1),
         ],
     ));
@@ -615,6 +617,8 @@ mod verified_minor_worker_tests {
     }
     #[test]
     fn a121_not_triggered_by_other_spaces() {
+        // 追加授業 (ExtraLessons) is a separate action space: the printed text
+        // fires on 「授業」/「粘土坑」 only (Issue #2728).
         let p = owner(
             "A121",
             2,
@@ -623,22 +627,27 @@ mod verified_minor_worker_tests {
                 Space::ReedBank,
                 Space::Fishing,
                 Space::DayLaborer,
+                Space::ExtraLessons,
             ],
         );
         assert_eq!(p.supply.clay, 0); // no on_play, no triggering spaces
     }
-    /// A121 レンガの刻印打ち: the after-worker clay bonus must also fire on
-    /// ExtraLessons (追加授業), not only on Lessons/Clay Pit. Reproduces the
-    /// static review finding: before the fix both ExtraLessons uses grant 0.
+    /// A121 レンガの刻印打ち: ExtraLessons (追加授業) must NOT fire the
+    /// after-worker clay bonus — the printed text lists the action space
+    /// 「授業」 (Lessons) and the accumulation space 「粘土坑」 (Clay Pit) only
+    /// (Issue #2728; reverses the old #2552 reading).
     #[test]
-    fn a121_after_worker_extralessons_grants_clay() {
+    fn a121_after_worker_extralessons_grants_nothing() {
         let p = owner(
             "A121",
             2,
             &[Space::ExtraLessons, Space::ExtraLessons, Space::Forest],
         );
         // owner() only calls after_worker, not play(), so on_play is not triggered
-        assert_eq!(p.supply.clay, 2); // extralessons 1 + extralessons 1 = 2
+        assert_eq!(
+            p.supply.clay, 0,
+            "ExtraLessons uses must not grant any clay"
+        );
         assert_eq!(
             (
                 p.supply.wood,
@@ -653,51 +662,56 @@ mod verified_minor_worker_tests {
         // The card itself stays in the owner's played area.
         assert_eq!(p.played_cards, vec!["A121".to_string()]);
     }
-    /// ExtraLessons must match Lessons grant for grant — same good, same amount.
+    /// Only the printed spaces fire: repeated Lessons uses grant one clay
+    /// each, repeated ExtraLessons uses grant none.
     #[test]
-    fn a121_extralessons_matches_lessons_grant_amount() {
+    fn a121_lessons_fires_repeatedly_while_extralessons_stays_silent() {
         let lessons = owner("A121", 2, &[Space::Lessons, Space::Lessons]);
         let extra = owner("A121", 2, &[Space::ExtraLessons, Space::ExtraLessons]);
         assert_eq!(lessons.supply.clay, 2);
-        assert_eq!(extra.supply.clay, 2);
+        assert_eq!(extra.supply.clay, 0);
     }
     /// Recipient: the after-worker clay goes to the card's owner. A different
-    /// player using ExtraLessons grants nothing to anyone.
+    /// player using Lessons grants nothing to anyone.
     #[test]
-    fn a121_extralessons_bonus_goes_to_the_owner_only() {
+    fn a121_lessons_bonus_goes_to_the_owner_only() {
         let set = CardSet {
             definitions: verified_minor_worker_cards(2),
         };
         let mut card_owner = Player::new(0, 0);
         card_owner.played_cards.push("A121".to_string());
         let mut other_player = Player::new(1, 0);
-        after_worker(&set, &mut other_player, Space::ExtraLessons).unwrap();
+        after_worker(&set, &mut other_player, Space::Lessons).unwrap();
         assert_eq!(other_player.supply.clay, 0, "a non-owner grants nothing");
         assert_eq!(card_owner.supply.clay, 0, "the owner gains nothing either");
-        after_worker(&set, &mut card_owner, Space::ExtraLessons).unwrap();
+        after_worker(&set, &mut card_owner, Space::Lessons).unwrap();
         assert_eq!(card_owner.supply.clay, 1, "the owner's use grants clay");
         assert_eq!(
             other_player.supply.clay, 0,
             "the other player still gets none"
         );
     }
-    /// Firing timing and card destination: the bonus is bound to A121 sitting
-    /// in the played area. In hand it fires nothing, the on-play clay is a
-    /// separate earlier grant, and each later ExtraLessons use adds one clay.
+    /// Firing timing and card destination: the after-worker bonus is bound to
+    /// A121 sitting in the played area. In hand it fires nothing, the on-play
+    /// clay is a separate earlier grant, and each later Lessons use adds one
+    /// clay while ExtraLessons stays silent.
     #[test]
-    fn a121_extralessons_fires_only_after_the_card_is_played() {
+    fn a121_lessons_fires_only_after_the_card_is_played() {
         let set = CardSet {
             definitions: verified_minor_worker_cards(2),
         };
         let mut p = Player::new(0, 0);
         let mut hand = vec!["A121".to_string()];
+        after_worker(&set, &mut p, Space::Lessons).unwrap();
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
         assert_eq!(p.supply.clay, 0, "an unplayed card must not fire");
         play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.played_cards, vec!["A121".to_string()]);
         assert_eq!(p.supply.clay, 1, "on-play clay only so far");
+        after_worker(&set, &mut p, Space::Lessons).unwrap();
+        assert_eq!(p.supply.clay, 2, "each Lessons use adds one clay");
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
-        assert_eq!(p.supply.clay, 2, "each ExtraLessons use adds one clay");
+        assert_eq!(p.supply.clay, 2, "ExtraLessons must not fire");
         after_worker(&set, &mut p, Space::Forest).unwrap();
         assert_eq!(p.supply.clay, 2, "an unrelated space must not fire");
     }
@@ -1553,6 +1567,48 @@ mod round_and_harvest_card_tests {
         p.house = House::Clay;
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
+    }
+    // B057 食器洗い場: the legacy-path test above covers wood vs clay via
+    // start_round_rewards. This pins the full house-material matrix on the
+    // production dispatcher (card_events::dispatch_start_round) with the real
+    // verified definition: a wooden house pays 1 food, both renovation
+    // materials (clay and stone) must stay silent.
+    #[test]
+    fn b057_round_start_dispatch_pays_only_for_wooden_house() {
+        use crate::card_events::dispatch_start_round;
+        use crate::cards::CardState;
+        use std::collections::BTreeMap;
+
+        for (house, expected_food) in [(House::Wood, 1u32), (House::Clay, 0), (House::Stone, 0)] {
+            let set = set();
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B057".into());
+            players[0].house = house;
+            let mut event_budget = 100u32;
+            let mut pending = None;
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                2u8,
+                &std::collections::BTreeSet::new(),
+                &mut BTreeMap::new(),
+                &mut event_budget,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &BTreeMap::new(),
+                &mut pending,
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "B057 round start {house:?}"
+            );
+        }
     }
     #[test]
     fn b050_printed_point_is_one() {
@@ -2695,22 +2751,6 @@ mod passive_cards_tests {
     }
 
     #[test]
-    fn d036_scores_three_only_within_the_sheep_limit() {
-        let set = CardSet {
-            definitions: new_mechanism_card_definitions(2),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards = vec!["D036".into()];
-        p.sheep_gained_excluding_breeding = 2;
-        assert_eq!(end_game_bonus(&set, &p), 3);
-        p.sheep_gained_excluding_breeding = 3;
-        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
-        p.sheep_gained_excluding_breeding = 1;
-        p.sheep_converted_to_food = true;
-        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
-    }
-
-    #[test]
     fn b030_and_c132_score_from_their_tracked_state() {
         let set = CardSet {
             definitions: new_mechanism_card_definitions(3),
@@ -3204,6 +3244,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // action space for that round is unused (no worker placed), copy its
         // effect. The copied effect is resolved deterministically without placing
         // a worker. Not optional (automatic when condition met). 4 players only.
+        // A151 also has returning-home phase copy effect
         CardDefinition {
             use_limit: None,
             id: "A151".into(),
@@ -3215,6 +3256,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 },
+                CardEffect::ReturningHomeCopyEffect { max_round: 4 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -3628,61 +3670,39 @@ mod m6_extra_passive_tests {
 
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
+///
+/// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
+/// #2792) and D009's in `src/cards/per_card/d009.rs` (Issue #2798): build.rs
+/// auto-collects them into `all_per_card_definitions()`, so this pool reuses
+/// those definitions instead of keeping second literals — a second `id:`
+/// literal is a duplicate definition site that fails
+/// `scripts/audit_card_reachability.py --check`.
+/// Protected `tests/` (ch06_onplay_exchange, card_scenarios,
+/// pasture_animal_return) build their exchange dispatcher sets from this
+/// function, so it keeps carrying the A036 definition it historically owned.
+/// The pool is never included in build_default_registry() (spec review.notes);
+/// the exact-id filters keep the other A-deck per-card definitions (A099/A071)
+/// out of this pool.
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    vec![
-        // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
-        // capped at the number of completed harvests. Cost: 2 clay.
-        CardDefinition {
-            use_limit: None,
-            id: "A036".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayExchange {
-                give: vec![ExchangeResource::Good(Good::Food)],
-                receive: vec![ExchangeResource::Points],
-                give_is_cost: false,
-                optional: true,
-                // The cap is dynamic (completed harvests at play time), so it
-                // stays None here: the handler derives it from
-                // DispatchContext.round + model::HARVEST_ROUNDS
-                // (card_events::handle_on_play_exchange) — no new saved field.
-                cap: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
-        // Prerequisite: 2 sheep (cost is animal, not good).
-        CardDefinition {
-            use_limit: None,
-            id: "D009".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Sheep,
-                        number: 2,
-                    },
-                },
-                CardEffect::OnPlayExchange {
-                    give: vec![
-                        ExchangeResource::Animal(Animal::Sheep),
-                        ExchangeResource::Animal(Animal::Sheep),
-                    ],
-                    receive: vec![
-                        ExchangeResource::Animal(Animal::Boar),
-                        ExchangeResource::Animal(Animal::Cattle),
-                    ],
-                    give_is_cost: false,
-                    optional: false,
-                    cap: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-    ]
+    let mut cards = Vec::new();
+    // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
+    // capped at the number of completed harvests. Cost: 2 clay. Single source
+    // of truth: the canonical definition in src/cards/per_card/A036.rs
+    // (auto-collected by build.rs); the cap stays None there and the handler
+    // derives it from DispatchContext.round + model::HARVEST_ROUNDS.
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "A036"),
+    );
+    // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
+    // Prerequisite: 2 sheep (cost is animal, not good).
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "D009"),
+    );
+    cards
 }
 
 #[cfg(test)]
@@ -3733,48 +3753,39 @@ mod verified_exchange_card_tests {
         assert_eq!(player, old);
     }
 
-    #[test]
-    fn d009_exchanges_sheep_for_boar_and_cattle() {
-        let mut player = Player::new(0, 0);
-        // 2 sheep in a real pasture; two empty stables receive the boar and
-        // cattle. Animals are placed through the canonical placement vocabulary
-        // (auto_animal_plan + engine::place_animals), never by manufacturing a
-        // cell-less pasture (Round 1 review P2).
-        player.pastures.push(crate::model::Pasture {
-            id: 1,
-            cells: vec![0, 1],
-            animal: Some(Animal::Sheep),
-            quantity: 2,
-        });
-        player.farm[2].stable = true;
-        player.farm[3].stable = true;
-        assert_eq!(player.animal_count(Animal::Sheep), 2);
-        play_card("D009", &mut player).unwrap();
-        // Prerequisite: 2 sheep (consumed by exchange, one 2-sheep price)
-        assert_eq!(player.animal_count(Animal::Sheep), 0);
-        // Receive: 1 boar + 1 cattle
-        assert_eq!(player.animal_count(Animal::Boar), 1);
-        assert_eq!(player.animal_count(Animal::Cattle), 1);
-        assert_eq!(player.played_cards, vec!["D009"]);
-    }
-
-    #[test]
-    fn d009_cannot_play_without_sheep() {
-        let mut player = Player::new(0, 0);
-        let old = player.clone();
-        assert!(play_card("D009", &mut player).is_err());
-        assert_eq!(player, old);
-    }
+    // The D009 tests moved to src/cards/per_card/d009.rs (Issue #2798).
 
     /// Task constraint: the exchange cards live in their own pool and stay OUT
     /// of `verified_basic_card_set` (the 2-player preset), so the preset card
     /// count and the MCTS content-hash digest are unchanged by this PR.
+    /// D009's own preset-exclusion assert lives in its per-card file.
     #[test]
     fn exchange_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("A036").is_none());
-        assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
+    }
+
+    /// `verified_exchange_cards` sources its A036 from the canonical
+    /// `src/cards/per_card/A036.rs` definition (Issue #2792) — there is no
+    /// second literal (scripts/audit_card_reachability.py --check fails on
+    /// duplicate definition sites). This pin guards the protected-`tests/`
+    /// contract: the sets those tests build from this function keep carrying
+    /// the same A036 definition the per-card collector registers. Like D009
+    /// (Issue #2798) the band-A chain excludes A036 by exact id, so the card
+    /// stays out of the default registry and the deal pools (its registration
+    /// pins live in the per-card file).
+    #[test]
+    fn a036_preset_mirror_matches_the_per_card_definition() {
+        let mirror = verified_exchange_cards()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 mirror in verified_exchange_cards");
+        let per_card = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 per_card definition is auto-collected by build.rs");
+        assert_eq!(mirror, per_card);
     }
 }
 

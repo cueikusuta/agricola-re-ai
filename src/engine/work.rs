@@ -23,7 +23,9 @@ impl Game {
             return;
         };
         for effect in &card.effects {
-            if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
+            if let crate::cards::CardEffect::CardStackLoad { tokens }
+            | crate::cards::CardEffect::CardStackLoadMultiset { tokens } = effect
+            {
                 if tokens.is_empty() {
                     continue;
                 }
@@ -31,9 +33,19 @@ impl Game {
                     player,
                     card_id: card_id.to_string(),
                 };
-                self.public
-                    .card_stacks
-                    .insert(key, CardStack::new_stack(tokens.clone()));
+                // C081 資源拠点 loads an unordered multiset (counts per kind);
+                // the LIFO sibling keeps its bottom-to-top order.
+                let stack = match effect {
+                    crate::cards::CardEffect::CardStackLoadMultiset { .. } => {
+                        let mut counts = std::collections::BTreeMap::new();
+                        for token in tokens {
+                            *counts.entry(token.clone()).or_insert(0) += 1;
+                        }
+                        CardStack::new_multiset(counts)
+                    }
+                    _ => CardStack::new_stack(tokens.clone()),
+                };
+                self.public.card_stacks.insert(key, stack);
             }
         }
     }
@@ -171,6 +183,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action: Minor-only grant, not Major or Minor
                             None,
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         return Ok(());
                     }
@@ -391,6 +405,10 @@ impl Game {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
+            // B029 料理教室: the next player's work turn begins here, so the
+            // printed 「同じ手番中に」 pair can never span two turns.
+            self.public.players[next].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -403,29 +421,15 @@ impl Game {
                 return Ok(());
             }
         }
-        self.run_post_harvest_round_end_stage()?;
-        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
-        // resolved (workers placed, harvest done). The dispatch fires in
-        // every round; each card's own condition (non-harvest rounds only)
-        // gates whether anything happens.
-        if self.card_set.enabled() {
-            self.dispatch_round_end()?;
+        // A029 ビールベンチ: a card-declared optional payment at the RoundEnd
+        // stage pauses here (same early-return contract as the harvest pause
+        // above); the caller surfaces the stored decision and the resolution
+        // finishes the round tail via `finish_round_end_after_pause`.
+        let round_end = self.run_post_harvest_round_end_stage()?;
+        if matches!(round_end, crate::pending::Transition::Paused(_)) {
+            return Ok(());
         }
-        // A165 猪飼い (Pig Breeder): the round-12-end species-specific extra
-        // breed resolves on this same boundary, after the ordinary round-end
-        // dispatch and while the round counter still holds 12. An open pending
-        // decision means the boundary has not finished resolving; the resumed
-        // pass reruns it, and the rule's once-per-game flag keeps the breed to
-        // exactly one offspring.
-        if self.card_set.enabled() && self.pending.is_none() {
-            self.resolve_round_end_extra_breeds_for_owners()?;
-        }
-        if self.public.round == 14 {
-            self.public.finished = true
-        } else {
-            self.start_round()?;
-        }
-        Ok(())
+        self.finish_round_end_after_pause()
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
@@ -535,6 +539,8 @@ impl Game {
             &mut self.pending,
             false, // is_improvement_action
             played_on_space,
+            &self.public.accumulations,
+            &mut self.public.card_stacks,
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -553,6 +559,49 @@ impl Game {
                 }
             }
         }
+        Ok(())
+    }
+
+    /// B103 畑の取引人: whether the seat owns the played card. The decline
+    /// grant must stay a pure function of LOG_VERSION=5 hash-visible state:
+    /// `special_ops` is excluded from `state_hash` (`card_special_ops.rs`
+    /// design), so gating a hash-visible supply gain on the registered rule
+    /// lets a recorded work event replay to a different poststate than the
+    /// one committed (the paired-eval draft replay failure on #2691/#2715).
+    /// `played_cards` is part of `PlayerHashMaterialV5`, so the replay's
+    /// prestate hash check proves it identical before the grant runs.
+    fn b103_owner(&self, id: usize) -> bool {
+        self.public.players[id]
+            .played_cards
+            .iter()
+            .any(|card| card == "B103")
+    }
+
+    /// B103 畑の取引人: the owner declined an improvement action slot.
+    /// Re-derives the registered decline rule idempotently from the
+    /// hash-visible ownership fact, then grants the printed compensation
+    /// (Minor-only slot -> 1 food, Major-or-Minor slot -> 1 vegetable) via
+    /// the registered rule. No-op unless the seat has played B103.
+    fn apply_b103_decline(
+        &mut self,
+        id: usize,
+        tier: crate::card_special_ops::ImprovementActionTier,
+    ) -> Result<()> {
+        if !self.b103_owner(id) {
+            return Ok(());
+        }
+        crate::card_special_ops::register_played_card_special_ops(
+            &mut self.public.players[id],
+            "B103",
+        );
+        self.apply_decline_improvement_grants(
+            id,
+            &crate::card_special_ops::DeclineImprovementChoice {
+                tier,
+                declined: true,
+                activate_card_ids: Some(vec!["B103".to_string()]),
+            },
+        )?;
         Ok(())
     }
 
@@ -841,7 +890,13 @@ impl Game {
                 // legacy main-branch semantics accept the detail and rely on
                 // cards::play to reject plays when no set exists.
                 match detail {
-                    Detail::None => {}
+                    Detail::None => {
+                        // B103: declining the Meeting Place (Minor-only) action.
+                        self.apply_b103_decline(
+                            id,
+                            crate::card_special_ops::ImprovementActionTier::MinorOnly,
+                        )?;
+                    }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
                     {
@@ -929,6 +984,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
                     }
@@ -1019,6 +1076,8 @@ impl Game {
                             &mut self.pending,
                             false,
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -1254,12 +1313,12 @@ impl Game {
             }
             Space::ResourceMarket => {
                 match (self.config.players, detail) {
-                    (2, Detail::None) => p.supply.stone += 1,
-                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.reed += 1,
-                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.stone += 1,
+                    (2, Detail::None) => p.supply.gain(Good::Stone, 1),
+                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.gain(Good::Reed, 1),
+                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.gain(Good::Stone, 1),
                     (4, Detail::None) => {
-                        p.supply.reed += 1;
-                        p.supply.stone += 1;
+                        p.supply.gain(Good::Reed, 1);
+                        p.supply.gain(Good::Stone, 1);
                     }
                     _ => return Err("incorrect resource market selection".into()),
                 }
@@ -1355,13 +1414,13 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         Some((card_id, Some(*option)))
                     }
@@ -1422,6 +1481,8 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
@@ -1637,6 +1698,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }
@@ -1733,6 +1796,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     // Apply the chosen on-play gain or stable-return option
                     // (C007/E076), after any explicit alternative payment that
@@ -1866,6 +1931,13 @@ impl Game {
                         ),
                         None,
                     );
+                }
+                // B103: declining the Major Improvement (Major-or-Minor) action.
+                Detail::None if self.b103_owner(id) => {
+                    self.apply_b103_decline(
+                        id,
+                        crate::card_special_ops::ImprovementActionTier::MajorOrMinor,
+                    )?;
                 }
                 _ => return Err("improvement required".into()),
             },

@@ -114,10 +114,13 @@ pub mod puct_ablation;
 pub mod puct_eval_scale_ops;
 pub mod puct_teacher_labels;
 pub mod registry;
+pub mod renovation_reaction_ops;
 pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod returning_home;
 pub mod room_and_renovation_triggers;
+#[cfg(test)]
+mod room_construction_reactions_tests;
 pub mod room_renovation_events;
 pub mod round_boundary;
 pub mod round_boundary_action_channel;

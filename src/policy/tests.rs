@@ -274,6 +274,51 @@ mod card_choice_tests {
         );
     }
 
+    /// A010 板張りの小屋 (Issue #2344): printed 大きい進歩-only play channel.
+    /// The boardless `can_play_in_context` defers the channel check to the
+    /// play dispatcher (documented on
+    /// `CardRequirement::PlayViaMajorImprovementOnly`), so the card-aware
+    /// policy must not offer the card through Meeting Place or a family
+    /// growth follow-up, while the Major Improvement action stays open.
+    #[test]
+    fn card_choice_keeps_major_improvement_only_minors_off_the_minor_channels() {
+        let set = crate::cards::card_set_for_game(2, true);
+        assert!(
+            set.definition("A010").is_some(),
+            "A010 must be registered in the default pool for this fixture"
+        );
+        let game = Game::with_cards(Config::default(), set).unwrap();
+        let mut obs = game.observation(game.public.active_player).unwrap();
+        obs.hand = vec!["A010".into()];
+        let seat = obs.player_id;
+        obs.public.players[seat].supply.wood = 2;
+        obs.public.players[seat].supply.reed = 1;
+        for off_channel in [Space::MeetingPlace, Space::FamilyGrowthWithRoom] {
+            let action = CardChoiceDetails
+                .produce(&obs, off_channel)
+                .unwrap_or_else(|| {
+                    panic!("the policy must still produce a legal action for {off_channel:?}")
+                });
+            assert!(
+                !matches!(
+                    action.detail,
+                    Detail::PlayMinor { .. } | Detail::GrowWithMinor { .. }
+                ),
+                "{off_channel:?} must not offer the major-improvement-only minor, got {:?}",
+                action.detail
+            );
+        }
+        let action = CardChoiceDetails
+            .produce(&obs, Space::MajorImprovement)
+            .expect("the Major Improvement action stays open for A010");
+        assert_eq!(
+            action.detail,
+            Detail::PlayMinor {
+                card_id: "A010".into()
+            }
+        );
+    }
+
     #[test]
     fn no_hand_means_no_occupation_and_meeting_place_fallback() {
         let game = Game::new(Config::default());

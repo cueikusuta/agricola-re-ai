@@ -616,6 +616,11 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::grant_after_improvement_printed_cost_gain(
+        ctx.player,
+        &ctx.card_set.definitions,
+        &item.cost(),
+    )?;
     crate::engine::schedule_after_major_improvement(
         ctx.player,
         &ctx.card_set.definitions,
@@ -699,7 +704,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }
@@ -792,6 +797,9 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
+        // Actually plow the fields on the farmyard (up to available tiles, permissive).
+        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume the field tiles from the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,
