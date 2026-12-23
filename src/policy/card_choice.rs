@@ -1278,6 +1278,7 @@ fn card_priority(
                                 // D080 only pays on printed clay >= 2, which the
                                 // printed-cost judgment decides at build time; the
                                 // choice heuristic stays neutral.
+                                CardEffect::AfterImprovementGainPrintedCost => 0,
                                 CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()

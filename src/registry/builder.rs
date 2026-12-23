@@ -306,6 +306,13 @@ impl CardRegistryBuilder {
                     EventKind::AfterHarvestComplete
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
+                // E146 転売人: the major-build half fires from the
+                // clay-construction After scan; the minor-play half runs
+                // through the engine's post-work hook and bypasses this
+                // index entirely.
+                crate::cards::CardEffect::AfterImprovementGainPrintedCost => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
                     EventKind::ClayConstruction
@@ -1592,6 +1599,10 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::CardStackLoad { tokens } => {
                             tokens.len().max(1) as u32
                         }
+                        // E146 転売人 gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other dynamic gains.
+                        crate::cards::CardEffect::AfterImprovementGainPrintedCost => 1,
                         crate::cards::CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {
