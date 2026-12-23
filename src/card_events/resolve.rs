@@ -221,6 +221,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerOptionalMultiExchange { .. }
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
         | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. }
@@ -1301,6 +1302,18 @@ fn resolve_after_worker(
             *amount,
             trigger_data,
         )?,
+        // C154 双子の研究者: optional pay-1-food-for-1-point offer once a
+        // same-good accumulation sibling held an equal count before this
+        // use's take.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { cost, points } => {
+            handle_after_worker_accumulation_pair_buy_points(
+                ctx,
+                card_id,
+                *cost,
+                *points,
+                trigger_data,
+            )?
+        }
         CardEffect::AfterWorkerOptionalMultiExchange {
             space,
             give,

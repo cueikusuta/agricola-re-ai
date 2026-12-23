@@ -407,6 +407,11 @@
       "tag": "after_worker_accumulation_count_gain"
     },
     {
+      "variant": "AfterWorkerAccumulationPairBuyPoints",
+      "phase": "after",
+      "tag": "after_worker_accumulation_pair_buy_points"
+    },
+    {
       "variant": "AfterWorkerAnimalMarketAdjacentGain",
       "phase": "after",
       "tag": "after_worker_animal_market_adjacent_gain"

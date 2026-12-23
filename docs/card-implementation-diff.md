@@ -18,10 +18,10 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 596 |
-| 同・定義の総数（人数別バリアントを含む） | 598 |
-| 既定レジストリに登録されたID | 585 |
-| 一次台帳が「実装済み」と主張するID | 52 |
+| `src/cards/*.rs` が定義するカードID | 597 |
+| 同・定義の総数（人数別バリアントを含む） | 599 |
+| 既定レジストリに登録されたID | 586 |
+| 一次台帳が「実装済み」と主張するID | 53 |
 | 差分が1件以上あるカード | 565 |
 | うち**重い差分**（下記3節） | 11 |
 | 情報提供の差分だけのカード | 553 |
@@ -486,8 +486,9 @@ Issue #115 が名指しした高リスクカードの在処:
 | C148 | 泥だらけの入居者 | Mud Wallower | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, other/after_worker_space, card_clay_reaches | 未記録/4 | resolved | counter_cards.rs; pool=verified_band_c_counter_cards | `effect-hook-differs-from-spec` |
 | C149 | 資材再生業者 | Resource Recycler | occupation/occupation/occupation | 0/0 | 0/0 | other/after_renovation | 未記録/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C151 | 種まきの指導者 | Sowing Director | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
-| C158 | 森林活動家 | Forest Campaigner | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
-| C160 | 先行騎手 | Outrider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C154 | 双子の研究者 | Twin Researcher | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | — |
+| C158 | 森林活動家 | Forest Campaigner | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | `preliminary-says-unimplemented` |
+| C160 | 先行騎手 | Outrider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_high_count_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C161 | 芋掘り | Potato Digger | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite/on_play | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C164 | 黒羊飼い | German Heath Keeper | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C166 | 牛使い | Cattle Whisperer | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite, round_start/on_play | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

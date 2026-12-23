@@ -422,6 +422,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => {
                     EventKind::WorkerPlaced
                 }
+                crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
@@ -901,6 +904,12 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
+                            ..
+                        } => *amount,
+                        // C154: the bought bonus-point amount (printed 1)
+                        // is the sanity unit for this offer.
+                        crate::cards::CardEffect::AfterWorkerAccumulationPairBuyPoints {
+                            points: amount,
                             ..
                         } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,

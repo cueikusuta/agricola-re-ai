@@ -743,6 +743,8 @@ mod p1_2_repro_tests {
             insert_cards(players, &verified_worker_bonus_cards(players));
             insert_cards(players, &verified_simple_occupations(players));
             insert_cards(players, &verified_multiplayer_passive_cards(players));
+            // C154: the 4+ player C-deck occupation (empty below 4).
+            insert_cards(players, &verified_band_c_high_count_cards(players));
             insert_cards(players, &verified_band_e_high_count_cards(players));
         }
         let count_independent: [Vec<CardDefinition>; 21] = [

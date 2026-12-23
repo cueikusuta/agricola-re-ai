@@ -488,7 +488,7 @@
 "C151","C","職業","種まきの指導者","Sowing Director","他プレイヤー","5","相手・手札・譲渡などの横断処理","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C152","C","職業","人形使い","Puppeteer","即時獲得／建築・費用／手札・カード操作／他プレイヤー","5","相手・手札・譲渡などの横断処理","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C153","C","職業","原型製作者","Pattern Maker","資源交換・食料化／建築・費用／他プレイヤー","5","相手・手札・譲渡などの横断処理","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
-"C154","C","職業","双子の研究者","Twin Researcher","要分類","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
+"C154","C","職業","双子の研究者","Twin Researcher","要分類","3","発動条件・計算を伴う","NO","コード内に定義あり・2人戦プリセット外","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C155","C","職業","食料供給人","Food Distributor","即時獲得／ラウンド効果","1","単純な即時・得点候補","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C156","C","職業","装蹄師","Hoof Caregiver","即時獲得／牧場・家畜","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"
 "C157","C","職業","資源分析者","Resource Analyzer","ラウンド効果","3","発動条件・計算を伴う","NO","未実装または未照合","自動一次分類・効果原文は未収録","https://agricola.cloudfree.jp/cardlist_img/"

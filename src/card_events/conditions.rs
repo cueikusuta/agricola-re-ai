@@ -464,6 +464,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerPayToScheduleFood { .. }
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
+        | CardEffect::AfterWorkerAccumulationPairBuyPoints { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
@@ -964,6 +965,12 @@ fn worker_condition_holds(
         }
         CardEffect::AfterWorkerOptionalPayGoodGainAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        // C154: fires when the owner places on any accumulation space; the
+        // dynamic pair/snapshot evidence is re-checked in the handler.
+        CardEffect::AfterWorkerAccumulationPairBuyPoints { .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| s.accumulation().is_some())
         }
         CardEffect::AfterWorkerSpaceBuildStable {
             spaces, min_wood, ..
