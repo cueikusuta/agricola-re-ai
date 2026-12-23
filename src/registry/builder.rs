@@ -515,7 +515,8 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
                 | crate::cards::CardEffect::HarvestStartGain { .. }
-                | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => {
+                | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables
+                | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
                     EventKind::Harvest
                 }
                 // Chapter 1 round-start cards
@@ -1584,6 +1585,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
+                        | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
                         }

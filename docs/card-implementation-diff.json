@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 585,
-    "default_registry_cards": 574,
-    "code_definitions": 587,
+    "code_cards": 586,
+    "default_registry_cards": 575,
+    "code_definitions": 588,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 554,
+    "cards_with_findings": 555,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 541,
+    "cards_with_informational_findings_only": 542,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 533,
+      "preliminary-says-unimplemented": 534,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -568,6 +568,7 @@
       "E146",
       "E147",
       "E148",
+      "E149",
       "E150",
       "E153",
       "E157",
@@ -34068,6 +34069,52 @@
       }
     },
     {
+      "card_id": "E149",
+      "name_ja": "真夜中の柵作り",
+      "name_en": "Midnight Fencer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "e149_midnight_fencer"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E150",
       "name_ja": "石打ち",
       "name_en": "Rock Beater",
@@ -34510,6 +34557,7 @@
       "def",
       "e146_reseller",
       "e148_lazybones",
+      "e149_midnight_fencer",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",

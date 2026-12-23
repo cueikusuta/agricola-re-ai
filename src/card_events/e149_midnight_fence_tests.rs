@@ -1,7 +1,8 @@
 use super::*;
-use crate::cards::{verified_band_e_cards, CardDefinition, CardKind, CardSet};
-use crate::engine::build_pastures_with_plan;
-use crate::model::{Good, Player, Space, Tile};
+use crate::cards::{
+    verified_band_e_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
+};
+use crate::model::{Good, Space, Tile};
 
 fn e149_test_hands(set: &CardSet, players: usize) -> Vec<Vec<String>> {
     let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
@@ -72,7 +73,7 @@ fn e149_harvest_game(
                 quantity: 0,
             });
             // Add the fence edges for this cell.
-            let edges = crate::engine::fencing::boundary(&[cell]);
+            let edges = crate::engine::boundary(&[cell]);
             owner.fences.extend(edges);
         }
     }
@@ -220,8 +221,8 @@ fn e149_harvest_start_takes_from_other_players() {
     let owner_fences = game.public.players[0].fences.len();
     // Other player should have lost 2 fence materials (fences_paid increased by 2)
     let other_paid = game.public.players[1].fences_paid;
-    assert_eq!(other_paid, 2 + 2); // Initial 2 (from setup) + 2 taken = 4
-                                   // Owner should have built some fences
+    assert_eq!(other_paid, 15); // Setup: 13 paid (2 remaining) + 2 taken = 15
+                                // Owner should have built some fences
     assert!(
         owner_fences > 0,
         "Owner should have built at least one fence"
@@ -267,7 +268,7 @@ fn e149_harvest_start_declined_does_nothing() {
     e149_run_harvest_flags(&mut game, &[false, false]);
 
     assert_eq!(game.public.players[0].fences.len(), 0);
-    assert_eq!(game.public.players[1].fences_paid, 2); // Initial setup only
+    assert_eq!(game.public.players[1].fences_paid, 13); // Setup only: 15 - 2 remaining
 }
 
 #[test]
@@ -277,7 +278,7 @@ fn e149_harvest_start_requires_played_card() {
     e149_run_harvest_flags(&mut game, &[true, false]);
 
     assert_eq!(game.public.players[0].fences.len(), 0);
-    assert_eq!(game.public.players[1].fences_paid, 2);
+    assert_eq!(game.public.players[1].fences_paid, 13); // Setup only: 15 - 2 remaining
 }
 
 #[test]
@@ -292,8 +293,9 @@ fn e149_harvest_start_no_buildable_placement_does_nothing() {
 
     // No fences should be built because no placement exists.
     assert_eq!(game.public.players[0].fences.len(), 0);
-    // Other player should not have lost any fence materials.
-    assert_eq!(game.public.players[1].fences_paid, 2);
+    // Other player should not have lost any fence materials (pre-flight
+    // placement check keeps the setup value: 15 - 2 remaining = 13).
+    assert_eq!(game.public.players[1].fences_paid, 13);
 }
 
 #[test]
@@ -311,7 +313,7 @@ fn e149_harvest_start_allows_over_15_fences() {
     // The exact count depends on geometry, but should have increased.
     assert!(final_fences >= initial_fences);
     // Other player should have lost 2 materials.
-    assert_eq!(game.public.players[1].fences_paid, 4); // Initial 2 + 2 taken
+    assert_eq!(game.public.players[1].fences_paid, 15); // Setup 13 + 2 taken
 }
 
 fn card_set_for_game(players: usize, with_cards: bool) -> CardSet {

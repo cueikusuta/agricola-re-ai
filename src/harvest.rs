@@ -3,6 +3,7 @@
 use crate::breeding::BreedingPlan;
 use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
 use crate::cards::{CardDefinition, CardEffect, CardSet};
+use crate::engine::find_free_fence_site_for_e149;
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -1453,10 +1454,18 @@ impl Game {
                     let Some((max_per_other_player, allow_over_15_fences)) = spec else {
                         continue;
                     };
-                    let player = &mut self.public.players[id];
                     // Check once-per-game usage.
                     let used = self.public.card_uses_game.get("E149").copied().unwrap_or(0);
                     if used >= 1 {
+                        continue;
+                    }
+                    // Do nothing if no buildable placement exists: check before
+                    // taking materials so a failed build never strips other
+                    // players' fence supplies (the once-per-game use is also
+                    // left unconsumed in that case).
+                    if find_free_fence_site_for_e149(&self.public.players[id], allow_over_15_fences)
+                        .is_none()
+                    {
                         continue;
                     }
                     // Collect unbuilt fence materials from other players.
@@ -1478,6 +1487,7 @@ impl Game {
                     if total_fences_taken == 0 {
                         continue;
                     }
+                    let player = &mut self.public.players[id];
                     // Build fences for free on owner's farmyard.
                     // We need to find legal fence placements and build them.
                     // Use the engine's fence building logic but bypass the normal cost/limit checks.
@@ -1491,17 +1501,16 @@ impl Game {
                         if let Some(cell) =
                             find_free_fence_site_for_e149(player, allow_over_15_fences)
                         {
-                            // Build a pasture on this cell.
-                            let mut trial = player.clone();
-                            if crate::engine::build_pastures_with_plan(
-                                &mut trial,
-                                &[vec![cell]],
-                                None,
-                                None,
+                            // Build a pasture on this cell for free; the taken
+                            // materials already paid for it, so the wood cost
+                            // of a normal fence build does not apply.
+                            if crate::engine::build_free_single_cell_pasture_for_e149(
+                                player,
+                                cell,
+                                allow_over_15_fences,
                             )
                             .is_ok()
                             {
-                                *player = trial;
                                 built_count += 1;
                             } else {
                                 break;

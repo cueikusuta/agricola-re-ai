@@ -57,7 +57,7 @@ fn border(i: usize) -> [(u8, u8); 4] {
     ]
 }
 
-pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
+pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
     let mut edges = BTreeSet::new();
     for &cell in cells {
         for edge in border(cell) {
@@ -557,6 +557,53 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
     }
     let edges = boundary(&[cell]);
     if p.fence_budget_used() + edges.iter().filter(|e| !p.fences.contains(*e)).count() > 15 {
+        return Err("fence limit 15".into());
+    }
+    let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {
+        n.checked_add(1).ok_or("pasture id overflow").unwrap()
+    });
+    p.farm[cell].tile = Tile::Pasture { id };
+    p.pastures.push(Pasture {
+        id,
+        cells: vec![cell],
+        animal: None,
+        quantity: 0,
+    });
+    p.fences.extend(edges);
+    Ok(())
+}
+
+/// E149 真夜中の柵作り: build one single-cell pasture for free from the
+/// taken unbuilt fence materials. Mirrors `build_free_single_cell_pasture`
+/// but the 15-segment fence limit may be exceeded when
+/// `allow_over_15_fences` is set, per the printed card.
+pub(crate) fn build_free_single_cell_pasture_for_e149(
+    p: &mut Player,
+    cell: usize,
+    allow_over_15_fences: bool,
+) -> Result<()> {
+    if cell >= FARM_CELLS {
+        return Err("pasture cell out of range".into());
+    }
+    if !matches!(p.farm[cell].tile, Tile::Empty) {
+        return Err("a pasture can only be fenced on an empty farmyard cell".into());
+    }
+    if p.farm[cell].stable {
+        return Err("a stable cannot be fenced in by a free pasture build".into());
+    }
+    if !p.pastures.is_empty()
+        && !neighbors(cell)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+    {
+        return Err("a free pasture must be adjacent to an existing pasture".into());
+    }
+    let edges = boundary(&[cell]);
+    let extra = edges.iter().filter(|e| !p.fences.contains(*e)).count();
+    if extra == 0 {
+        return Err("fencing must place at least one new fence".into());
+    }
+    if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
         return Err("fence limit 15".into());
     }
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {

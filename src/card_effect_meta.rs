@@ -726,6 +726,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartGainIfFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_gain_if_fields")
         }
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "harvest_start_take_unbuilt_fences_and_build",
+        ),
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "major_improvement_free_from_card")
         }

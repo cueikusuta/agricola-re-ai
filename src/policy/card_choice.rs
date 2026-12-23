@@ -1270,6 +1270,7 @@ fn card_priority(
                                     best_gain * horizon / 3
                                 }
                                 CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
+                                CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

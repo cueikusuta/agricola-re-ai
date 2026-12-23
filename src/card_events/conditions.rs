@@ -706,6 +706,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
+            harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

@@ -3978,6 +3978,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `accumulations` and `space_extra_goods`), so the legacy on-play
             // projection intentionally does nothing here.
             CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
+            // E149 真夜中の柵作り: the harvest-start fence taking is wired in
+            // the engine's harvest pipeline (src/harvest.rs); playing the card
+            // only moves it to the played area, so the on-play projection
+            // intentionally applies nothing here.
+            CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
