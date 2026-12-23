@@ -220,6 +220,12 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
+                        // C081: the dedicated after-worker scan grants at most
+                        // one token per good per action, so the per-kind
+                        // threshold list bounds the ceiling.
+                        CardEffect::AfterAnyTakeGainFromCardStack { thresholds } => {
+                            thresholds.len() as u32
+                        }
                         CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
                             .iter()
                             .map(|tier| tier.reward_amount)
@@ -761,8 +767,12 @@ impl CardSet {
                         CardEffect::AfterHarvestOptionalPurchase => 1,
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
-                        // check the same way a grant amount would.
-                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
+                        // check the same way a grant amount would. The
+                        // multiset sibling (C081) behaves identically.
+                        CardEffect::CardStackLoad { tokens }
+                        | CardEffect::CardStackLoadMultiset { tokens } => {
+                            tokens.len().max(1) as u32
+                        }
                         CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {

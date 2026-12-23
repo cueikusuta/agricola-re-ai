@@ -1526,6 +1526,17 @@ pub enum CardRequirement {
     /// A minimum number of the large tiles the owner currently owns.
     /// Small improvement cards in the played area do not count.
     MinimumMajorImprovements(u8),
+    /// At least `number` units of `good` in the owner's stock (the spec
+    /// `resource_at_least` predicate, e.g. C081 資源拠点: ストックに葦1と
+    /// 石材1 — all-of across the card's two `resource_at_least` rows).
+    /// Judged at play time, before the printed cost is paid, in both the
+    /// boardless play validator and the dispatcher's Replace-phase
+    /// `handle_prerequisite`. Appended at the enum tail so existing
+    /// variants' serialized representation is unaffected.
+    ResourceAtLeast {
+        good: Good,
+        number: u32,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
