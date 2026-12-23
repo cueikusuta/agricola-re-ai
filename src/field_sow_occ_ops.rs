@@ -286,7 +286,7 @@ pub fn plan_occupation_payment(
     }
 }
 
-fn spend_board_space_food(
+pub(crate) fn spend_board_space_food(
     rules: &[BoardSpaceOccupationPaymentRule],
     avail_accum: &mut BTreeMap<Space, u32>,
     remaining_fee: &mut u32,

@@ -417,6 +417,14 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        if let Some(extra_player) = self.immediate_extra_worker_player.take() {
+            if extra_player < n
+                && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+            {
+                self.public.active_player = extra_player;
+                return Ok(());
+            }
+        }
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -514,13 +522,34 @@ impl Game {
                 return Err("card does not offer an occupation choice".into());
             }
         }
+        let mut remaining_fee = fee;
+        let mut board_space_paid = Vec::new();
+        if fee > 0
+            && !self.public.players[id]
+                .board_space_occ_payment_rules
+                .is_empty()
+            && substitution_plan.is_none_or(|p| p.is_empty())
+        {
+            let mut avail_accum = self.public.accumulations.clone();
+            crate::field_sow_occ_ops::spend_board_space_food(
+                &self.public.players[id].board_space_occ_payment_rules,
+                &mut avail_accum,
+                &mut remaining_fee,
+                &mut board_space_paid,
+            );
+        }
         self.pay_for_card_play(
             id,
             card_id,
             crate::cards::CardKind::Occupation,
-            fee,
+            remaining_fee,
             substitution_plan,
         )?;
+        for &(pay_space, amount) in &board_space_paid {
+            if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
+                *entry = entry.saturating_sub(amount);
+            }
+        }
         // Charge the optional purchase after Lessons, before any play triggers.
         if card_id == "B113" {
             use crate::threshold_and_cache_ops::{
@@ -544,7 +573,7 @@ impl Game {
         self.load_played_card_stacks(id, card_id);
         // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-        dispatch_play_with_accumulations_and_space(
+        crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
             id,
             card_id,
@@ -571,6 +600,8 @@ impl Game {
             &self.public.accumulations,
             &mut self.public.card_stacks,
             &mut self.public.card_uses_game,
+            Some(&mut self.public.animal_accumulations),
+            Some(&mut self.public.space_extra_goods),
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {

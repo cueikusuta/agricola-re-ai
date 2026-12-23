@@ -2112,6 +2112,97 @@ pub enum CardEffect {
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
+    /// B155 美術教師: register a board-space occupation food payment rule on play.
+    OnPlayRegisterBoardSpaceOccPayment {
+        rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
+    },
+    /// C156 装蹄師: on play, add `add_amount` of `animal` to `space` then gain `gain_grain`
+    /// grain + `gain_food_per_animal` food per animal on `space`.
+    OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
+        space: Space,
+        animal: Animal,
+        add_amount: u32,
+        gain_grain: u32,
+        gain_food_per_animal: u32,
+    },
+    /// D098 交渉使節: immediately before round 14 final harvest, take all building resources
+    /// (wood, clay, reed, stone) remaining on all game board action spaces.
+    BeforeFinalHarvestTakeBoardBuildingResources,
+    /// B081 手引き車: before each work phase, take 1 building material from at most 1
+    /// accumulation space meeting the material threshold (6W/5C/4R/4S).
+    WorkPhaseStartTakeBuildingMaterialFromRichSpace,
+    /// E152 バーゲンハンター: at the start of each round, place `food_amount` food from supply
+    /// onto `space` (TravelingPlayers) to play 1 minor improvement (paying its cost).
+    StartRoundPlaceFoodAndPlayMinor {
+        space: Space,
+        food_amount: u32,
+    },
+    /// After using one of `spaces`, optionally pay `give_amount` of `give_good` (placing it
+    /// on the used space when `place_on_space` and player count >= `place_only_if_min_players`)
+    /// to gain goods, animal, bonus points, or plow fields.
+    AfterWorkerSpaceReturnOrPlaceExchange {
+        card_id: String,
+        spaces: Vec<Space>,
+        give_good: Good,
+        give_amount: u32,
+        place_on_space: bool,
+        place_only_if_min_players: Option<usize>,
+        is_extra_good: bool,
+        gain_goods: Vec<(Good, u32)>,
+        gain_animal: Option<(Animal, u32)>,
+        gain_bonus_points: u32,
+        plow_fields: u32,
+    },
+    /// C093 / C130: after using either space of `pair`, optionally place `give_amount` of
+    /// `give_good` onto the other space and immediately place another worker.
+    AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+        card_id: String,
+        pair: crate::accum_hetero_ops::SpacePair,
+        give_good: Good,
+        give_amount: u32,
+    },
+    /// E015 釘入れかご: after using one of `spaces`, optionally place `give_amount` of
+    /// `give_good` onto that space to take a Build Fences action.
+    AfterWorkerSpacePlaceAndBuildFences {
+        card_id: String,
+        spaces: Vec<Space>,
+        give_good: Good,
+        give_amount: u32,
+    },
+    /// B028 林学教育: after using `space` (Forest), optionally return `give_amount` of
+    /// `give_good` (2 wood) to `space` to play 1 occupation at 0 food cost.
+    AfterWorkerForestReturnToPlayFreeOcc {
+        card_id: String,
+        space: Space,
+        give_good: Good,
+        give_amount: u32,
+    },
+    /// A082 労働証明書: after using any action space, optionally take 1 building material
+    /// from 1 building-material accumulation space with at least `min_on_space` materials.
+    AfterWorkerAnySpaceTakeBuildingMaterial {
+        card_id: String,
+        min_on_space: u32,
+    },
+    /// A137 川辺の羊飼い: after using either space of `pair`, optionally take 1 item from
+    /// the other space if available.
+    AfterWorkerPairTakeOther {
+        card_id: String,
+        pair: crate::accum_hetero_ops::SpacePair,
+    },
+    /// D138 動物好き: after using an animal space in `spaces` that held exactly 1 animal,
+    /// optionally leave that animal on the space and gain 1 of the same animal + food + grain.
+    AfterWorkerAnimalSpaceLeaveOne {
+        card_id: String,
+        spaces: Vec<Space>,
+        gain_food: u32,
+        gain_grain: u32,
+    },
+    /// E166 肉焼き名人: after using either space of `pair` that held >= 1 food, optionally
+    /// move 1 food to the other space to gain 1 cattle.
+    AfterWorkerPairMoveFoodGainCattle {
+        card_id: String,
+        pair: crate::accum_hetero_ops::SpacePair,
+    },
     /// Pay `amount` of `animal` from anywhere on the player's farm on play (e.g., E021).
     OnPlayPayAnimal {
         animal: Animal,
@@ -3564,6 +3655,24 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
             | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
+            CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
+                crate::field_sow_occ_ops::register_board_space_occupation_payment(
+                    player,
+                    rule.clone(),
+                );
+            }
+            CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+            | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+            | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+            | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+            | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+            | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+            | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+            | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+            | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+            | CardEffect::AfterWorkerPairTakeOther { .. }
+            | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)

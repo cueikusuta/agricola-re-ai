@@ -1371,6 +1371,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment {
+                    rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule::b155_art_teacher(),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
         // playable only when pasture space count >= completed rounds; on play gain food = current round.
         CardDefinition {

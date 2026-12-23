@@ -1470,6 +1470,10 @@ pub struct Game {
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
+    /// Player index granted an immediate consecutive worker turn (e.g. C093/C130).
+    /// Skipped when None for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immediate_extra_worker_player: Option<usize>,
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -1741,6 +1745,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -2234,6 +2239,7 @@ impl Game {
             free_actions_this_turn: self.free_actions_this_turn,
             card_uses_turn: self.card_uses_turn.clone(),
             queued_harvest_offers: self.queued_harvest_offers.clone(),
+            immediate_extra_worker_player: self.immediate_extra_worker_player,
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2290,6 +2296,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         }
     }
     /// Queues a harvest-phase decision offer for the next matching `HarvestSubStage`
@@ -3031,7 +3038,7 @@ impl Game {
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
             self.event_budget = default_event_budget();
-            let _ = crate::card_events::dispatch_work_phase_start_with_accumulations(
+            let _ = crate::card_events::dispatch_work_phase_start_with_board_spaces(
                 &self.card_set,
                 &mut self.public.players,
                 &mut self.public.card_accumulations,

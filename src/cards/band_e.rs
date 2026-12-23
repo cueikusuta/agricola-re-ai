@@ -1795,6 +1795,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "E152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundPlaceFoodAndPlayMinor {
+                space: Space::TravelingPlayers,
+                food_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
         // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
         // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る

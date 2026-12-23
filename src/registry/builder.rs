@@ -141,6 +141,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                 | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                 | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
+                | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -533,8 +535,25 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
                 }
-                crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
+                crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => {
                     EventKind::RoundStart
+                }
+                crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+                    EventKind::WorkPhaseStart
+                }
+                crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
                     EventKind::RoundStart
@@ -927,6 +946,19 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 1,
                         | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                         | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                         | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
