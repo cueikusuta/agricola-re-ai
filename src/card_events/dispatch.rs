@@ -166,6 +166,81 @@ pub fn trigger_wares_salesman_for_building_resources(
     }
 }
 
+/// A multi-resource minor played by a worker is settled after that worker's
+/// other effects. The salesman's seat owns the answer, not the acting seat.
+pub(crate) fn wares_salesman_work_offer(
+    card_set: &CardSet,
+    players: &[Player],
+    actor: usize,
+    before: &Player,
+    action: &crate::engine::Action,
+) -> Option<PendingDecision> {
+    use crate::engine::Detail;
+    // The worker executor unwraps this payment envelope before playing the
+    // minor. Inspect the same one-level detail here (not a granted purchase).
+    let detail = match &action.detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        detail => detail,
+    };
+    let card_id = match detail {
+        Detail::PlayMinor { card_id }
+        | Detail::PlayMinorCostOption { card_id, .. }
+        | Detail::PlayMinorChoice { card_id, .. }
+        | Detail::GrowWithMinor { card_id } => card_id,
+        // A granted improvement from a continuation (e.g. A095/Fishing)
+        // already paid the immediate, existing reward in dispatch_play.
+        _ => return None,
+    };
+    if !wares_salesman_direct_minor(Some(action.space), card_id)
+        || before.played_cards.contains(card_id)
+        || !players[actor].played_cards.contains(card_id)
+    {
+        return None;
+    }
+    let owner = players.iter().position(|p| {
+        p.played_cards.iter().any(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects
+                    .contains(&CardEffect::OnAnyPlayerBuildingResourceConverterPlayed)
+            })
+        })
+    })?;
+    let card = card_set.definition(card_id)?;
+    let options = building_resources_converted_to_food_by_card(card);
+    (options.len() > 1).then(|| {
+        PendingDecision::new(
+            0,
+            owner,
+            crate::pending::PendingKind::ChooseGain {
+                source_card: "E144".to_owned(),
+                options: options
+                    .into_iter()
+                    .map(|good| crate::pending::GainOption { good, amount: 1 })
+                    .collect(),
+            },
+            String::new(),
+            // This is a final-placement pause, not a card effect cursor.
+            serde_json::json!({"converter": card.id, "card_index": 0, "effect_index": 0}),
+        )
+    })
+}
+
+/// Only these registered multiple converters have a direct minor play followed
+/// by the worker's common continuation. Purchases granted by other cards keep
+/// their existing single immediate reward.
+fn wares_salesman_direct_minor(space: Option<Space>, card_id: &str) -> bool {
+    matches!(card_id, "B053" | "C055")
+        && matches!(
+            space,
+            Some(
+                Space::MeetingPlace
+                    | Space::MajorImprovement
+                    | Space::FamilyGrowthWithRoom
+                    | Space::ModestFamilyGrowth
+            )
+        )
+}
+
 /// E144 セールスマン (Wares Salesman) on handler-driven major-improvement
 /// builds: fire the converter trigger for every improvement `player` gained
 /// beyond `improvements_before` (the count snapshotted before the phase scan).
@@ -1462,7 +1537,9 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             new_card_id,
         );
         let converted = building_resources_converted_to_food_by_card(card);
-        if !converted.is_empty() {
+        if !converted.is_empty()
+            && (converted.len() == 1 || !wares_salesman_direct_minor(played_on_space, new_card_id))
+        {
             trigger_wares_salesman_for_building_resources(players, card_set, &converted, None);
         }
     }

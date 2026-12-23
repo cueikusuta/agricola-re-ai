@@ -974,6 +974,13 @@ if(decision.type==="a019_plow"){
     $("actions").append(b);
    }
   }
+ }else if(decision.type==="wares_salesman"){
+  $("notice").textContent="セールスマン："+cardLabel(decision.converter)+"で得る資材を1種類選んでください。葦1も得ます。";
+  for(const [index,option] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.textContent=goods[option.good]+"1を受け取る";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,wares_salesman_option:index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){

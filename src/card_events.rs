@@ -85,6 +85,8 @@ pub(crate) use dispatch::{
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
 };
 use passive_handlers::*;
+    wares_salesman_work_offer,
+};
 
 use crate::card_zones::CardMoveCtx;
 use crate::cards::{

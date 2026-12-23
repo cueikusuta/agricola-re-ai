@@ -219,6 +219,11 @@ enum PendingHarvest {
         answers: Vec<PendingResolution>,
         offer_id: Option<u64>,
     },
+    WaresSalesmanHarvest {
+        action: Action,
+        offer: crate::pending::PendingDecision,
+        id: u64,
+    },
     MushroomSequence(MushroomSequence),
     A073Sow {
         action: Action,
@@ -249,6 +254,10 @@ enum HarvestWork {
     },
     Ordinary(Action),
     NightSchool(Action),
+    WaresSalesman {
+        action: Action,
+        answer: PendingResolution,
+    },
     Mushroom(MushroomWork),
     A073Sow {
         action: Action,
@@ -585,6 +594,7 @@ impl HarvestWork {
             Self::Ordinary(action)
             | Self::NightSchool(action)
             | Self::A073Sow { action, .. }
+            | Self::WaresSalesman { action, .. }
             | Self::Furrows { action, .. }
             | Self::PostWorkSequence { action, .. }
             | Self::Construction { action, .. } => action,
@@ -619,6 +629,22 @@ impl HarvestWork {
                 }
                 Ok(projected)
             }
+            Self::WaresSalesman { action, answer } => {
+                let mut projected = game.search_clone();
+                let Transition::Paused(offer) = projected.apply_with_decisions(action.clone())?
+                else {
+                    return Err("Wares Salesman harvest choice did not recur".into());
+                };
+                if offer.wares_salesman_options().is_none() {
+                    return Err("expected a Wares Salesman harvest choice".into());
+                }
+                let Transition::Completed =
+                    projected.preview_resume_wares_salesman(answer.clone(), action.space)?
+                else {
+                    return Err("another decision remains before harvest".into());
+                };
+                Ok(projected)
+            }
             Self::PaidPlow {
                 prior,
                 source,
@@ -633,6 +659,7 @@ impl HarvestWork {
                     | Self::PostWorkSequence { .. }
                     | Self::NightSchool(_)
                     | Self::A073Sow { .. }
+                    | Self::WaresSalesman { .. }
                     | Self::Mushroom(_) => {
                         return Err("この選択の後に種子図鑑は使用できません。".into())
                     }
@@ -1435,6 +1462,33 @@ impl Session {
     }
     fn queue_or_apply(&mut self, action: Action) -> Result<(), String> {
         if self.game.will_harvest_after_work() {
+            if self
+                .game
+                .public
+                .players
+                .iter()
+                .any(|player| player.played_cards.iter().any(|card| card == "E144"))
+            {
+                let (probe, _) = self.game.probe_action(&action)?;
+                if let Transition::Paused(offer) = probe {
+                    if offer.wares_salesman_options().is_some() {
+                        if offer.player == 0 {
+                            self.pending = Some(PendingHarvest::WaresSalesmanHarvest {
+                                action,
+                                offer: *offer,
+                                id: Self::next_stage_id(),
+                            });
+                            return Ok(());
+                        }
+                        let answer = offer
+                            .headless_default_resolution()
+                            .ok_or("missing E144 CPU harvest choice")?;
+                        self.queue_harvest(HarvestWork::WaresSalesman { action, answer })?;
+                        self.bind_stage_id();
+                        return Ok(());
+                    }
+                }
+            }
             self.queue_harvest(HarvestWork::Ordinary(action))
         } else {
             self.game
@@ -1505,6 +1559,7 @@ impl Session {
             HarvestWork::PaidPlow { .. }
             | HarvestWork::PostWorkSequence { .. }
             | HarvestWork::A073Sow { .. }
+            | HarvestWork::WaresSalesman { .. }
             | HarvestWork::Mushroom(_) => {
                 work.answer_cards(&mut staged, step)?;
             }
@@ -1671,6 +1726,13 @@ impl Session {
                 continue;
             }
             if let Some(pending) = self.game.pending() {
+                if pending.player != 0 && pending.wares_salesman_options().is_some() {
+                    let resolution = pending
+                        .headless_default_resolution()
+                        .ok_or("missing E144 CPU choice")?;
+                    self.game.resolve_pending_and_resume(resolution)?;
+                    continue;
+                }
                 if pending.player != 0 && a073_sow(pending, pending.player) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::GrantedAction {
@@ -1853,6 +1915,10 @@ impl Session {
             Some(PendingHarvest::MushroomSequence(stage)) => stage.view(),
             Some(PendingHarvest::A073Sow { id, .. }) => id.map(a073_view),
             Some(PendingHarvest::PostWorkSequence { game, offer_id, .. }) => offer_id.and_then(|id| post_work_sequence_offer(game, id)),
+            Some(PendingHarvest::WaresSalesmanHarvest { offer, id, .. }) => Some(json!({
+                "type":"wares_salesman","source_card":"E144","decision_id":id,
+                "converter":offer.context["converter"],"options":offer.wares_salesman_options()
+            })),
             Some(PendingHarvest::CubeCutter(stage)) if CubeCutterHarvest::is_offer(&stage.staged) =>
                 stage.id.map(|id| {
                     let source = stage.staged.pending()
@@ -1903,6 +1969,10 @@ impl Session {
                     let (id, _, cells) = a019_plow_offer(&self.game).unwrap();
                     json!({"type":"a019_plow","decision_id":id,"cells":cells})
                 },
+                PendingKind::ChooseGain { options, .. }
+                    if pending.player == 0 && pending.wares_salesman_options().is_some() =>
+                    json!({"type":"wares_salesman","source_card":"E144","decision_id":pending.id,
+                        "converter":pending.context["converter"],"options":options}),
                 PendingKind::RoundSpace { .. } if d091_offer(&self.game).is_some() => {
                     let (id, _, cost, cells) = d091_offer(&self.game).unwrap();
                     json!({"type":"d091_plow","decision_id":id,"cost":cost,"cells":cells,"stables":d091_stable_offers(&self.game)})
@@ -2030,6 +2100,7 @@ impl Session {
             | Some(
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::PostWorkSequence { .. }
+                | PendingHarvest::WaresSalesmanHarvest { .. }
                 | PendingHarvest::MushroomSequence(_)
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::A073Sow { .. }
@@ -2565,6 +2636,9 @@ impl Session {
                 PendingHarvest::PostWorkSequence { .. }
                     | PendingHarvest::Feeding(HarvestWork::PostWorkSequence { .. })
                     | PendingHarvest::Breeding(HarvestWork::PostWorkSequence { .. }, _)
+                    | PendingHarvest::WaresSalesmanHarvest { .. }
+                    | PendingHarvest::Feeding(HarvestWork::WaresSalesman { .. })
+                    | PendingHarvest::Breeding(HarvestWork::WaresSalesman { .. }, _)
             )
         ) {
             return Some(
@@ -3480,6 +3554,7 @@ impl Session {
             PendingHarvest::Construction { .. }
             | PendingHarvest::PostWorkSequence { .. }
             | PendingHarvest::MushroomSequence(_)
+            | PendingHarvest::WaresSalesmanHarvest { .. }
             | PendingHarvest::A073Sow { .. } => {
                 return Err("先にカードの選択を確定してください。".into())
             }
@@ -3539,6 +3614,7 @@ impl Session {
                     }
                     work @ (HarvestWork::PaidPlow { .. }
                     | HarvestWork::PostWorkSequence { .. }
+                    | HarvestWork::WaresSalesman { .. }
                     | HarvestWork::Mushroom(_)
                     | HarvestWork::A073Sow { .. }
                     | HarvestWork::Construction { .. }) => {
@@ -3721,6 +3797,46 @@ impl Session {
     /// Resolve a supported card decision belonging to the human player.
     /// The engine remains the authority for legal choices and continuation.
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
+        if let Some(value) = input.get("wares_salesman_option") {
+            let staged = match &self.pending {
+                Some(PendingHarvest::WaresSalesmanHarvest { action, offer, id }) => {
+                    Some((action, offer, *id))
+                }
+                _ => None,
+            };
+            let (pending, id) = if let Some((_, offer, id)) = staged {
+                (offer, id)
+            } else {
+                let offer = self.game.pending().ok_or("no Wares Salesman choice")?;
+                (offer, offer.id)
+            };
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(id) {
+                return Err("not the current Wares Salesman choice".into());
+            }
+            let options = pending
+                .wares_salesman_options()
+                .ok_or("no Wares Salesman choice")?;
+            let chosen = value
+                .as_u64()
+                .and_then(|index| usize::try_from(index).ok())
+                .and_then(|index| options.get(index))
+                .ok_or("invalid Wares Salesman resource")?
+                .clone();
+            let mut next = self.clone();
+            let answer = PendingResolution::ChooseGain { chosen };
+            if let Some((action, _, _)) = staged {
+                next.queue_harvest(HarvestWork::WaresSalesman {
+                    action: action.clone(),
+                    answer,
+                })?;
+                next.bind_stage_id();
+            } else {
+                next.game.resolve_pending_and_resume(answer)?;
+                next.advance_cpu()?;
+            }
+            *self = next;
+            return Ok(());
+        }
         if let Some(PendingHarvest::A073Sow {
             action,
             id: Some(id),
@@ -6348,6 +6464,7 @@ mod tests {
                 PendingHarvest::PaidPlow(_)
                 | PendingHarvest::Furrows { .. }
                 | PendingHarvest::Construction { .. }
+                | PendingHarvest::WaresSalesmanHarvest { .. }
                 | PendingHarvest::PostWorkSequence { .. }
                 | PendingHarvest::MushroomSequence(_)
                 | PendingHarvest::A073Sow { .. }
@@ -7309,6 +7426,7 @@ mod tests {
                     PendingHarvest::PaidPlow(_)
                     | PendingHarvest::Furrows { .. }
                     | PendingHarvest::Construction { .. }
+                    | PendingHarvest::WaresSalesmanHarvest { .. }
                     | PendingHarvest::PostWorkSequence { .. }
                     | PendingHarvest::MushroomSequence(_)
                     | PendingHarvest::A073Sow { .. }

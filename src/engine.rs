@@ -393,6 +393,7 @@ pub(super) enum WorkResolution {
     Live { allow_pause: bool },
     LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
+    ReplayWebWaresSalesman,
     ReplayComplete,
 }
 
@@ -401,6 +402,7 @@ pub(super) enum PostWorkStamp {
     None,
     B060,
     Default,
+    WebWaresSalesman,
 }
 
 impl PostWorkStamp {
@@ -424,6 +426,7 @@ impl PostWorkStamp {
             Self::None => None,
             Self::B060 => Some("headless_b060_fishing"),
             Self::Default => Some("headless_post_work"),
+            Self::WebWaresSalesman => Some("web_wares_salesman"),
         }
     }
 }
@@ -2193,6 +2196,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
+            WorkResolution::ReplayWebWaresSalesman => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
@@ -2296,7 +2300,12 @@ impl Game {
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
             Transition::Completed => {}
-            Transition::Paused(pending) if !allow_pause => {
+            Transition::Paused(pending)
+                if !allow_pause
+                    && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.player == 0
+                        && pending.wares_salesman_options().is_some()) =>
+            {
                 // R2-P0-2 / PR #392 headless contract: `apply` /
                 // `apply_with_harvest_policy` cannot represent a paused state.
                 // A decision with a deterministic, legal default (the A-deck
@@ -2331,7 +2340,14 @@ impl Game {
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
-                let post_work_stamp = if offer_trigger_order {
+                let post_work_stamp = if matches!(
+                    resolution,
+                    WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayWebWaresSalesman
+                ) && pending.player == 0
+                    && pending.wares_salesman_options().is_some()
+                {
+                    PostWorkStamp::WebWaresSalesman
+                } else if offer_trigger_order {
                     PostWorkStamp::None
                 } else {
                     PostWorkStamp::from_headless(action.space, &pending)
