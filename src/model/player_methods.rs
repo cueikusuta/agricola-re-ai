@@ -25,6 +25,7 @@ impl Player {
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
+            cookery_lesson_turn: CookeryLessonTurnActivity::default(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
@@ -105,6 +106,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }
     }
@@ -523,6 +525,43 @@ impl Player {
             });
     }
 
+    // A stable may be built by the placement itself or by an A015 answer
+    // inside its continuation. Both paths compare with the same pre-placement
+    // ledger, so resuming a scan cannot grant a second copy for that move.
+    pub(crate) fn award_stable_build_round_good(
+        &mut self,
+        before: &Player,
+        round: u8,
+        card_id: &str,
+        payload: RoundSpacePayload,
+        rounds: u8,
+    ) {
+        if !before.played_cards.iter().any(|id| id == card_id)
+            || self.occupied_stables() <= before.occupied_stables()
+        {
+            return;
+        }
+        let copies = |player: &Player, target: u8| {
+            player
+                .round_space_deliveries
+                .get(&target)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    entry.card_id == card_id && entry.payload == payload && entry.action.is_none()
+                })
+                .count()
+        };
+        for offset in 1..=rounds {
+            let Some(target) = round.checked_add(offset).filter(|&target| target <= 14) else {
+                break;
+            };
+            if copies(self, target) == copies(before, target) {
+                self.schedule_round_space_delivery(target, card_id, payload);
+            }
+        }
+    }
+
     /// Reserve material belonging to the player. Unlike ordinary scheduled
     /// grants, goods are removed from stock at placement time. The round must
     /// still be in the future, and a stable must exist in the owner's supply.
@@ -625,7 +664,8 @@ impl Player {
         Ok(())
     }
 
-    /// Built stables and pieces reserved on round spaces both consume supply.
+    /// Built stables, pieces reserved on round spaces, and E148 stables
+    /// reserved on action spaces all consume the four-piece supply.
     pub fn stables_committed(&self) -> usize {
         self.occupied_stables()
             + self
@@ -634,6 +674,13 @@ impl Player {
                 .flatten()
                 .filter(|entry| entry.payload == RoundSpacePayload::Stable)
                 .count()
+            + self.e148_reserved_spaces.len()
+    }
+    /// Unbuilt stables currently available in the player's personal supply
+    /// (`4 - stables_budget_used()`; E148 reservations isolate their stables
+    /// from every other build path through this count).
+    pub fn available_stables(&self) -> usize {
+        self.stables_remaining_in_stock()
     }
 
     /// Total stables accounted for against the personal 4-stable limit:
@@ -991,11 +1038,19 @@ impl Player {
 
     /// D-3 (`docs/vocab-design/housing-and-renovation-exceptions.md`): single source of
     /// truth for person-housing capacity, combining built rooms, permanent bonuses
-    /// (`extra_housing`), live derived room bonuses (`homekeeper_extra_capacity`), and
-    /// active card-housing latches (`card_housing_latches`). Distinct from [`Self::rooms`],
-    /// which counts physical room tiles for renovation cost and end-game scoring.
+    /// (`extra_housing`), live room bonuses, and active card-housing latches
+    /// (`card_housing_latches`). Distinct from [`Self::rooms`], which counts physical
+    /// room tiles for renovation cost and end-game scoring.
     pub fn housing_capacity(&self) -> usize {
-        self.rooms()
+        let rooms = self.rooms();
+        // Bunk Beds turn four rooms into room for five people. A fifth
+        // physical room already provides that space; this is not a sixth bed.
+        let house_capacity = if rooms == 4 && self.played_cards.iter().any(|id| id == "C010") {
+            5
+        } else {
+            rooms
+        };
+        house_capacity
             + usize::from(self.extra_housing)
             + usize::from(self.homekeeper_extra_capacity())
             + self.card_housing_latches.len()

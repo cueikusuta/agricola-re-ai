@@ -806,6 +806,219 @@ mod verified_band_d_tests {
         );
     }
 
+    // ---------------- D031 貯蔵部屋 (Storeroom): grain+vegetable pairs ----------------
+
+    #[test]
+    fn d031_definition_matches_bga_spec() {
+        let set = set();
+        let card = set.definition("D031").expect("D031 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
+            }]
+        );
+
+        // Spec contract: cost wood 1 + stone 2, printed points 1, no
+        // prerequisite; the end-game bonus is a separate scoring-time rule.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("D031.json");
+        let spec: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read D031 spec"))
+                .expect("D031 spec is valid JSON");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["play"]["printed_points"], 1);
+
+        // No prerequisite: cost alone gates the play.
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.supply.stone = 2;
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.supply.stone = 1;
+        assert!(!can_play(&set, card, &p, 1, 0));
+    }
+
+    #[test]
+    fn d031_scores_half_point_per_pair_rounded_up() {
+        let set = set();
+        // (grain, vegetable, expected bonus): a pair needs one of each, the
+        // surplus of either good is worthless, and the total half-point bonus
+        // is rounded up once (pairs 1/2 -> 1pt, pairs 3/4 -> 2pt, ...).
+        for (grain, vegetable, expected) in [
+            (0u32, 0u32, 0i32),
+            (1, 0, 0),
+            (0, 1, 0),
+            (2, 0, 0),
+            (1, 1, 1),
+            (2, 1, 1),
+            (1, 2, 1),
+            (2, 2, 1),
+            (3, 2, 1),
+            (3, 3, 2),
+            (4, 4, 2), // BGA wiki ?p=2890 commentary: 4 grain + 4 vegetable -> +2.
+            (5, 4, 2),
+            (5, 5, 3),
+            (8, 6, 3),
+        ] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D031".into());
+            p.supply.grain = grain;
+            p.supply.vegetable = vegetable;
+            assert_eq!(
+                end_game_bonus(&set, &p),
+                expected,
+                "grain {grain} + vegetable {vegetable}"
+            );
+        }
+    }
+
+    #[test]
+    fn d031_counts_stock_and_field_crops_alike() {
+        let set = set();
+        // All crops in the stock only (spec contract D031-pairs).
+        let mut stock_only = Player::new(0, 0);
+        stock_only.played_cards.push("D031".into());
+        stock_only.supply.grain = 4;
+        stock_only.supply.vegetable = 4;
+        assert_eq!(end_game_bonus(&set, &stock_only), 2);
+
+        // The same totals split between stock and planted fields score the
+        // same: 「ストックと畑の上にある全ての農作物を数える」.
+        let mut split = Player::new(0, 0);
+        split.played_cards.push("D031".into());
+        split.supply.grain = 2;
+        split.supply.vegetable = 1;
+        split.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        split.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 3,
+        };
+        assert_eq!(end_game_bonus(&set, &split), 2);
+
+        // Field crops alone can form the pairs (spec contract D031-no-crops
+        // stays the all-zero case).
+        let mut fields_only = Player::new(0, 0);
+        fields_only.played_cards.push("D031".into());
+        fields_only.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        fields_only.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        assert_eq!(end_game_bonus(&set, &fields_only), 1);
+    }
+
+    #[test]
+    fn d031_without_the_card_scores_no_pair_bonus() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.grain = 5;
+        p.supply.vegetable = 5;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    #[test]
+    fn d031_pair_helper_lives_on_the_player_targeting_foundation() {
+        use crate::player_targeting::{
+            grain_vegetable_pairs, storeroom_grain_vegetable_pair_bonus,
+        };
+
+        let mut p = Player::new(0, 0);
+        // No crops -> no pairs, no bonus (spec contract D031-no-crops).
+        assert_eq!(grain_vegetable_pairs(&p), 0);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 0);
+
+        // Stock + field crops both count (「ストックと畑の上にある全ての農作物」).
+        p.supply.grain = 3;
+        p.supply.vegetable = 1;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 3,
+        };
+        assert_eq!(grain_vegetable_pairs(&p), 4);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
+
+        // A surplus of one good never forms pairs on its own. With the field
+        // crops still standing (grain 8+1, vegetable 3+3) only the smaller
+        // total pairs, and the total half-point bonus rounds up once.
+        p.supply.grain = 8;
+        p.supply.vegetable = 3;
+        assert_eq!(grain_vegetable_pairs(&p), 6);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 3);
+
+        // Odd pair counts profit from the rounding: 3 pairs -> 2 points.
+        p.supply.grain = 3;
+        p.supply.vegetable = 0;
+        assert_eq!(grain_vegetable_pairs(&p), 3);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
+    }
+
+    #[test]
+    fn d031_pair_bonus_reaches_the_final_score_total() {
+        let set = set();
+        // Same crops with and without the played card: playing D031 through
+        // the real play path pays 1 wood + 2 stone, records the printed point
+        // on `card_points`, and `score_with_cards` adds the pair bonus (4
+        // grain + 4 vegetable -> +2) on top.
+        let mut hand = vec!["D031".to_string()];
+        let mut with = Player::new(0, 0);
+        with.supply.wood = 1;
+        with.supply.stone = 2;
+        with.supply.grain = 4;
+        with.supply.vegetable = 4;
+        play(
+            &set,
+            &mut hand,
+            &mut with,
+            "D031",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("D031 plays with 1 wood + 2 stone");
+        assert_eq!(with.card_points, 1, "printed point recorded on play");
+        assert_eq!(with.supply.wood, 0);
+        assert_eq!(with.supply.stone, 0);
+
+        let mut without = Player::new(0, 0);
+        without.supply.grain = 4;
+        without.supply.vegetable = 4;
+        let plain = crate::score::score(&without);
+        let scored = crate::score::score_with_cards(&with, &set);
+        assert_eq!(scored.total, plain.total + 1 + 2);
+        assert_eq!(
+            scored.categories.get("card_bonus"),
+            Some(&2),
+            "the pair bonus lands in card_bonus, never in a base category"
+        );
+        // The base grain/vegetable categories keep scoring their own points.
+        assert_eq!(
+            scored.categories.get("grain"),
+            plain.categories.get("grain")
+        );
+        assert_eq!(
+            scored.categories.get("vegetables"),
+            plain.categories.get("vegetables")
+        );
+    }
+
     // ---------------- D071 植え替え (Replanting): post-field replant ----------------
 
     /// D071 植え替え (Replanting): minor improvement, no cost, no

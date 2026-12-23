@@ -386,6 +386,34 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+/// B029 料理教室 (Cookery Lesson): what the owner did during their CURRENT
+/// work turn. Using both a 授業 (Lessons) action space and a cooking
+/// (pot-symbol) improvement — converting animals to food or baking bread
+/// (printed definition 「家畜を食料にする、パンを焼くなど」) — in the same
+/// turn grants 1 bonus point, so the engine records both halves and awards
+/// once when the pair completes. `awarded` keeps the grant to one point per
+/// turn even when several conversions happen after the Lessons use. Flags are
+/// cleared at every turn boundary (`next_worker_or_round`, `start_round`) and
+/// when the work phase ends (`prepare_pre_harvest`), so harvest feeding /
+/// round-end cooking can never combine with a stale Lessons flag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CookeryLessonTurnActivity {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub used_lessons: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub used_pot_improvement: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub awarded: bool,
+}
+
+/// serde skip helper for `Player::cookery_lesson_turn`: an all-false activity
+/// (every game that is not mid-B029 turn) serializes as absent, so pre-B029
+/// saves and the LOG_VERSION=5 state hash stay byte-identical (the
+/// `animal_acquisition_bonus_points` pattern).
+fn cookery_lesson_turn_is_default(activity: &CookeryLessonTurnActivity) -> bool {
+    *activity == CookeryLessonTurnActivity::default()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -411,6 +439,16 @@ pub struct Player {
     /// and hashes unchanged for games that do not use such effects.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub work_phase_used_spaces: BTreeSet<Space>,
+    /// B029 料理教室 (Cookery Lesson): the owner's same-turn Lessons /
+    /// cooking-improvement pair (see [`CookeryLessonTurnActivity`]). Tracked
+    /// only while B029 is in the played area and cleared at every turn
+    /// boundary; an all-false value serializes as absent so games without
+    /// B029 activity keep their exact state hash. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension
+    /// slot models per-turn action-pair tracking with the once-per-turn
+    /// award guard.
+    #[serde(default, skip_serializing_if = "cookery_lesson_turn_is_default")]
+    pub cookery_lesson_turn: CookeryLessonTurnActivity,
     #[serde(default)]
     pub card_points: i32,
     /// Bonus points awarded during play (e.g. B132's harvest bonus or E098's
@@ -787,6 +825,16 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// E148 怠け者 (Lazybones): action spaces currently holding one of the
+    /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
+    /// stables are isolated from the owner's unbuilt stable supply
+    /// (`stables_committed() + k <= 4`, see [`Player::stables_committed`]) and
+    /// cannot be built onto the farm until another player uses the
+    /// corresponding action space. Kept outside `PlayerHashMaterialV5` with
+    /// `skip_serializing_if` so pre-E148 saves and v5 `state_hash` fixtures
+    /// stay byte-identical when unused.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub e148_reserved_spaces: BTreeSet<Space>,
     /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
     /// or renovating to clay/stone (once per action), may replace 2 clay or 2 stone
     /// with 1 wood. Excluded from `PlayerHashMaterialV5` and skipped when false so
@@ -854,6 +902,84 @@ pub struct RoundSpaceDelivery {
     /// Absent for legacy automatic goods and field deliveries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<RoundSpaceAction>,
+}
+
+/// How payloads map onto resolved future round slots in
+/// [`schedule_round_space_deliveries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayloads {
+    /// Place the same payload on every resolved future round (`Some(r)`).
+    Uniform(RoundSpacePayload),
+    /// Positional 1-to-1 mapping against `targets.resolve(...)`: any `None`
+    /// slot (e.g., round > 14 overflow) discards its paired payload without
+    /// shifting later payloads into earlier rounds.
+    Positional(Vec<RoundSpacePayload>),
+    /// Cycle through `sequence` in fixed order (`index % sequence.len()`)
+    /// across resolved target slots, discarding any `None` overflow.
+    Alternating(Vec<RoundSpacePayload>),
+}
+
+impl RoundSpacePayloads {
+    /// Convert a raw payload slice into the standard placement pattern:
+    /// single element -> [`Self::Uniform`], multiple elements -> [`Self::Positional`].
+    pub fn from_slice(payloads: &[RoundSpacePayload]) -> Option<Self> {
+        match payloads {
+            [] => None,
+            [single] => Some(Self::Uniform(*single)),
+            many => Some(Self::Positional(many.to_vec())),
+        }
+    }
+}
+
+/// Unified multi-use stacking placement helper (V09 foundation).
+///
+/// Resolves `targets` at `current_round` for `player`, maps `payloads` using
+/// uniform, positional (with `None` overflow discard and no shifting), or
+/// fixed-order alternating patterns, and **appends** each valid future
+/// delivery (`current_round < r <= 14`) to `player.round_space_deliveries` so
+/// repeated triggers stack cleanly on the same future round.
+pub fn schedule_round_space_deliveries(
+    player: &mut Player,
+    current_round: u8,
+    source_card: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &RoundSpacePayloads,
+) -> usize {
+    let resolved = targets.resolve(current_round, player);
+    let mut scheduled = 0usize;
+    for (index, target) in resolved.into_iter().enumerate() {
+        let Some(round) = target else { continue };
+        if round <= current_round || round > 14 {
+            continue;
+        }
+        let payload = match payloads {
+            RoundSpacePayloads::Uniform(payload) => *payload,
+            RoundSpacePayloads::Positional(list) => match list.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            },
+            RoundSpacePayloads::Alternating(sequence) => {
+                if sequence.is_empty() {
+                    continue;
+                }
+                sequence[index % sequence.len()]
+            }
+        };
+        let before = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        player.schedule_round_space_delivery(round, source_card, payload);
+        let after = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        if after > before {
+            scheduled += 1;
+        }
+    }
+    scheduled
 }
 
 /// Layer 0: the single canonical structure of public game state.
@@ -1901,6 +2027,30 @@ impl Game {
                     .expect("fence reserve serialization"),
             );
         }
+        // placement.newborn@1: bind the per-placement newborn attribution
+        // (A035 水泳教室's contract) whenever it is non-empty, so a save that
+        // carries attribution cannot be edited without recomputing the stamp.
+        // A game without attribution keeps the historical digest exactly (the
+        // same non-empty pattern `card_storage` established).
+        if self
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .any(|rec| rec.newborns_created != 0)
+        {
+            let attribution = self
+                .public
+                .returning_home
+                .placements
+                .iter()
+                .map(|rec| rec.newborns_created)
+                .collect::<Vec<_>>();
+            combined.extend_from_slice(
+                &serde_json::to_vec(&("placement_newborns", attribution))
+                    .expect("placement newborn attribution serialization"),
+            );
+        }
         format!("{:x}", Sha256::digest(&combined))
     }
 
@@ -1952,6 +2102,37 @@ impl Game {
             for (&round, deliveries) in &player.round_space_deliveries {
                 for entry in deliveries {
                     if recurring(&entry.card_id) {
+                        entries.push((seat, round, entry));
+                    }
+                }
+            }
+        }
+        entries
+    }
+
+    /// Stacking reservations earned by using a matching worker action space.
+    /// Read their source from the saved definitions, just like the rule that
+    /// produces the reservation. Leave unrelated legacy grants alone.
+    fn worker_round_deliveries(&self) -> Vec<(usize, u8, &RoundSpaceDelivery)> {
+        use crate::cards::CardEffect;
+
+        let mut entries = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for (&round, deliveries) in &player.round_space_deliveries {
+                for entry in deliveries {
+                    if entry.action.is_none()
+                        && self
+                            .card_set
+                            .definition(&entry.card_id)
+                            .is_some_and(|card| {
+                                card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
+                                    )
+                                })
+                            })
+                    {
                         entries.push((seat, round, entry));
                     }
                 }
@@ -2095,6 +2276,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
+        let omitted_home_ledger = value["public"].get("returning_home").is_none();
         let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
@@ -2153,17 +2335,31 @@ impl Game {
         }
         // A152 uses data outside the legacy V5 hash. The saved data must
         // reproduce normal play; a valid snapshot stamp alone is not enough.
-        if result.config.players == 4
+        let is_home_choice = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+                matches!(
+                    pending.continuation,
+                    crate::pending::Continuation::ReturningHome(_)
+                )
+            })
+        };
+        let home_continuation_differs = (is_home_choice(&result) || is_home_choice(&replayed))
+            && result.pending != replayed.pending;
+        let uses_night_school = result.config.players == 4
             && (0..result.public.players.len()).any(|owner| {
                 crate::returning_home::night_school_cost(&result, owner).is_some()
                     || crate::returning_home::night_school_cost(&replayed, owner).is_some()
-            })
+            });
+        if uses_night_school
             && (result.public.returning_home != replayed.public.returning_home
                 || result.pending != replayed.pending)
         {
             return Err(
                 "saved Night-School Student state differs from logged action replay".into(),
             );
+        }
+        if home_continuation_differs {
+            return Err("saved returning-home decision differs from logged action replay".into());
         }
         if (result
             .pending()
@@ -2354,6 +2550,13 @@ impl Game {
         {
             return Err("saved material deliveries differ from logged action replay".into());
         }
+        if schedules_differ
+            && result.worker_round_deliveries() != replayed.worker_round_deliveries()
+        {
+            return Err(
+                "saved worker-triggered deliveries differ from logged action replay".into(),
+            );
+        }
         // A restriction changes future legal crops even when the field is empty.
         // Check each seat's markers against the recorded actions, not the save stamp.
         if result
@@ -2364,6 +2567,71 @@ impl Game {
             .any(|(saved, actual)| saved.vegetable_only_fields != actual.vegetable_only_fields)
         {
             return Err("saved vegetable-only fields differ from logged action replay".into());
+        }
+        // placement.newborn@1 (A035 水泳教室): the per-placement newborn
+        // attribution is derived from placement events and excluded from the
+        // v5 `state_hash` (like the reservation ledger above), so a save that
+        // carries attribution must match what the logged actions replay, or a
+        // save could fabricate newborns while keeping the v5 hash. Saves with
+        // zero attribution throughout are pre-contract saves: they are
+        // re-derived from the replay below instead of rejected.
+        let saved_attribution = result
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        let replayed_attribution = replayed
+            .public
+            .returning_home
+            .placements
+            .iter()
+            .map(|rec| rec.newborns_created)
+            .collect::<Vec<_>>();
+        if saved_attribution.iter().any(|&count| count != 0)
+            && saved_attribution != replayed_attribution
+        {
+            return Err(
+                "saved placement newborn attribution differs from logged action replay".into(),
+            );
+        }
+        // The count alone does not identify the returning person: owner,
+        // origin, ordering, and completed stages also drive later home effects.
+        // Accept the existing pre-attribution shape only when replacing those
+        // absent counts makes the *whole* ledger agree with canonical replay.
+        let saved_home = &result.public.returning_home;
+        let replayed_home = &replayed.public.returning_home;
+        if !omitted_home_ledger && saved_home != replayed_home {
+            let old_shape_matches = if saved_attribution.iter().all(|&count| count == 0) {
+                let mut restored = saved_home.clone();
+                for (saved, actual) in restored
+                    .placements
+                    .iter_mut()
+                    .zip(&replayed_home.placements)
+                {
+                    saved.newborns_created = actual.newborns_created;
+                }
+                restored == *replayed_home
+            } else {
+                false
+            };
+            if !old_shape_matches {
+                return Err("saved returning-home ledger differs from logged action replay".into());
+            }
+        }
+        // C024's one-shot reservation changes the next harvest even when
+        // the saved board and the v5 state hash are otherwise identical.
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.c024_next_harvest_family_growth != actual.c024_next_harvest_family_growth
+            })
+        {
+            return Err("saved C024 harvest reservation differs from logged action replay".into());
         }
         // Step 3 bookkeeping is outside state_hash (LOG_VERSION=5 keeps that
         // tuple fixed), so verify it against the hash stamped at save time.
@@ -2382,6 +2650,30 @@ impl Game {
         for (seat, player) in result.public.players.iter_mut().enumerate() {
             let rebuilt = &replayed.public.players[seat].supply;
             player.supply.work_phase_building_gains = rebuilt.work_phase_building_gains;
+        }
+        // placement.newborn@1 old-save restoration: saves written before the
+        // per-placement newborn attribution existed carry the placement
+        // records without `newborns_created` (the field defaults to zero).
+        // Re-derive it from the logged action replay, but only now — after
+        // the original saved integrity stamp and event chain have been
+        // validated — so the reconstruction cannot launder a forged save.
+        if omitted_home_ledger {
+            // An older snapshot may omit this derived value entirely. Rebuild
+            // it from the same validated replay, rather than accepting an
+            // empty ledger that changes the rest of this round.
+            result.public.returning_home = replayed.public.returning_home.clone();
+        } else if saved_attribution != replayed_attribution
+            && saved_attribution.iter().all(|&count| count == 0)
+        {
+            for (record, replayed_record) in result
+                .public
+                .returning_home
+                .placements
+                .iter_mut()
+                .zip(&replayed.public.returning_home.placements)
+            {
+                record.newborns_created = replayed_record.newborns_created;
+            }
         }
         Ok(result)
     }
@@ -2403,6 +2695,9 @@ impl Game {
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
             p.work_phase_used_spaces.clear();
+            // B029 料理教室: the round's first work turn begins here, so no
+            // Lessons/cooking pair from the previous round can leak in.
+            p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
             p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
@@ -2509,6 +2804,16 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Drain automatic deliveries left by sources without a collection hook.
+            for offset in 0..players {
+                let seat = (self.public.start_player + offset) % players;
+                crate::card_events::collect_round_deliveries(
+                    &mut self.public.players[seat],
+                    self.public.round,
+                    None,
+                    &self.card_set,
+                )?;
+            }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
@@ -2578,6 +2883,7 @@ impl Game {
                 self.public.round,
                 &self.public.used,
                 &mut self.public.accumulations,
+                &mut self.public.space_extra_goods,
                 &mut self.event_budget,
                 &mut self.public.card_uses,
                 &mut self.public.card_uses_game,
@@ -2607,7 +2913,21 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        self.queue_due_round_space()
+        if let Transition::Paused(pending) = self.queue_due_round_space()? {
+            return Ok(Transition::Paused(pending));
+        }
+        // C125 夜間労働者 (Nightworker): at the start of each work phase the
+        // owner may place one person on a building-material accumulation
+        // space before the phase's regular placements. The offer is created
+        // at the tail of the work-phase opening so it is surfaced by the
+        // action tails as the round's first pause (both tails convert a
+        // stored pending into `Transition::Paused`, and the one-shot path
+        // resolves the offer's deterministic decline default).
+        self.offer_before_work_phase_placement()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
+        Ok(Transition::Completed)
     }
 
     /// A granted minor is a hand play, not a worker placement. If the owner

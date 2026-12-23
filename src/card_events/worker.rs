@@ -429,6 +429,85 @@ pub(super) fn handle_after_worker_optional_take_other_accumulation(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// A082 労働証明書 (Work Certificate): after the owner uses ANY action
+/// space, the owner MAY take 1 building resource from one building-resource
+/// accumulation space that still holds at least `min_building_resources`
+/// (printed: 4) building resources (data/bga-card-specs/A082.json,
+/// agricola.cloudfree.jp ?p=3343).
+///
+/// The printed specification is `optional: true` / `decision_owner: owner`,
+/// and the threshold is evaluated AFTER the ordinary action resolved
+/// (「その後で」), so a just-used accumulation space — emptied by its own
+/// action — never qualifies (contract A082-boundary,
+/// A082-normal-action-drains-space). The handler offers the pause only when
+/// at least one space still meets the threshold, reading the public native
+/// accumulations the dispatcher threads (the A137/A140 precedent;
+/// heterogeneous `space_extra_goods` piles are not counted). The decision
+/// context records the qualifying candidates in canonical space order plus
+/// the deterministic default choice (the fullest pile, canonical-order
+/// tie-break — the A003 substitution family); the take itself moves at
+/// resolution (`apply_pending_resolution`), never twice across
+/// replay/resume, and a decline changes nothing.
+pub(super) fn handle_after_worker_optional_take_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_building_resources: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let candidates: Vec<(Space, Good, u32)> = crate::cards::building_resource_accumulation_spaces()
+        .into_iter()
+        .filter_map(|space| {
+            let (good, _) = space.accumulation()?;
+            let count = ctx
+                .accumulations
+                .as_deref()?
+                .get(&space)
+                .copied()
+                .unwrap_or(0);
+            (count >= min_building_resources).then_some((space, good, count))
+        })
+        .collect();
+    if candidates.is_empty() {
+        // No accumulation space still holds the printed 4+ building
+        // resources: an empty offer is no decision at all.
+        return Ok(EffectResult::Resolved);
+    }
+    // Deterministic default: the fullest qualifying pile, canonical-order
+    // tie-break (the same substitution family as A003's ID-sorted-first
+    // policy), taking that space's native accumulated resource.
+    let (default_space, default_good) = candidates
+        .iter()
+        .enumerate()
+        .max_by_key(|(idx, (_, _, count))| (*count, std::cmp::Reverse(*idx)))
+        .map(|(_, (space, good, _))| (*space, *good))
+        .expect("candidates checked non-empty");
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_take_building_resource",
+        "min_building_resources": min_building_resources,
+        "candidates": candidates
+            .iter()
+            .map(|(space, good, count)| serde_json::json!({
+                "space": space, "good": good, "count": count,
+            }))
+            .collect::<Vec<_>>(),
+        "default_space": default_space,
+        "default_good": default_good,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "type": "after_worker_optional_take_building_resource",
+        }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
 // owner's all-or-nothing bundle decision. Yes grants `owner_goods` to the
 // owner and `others_amount` of `others_good` to every other player; no
@@ -1978,6 +2057,29 @@ pub(super) fn handle_after_worker_space_build_stable(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// A072 石灰肥料 (Calcium Fertilizers): after the owner uses one of `spaces`
+// (the Quarry accumulation spaces Western/Eastern Quarry), every field
+// planted with a single crop type gains 1 more of its own crop. The printed
+// 「農作物1種類だけ植えてある畑」 is a crop-TYPE condition (1種類, not a token
+// count), and the engine's `Tile::Field` holds exactly one crop type, so the
+// shared helper's target set is every planted field below the field stack
+// cap (3 grain / 2 vegetables). The added crops are
+// evaluated after the used space's own resolution (spec
+// `snapshot: after_event`), which this after-worker scan already is.
+pub(super) fn handle_after_worker_space_add_crop_to_single_crop_type_fields(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced
+        || !trigger.space.is_some_and(|space| spaces.contains(&space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    Ok(EffectResult::Resolved)
+}
+
 // A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
 // Farmland or Cultivation, plow 2 fields. Creates a typed pending decision for
 // choosing which fields to plow. Enforces `first_person_of_round` (actor is the
@@ -2676,6 +2778,98 @@ pub(super) fn handle_grant_action_after_space(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// A073 農業用肥料 (Agricultural Fertilizers): each time ONE of the owner's
+// own worker actions converts at least `min_spaces` previously-unused
+// farmyard spaces into used ones, grant one additional Sow action (ledger
+// card_text: 「アクション1回で未使用の農場スペース2以上を使用済みにするたびに、
+// 追加で「種をまく」アクションを得る。」; spec
+// `farmyard_unused_became_used` n>=2, `grant_action sow`,
+// `frequency: every_use`, data/bga-card-specs/A073.json). One qualifying
+// action grants exactly ONE Sow action — never one per converted space.
+//
+// The conversion count is the per-action farm diff against the pre-action
+// snapshot (`PhaseTriggerData::previous_player`, the A068/E140 pattern): a
+// cell is unused while it holds neither a tile nor a stable, and used once
+// either appears — the same used/unused boundary the engine already applies
+// to A040 陶工の中庭's clay collection (`engine::take_clay_from_cells` runs
+// at plow / fence / room-build / stable-on-empty sites), so plowing,
+// fencing and building all feed the same predicate. A dispatch path
+// without the snapshot fails closed (B015 guard) instead of guessing zero.
+//
+// The granted sow is offered only when it is currently performable (an
+// empty plowed field plus a crop in supply, the E115 `can_perform` gate);
+// taking the offered action stays the owner's choice as with every granted
+// action, so the decision carries `optional: true` and the one-shot
+// headless path resolves without pausing (E115/B016 precedent) even though
+// the grant itself is automatic (spec `optional: false` gates the grant,
+// `decision_owner: none` — not the use of the offered action).
+pub(super) fn handle_a073_sow_grant_if_farmyard_spaces_converted(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_spaces: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    // Without the pre-action snapshot the per-action conversion count is
+    // unknowable; resolve with no grant rather than guessing (B015 guard).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let converted = previous
+        .farm
+        .iter()
+        .zip(ctx.player.farm.iter())
+        .filter(|(before, after)| farmyard_unused(before) && !farmyard_unused(after))
+        .count() as u32;
+    if converted < min_spaces {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    // E115 gate: the granted Sow is only performable with an empty plowed
+    // field and a crop in supply.
+    let can_sow_now = ctx.player.farm.iter().any(|cell| {
+        matches!(
+            cell.tile,
+            crate::model::Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        )
+    }) && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0);
+    if !can_sow_now || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::GrantedAction {
+        source_card: card_id.to_string(),
+        action: crate::turn_flow_ops::GrantedActionKind::Sow,
+        trigger_space: space,
+        optional: true,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "action": "sow",
+            "converted": converted,
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// Whether a farmyard cell is UNUSED in the A073/A040 sense: no tile (room,
+// field or pasture) and no stable standing on it.
+fn farmyard_unused(cell: &crate::model::Cell) -> bool {
+    matches!(cell.tile, crate::model::Tile::Empty) && !cell.stable
+}
+
 // E015 釘入れかご (Nail Basket): after the owner uses one of the printed
 // wood accumulation spaces (Forest / Copse / Grove), they may place 1 stone
 // from supply onto that space (for the next player to take) and take a
@@ -2715,6 +2909,60 @@ pub(super) fn handle_after_worker_space_place_stone_build_fences(
         return Ok(EffectResult::Resolved);
     }
     let kind = crate::pending::PendingKind::AfterWorkerPlaceStoneBuildFences {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain
+// Utilization, they may take a Build Fences action at the normal cost in
+// place of one of the space's two printed actions (sow / bake bread;
+// data/bga-card-specs/B026.json: `grant_action build_fences` with
+// `substitute_for: one_of_two_grain_utilization_actions`). The printed
+// replacement targets one of the two actions, so the offer only opens when
+// that use did NOT perform both printed actions — a use that sowed AND
+// baked has no action left to replace. The granted fencing needs a
+// fenceable farm (E115's `can_perform` gate applied to the fencing
+// action); the fences still cost their normal wood, paid by the canonical
+// builder at resolution time.
+pub(super) fn handle_after_worker_space_build_fences_replacement(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // A replaced action must be one that stayed unused: a Grain
+    // Utilization use that performed both sow and bake bread offers
+    // nothing.
+    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+        return Ok(EffectResult::Resolved);
+    }
+    let can_perform = crate::engine::can_fence(ctx.player);
+    // E115/B016 precedent: when this dispatch cannot represent a pause
+    // (one-shot headless apply, `pause_permitted == false`) the optional
+    // effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or spend on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !can_perform || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerBuildFencesReplacement {
         source_card: card_id.to_string(),
         trigger_space: space,
     };
@@ -2838,6 +3086,28 @@ pub(super) fn handle_after_worker_space_build_pasture_from_gained_wood(
         }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// Whether a Grain Utilization action detail performed BOTH printed
+/// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
+/// because they carry the same sow/bake payload underneath. Details that
+/// are not sow details (or a missing detail on legacy save paths) never
+/// count as "both performed".
+fn grain_utilization_performed_both_actions(detail: Option<&crate::engine::Detail>) -> bool {
+    let Some(detail) = detail else {
+        return false;
+    };
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    match detail {
+        crate::engine::Detail::Sow { plantings, bake } => !plantings.is_empty() && *bake > 0,
+        crate::engine::Detail::SowDetailed {
+            plantings, baking, ..
+        } => !plantings.is_empty() && !baking.is_empty(),
+        _ => false,
+    }
 }
 
 // A050 (others half): each time ANY player uses the specified space,
@@ -2973,22 +3243,10 @@ pub(super) fn handle_after_worker_space_place_on_round_spaces(
     if !trigger.space.is_some_and(|s| spaces.contains(&s)) {
         return Ok(EffectResult::Resolved);
     }
-    if payloads.is_empty() {
-        return Ok(EffectResult::Resolved);
-    }
-    let rounds = targets.resolve(ctx.round, ctx.player);
-    for (index, round) in rounds.into_iter().enumerate() {
-        let Some(round) = round else { continue };
-        let payload = if payloads.len() == 1 {
-            payloads[0]
-        } else {
-            match payloads.get(index) {
-                Some(payload) => *payload,
-                None => continue,
-            }
-        };
-        ctx.player
-            .schedule_round_space_delivery(round, card_id, payload);
+    if let Some(pattern) = crate::model::RoundSpacePayloads::from_slice(payloads) {
+        crate::model::schedule_round_space_deliveries(
+            ctx.player, ctx.round, card_id, targets, &pattern,
+        );
     }
     Ok(EffectResult::Resolved)
 }

@@ -92,6 +92,9 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
+                crate::cards::CardEffect::LazybonesReserveStables { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGain { .. }
                 | crate::cards::CardEffect::AfterWorkerGainBundle { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
@@ -104,7 +107,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                // C081 資源拠点: an after-worker take trigger (engine scan).
+                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
                     EventKind::WorkerPlaced
                 }
                 // t_45273004 action-space trigger chapter 2: the after-worker
@@ -210,6 +215,9 @@ impl CardRegistryBuilder {
                 // A015/A018/A021/A023/A024/B015 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
+                // A072 石灰肥料: the field growth fires after the owner's
+                // own Quarry use, like its sibling space-trigger family.
+                | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -232,10 +240,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A073 農業用肥料: the extra Sow action follows the worker
+                // placement whose action converted the farmyard spaces.
+                crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // E015 釘入れかご: the stone placement and the granted
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B026 耕地の垣根: the optional Build Fences replacement
+                // follows the worker placement on Grain Utilization.
+                crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -251,6 +269,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                     EventKind::CardPlayed
                 }
+                // B025 パン焼き棒: the bake grant follows the occupation play.
+                crate::cards::CardEffect::AfterOccupationBakeBread => EventKind::CardPlayed,
                 // B049 fires from dispatch_play's two after-play scans when an
                 // occupation or an improvement is placed, so it is indexed under
                 // the card-play event.
@@ -284,6 +304,13 @@ impl CardRegistryBuilder {
                     EventKind::AfterHarvestComplete
                 }
                 crate::cards::CardEffect::HarvestFieldOptionalExchange { .. } => EventKind::Harvest,
+                // E146 転売人: the major-build half fires from the
+                // clay-construction After scan; the minor-play half runs
+                // through the engine's post-work hook and bypasses this
+                // index entirely.
+                crate::cards::CardEffect::AfterImprovementGainPrintedCost => {
+                    EventKind::ClayConstruction
+                }
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
                     EventKind::ClayConstruction
@@ -296,6 +323,7 @@ impl CardRegistryBuilder {
                                 // schedule, so it is indexed under the same clay-construction
                                 // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
                                     EventKind::ClayConstruction
                                 }
@@ -396,6 +424,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
+                | crate::cards::CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
@@ -405,6 +434,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -420,6 +451,11 @@ impl CardRegistryBuilder {
                 }
                 // A137 川辺の羊飼い: after-worker optional take from the paired space.
                 crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // A082 労働証明書: after-worker optional take from any
+                // qualifying building-resource accumulation space (any use).
+                crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
@@ -456,12 +492,13 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => {
                     EventKind::WorkPhaseEnd
                 }
-                // C084 ライ麦飼料 family / B053 / D064 / A070: fires at the
-                // round-end dispatch.
+                // C084 ライ麦飼料 family / B053 / D064 / A058 / A070: fires at
+                // the round-end dispatch.
                 crate::cards::CardEffect::SpecialBreed { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndChooseExchange { .. }
                 | crate::cards::CardEffect::NonHarvestRoundEndBakeBread
                 | crate::cards::CardEffect::NonHarvestRoundEndFoodDebt
+                | crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange
                 | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
                     EventKind::RoundEnd
                 }
@@ -518,7 +555,8 @@ impl CardRegistryBuilder {
                                 // phase and before the first worker placement.
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. }
                                 | crate::cards::CardEffect::WorkPhaseStartGain { .. }
-                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
+                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
                                 crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -600,6 +638,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
                 | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                // A035 水泳教室: fired by the returning-home phase machinery,
+                // not the generic event kinds.
+                | crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -638,6 +679,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
                 | crate::cards::CardEffect::AfterStableBuiltGainFood { .. }
                 | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+                | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
                 | crate::cards::CardEffect::AfterStableOrdinalGain { .. } => {
                     EventKind::WorkerPlaced
@@ -693,7 +735,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
                 // D126 畑の耕作者: the stack is created when the card is
                 // played, so the event index treats it as a CardPlayed entry.
-                crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
+                // C081 資源拠点's multiset sibling behaves identically; its
+                // take trigger lives on the dedicated after-worker scan, so
+                // the registry needs no WorkerPlaced row for it.
+                crate::cards::CardEffect::CardStackLoad { .. }
+                | crate::cards::CardEffect::CardStackLoadMultiset { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
                 // E140 荷馬車の運転手: an after-worker trigger on the owner's
                 // own building-resource accumulation space use.
@@ -775,6 +821,9 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::LazybonesReserveStables { spaces } => {
+                            spaces.len() as u32
+                        }
                         crate::cards::CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;
@@ -878,7 +927,11 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                                                // C081 資源拠点: one marker per qualifying
+                                                // take; the on-play load carries the
+                                                // printed 2 markers per kind.
+                                                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => 1,
                                                 // t_45273004: fixed-amount before/after rows carry their
                                                 // printed amount; choice rows are bounded option
                                                 // lists reported as one unit.
@@ -1049,6 +1102,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
                             1
                         }
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food; the 1 bonus point is not a supply resource.
+                        crate::cards::CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // B134: the food amount bounds the resource gain; the
                         // bonus points are not a supply resource.
                         crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
@@ -1061,6 +1117,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { amount, .. }
@@ -1071,6 +1128,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount, ..
                         }
@@ -1121,12 +1180,23 @@ impl CardRegistryBuilder {
                         } => {
                             *amount
                         }
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
                         // C142: the owner's bundle total bounds the gain amount.
                         crate::cards::CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
                         // A137: one item moves from the paired space.
                         crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                            1
+                        }
+                        // A082: one building resource per qualifying use.
+                        crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                             1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
@@ -1260,6 +1330,10 @@ impl CardRegistryBuilder {
                         },
                         crate::cards::CardEffect::OnPlayScheduleNonWoodHouse { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
                             payloads,
                             ..
@@ -1344,10 +1418,20 @@ impl CardRegistryBuilder {
                             reed_discount_per_room,
                             ..
                         } => *reed_discount_per_room,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check (twin of `cards::CardSet::validate`).
+                        | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::AfterOccupationBakeBread
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
                         } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
@@ -1374,6 +1458,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
                         | crate::cards::CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => *take_amount,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }
@@ -1438,6 +1523,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
+                        | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                            amount,
+                            ..
+                        }
                         | crate::cards::CardEffect::AfterTurnMultipleStablesGainAnimal {
                             amount,
                             ..
@@ -1514,10 +1603,16 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         // D126 畑の耕作者: the effect places tokens on the card
                         // instead of granting them; the token count bounds the
-                        // sanity check (the CardSet::validate twin).
-                        crate::cards::CardEffect::CardStackLoad { tokens } => {
+                        // sanity check (the CardSet::validate twin). C081
+                        // 資源拠点's multiset sibling behaves identically.
+                        crate::cards::CardEffect::CardStackLoad { tokens }
+                        | crate::cards::CardEffect::CardStackLoadMultiset { tokens } => {
                             tokens.len().max(1) as u32
                         }
+                        // E146 転売人 gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other dynamic gains.
+                        crate::cards::CardEffect::AfterImprovementGainPrintedCost => 1,
                         crate::cards::CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {
