@@ -1000,7 +1000,44 @@ if(decision.type==="a019_plow"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="farmland_plow"){
+  const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
+  $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
+  if(decision.amount===1){
+   for(const cell of decision.valid_sites){
+    const b=document.createElement("button");b.type="button";b.textContent=`マス${cell}に畑`;
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+    $("actions").append(b);
+   }
+  }else{
+   const pick=[];
+   for(const cell of decision.valid_sites){
+    const label=document.createElement("label"), box=document.createElement("input");
+    box.type="checkbox"; label.append(box,document.createTextNode(`マス${cell}`));
+    pick.push([cell,box]); $("actions").append(label);
+   }
+   const accept=document.createElement("button");accept.type="button";
+   accept.textContent=`選んだ${decision.amount}マスを耕す`;accept.disabled=true;
+   const chosen=()=>pick.filter(([,box])=>box.checked).map(([cell])=>cell);
+   for(const [,box] of pick)box.onchange=()=>{accept.disabled=chosen().length!==decision.amount;};
+   accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cells:chosen()});
+   $("actions").append(accept);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="farmland_bake"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：焼ける分のパンを焼くか、辞退できます。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"パンを焼く":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});$("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1122,6 +1159,25 @@ if(decision.type==="a019_plow"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
    $("actions").append(b);
   }
+ }else if(decision.type==="d132_exemption"){
+  $("notice").textContent="隠れ農夫：食料1につき、未使用スペース1マスの減点を免除できます。";
+  const selected=new Set(),choices=[];
+  for(const site of decision.sites){
+   const label=document.createElement("label"),box=document.createElement("input");
+   box.type="checkbox";choices.push([site,box]);
+   box.onchange=()=>{
+    if(box.checked)selected.add(site);else selected.delete(site);
+    for(const [,item] of choices)item.disabled=!item.checked&&selected.size>=decision.maximum;
+    accept.disabled=selected.size===0;
+   };
+   label.append(box,` マス${site}`);$("actions").append(label);
+  }
+  const accept=document.createElement("button"),decline=document.createElement("button");
+  accept.type=decline.type="button";accept.textContent="選んだマスに食料を払う";accept.disabled=true;
+  decline.textContent="辞退する";
+  accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[...selected]});
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[]});
+  $("actions").append(accept,decline);
  }else if(decision.type==="final_harvest_bonus"){
   const veggieLover=decision.source_card==="E132";
   $("notice").textContent=veggieLover?"野菜愛好家：小麦と野菜を1組につき2点に交換できます。支払った作物は通常得点に含まれません。":"土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
@@ -1305,7 +1361,12 @@ case "resource_market":if(state.public.players.length===3)select("選ぶ資源",
 case "farmland":add("耕すマス（0〜14）","cell","number",hints.plow_cells&&hints.plow_cells.length?hints.plow_cells[0]:2);skimmerFields("cell",hints.skimmer_plow_pairs);break;
 case "farm_expansion":add("建てる部屋のマス","rooms","text","",hints.room_cells&&hints.room_cells.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");add("建てる厩のマス","stables","text","",hints.stable_cells&&hints.stable_cells.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");break;
 case "fencing":fencePaymentField(state.fence_hints);fenceFields(state.fence_hints);break;
-case "grain_utilization":plantFields();bakeFields();break;
+case "grain_utilization":
+ if(state.b026_fence_only){
+  select("耕地の垣根（B026）","agrarianFences",[["normal","種まき・パン焼き"],["fence_first","柵 → 種まきかパン焼き（任意）"],["fence_last","種まきかパン焼き（任意） → 柵"]],"normal");
+  fencePaymentField(state.b026_fence_hints);fenceFields(state.b026_fence_hints);
+ }
+ plantFields();bakeFields();break;
 case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;
@@ -1444,7 +1505,7 @@ function workDetailWithPayments(space){
   const substitutions=amount?[{material_from:"wood",material_to:"food",amount}]:[];
   return {WithCostSubstitution:{detail,plan:{substitutions}}};
  }
- if(space!=="fencing"&&space!=="farm_redevelopment")return detail;
+ if(space!=="fencing"&&space!=="farm_redevelopment"&&!(space==="grain_utilization"&&$("agrarianFences")&&$("agrarianFences").value!=="normal"))return detail;
  const field=$("fenceTender");
  if(!field||field.value==="auto")return detail;
  if(space==="farm_redevelopment"&&!work.RenovateDetailed.pastures.length){
@@ -1475,7 +1536,14 @@ case "resource_market":return state.public.players.length===3?{"MarketChoice":va
 case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),num("skimmerSecond")]}}:{"Plow":{cell:num("cell")}};
 case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stables")}};
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
-case "grain_utilization":return {"SowDetailed":{plantings:parsePlant(),baking:parseBaking()}};
+case "grain_utilization":
+ const plantings=parsePlant(),baking=parseBaking(),choice=$("agrarianFences")?.value;
+ if(choice&&choice!=="normal"){
+  if(plantings.length&&baking.length)throw Error("柵を建てる場合は、種まきかパン焼きの片方だけを選んでください。");
+  const occupancy=parseOccupancy();
+  return {"AgrarianFences":{pastures:pastures("pastures"),occupancy:occupancy.length?occupancy:null,plantings,baking,fence_first:choice==="fence_first"}};
+ }
+ return {"SowDetailed":{plantings,baking}};
 case "cultivation":return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
 case "major_improvement":return val("buyKind")==="minor"?ordinaryMinorDetail(space):{"BuyWithMode":{improvement:val("buy"),instant_baking:parseBaking(),mode:purchaseMode()}};
 case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("buy")||null,instant_baking:parseBaking(),purchase_mode:purchaseMode(),pastures:[],occupancy:null}};
@@ -1498,7 +1566,7 @@ editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
- return decision.source_card==="A017"?"開墾鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
+ return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
 }
 function openPaidPlow(){
  const decision=state?.decision;

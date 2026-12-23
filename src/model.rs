@@ -3,6 +3,7 @@ use crate::card_stack::{CardStackMode, CardStackRegistry};
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
+pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -1125,6 +1126,11 @@ pub struct PublicState {
         skip_serializing_if = "crate::worker_placement_ops::SpaceOccupancyLedger::is_empty"
     )]
     pub space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger,
+    /// Idempotency guard for other-player action-space reactions (Issue #2586).
+    /// Tracks which action UIDs have already triggered reactions to prevent
+    /// double-firing on resume paths. Cleared at each round boundary.
+    #[serde(default, skip_serializing_if = "ReactionExecutionGuard::is_empty")]
+    pub reaction_execution_guard: ReactionExecutionGuard,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -1670,6 +1676,7 @@ impl Game {
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
+            reaction_execution_guard: ReactionExecutionGuard::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2398,6 +2405,27 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D132 offer differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.unused_space_food_exemptions != actual.unused_space_food_exemptions
+            })
+        {
+            return Err("saved D132 exemption differs from logged action replay".into());
+        }
         // Virtual card fields are not in the state hash. Restore only the
         // per-seat fields, including their rules and crops, that normal play
         // reproduced from the recorded actions.
@@ -2727,6 +2755,8 @@ impl Game {
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
         self.public.space_occupancy_ledger.clear();
+        // Clear the other-player reaction execution guard for the new round.
+        self.public.reaction_execution_guard.clear_round();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
