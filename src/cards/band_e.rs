@@ -6,6 +6,46 @@ use super::{
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
+/// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
+/// On play, place unbuilt stables from personal supply onto any subset of
+/// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
+/// cannot be built elsewhere, and when another player uses one of those spaces
+/// the owner immediately places that stable onto their farm for free (or
+/// returns it to their unbuilt supply if no legal site exists).
+pub fn e148_lazybones() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E148".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::LazybonesReserveStables {
+                spaces: vec![
+                    Space::GrainSeeds,
+                    Space::Farmland,
+                    Space::DayLaborer,
+                    Space::FarmExpansion,
+                ],
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E-deck 3+/4+ player cards gated by table size so `verified_band_e_cards()`
+/// and 2/3-player pools never project a 4-player-only card to empty effects.
+pub fn verified_band_e_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+    if players >= 4 {
+        cards.push(e148_lazybones());
+    }
+    cards
+}
+
 /// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
@@ -31,6 +71,42 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::AfterImprovementGainAnimalIfMajor {
                     animal: Animal::Boar,
                     amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E166 肉焼き名人 (Roastmaster): four-player-only (Consul Dirigens
+        // card numbers 148–168). After using Fishing or Traveling Players
+        // with at least 1 food on the space before collection, the
+        // owner may move 1 food from that action's gain to the paired space and
+        // gain 1 cattle. The existing optional spend-for-animal event provides
+        // the choice; its E166-specific resolution returns the food to the
+        // opposite accumulation instead of the used space (see worker.rs).
+        CardDefinition {
+            use_limit: None,
+            id: "E166".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                // The revised rules restrict numbered cards 148–168 to the
+                // four-player game; E166 therefore belongs in that pool only.
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::TravelingPlayers,
+                    give: Good::Food,
+                    give_amount: 1,
+                    animal: Animal::Cattle,
+                    animal_amount: 1,
+                },
+                CardEffect::AfterWorkerSpendAnimalExchange {
+                    space: Space::Fishing,
+                    give: Good::Food,
+                    give_amount: 1,
+                    animal: Animal::Cattle,
+                    animal_amount: 1,
                 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
@@ -952,6 +1028,38 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E132 野菜愛好家: spend one stock pair to feed, or up to three
+        // remaining pairs in the separate final-scoring window.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 6,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::HarvestFinalBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                        card_id: "E132".into(),
+                        phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                        cost_per_exchange: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        points_per_exchange: 2,
+                        cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                        max_play_round: None,
+                        other_players_gain: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
         // the Grain Seeds action space grants 2 clay; each use of the
         // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
@@ -1282,6 +1390,25 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 },
             ],
         },
+        // E028 しおり (Bookmark): mark exactly three rounds ahead. At that
+        // round's start the owner may play one occupation for free; the
+        // occupation's printed cost and prerequisites still apply.
+        CardDefinition {
+            id: "E028".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1)],
+            points: 0,
+            use_limit: None,
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::Offsets(vec![3]),
+                payloads: vec![crate::model::RoundSpacePayload::Marker],
+                action: Some(crate::model::RoundSpaceAction::ChooseAction {
+                    options: vec![crate::model::RoundSpaceGrantedAction::FreeOccupation],
+                }),
+                from_supply: false,
+            }],
+        },
         // E019 牛突き棒 (Ox Goad): minor improvement, cost 1 wood,
         // prerequisite 3 occupations, 1 printed point. Each time the owner
         // uses the Cattle Market accumulation space, they may pay 2 food to
@@ -1573,6 +1700,50 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E015 釘入れかご (Nail Basket): minor improvement, cost 1 reed,
+        // 1 printed point. Each time the owner uses a wood accumulation
+        // space (spec selector `any_wood_accumulation` = Forest / Copse /
+        // Grove, docs/bga-card-effect-vocabulary.md V03), the owner may
+        // place 1 stone from their supply onto that space (for the next
+        // player to take; spec `spend_resource` `return_to:
+        // accumulation_space`) and take a Build Fences action (spec
+        // `grant_action build_fences`, `optional: true`, `every_use`).
+        // Source: BGA Agricola card wiki (https://agricola.cloudfree.jp/?p=2738),
+        // recorded in data/bga-card-specs/E015.json. The offer, the
+        // accept/decline decision and the stone+fencing body all run
+        // through the normal after-worker dispatcher (Issue #2263);
+        // player-count eligibility stays as recorded in the ledger
+        // (unknown), and the review gate keeps the card out of official
+        // pools.
+        CardDefinition {
+            use_limit: None,
+            id: "E015".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 1,
+            effects: vec![CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
+        // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
+        // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る
+        // ことができる。」) is resolved entirely through the harvest field
+        // phase: the owner picks standing grain fields via
+        // `FeedingPlan::e112_leave_crop_fields`, each selected field keeps its
+        // grain token and grants 1 grain from the general supply instead
+        // (data/bga-card-specs/E112.json, per-field granularity confirmed by
+        // BGA bug #100442).
+        CardDefinition {
+            use_limit: None,
+            id: "E112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1585,3 +1756,7 @@ mod tier_2;
 #[cfg(test)]
 #[path = "band_e_tests.rs"]
 mod band_e_tests;
+
+#[cfg(test)]
+#[path = "e148_lazybones_tests.rs"]
+mod e148_lazybones_tests;

@@ -151,6 +151,9 @@ impl RegisteredCard {
                     | OnPlayCarriageTrip
                     // D127's helper is not an actual worker placement yet.
                     | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
+                    // B092's timing rule is not read by live worker dispatch yet
+                    // (split 2/2 of Issue #2197).
+                    | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
@@ -617,6 +620,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
         );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_e_high_count_cards(players),
+        );
     }
 
     // Collect player-count-independent cards (add for all player counts)
@@ -658,6 +666,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // Per-card definitions from src/cards/per_card/ (Issue #2772) arrive
+        // through verified_band_a_cards, which appends
+        // all_per_card_definitions() for the band-A CardSet fixtures.
     ];
     for cards in independent_cards {
         for players in 2..=4 {

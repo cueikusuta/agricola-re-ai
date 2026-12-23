@@ -31,10 +31,14 @@ use on_play::*;
 mod worker;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
-pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
+pub use worker::{
+    apply_after_worker_optional_decision, apply_resolved_spend_option, decide_hand_discard,
+    resolve_discard_for_building_resource,
+};
 mod harvest;
 use harvest::*;
 mod round;
+pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;

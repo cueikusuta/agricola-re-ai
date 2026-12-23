@@ -201,6 +201,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C164 黒羊飼い (German Heath Keeper): 4+ players. Each time any
+        // player (owner included) uses the Pig Market, the owner gains 1
+        // sheep. Spec: data/bga-card-specs/C164.json.
+        card(
+            "C164",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnyWorkerPigMarketGainAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
+        ),
         // C043 農舎 (Farm Building): each time you build a major improvement,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
@@ -253,6 +270,29 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 }],
             }],
         ),
+        // C024 小麦畑のベッド (Bed in the Grain Field): minor improvement,
+        // cost 0, 0 printed points, prerequisite 1 grain field. The spec
+        // predicate `grain_field_count` n=1 (data/bga-card-specs/C024.json)
+        // maps to `MinimumCropFields` like the sibling A026/E061
+        // grain-field prerequisites. On play, arm the one-shot
+        // next-harvest growth; at the start of the next harvest the flag
+        // is consumed regardless of room and the family grows only when
+        // the house has space for a newborn (see
+        // `Game::apply_c024_next_harvest_growth` in harvest.rs).
+        card(
+            "C024",
+            minor,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumCropFields {
+                        crop: Crop::Grain,
+                        number: 1,
+                    },
+                },
+                CardEffect::NextHarvestFamilyGrowthWithRoom,
+            ],
+        ),
         // C026 脱穀棒: gain 2 food on play; Farmland and Cultivation
         // each grant an additional Bake Bread action.
         card(
@@ -300,6 +340,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 bonus_points: 1,
             }],
         ),
+        // C070 レタス畑 (Lettuce Patch): no cost, prerequisite 3 occupations,
+        // 1 printed point. The played card itself IS one field
+        // (spec `data/bga-card-specs/C070.json` `card_as_field`: counts/plants
+        // as 1, vegetable-only, sown & harvested like vegetable — 2 placed),
+        // and each vegetable harvested from this card may immediately be
+        // turned into 4 food, one vegetable at a time at the owner's choice
+        // (`harvested_this_card_at_least` n=1). The field registration is
+        // wired in `card_zones::play_from_hand_in_round` and the optional
+        // conversion is wired plan-driven (`FeedingPlan::c070_cook`) in
+        // `harvest::Game::harvest_fields_for_plans`, because the shared
+        // `card_field` infrastructure has no `CardEffect` vocabulary yet; the
+        // hooks key on this card id, exactly like the E072/D126 inline
+        // harvest hooks.
+        CardDefinition {
+            use_limit: None,
+            id: "C070".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C074 私有林 (Private Forest): minor improvement, cost 2 food,
         // prerequisite 1 occupation; on play, place 1 wood on every remaining
         // even-numbered round space and collect it at each such round start.
@@ -880,30 +944,25 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             })],
         ),
-        // C069 区画整理 (Land Consolidation): minor improvement, free, 0
-        // printed points. Anytime free action (V10): replace exactly 3 grain
-        // in one field with 1 vegetable in that same field. Kept out of
-        // `verified_basic_card_set` like the other band cards. Current engine
-        // windows expose this only in the active player's pre-work window;
-        // the printed anytime timing across other turns and harvest phases
-        // remains unresolved in the spec until the shared window model
-        // supports them.
-        // Spec: data/bga-card-specs/C069.json; BGA wiki
-        // agricola.cloudfree.jp ?p=3020.
+        // C072 収穫祭計画 (Harvest Festival Planning): minor improvement
+        // costing 1 food, prerequisite 2 occupations, 0 printed points. On
+        // play, immediately run the field phase of a harvest for the
+        // owner's farm only, then gain a "Major or Minor Improvement"
+        // action. Executed by `dispatch_play`'s dedicated scan (the field
+        // phase first, then the pausing grant with candidates computed
+        // after the yields); spec data/bga-card-specs/C072.json; BGA wiki
+        // agricola.cloudfree.jp ?p=3017 (cross-checked against the English
+        // list).
         card(
-            "C069",
+            "C072",
             minor,
-            vec![],
-            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
-                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: crate::cards::AnytimeFrequency::Unlimited,
-                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
-                triggers_downstream: false,
-                action: crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
-                    grain_cost: 3,
-                    vegetable_gain: 1,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
                 },
-            })],
+                CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement,
+            ],
         ),
         // C058 木彫 (Woodcraft): cost 1 occupation played, 0 points. Each time
         // the owner uses a wood accumulation space, if immediately afterward
@@ -1569,6 +1628,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
         ),
     ]
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-C output here: C069 区画整理 lives in its own file since
+    // Issue #2777. Only band-C ids are chained so per-card files of other
+    // bands keep their own pools (the registry rejects a duplicated external
+    // id across the independent card arrays).
+    .into_iter()
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id.starts_with('C')),
+    )
+    .collect()
 }
 
 #[cfg(test)]

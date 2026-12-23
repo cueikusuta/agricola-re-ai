@@ -2916,3 +2916,24 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - 台帳（`data/bga-card-base-ledger.csv`）：4枚とも `kind=multi_type`・`action=special`・`source_url` は BGA wiki（D025 のみ未実装一覧）。A060 `?p=3365`・D059 `?p=2862`・D060 `?p=2861` は BGA wiki の基本情報で区分が「小進歩|大進歩」と表示されることを 2026-12-21 に再確認した。D025 は `/unimplemented/` 掲載のみ（2026-12-21 再確認）。
 - BGA 印刷本文（台帳 `card_text` および BGA wiki）：A060「いつでも: 野菜1→食料4 … パンを焼く: 小麦1→食料2」、D059「いつでも: 野菜1→食料3 …」、D060「いつでも: レンガ1→食料2 …」、D025「このカードは種をまける畑であり、職業であり、また、効果を持たない大きい進歩の『かまど』である。このカードは『小さい進歩』アクションでのみ出せる。」
 - 一次出典・裁定：Lookout Farmers of the Moor RE Rules EN、Unofficial Compendium v4.1、BGG `#2592254`（D025 エラッタ）・`#2555413`（D025 単一役制約）・`#1993849`（A060 有利な方1つ）。詳細な照合経緯は 2026-12-14 C0 記録（本ファイル）を参照。
+
+## 2026-12-22 Issue #2189: D080 レンガハンマー（Brick Hammer）— 印刷コスト判定での実装
+
+- **印刷本文**: 「レンガ2以上をコストとする進歩を建設するたび、その後石材1を得る。」（台帳 `card_text`、BGA wiki `?p=2841`）。コストは「1 木/1 飯」の選択コストで、別個の基本コストは存在しない（台帳 `cost=unknown` は wiki の選択表記によるもの。E030 子供のおもちゃと同じ整理で `play.cost: null` + `play.cost_expr: one_of(wood:1, food:1)`、`alternative_cost_notes: null`）。前提なし、印刷得点0。
+- **判定対象（印刷コストか支払額か）**: 発動判定は進歩の**印刷コスト**（カード定義の `cost`／大進歩の `Improvement::cost()`）で行い、割引・代替支払い・実際に払った枚数では判定しない。これは Issue #2583（「何をしたとき」の確定）と Issue #2584（印刷コストと支払額が食い違う事例の切り分け）の結論に沿う。大進歩はかまど返却による調理場への改良も「建設」として数える（E128 馬具屋の裁定と同じ扱い）。他プレイヤーの建設は対象外、任意ではなく必須（`optional: false`, `frequency: every_improvement`, 所有者のみ）。
+- **選択コストの小進歩の扱い**: 印刷コストが選択式の小進歩（例: A064「木材1とレンガ4、または石材2」、B043、C044）は、レンガ側の枝が2以上であれば対象と数える。OSS 実装（`titanxxh/open-agricola` の `D080_BrickHammer.ts` は `getPrintedImprovementResourceCost` で基本コストと `altCosts` の最大値を取る）と一致する。
+- **実装**: 新 `CardEffect::AfterImprovementGainIfPrintedCost { good, amount, cost_good, cost_min_amount }` を enum tail に追加（D080 = stone 1 / clay 2）。小進歩プレイは `src/card_events/dispatch.rs` の After 走査で `cards::printed_minor_improvement_cost`（カード定義コスト＋`PlayCost` 各枝の最大値）を渡し、大進歩は `engine::grant_after_improvement_printed_cost_gain` を `buy_improvement` 経路（`buy_improvement_on_space`）と、それを迂回する付与/無料建設の3経路（`engine/anytime.rs` の E027 カウンター建設、`card_events/counters.rs` の E027、`card_events/on_play.rs` の A027 固定コスト建設）に配線した。汎用フェーズ走査（`card_events/conditions.rs` / `resolve.rs`）は二重付与を避けるため明示的に無効化している。
+- **範囲外（本 PR では扱わない既知の制約）**:
+  - D027 再教育の大進歩交換は「建設」ではなく交換のため対象外。
+  - `PlayCost` のプレイ検証経路は、B075 型の「進歩コスト支払い前の木材獲得」(`payer_before_improvement_cost`) と `substitution_plan` を通らない（`PlayCost` 利用カード共通の既存ギャップ。D080 固有ではなく、基盤変更は Issue の範囲外）。
+  - かまど返却による調理場建設の印刷レンガ（4/5）での発動可否は E054 密輸品で未確定の論点（案A/案B）と同型だが、D080 は印刷コスト判定のため案A（発動する）で実装している。BGA 実機ログによる一次裏付けは未取得。
+- **出典**: BGA カード情報 wiki (`https://agricola.cloudfree.jp/?p=2841`)、Issue #2583 / #2584 の確定コメント、`docs/bga-card-effect-vocabulary.md` の `improvement_matches` 行（D080 を明示）、OSS 実装 `titanxxh/open-agricola`（`shared/cards/D/D080_BrickHammer.ts`, 印刷コスト判定の補助 `improvement-helpers.ts`）と `dennishorte/battlestar`（`minorD/index.js` に BrickHammer、支払額判定側の実装）。
+
+## 2026-12-22 Issue #2266: E166 実装完了記録
+
+2026-12-14 の E166 ルール解釈（本書の Lane-C C3-7 記録）を維持し、そこで未実装として残した通常ゲーム経路を実装した。新たなルール解釈・印刷カード原文の転載は行っていない。
+
+- **参照・根拠**: Agricola (Revised Edition) Unofficial Compendium v4.1 p.44 と BGA wiki `?p=2587`（いずれも二次資料）に基づく既存の意味論を踏襲し、小劇場のエンジンIDは既存の `Space::TravelingPlayers` に対応付ける。人数適格は Lookout 公式2016改訂ルールの番号148–168の4人用規則を適用し、E166は4人戦のみに登録する。公式印刷カード画像の直接確認を主張しない。
+- **実装結果**: `verified_band_e_cards` に無料・0点の職業として登録。Fishing / Traveling Players の通常 worker dispatch で使用前累積食料を確認し、使用前に1個以上ある時だけ所有者へ任意選択を提示する。受諾時は通常獲得食料1の支払い、対スペースへの食料1加算、牛1の配置・家畜獲得フックをpending再開時に一括処理し、辞退は状態を変えない。
+- **検証契約**: `data/bga-card-tests/E166.json` を integration ケースにし、Rust のE166固有シナリオテストは Fishing の受諾、Traveling Players の辞退、使用前0個で選択肢を出さない境界を確認する。
+- **状態**: `data/bga-card-specs/E166.json` の `unresolved_fields` を空にし `bga_checked` / `tested`、`data/bga-card-base-ledger.csv` も `bga_checked` / `tested` とした。公式印刷物の監査状態（`docs/card-catalog-ae-audit.csv`）は変更していない。

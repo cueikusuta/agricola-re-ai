@@ -15,8 +15,8 @@ pub(crate) use construction::{
 mod fencing;
 use fencing::*;
 pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_specified_pasture, fence_edges,
-    free_single_cell_pasture_candidates,
+    build_free_single_cell_pasture, build_pastures_with_plan, build_pastures_with_plan_on_space,
+    build_specified_pasture, can_fence, fence_edges, free_single_cell_pasture_candidates,
 };
 pub use fencing::{
     general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
@@ -37,8 +37,9 @@ mod types;
 mod work;
 pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
-    buy_major_improvement, grant_animals_after_major_improvement, major_cost,
-    major_improvement_cost_on_space, payable_major_cost, schedule_after_major_improvement,
+    buy_major_improvement, grant_after_improvement_printed_cost_gain,
+    grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
+    payable_major_cost, schedule_after_major_improvement,
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
@@ -935,6 +936,16 @@ impl Game {
             player_state.work_phase_used_spaces.extend(prior_spaces);
             player_state.work_phase_used_spaces.insert(space);
         }
+        // B029 料理教室 (Cookery Lesson): placing a worker on a 授業 (Lessons)
+        // action space is the Lessons half of the printed same-turn pair; the
+        // cooking half is recorded by the cooking-conversion sites. 「授業」
+        // covers every Lessons space (Lessons + 3p ExtraLessons), matching the
+        // C131 個人教師 reading in docs/rule-decisions.md.
+        if matches!(space, Space::Lessons | Space::ExtraLessons) {
+            crate::special_rule_cards_ops::cookery_lesson_note_lessons_use(
+                &mut self.public.players[player],
+            );
+        }
         // First-occupant identity (A025/A026): the sharer must be a different
         // player, so record WHO placed first. Kept when later placements land
         // (`or_insert`), cleared with the counts at round start.
@@ -947,12 +958,10 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
-        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
-        let _ = self.public.space_occupancy_ledger.place_worker(
+        self.public.space_occupancy_ledger.record_validated_worker(
             space,
             player,
             crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
-            allow_co_occupancy,
         );
     }
 
@@ -1047,11 +1056,14 @@ impl Game {
         let newborn_delta = self.public.players[player]
             .newborns
             .saturating_sub(previous_player.newborns);
-        for _ in 0..newborn_delta {
-            self.public
-                .returning_home
-                .record_newborn_placement(player, space);
-        }
+        // placement.newborn@1: attribute the newborns this placement's action
+        // created to the just-committed placement through the single update
+        // funnel (this is the commit path for every worker-placement commit
+        // site; the late-birth resume path in `crate::model::pending_resume`
+        // is the funnel's other entry).
+        self.public
+            .returning_home
+            .attribute_newborns_to_placement(player, space, newborn_delta);
         let after_player = self.public.players[player].clone();
         self.public
             .returning_home
@@ -1078,6 +1090,13 @@ impl Game {
         }
         self.run_pre_harvest_returning_home_stages()?;
         let _ = crate::worker_relocation::return_card_hosted_workers(&mut self.public);
+        // B029 料理教室 (Cookery Lesson): every work turn of the round is over
+        // before the harvest, so a Lessons flag from the last placement can
+        // never combine with feeding-phase cooking or a round-end bake (the
+        // printed trigger requires both uses 「同じ手番中に」).
+        for p in &mut self.public.players {
+            p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
+        }
         Ok(())
     }
 
@@ -1255,6 +1274,8 @@ impl Game {
 
     fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
+        // The work phase is over: later gains no longer count for A053.
+        self.public.count_work_phase_building_gains(false);
         let stages = [
             ReturningHomeStage::ReturningHomeStart,
             ReturningHomeStage::WorkerReturning,
@@ -1448,9 +1469,9 @@ impl Game {
     /// Bake Bread / Sow spaces (`Detail::Sow` / `Detail::SowDetailed`), and
     /// execution goes through the same canonical baking / sow helpers, so a
     /// granted action and the space action can never disagree. A granted
-    /// Sow fires the after-sow trigger exactly like `SowOneField` does; the
-    /// after-bake-bread trigger chain is not dispatched for granted bakes,
-    /// matching the existing A024 `BakeBread` pending (Issue #714).
+    /// Sow fires the after-sow trigger just like `SowOneField`; a successful
+    /// granted bake dispatches the same post-harvest Bake event as ordinary
+    /// baking, without treating the granted action as another worker action.
     pub(crate) fn execute_granted_action(
         &mut self,
         player: usize,
@@ -1466,13 +1487,13 @@ impl Game {
                 if plantings.is_empty() && *bake > 0 =>
             {
                 bake_bread(&mut self.public.players[player], *bake)?;
-                Ok(())
+                self.dispatch_granted_post_harvest_bake(player)
             }
             (GrantedActionKind::BakeBread, Detail::SowDetailed { plantings, baking })
                 if plantings.is_empty() && !baking.is_empty() =>
             {
                 bake_allocated(&mut self.public.players[player], baking)?;
-                Ok(())
+                self.dispatch_granted_post_harvest_bake(player)
             }
             (GrantedActionKind::Sow, Detail::Sow { plantings, bake: 0 })
                 if !plantings.is_empty() =>
@@ -1504,6 +1525,28 @@ impl Game {
             }
             _ => Err("invalid detail for granted action".into()),
         }
+    }
+
+    fn dispatch_granted_post_harvest_bake(&mut self, player: usize) -> Result<()> {
+        // The only registered post-harvest Bake effect is A063, an automatic
+        // gain. Do not invent another post-work chain or a worker-space use.
+        crate::card_events::dispatch_after_harvest_bake_with_accumulations(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        Ok(())
     }
 
     /// C084 ライ麦飼料 family (A084/C084/D167) and B139 森林科学者: dispatch
@@ -2866,9 +2909,20 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
-        mut construction: Option<&crate::pending::PendingResolution>,
+        construction: Option<&crate::pending::PendingResolution>,
         plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        self.preview_final_work_for_harvest(action, planting, construction, plow)?
+            .project_harvest_after_final_work(feeding)
+    }
+
+    pub(crate) fn preview_final_work_for_harvest(
+        &self,
+        action: &Action,
+        planting: Option<&Plant>,
+        mut construction: Option<&crate::pending::PendingResolution>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+    ) -> Result<Self> {
         use crate::pending::OwnerPlowSource;
         let paid_plow = plow
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
@@ -3021,7 +3075,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.record_work_phase_commit(id, action.space, &self.public.players[id]);
-        next.project_harvest_after_final_work(feeding)
+        Ok(next)
     }
 
     /// Project fields and optional feeding after the final work action on a
@@ -3031,6 +3085,13 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
         self.prepare_pre_harvest()?;
+        self.project_harvest_after_preparation(feeding)
+    }
+
+    pub(crate) fn project_harvest_after_preparation(
+        mut self,
+        feeding: Option<&[FeedingPlan]>,
+    ) -> Result<PublicState> {
         if let Some(plans) = feeding {
             self.apply_before_harvest_plans(plans)?;
             self.harvest_fields_with_plan(plans)?;

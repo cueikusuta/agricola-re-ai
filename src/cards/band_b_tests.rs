@@ -654,6 +654,8 @@ mod verified_band_b_tests {
                 played_on_space == Some(Space::MajorImprovement)
                     || played_on_space == Some(Space::MeetingPlace),
                 played_on_space,
+                &game.public.accumulations,
+                &mut game.public.card_stacks,
             )
             .expect("B059 dispatch must succeed");
 
@@ -3812,7 +3814,7 @@ mod b103_field_merchant_tests {
     use super::super::super::*;
     use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
     use crate::engine::{Action, Detail};
-    use crate::model::{pasture_border, Config, Game, Good, Pasture, Player, Space};
+    use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
         CardSet {
@@ -3970,263 +3972,235 @@ mod b103_field_merchant_tests {
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
         );
     }
+}
 
-    // ---- B035 装蹄刀 (Hook Knife): 人数別の羊しきい値で即時に2点 ----
+/// B092 靴下編み (Little Stick Knitter), Issue #2278: the registered
+/// definition and the contract of the rule it carries. The round-4, spare-room
+/// and full-house scenes follow the old PR #1147 test
+/// `b092_little_stick_knitter_grants_family_growth_from_round_5_on_sheep_market`.
+/// Live worker dispatch is split 2/2 of Issue #2197, so each scene uses the
+/// Sheep Market through the engine and then resolves the definition's own rule
+/// with `ActionTimingScenario`.
+#[cfg(test)]
+mod b092_little_stick_knitter_tests {
+    use super::super::super::*;
+    use crate::action_timing_ops::{
+        ActionSpaceCondition, ActionTimingEffect, ActionTimingOutcome, ActionTimingPhase,
+        ActionTimingRule, ActionTimingScenario, GrantedActionOutcome, GrantedTimingAction,
+    };
+    use crate::card_pool::Eligibility;
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Game, Player, Space};
 
-    /// A `CardSet` holding only B035, projected for `players` through the
-    /// shared player-count guard grammar, so the other band cards' own guards
-    /// (MinimumPlayers(3)/(4) cards that lose every effect at low counts) stay
-    /// out of the way.
-    fn b035_projected(players: usize) -> CardSet {
-        let raw = verified_band_b_cards()
-            .into_iter()
-            .find(|card| card.id == "B035")
-            .expect("B035 must be defined in verified_band_b_cards");
+    fn b092_set() -> CardSet {
         CardSet {
-            definitions: vec![raw],
+            definitions: verified_band_b_cards(),
         }
-        .projected_for_players(players)
-        .expect("B035 projects for every printed player count")
     }
 
-    /// The surviving sheep threshold after projection (exactly one run stays).
-    fn b035_threshold(set: &CardSet) -> u32 {
-        let card = set.definition("B035").expect("B035 in the projected set");
-        let mut thresholds = Vec::new();
-        for effect in &card.effects {
-            if let CardEffect::AfterAnimalAcquisitionBonusPoints {
-                animal: Animal::Sheep,
-                threshold,
-                points,
-                food,
-            } = effect
-            {
-                assert_eq!(*points, 2, "B035 pays two bonus points");
-                assert_eq!(*food, 0, "B035 pays no food");
-                thresholds.push(*threshold);
-            }
+    /// The rule carried by the definition: its only effect.
+    fn b092_rule() -> ActionTimingRule {
+        let set = b092_set();
+        let card = set.definition("B092").expect("B092 is defined");
+        let [CardEffect::Passive { rule }] = card.effects.as_slice() else {
+            panic!("B092 has one passive effect, got {:?}", card.effects);
+        };
+        let PassiveRule::ActionTiming(rule) = rule else {
+            panic!("B092 carries an action-timing rule, got {rule:?}");
+        };
+        rule.clone()
+    }
+
+    /// A valid two-player game at the start of `round`. Seat 0 moves first and
+    /// holds the definition's rule; both seats have two people in three rooms.
+    fn b092_scenario(round: u8) -> ActionTimingScenario {
+        let mut scenario = ActionTimingScenario::new(2, 401)
+            .with_extra_room(0, 1)
+            .with_extra_room(1, 1)
+            .with_timing_rule(0, b092_rule());
+        let game = scenario.game_mut();
+        game.public.start_player = 0;
+        while game.public.round < round {
+            game.start_round().expect("the next round opens");
         }
-        assert_eq!(
-            thresholds.len(),
-            1,
-            "exactly one sheep threshold survives the player-count projection"
-        );
-        thresholds[0]
+        scenario
+    }
+
+    /// The active player places a person on a space without further choices.
+    fn place(game: &mut Game, space: Space) {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("the placement resolves");
+    }
+
+    /// The active player uses the Sheep Market and releases every sheep.
+    fn use_sheep_market(game: &mut Game) {
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        game.apply(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, sheep)),
+        })
+        .expect("the Sheep Market resolves");
+    }
+
+    /// Resolve what `player`'s own rules grant for that player's Sheep Market
+    /// use, declining anything optional. Empty when no rule triggers.
+    fn resolve_rules(
+        scenario: &mut ActionTimingScenario,
+        player: usize,
+    ) -> Vec<Result<GrantedActionOutcome, String>> {
+        let triggered = scenario
+            .trigger_space_timing(
+                player,
+                ActionTimingPhase::OnActionSpaceUse,
+                Space::SheepMarket,
+                false,
+                None,
+            )
+            .expect("matching a rule cannot fail");
+        triggered
+            .into_iter()
+            .map(|(card_id, outcome)| {
+                assert_eq!(card_id, "B092");
+                let ActionTimingOutcome::PendingGrantedAction(action) = outcome else {
+                    panic!("B092 grants an action, got {outcome:?}");
+                };
+                scenario.run_granted_action(player, action, None)
+            })
+            .collect()
     }
 
     #[test]
-    fn b035_thresholds_follow_the_printed_player_count_table() {
-        // Printed table: 9/8/7/6/5/5 sheep for 1/2/3/4/5/6 players.
-        for (players, expected) in [(1usize, 9u32), (2, 8), (3, 7), (4, 6), (5, 5), (6, 5)] {
-            assert_eq!(
-                b035_threshold(&b035_projected(players)),
-                expected,
-                "B035 threshold at {players} players"
+    fn b092_definition_carries_the_little_stick_knitter_rule() {
+        let set = b092_set();
+        let card = set.definition("B092").expect("B092 is defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.use_limit, None);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+
+        let expected = ActionTimingRule {
+            card_id: "B092".to_owned(),
+            phase: ActionTimingPhase::OnActionSpaceUse,
+            condition: ActionSpaceCondition::SheepMarketFromRound(5),
+            effect: ActionTimingEffect::GrantAction(GrantedTimingAction::FamilyGrowthIfRoom),
+            optional: false,
+        };
+        assert_eq!(b092_rule(), expected);
+    }
+
+    #[test]
+    fn b092_is_registered_but_not_dealt_until_its_rule_is_wired() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card = registry
+            .get_by_external("B092")
+            .expect("B092 is in the default registry");
+        for players in 2..=4 {
+            let eligible = card.review.eligibility_at(players);
+            assert_eq!(eligible, Some(Eligibility::Yes));
+            let dealt = card_set_for_game(players, true);
+            assert!(
+                dealt.definition("B092").is_none(),
+                "B092 would do nothing in a real {players}-player game yet"
             );
         }
     }
 
     #[test]
-    fn b035_is_reachable_in_the_two_player_pool_with_the_eight_sheep_threshold() {
-        let set = crate::cards::card_set_for_game(2, true);
-        let card = set
-            .definition("B035")
-            .expect("B035 joins the two-player registry pool");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 1)], "printed cost is 1 wood");
-        assert_eq!(card.points, 0, "printed points are 0");
-        assert_eq!(b035_threshold(&set), 8, "two-player threshold is 8 sheep");
-    }
-
-    fn b035_game(players: usize) -> Game {
-        Game::with_cards(
-            Config {
-                seed: 7,
-                // The animal-market acquisition route (the A153 scenario
-                // shape) needs the additional action spaces on: AnimalMarket
-                // is an extra space at every supported player count, so the
-                // two-player threshold case exercises it with the flag on.
-                additional_action_space_enabled: true,
-                players,
-            },
-            crate::cards::card_set_for_game(players, true),
+    fn b092_play_changes_neither_family_nor_supply() {
+        let set = b092_set();
+        let mut player = Player::new(0, 2);
+        let supply = player.supply.clone();
+        let mut hand = vec!["B092".to_owned()];
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B092",
+            CardKind::Occupation,
+            5,
+            0,
         )
-        .expect("card-enabled game")
+        .expect("B092 has no cost and no prerequisite");
+        assert!(hand.is_empty());
+        assert_eq!(player.played_cards, vec!["B092"]);
+        assert_eq!(player.supply, supply);
+        assert_eq!((player.family, player.newborns), (2, 0));
     }
 
-    /// Mirror a played B035: the acquisition scan reads `played_cards` only.
-    /// Seat 0 is forced active (tests/a010 precedent) so the seat-0 setup and
-    /// assertions below hold at every player count regardless of the
-    /// seed-drawn start player.
-    fn b035_played_game(players: usize) -> Game {
-        let mut game = b035_game(players);
-        game.public.active_player = 0;
-        game.public.players[0].played_cards.push("B035".to_owned());
-        game
-    }
-
-    /// Seat 0 keeps `count` sheep in one four-cell pasture (capacity 8, enough
-    /// for the one-sheep acquisitions used here).
-    fn give_seat0_sheep(game: &mut Game, count: u32) {
-        let player = &mut game.public.players[0];
-        for &cell in &[5, 6, 7, 8] {
-            player.farm[cell].tile = Tile::Pasture { id: 2 };
+    #[test]
+    fn b092_sheep_market_grows_the_family_from_round_5() {
+        for round in [5, 14] {
+            let mut scenario = b092_scenario(round);
+            use_sheep_market(scenario.game_mut());
+            assert_eq!(
+                resolve_rules(&mut scenario, 0),
+                vec![Ok(GrantedActionOutcome::FamilyGrown { new_family: 3 })],
+                "round {round}"
+            );
+            let owner = scenario.player(0);
+            assert_eq!((owner.family, owner.newborns), (3, 1), "round {round}");
         }
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: count,
-        });
-    }
-
-    /// Acquire exactly one sheep through the AnimalMarket space, placed into
-    /// pasture id 2.
-    fn acquire_one_sheep_via_market(game: &mut Game) {
-        game.apply(Action {
-            space: Space::AnimalMarket,
-            detail: Detail::Animals(crate::engine::AnimalPlan {
-                animal: Animal::Sheep,
-                to_pastures: vec![(2, 1)],
-                to_stables: vec![],
-                pet: false,
-                cook: 0,
-                discard: 0,
-                to_cards: vec![],
-            }),
-        })
-        .expect("one sheep via the animal market");
     }
 
     #[test]
-    fn b035_pays_two_points_immediately_on_the_eighth_sheep_at_two_players() {
-        let mut game = b035_played_game(2);
-        give_seat0_sheep(&mut game, 7);
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 0,
-            "seven sheep are below the two-player threshold"
-        );
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 8);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 2,
-            "B035: +2 bonus points as soon as the eighth sheep arrives"
-        );
-        assert!(game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
+    fn b092_round_4_sheep_market_does_not_grow_the_family() {
+        let mut scenario = b092_scenario(4);
+        use_sheep_market(scenario.game_mut());
+        assert!(resolve_rules(&mut scenario, 0).is_empty());
+        let owner = scenario.player(0);
+        assert_eq!((owner.family, owner.newborns), (2, 0));
     }
 
     #[test]
-    fn b035_stays_silent_below_the_two_player_threshold() {
-        let mut game = b035_played_game(2);
-        give_seat0_sheep(&mut game, 6);
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
+    fn b092_full_house_does_not_grow_and_play_goes_on() {
+        // Three people already fill the three rooms.
+        let mut scenario = b092_scenario(5).with_family(0, 3);
+        use_sheep_market(scenario.game_mut());
+        let before = scenario.game().state_hash();
         assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 0,
-            "seven sheep still miss the eight-sheep threshold"
+            resolve_rules(&mut scenario, 0),
+            vec![Err("no room available for family growth".to_owned())]
         );
-        assert!(!game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
+        assert_eq!(scenario.game().state_hash(), before);
+        let owner = scenario.player(0);
+        assert_eq!((owner.family, owner.newborns), (3, 0));
+
+        // The refused growth leaves nothing to resolve: both seats still act.
+        place(scenario.game_mut(), Space::DayLaborer);
+        place(scenario.game_mut(), Space::Fishing);
     }
 
     #[test]
-    fn b035_uses_the_six_sheep_threshold_at_four_players() {
-        let mut game = b035_played_game(4);
-        give_seat0_sheep(&mut game, 5);
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 6);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 2,
-            "B035: the fourth-player threshold is six sheep"
-        );
-        assert!(game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
+    fn b092_other_players_sheep_market_use_does_not_trigger() {
+        let mut scenario = b092_scenario(5);
+        place(scenario.game_mut(), Space::DayLaborer);
+        assert_eq!(scenario.game().public.active_player, 1);
+        use_sheep_market(scenario.game_mut());
+        assert!(resolve_rules(&mut scenario, 1).is_empty());
+        for seat in 0..2 {
+            let player = scenario.player(seat);
+            assert_eq!((player.family, player.newborns), (2, 0), "seat {seat}");
+        }
     }
 
     #[test]
-    fn b035_pays_only_once_when_the_flock_drops_and_recovers() {
-        let set = b035_projected(2);
-        let mut player = Player::new(0, 0);
-        player.played_cards.push("B035".to_owned());
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: 8,
-        });
+    fn b092_newborn_is_not_placed_before_the_next_round() {
+        let mut scenario = b092_scenario(5);
+        use_sheep_market(scenario.game_mut());
+        assert_eq!(resolve_rules(&mut scenario, 0).len(), 1);
+        assert_eq!(scenario.player(0).newborns, 1);
 
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(player.animal_acquisition_bonus_points, 2);
-        assert!(player.animal_acquisition_bonus_fired.contains("B035"));
-
-        // Count drops below the threshold: the award is not repeated.
-        player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == 2)
-            .unwrap()
-            .quantity = 7;
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        // ... and recovering to eight sheep again stays at the single award.
-        player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == 2)
-            .unwrap()
-            .quantity = 8;
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-
-        assert_eq!(
-            player.animal_acquisition_bonus_points, 2,
-            "once per game: no second award after recovery"
-        );
-        assert_eq!(
-            player.animal_acquisition_bonus_fired.len(),
-            1,
-            "B035 recorded as fired exactly once"
-        );
-    }
-
-    #[test]
-    fn b035_does_not_score_retroactively_for_sheep_kept_before_the_play() {
-        // Same settled rule as A153/B154: the threshold is observed on an
-        // acquisition after the card is in play, so a flock that already
-        // exceeds it pays nothing when the card itself is played.
-        let set = b035_projected(2);
-        let mut player = Player::new(0, 0);
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: 8,
-        });
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(
-            player.animal_acquisition_bonus_points, 0,
-            "B035 is not in play yet"
-        );
-
-        player.played_cards.push("B035".to_owned());
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(player.animal_acquisition_bonus_points, 2);
+        // The other three adult placements close round 5: seats 1, 0 and 1.
+        for space in [Space::DayLaborer, Space::Fishing, Space::GrainSeeds] {
+            assert_eq!(scenario.game().public.round, 5);
+            place(scenario.game_mut(), space);
+        }
+        let public = &scenario.game().public;
+        assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
+        assert_eq!(public.work_quota, vec![3, 2]);
     }
 }

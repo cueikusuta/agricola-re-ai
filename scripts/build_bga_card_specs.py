@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
     "A013": [cond("house_is", house="wood"), cond("room_count", n=2)],
@@ -226,6 +227,14 @@ PREREQ = {
         }
     ],
     "B006": [cond("occupation_count", n=1)],
+    # B018 草地鍬: 条件「職業2とストックに建設資材1」 (base ledger
+    # `prerequisite` column and the referenced BGA wiki page ?p=3239).
+    # 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone
+    # combined count); that combined count has no dedicated predicate yet,
+    # so the half stays raw_text like D022's own prerequisite.
+    "B018": [cond("occupation_count", n=2),
+             cond("raw_text",
+                  text="ストックに建設資材1: 木材・レンガ・葦・石の合計が1以上（D022 労働許可証と同じ読み）")],
     "B033": [cond("house_is", house=["clay", "stone"])],
     "B037": [cond("field_count", n=6), cond("all_animal_types")],
     "B073": [cond("occupation_count", n=3)],
@@ -260,6 +269,7 @@ PREREQ = {
     "D040": [cond("field_count", n=2), cond("occupation_count", n=1)],
     "D041": [cond("occupation_count", n=3)],
     "D052": [cond("occupation_count", n=1)],
+    "D079": [cond("round_in", values=list(range(1, 9)))],
     "E001": [cond("fences_built_at_least", n=15)],
     "E004": [cond("grain_field_count", n=1)],
     "E016": [cond("all_animal_types")],
@@ -1700,11 +1710,13 @@ CARDS = {
     },
     "C072": {
         "post": "played_area",
+        # Keep generated status aligned with the implemented Rust definition.
+        "implementation_status": "tested",
         "effects": [
             effect("on_play", [special("run_field_phase", only_owner=True)], order=0),
             effect("on_play", [action("major_or_minor_improvement")], order=1),
         ],
-        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action.",
+        "notes": "On play: immediately run the field phase of a harvest for your own farm, then gain a Major or Minor Improvement action. The immediate field phase is the phase itself (harvest-field card effects, crop yields, field stones and card fields; never feeding/breeding or harvest plan steps); improvement candidates are computed after the yields, a decline is refused while a candidate exists, and no candidate resolves without pausing (engine scope contract, Issue #2199).",
         "tests": [
             case("C072-normal", {"sown_grain": 2}, {"play": "C072"},
                  {"grain_delta": 2, "field_phase_run": True,
@@ -2902,6 +2914,7 @@ CARDS = {
         ],
     },
     "E028": {
+        "implementation_status": "in_progress",
         "post": "played_area",
         "effects": [
             effect("on_play",
@@ -2911,7 +2924,7 @@ CARDS = {
                    optional=True, freq="every_round", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Mark the round 3 rounds ahead; at its start play 1 occupation without paying the cost.",
+        "notes": "Reserve exactly the round current_round+3; at its start the owner may play 1 occupation without the Lessons action surcharge. The occupation's own printed cost and prerequisites still apply. Engine reservation delivery is supported; Web/CPU decision presentation remains outside this card-definition change.",
         "tests": [
             case("E028-normal", {"round": 4}, {"play": "E028"},
                  {"marked_round": 7}),
@@ -3302,6 +3315,7 @@ CARDS = {
     },
     "D079": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
             effect("round_end",
                    [gain("stone", per(count("vegetable_field"), 1)),
@@ -3551,11 +3565,12 @@ CARDS = {
                    cond=[cond("room_count", n=4)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "With 4 rooms the house holds 5 people.",
+        "notes": "Requires 2 major improvements. Four physical rooms can hold five people.",
         "tests": [
-            case("C010-normal", {"rooms": 4}, {"play": "C010"}, {"housing_capacity": 5}),
-            case("C010-not-triggered", {"rooms": 3}, {"play": "C010"},
-                 {"housing_capacity": 4}),
+            case("C010-normal", {"rooms": 4, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 5}),
+            case("C010-not-triggered", {"rooms": 3, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 3}),
         ],
     },
     "C011": {
@@ -4303,7 +4318,8 @@ CARDS = {
                    cond=[cond("person_returned_from_fishing")],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space.",
+        "notes": "Returning-home phase: 2 points per newborn returned from the Fishing space. Implemented as CardEffect::ReturningHomeGainPointsPerNewbornFromSpace in src/cards/band_a.rs on the placement.newborn@1 attribution; contract tests in tests/a035_swimming_class.rs.",
+        "implementation_status": "tested",
         "tests": [
             case("A035-normal", {"newborns_on_fishing": 2}, {"run_round": True},
                  {"points_delta": 4}),
@@ -4636,17 +4652,36 @@ CARDS = {
     },
     "A053": {
         "post": "played_area",
+        "implementation_status": "tested",
         "effects": [
-            effect("round_end", [gain("food", 2)],
+            effect("returning_home_phase", [gain("food", 2)],
                    cond=[cond("resources_gained_in_work_phase_at_least", n=7)],
                    freq="every_round", dur="permanent"),
         ],
-        "notes": "Returning-home phase: 2 food if at least 7 building resources were gained in the work phase.",
+        "notes": "Each returning-home phase before harvest: 2 food if at least 7 building resources were gained during that round's work phase, spent or not.",
         "tests": [
             case("A053-normal", {"resources_gained": 7}, {"run_round": True},
                  {"food_delta": 2}),
             case("A053-boundary", {"resources_gained": 6}, {"run_round": True},
                  {"food_delta": 0}),
+            case("A053-eight", {"resources_gained": 8}, {"run_round": True},
+                 {"food_delta": 2}),
+            case("A053-spent-in-same-action",
+                 {"resources_gained": 7, "resources_spent": 1},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-resource-market",
+                 {"resources_gained": 7, "via": "resource_market"},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-card-gain",
+                 {"resources_gained": 7, "via": "card_effect"},
+                 {"run_round": True}, {"food_delta": 2}),
+            case("A053-feed-same-harvest",
+                 {"round": 4, "resources_gained": 7, "food": 2},
+                 {"final_worker": True, "run_harvest": True},
+                 {"preview_food": 4, "food_after_feeding": 0, "begging_cards": 0}),
+            case("A053-old-save", {"resources_gained": 7},
+                 {"load_save_and_finish_round": True}, {"food_delta": 2},
+                 scope="saved_replay"),
         ],
     },
     "A058": {
@@ -6210,7 +6245,11 @@ CARDS = {
                    cond=[cond("round_space_has_marker", kind="field_tile")],
                    freq="every_round", dur="permanent", order=1),
         ],
-        "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start.",
+        "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start. "
+                 "Prerequisites 職業2 and ストックに建設資材1 come from the ledger prerequisite column and "
+                 "agricola.cloudfree.jp ?p=3239 (the same page the bga references cite); 建設資材 follows the "
+                 "D022 労働許可証 reading (wood/clay/reed/stone combined count). Implemented 2026-12 in "
+                 "src/cards/per_card/b018.rs; implementation_status stays in lockstep with the base ledger row.",
         "tests": [
             case("B018-normal", {"round": 3, "building_resources": 2}, {"play": "B018"},
                  {"marked_round": 5}),

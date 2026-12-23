@@ -18,6 +18,14 @@ mod verified_band_e_tests {
 
         assert_eq!(player.supply.wood, 2);
         assert_eq!(player.supply.stone, 2);
+
+        // The penalty includes the goods granted by E124 itself if left
+        // unspent: 2 wood + 2 stone in the stock score -4 (PR #754 regression).
+        player.played_cards.push("E124".into());
+        assert_eq!(
+            end_game_bonus_for_definitions(&set.definitions, &player),
+            -4
+        );
     }
 
     #[test]
@@ -352,6 +360,122 @@ mod verified_band_e_tests {
             preset.definition("E061").is_none(),
             "E061 must stay out of the A/B two-player preset"
         );
+    }
+
+    #[test]
+    fn e112_grain_thief_is_registered_occupation_no_cost() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E112").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(card.post_play, PostPlayDestination::PlayedArea));
+    }
+
+    #[test]
+    fn e112_leave_crop_yields_without_removing_the_stack() {
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Tile};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: verified_band_e_cards(),
+        });
+        game.public.round = 4;
+        let field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let p = &mut game.public.players[0];
+        p.farm[2].tile = field;
+        p.farm[3].tile = field;
+        let before = p.supply.grain;
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        game.public.players[0].played_cards.push("E112".into());
+        plans[0].e112_leave_crop_fields.push(2);
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        plans[0].e112_leave_crop_fields.pop();
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before + 2);
+        assert_eq!(p.farm[2].tile, field);
+        assert_ne!(p.farm[3].tile, field);
+    }
+
+    /// E112 replaces the retained field's harvest entirely: the field's grain
+    /// token stays AND the 1 grain comes from the general supply, so nothing
+    /// is harvested from that tile and D126 畑の耕作者 (Field Cultivator) —
+    /// which takes its top stack good "each time the owner harvests from a
+    /// field tile" — must not fire for the retained field. The non-retained
+    /// grain field still harvests normally and takes exactly one stack good.
+    #[test]
+    fn e112_retained_field_does_not_trigger_d126_field_cultivator() {
+        use crate::card_stack::{get_stack, CardStack, CardStackKey, CardStackToken};
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Good, Tile};
+
+        // Band E set plus D126 so the per-harvest field hook is armed.
+        let mut definitions = verified_band_e_cards();
+        definitions.extend(
+            verified_band_d_cards()
+                .into_iter()
+                .filter(|card| card.id == "D126"),
+        );
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.public.round = 4;
+        let retained_field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let (before_grain, before_wood, before_clay) = {
+            let p = &mut game.public.players[0];
+            p.farm[2].tile = retained_field;
+            p.farm[3].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+            p.played_cards.push("E112".into());
+            p.played_cards.push("D126".into());
+            // Seed D126's LIFO stack exactly as its on-play CardStackLoad
+            // does. TWO tokens make the trigger site observable: taking once
+            // (only the harvested field 3) leaves the bottom wood; taking
+            // twice (the old buggy order popped at the retained field too)
+            // would empty the stack.
+            let _previous = game.public.card_stacks.insert(
+                CardStackKey {
+                    player: 0,
+                    card_id: "D126".to_owned(),
+                },
+                CardStack::new_stack(vec![
+                    CardStackToken::Good(Good::Wood),
+                    CardStackToken::Good(Good::Clay),
+                ]),
+            );
+            (p.supply.grain, p.supply.wood, p.supply.clay)
+        };
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        // Field 2 keeps its planted grain and yields its supply grain; field 3
+        // harvests its own 1 grain.
+        assert_eq!(p.farm[2].tile, retained_field);
+        assert_eq!(p.supply.grain, before_grain + 2);
+        // D126 took its top good exactly ONCE — for the harvested field 3
+        // (clay), never for the E112-retained field 2, from which nothing
+        // was harvested. The bottom wood stays on the card.
+        assert_eq!(p.supply.clay, before_clay + 1);
+        assert_eq!(p.supply.wood, before_wood);
+        let stack = get_stack(&game.public.card_stacks, 0, "D126")
+            .expect("one take must keep the stack registered");
+        assert_eq!(stack.len(), 1);
+        assert_eq!(stack.peek().unwrap(), &CardStackToken::Good(Good::Wood));
     }
 
     #[test]
@@ -3462,6 +3586,172 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e115_granted_bake_after_real_harvest_triggers_a063_once() {
+        use crate::engine::{Action, BakeAllocation, Detail};
+        use crate::model::{Improvement, RoundCard};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let cards = card_set_for_game(4, true);
+        let featured = ["A063", "E115"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards.definitions.iter().filter(|definition| {
+                definition.kind == kind && !featured.contains(&definition.id.as_str())
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    pool.by_ref()
+                        .take(if seat == 0 { 6 } else { 7 })
+                        .map(|definition| definition.id.clone()),
+                );
+            }
+        }
+        let mut game = (1..=64)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .expect("legal four-player deal");
+                (game.public.revealed.contains(&RoundCard::MajorImprovement)
+                    || game
+                        .hidden_round_deck
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .any(|card| *card == RoundCard::MajorImprovement))
+                .then_some(game)
+            })
+            .expect("Major Improvement is available by round 4");
+        let safe = [
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::GrainSeeds,
+        ];
+        for round in 1..=4 {
+            let owner_plays = match round {
+                1 => [
+                    (Space::Forest, Detail::None),
+                    (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "E115".into(),
+                        },
+                    ),
+                ],
+                2 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (Space::ClayPit, Detail::None),
+                ],
+                3 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "A063".into(),
+                        },
+                    ),
+                ],
+                _ => [
+                    (
+                        Space::MajorImprovement,
+                        Detail::Buy {
+                            improvement: Improvement::Fireplace2,
+                            instant_bake: 0,
+                        },
+                    ),
+                    (Space::Fishing, Detail::None),
+                ],
+            };
+            for (space, detail) in owner_plays.iter().cloned() {
+                assert_eq!(game.public.active_player, 0);
+                assert!(game.legal_spaces().contains(&space));
+                game.apply(Action { space, detail })
+                    .expect("legal owner work");
+                for seat in 1..=3 {
+                    assert_eq!(game.public.active_player, seat);
+                    let space = safe
+                        .iter()
+                        .copied()
+                        .find(|space| {
+                            !owner_plays.iter().any(|(reserved, _)| reserved == space)
+                                && game.legal_spaces().contains(space)
+                        })
+                        .expect("legal ordinary opponent space");
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A063"));
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(p)
+            if matches!(p.kind, PendingKind::GrantedAction {
+                action: crate::turn_flow_ops::GrantedActionKind::BakeBread, ..
+            }) && p.player == 0));
+        let food = game.public.players[0].supply.food;
+        let grain = game.public.players[0].supply.grain;
+        for detail in [
+            None,
+            Some(Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            }),
+            Some(Detail::SowDetailed {
+                plantings: vec![],
+                baking: vec![BakeAllocation {
+                    improvement: Improvement::Fireplace2,
+                    grain: 1,
+                }],
+            }),
+        ] {
+            let accepted = detail.is_some();
+            let mut branch = game.clone();
+            assert_eq!(
+                branch
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction { detail })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let player = &branch.public.players[0];
+            assert_eq!(player.supply.food, food + if accepted { 5 } else { 0 });
+            assert_eq!(player.supply.grain, grain - u32::from(accepted));
+            let replay = Game::replay_with_setup_and_start_player(
+                branch.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &branch.log.events,
+            )
+            .expect("legal work + granted action independently replay");
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
     fn e115_vegetable_seeds_grants_optional_sow() {
         use crate::engine::{Action, Detail, Plant};
         use crate::model::RoundCard;
@@ -3892,6 +4182,510 @@ mod verified_band_e_tests {
                 crop: crate::card_field::CardFieldCrop::Grain,
                 remaining: 2,
             })
+        );
+    }
+
+    // E015 釘入れかご (Nail Basket) — Issue #2263. The contract cases
+    // `data/bga-card-tests/E015.json` (`E015-normal` / `E015-declined`)
+    // are mirrored through the real dispatcher: the offer opens only for
+    // the owner's own wood-space use while the printed cost is payable,
+    // and the accepted body pays 1 stone onto the used space plus the
+    // granted Build Fences action, all through `Game::apply`-level play.
+    use crate::engine::{Action, Detail};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    /// A 2-player full-catalog game where seat 0 has paid for and played
+    /// E015 at the Meeting Place, and it is seat 0's turn again (the
+    /// E115-fixture pattern).
+    fn e015_game() -> Game {
+        let cards = card_set_for_game(2, true);
+        assert!(cards.definition("E015").is_some());
+        let mut occupations: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation)
+            .map(|card| card.id.clone())
+            .collect();
+        occupations.sort();
+        occupations.dedup();
+        let mut minors: Vec<String> = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "E015")
+            .map(|card| card.id.clone())
+            .collect();
+        minors.sort();
+        minors.dedup();
+        // `from_hands` (the M11 draft-to-game bridge) requires every seat to
+        // hold exactly seven occupations and seven minor improvements; E015
+        // itself is one of seat 0's seven minors, not an occupation.
+        assert!(occupations.len() >= 14 && minors.len() >= 13);
+        let mut seat0_hand = vec!["E015".to_string()];
+        seat0_hand.extend(occupations.iter().take(7).cloned());
+        seat0_hand.extend(minors.iter().take(6).cloned());
+        let mut seat1_hand: Vec<String> = occupations.iter().skip(7).take(7).cloned().collect();
+        seat1_hand.extend(minors.iter().skip(6).take(7).cloned());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 2263,
+                additional_action_space_enabled: false,
+            },
+            cards,
+            vec![seat0_hand, seat1_hand],
+            0,
+        )
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 must start");
+        // E015 costs 1 reed (data/bga-card-specs/E015.json).
+        game.public.players[0].supply.reed = 1;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "E015".to_string(),
+            },
+        })
+        .expect("E015 must be playable at the Meeting Place");
+        assert!(
+            game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "E015"),
+            "E015 entered the played area"
+        );
+        assert!(!game.has_pending(), "playing E015 raises no decision");
+        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
+        // Seat 1 takes an inert action so seat 0 becomes the actor again.
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 0, "seat 0 acts again");
+        game
+    }
+
+    /// Definition shape + pool placement (experimental only, eligibility
+    /// stays unknown so the review gate keeps E015 out of official pools).
+    #[test]
+    fn e015_definition_is_minor_with_nail_basket_effect_in_experimental_pool() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E015")
+            .expect("E015 is registered in the band-E catalog");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces }]
+                if spaces == &vec![Space::Forest, Space::Copse, Space::Grove]
+        ));
+
+        // Band-E cards join the experimental pool only: reachable through
+        // the full catalog, absent from the A/B two-player preset.
+        let experimental = card_set_for_game(2, true);
+        assert!(experimental.definition("E015").is_some());
+        let preset = verified_basic_card_set(2).unwrap();
+        assert!(preset.definition("E015").is_none());
+    }
+
+    /// Contract `E015-normal` (data/bga-card-tests/E015.json): the owner's
+    /// own Forest use opens the accept/decline decision; accepting pays
+    /// exactly 1 stone onto that space (`stone_delta -1`,
+    /// `space_stone_after 1`) and takes the granted Build Fences action
+    /// (`fences_action_taken true`).
+    #[test]
+    fn e015_normal_play_pays_stone_onto_space_and_builds_fences() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 2;
+        game.public.players[0].supply.wood = 4;
+        let stone_before = game.public.players[0].supply.stone;
+        let wood_before = game.public.players[0].supply.wood;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E015 must pause with the nail-basket offer"),
+        };
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending.kind,
+            PendingKind::AfterWorkerPlaceStoneBuildFences {
+                source_card: "E015".to_string(),
+                trigger_space: Space::Forest,
+            }
+        );
+        // The Forest wood is collected before the offer; the stone stays in
+        // supply until the owner accepts (the printed cost is paid on
+        // acceptance, not on the offer).
+        let wood_after_collect = game.public.players[0].supply.wood;
+        assert!(
+            wood_after_collect >= wood_before,
+            "the space use collects its wood before the decision opens"
+        );
+        assert_eq!(game.public.players[0].supply.stone, stone_before);
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: Some(Detail::Fence {
+                    pastures: vec![vec![4]],
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+
+        let owner = &game.public.players[0];
+        assert_eq!(
+            owner.supply.stone,
+            stone_before - 1,
+            "exactly 1 stone is paid"
+        );
+        assert_eq!(
+            owner.supply.wood,
+            wood_after_collect - 4,
+            "the granted Build Fences action pays its 4 wood"
+        );
+        assert!(
+            matches!(owner.farm[4].tile, Tile::Pasture { .. }),
+            "the granted Build Fences action built cell 4"
+        );
+        assert_eq!(
+            game.public.space_extra_goods[&Space::Forest],
+            std::collections::BTreeMap::from([(Good::Stone, 1)]),
+            "the paid stone waits on the used space for the next visitor"
+        );
+        assert!(!game.has_pending(), "the action completed after resolution");
+    }
+
+    /// Contract `E015-declined`: declining the printed "may" changes
+    /// nothing — no stone leaves the supply, no space is fenced, no stone
+    /// waits on the space.
+    #[test]
+    fn e015_declined_changes_nothing() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("E015 must pause with the nail-basket offer"),
+        };
+        assert_eq!(pending.player, 0, "the offer goes to the E015 owner");
+        let stone_at_pause = game.public.players[0].supply.stone;
+        let wood_at_pause = game.public.players[0].supply.wood;
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: None,
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.stone, stone_at_pause, "no stone was paid");
+        assert_eq!(owner.supply.wood, wood_at_pause, "no fence was paid for");
+        assert!(
+            matches!(owner.farm[4].tile, Tile::Empty),
+            "no pasture was built"
+        );
+        assert!(
+            !game.public.space_extra_goods.contains_key(&Space::Forest),
+            "no stone waits on the space"
+        );
+    }
+
+    /// The offer is gated: without the printed 1-stone cost there is no
+    /// decision at all (the interactive dispatch completes untouched).
+    #[test]
+    fn e015_not_offered_without_stone() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 0;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(
+            matches!(transition, Transition::Completed),
+            "an unpayable printed cost must not open a decision"
+        );
+        assert!(!game.has_pending());
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
+    }
+
+    /// One-shot headless `apply` never stalls on the optional decision and
+    /// never pays without a choice (E115/B016 precedent): the effect
+    /// resolves without opening a pending at all.
+    #[test]
+    fn e015_headless_apply_never_stalls_or_spends() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("headless play must never stall on E015");
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].supply.stone, 1,
+            "headless play never spends the stone without a decision"
+        );
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
+    }
+
+    /// Another seat's wood-space use never opens the owner's nail basket:
+    /// the after-worker scan only offers the effect for the actor's own
+    /// use (`ctx.actor == ctx.card_owner`).
+    #[test]
+    fn e015_other_seats_wood_use_does_not_trigger() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+        // Seat 0 moves aside so seat 1 becomes the actor. DayLaborer was
+        // already taken by seat 1 inside the fixture, so seat 0 uses the
+        // other inert round-1 space (Grain Seeds) instead.
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap();
+        assert_eq!(game.public.active_player, 1);
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(
+            matches!(transition, Transition::Completed),
+            "another seat's Forest use must not open E015's decision"
+        );
+        assert!(!game.has_pending());
+        assert_eq!(
+            game.public.players[0].supply.stone, 1,
+            "the owner's stone is untouched"
+        );
+        assert!(game.public.space_extra_goods.is_empty());
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Empty));
+    }
+
+    /// A save taken mid-pause keeps the decision and its state hash, and
+    /// the reloaded game accepts the Build Fences detail cleanly.
+    #[test]
+    fn e015_paused_decision_survives_save_load() {
+        let mut game = e015_game();
+        game.public.players[0].supply.stone = 1;
+        game.public.players[0].supply.wood = 4;
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+
+        let saved = serde_json::to_string(&game).unwrap();
+        let mut reloaded: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(reloaded.state_hash(), game.state_hash());
+
+        let done = reloaded
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceStoneBuildFences {
+                detail: Some(Detail::Fence {
+                    pastures: vec![vec![4]],
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        assert_eq!(reloaded.public.players[0].supply.stone, 0);
+        assert!(matches!(
+            reloaded.public.players[0].farm[4].tile,
+            Tile::Pasture { .. }
+        ));
+    }
+}
+
+#[cfg(test)]
+mod e166_roastmaster_tests {
+    use crate::cards::card_set_for_game;
+    use crate::model::{Animal, Config, Game, Good, Space};
+
+    fn e166_game() -> Game {
+        let set = card_set_for_game(4, true);
+        assert!(set.definition("E166").is_some());
+        let config = Config {
+            players: 4,
+            seed: 0xE166,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("valid E166 game");
+        game.public.players[0].played_cards.push("E166".into());
+        game
+    }
+
+    fn take_worker_action(game: &mut Game, space: Space) {
+        game.apply_with_plans(
+            crate::engine::Action {
+                space,
+                detail: crate::engine::Detail::None,
+            },
+            None,
+            None,
+            &crate::harvest::SimpleHarvestDetails,
+        )
+        .unwrap_or_else(|error| panic!("worker action on {space:?} failed: {error}"));
+    }
+
+    fn cattle_pet_plan() -> serde_json::Value {
+        serde_json::to_value(crate::engine::AnimalPlan {
+            animal: Animal::Cattle,
+            to_pastures: vec![],
+            to_stables: vec![],
+            pet: true,
+            cook: 0,
+            discard: 0,
+            to_cards: vec![],
+        })
+        .expect("AnimalPlan serializes")
+    }
+
+    #[test]
+    fn e166_is_in_the_normal_four_player_experimental_card_pool() {
+        assert!(card_set_for_game(2, true).definition("E166").is_none());
+        assert!(card_set_for_game(3, true).definition("E166").is_none());
+        assert!(card_set_for_game(4, true).definition("E166").is_some());
+        let definition = crate::cards::verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E166")
+            .expect("E166 has a standard card definition");
+        assert_eq!(definition.kind, crate::cards::CardKind::Occupation);
+        assert!(definition.cost.is_empty());
+        assert_eq!(definition.points, 0);
+        assert_eq!(
+            definition.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(definition.effects.len(), 3);
+        assert!(definition.effects.iter().any(|effect| matches!(
+            effect,
+            crate::cards::CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::MinimumPlayers(4)
+            }
+        )));
+    }
+
+    #[test]
+    fn e166_normal_fishing_action_offers_owner_choice_and_applies_food_transfer() {
+        let mut game = e166_game();
+        game.public.accumulations.insert(Space::Fishing, 2);
+        game.public.accumulations.insert(Space::TravelingPlayers, 3);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+
+        take_worker_action(&mut game, Space::Fishing);
+
+        let pending = game
+            .pending
+            .as_ref()
+            .expect("E166 offers its optional exchange");
+        assert_eq!(pending.player, 0);
+        assert_eq!(
+            pending
+                .context
+                .get("type")
+                .and_then(serde_json::Value::as_str),
+            Some("e166_roastmaster")
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&3),
+            "the destination does not change before the answer"
+        );
+        let food_at_offer = game.public.players[0].supply.get(Good::Food);
+
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": true, "plan": cattle_pet_plan()}),
+        })
+        .expect("accepting E166 resolves the worker action");
+
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_at_offer - 1,
+            "one of the normally collected food is transferred"
+        );
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&4),
+            "the transferred food lands on the paired accumulation"
+        );
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Cattle),
+            cattle_before + 1
+        );
+        assert!(food_at_offer > food_before);
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn e166_decline_keeps_all_food_and_does_not_change_the_other_accumulation() {
+        let mut game = e166_game();
+        game.public.accumulations.insert(Space::TravelingPlayers, 2);
+        game.public.accumulations.insert(Space::Fishing, 5);
+
+        take_worker_action(&mut game, Space::TravelingPlayers);
+
+        let food_at_offer = game.public.players[0].supply.get(Good::Food);
+        let cattle_before = game.public.players[0].animal_count(Animal::Cattle);
+        assert!(
+            game.pending.is_some(),
+            "Traveling Players uses the same E166 path"
+        );
+        game.resolve_pending_and_resume(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"confirmed": false}),
+        })
+        .expect("declining E166 resolves the worker action");
+
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food_at_offer);
+        assert_eq!(game.public.accumulations.get(&Space::Fishing), Some(&5));
+        assert_eq!(
+            game.public.players[0].animal_count(Animal::Cattle),
+            cattle_before
+        );
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn e166_does_not_offer_when_the_used_space_was_empty_before_collection() {
+        let mut game = e166_game();
+        game.public.accumulations.remove(&Space::Fishing);
+        game.public.accumulations.insert(Space::TravelingPlayers, 1);
+
+        take_worker_action(&mut game, Space::Fishing);
+
+        assert!(game.pending.is_none());
+        assert_eq!(
+            game.public.accumulations.get(&Space::TravelingPlayers),
+            Some(&1)
         );
     }
 }

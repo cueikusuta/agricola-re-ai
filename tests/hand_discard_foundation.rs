@@ -1,4 +1,5 @@
-//! Private discard storage and sampled worlds; no game action grants a discard yet.
+//! Private discard storage and sampled worlds. The card effects that discard
+//! have their own tests (`tests/b146_illusionist.rs`).
 use agricola_re_ai::card_zones::{
     discard_from_hand, move_card, CardMoveCtx, CardZone, CardZoneError,
 };
@@ -54,8 +55,8 @@ fn discard(game: &mut Game, player: usize, indices: &[usize]) -> Vec<String> {
 #[test]
 fn discard_has_exactly_one_location_and_an_ordered_private_snapshot() {
     let mut game = game();
-    // Exercise the same rule primitive a future card effect will use, not a
-    // standalone Game action or a fictitious replay event.
+    // Exercise the same rule primitive card effects use, not a standalone
+    // Game action or a fictitious replay event.
     let ids = discard(&mut game, 1, &[1, 0]);
     assert_eq!(game.cards.discarded_for(1), ids);
     assert_eq!(game.public.players[1].hand_size, 12);
