@@ -41,8 +41,8 @@ mod round;
 pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
-pub(crate) use counters::apply_room_build_counter;
 use counters::*;
+pub(crate) use counters::{apply_room_build_counter, consume_b019_field_tile};
 mod action_handlers;
 mod animal_bonuses;
 #[cfg(test)]
