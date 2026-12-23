@@ -15,7 +15,7 @@
 
 use crate::cards::{card_set_for_game, CardKind};
 use crate::engine::{Action, Detail, PurchaseMode};
-use crate::model::{Config, Game, Good, Improvement, Space, Tile};
+use crate::model::{Config, Game, Improvement, Space, Tile};
 
 /// A 3-player game whose seat-0 hand starts with D127 (the real deal shape:
 /// 7 occupations + 7 minors per seat).
@@ -217,6 +217,7 @@ fn d127_instant_bake_gains_before_bake_grain_first() {
     game.public.space_occupant_owner.insert(Space::Forest, 0);
     game.public.players[0].supply.clay = 3;
     game.public.players[0].supply.stone = 1;
+    let food_before = game.public.players[0].supply.food;
     game.apply(Action {
         space: Space::HardworkingMan,
         detail: Detail::HardworkingMan {
@@ -233,7 +234,8 @@ fn d127_instant_bake_gains_before_bake_grain_first() {
     assert_eq!(p0.supply.clay, 0);
     assert_eq!(p0.supply.stone, 0);
     assert_eq!(
-        p0.supply.food, 7,
+        p0.supply.food,
+        food_before + 7,
         "+2 Day Laborer and 1 grain x 5 from the ClayOven"
     );
 }
