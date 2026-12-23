@@ -5,6 +5,7 @@ use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
 pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
+use crate::turn_flow_windows::TurnFlowState;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -1445,6 +1446,8 @@ pub struct RngStreams {
 pub struct Game {
     pub config: Config,
     pub public: PublicState,
+    #[serde(default, skip_serializing_if = "TurnFlowState::is_empty")]
+    pub turn_flow: TurnFlowState,
     /// Private: never expose these to policies.
     pub hidden_round_deck: Vec<RoundCard>,
     pub rng: RngStreams,
@@ -1766,6 +1769,7 @@ impl Game {
             config,
             public,
             hidden_round_deck: deck,
+            turn_flow: TurnFlowState::default(),
             rng,
             delayed_well: BTreeMap::new(),
             card_set,
@@ -1849,7 +1853,16 @@ impl Game {
             &self.cards,
         ))
         .expect("state serialization");
-        format!("{:x}", Sha256::digest(&data))
+        // Replay compares state_hash at event boundaries. Every integrity_hash
+        // tuple starts with it, so saves cover the same windows exactly once.
+        // Empty windows add no bytes to the original v5 input.
+        let mut hash = Sha256::new();
+        hash.update(data);
+        if !self.turn_flow.is_empty() {
+            hash.update(b"\0turn_flow\0");
+            hash.update(self.turn_flow.canonical_digest_json().expect("turn flow"));
+        }
+        format!("{:x}", hash.finalize())
     }
 
     /// Full integrity hash covering the whole `Game`, including the Step 3
