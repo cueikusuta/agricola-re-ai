@@ -523,6 +523,43 @@ impl Player {
             });
     }
 
+    // A stable may be built by the placement itself or by an A015 answer
+    // inside its continuation. Both paths compare with the same pre-placement
+    // ledger, so resuming a scan cannot grant a second copy for that move.
+    pub(crate) fn award_stable_build_round_good(
+        &mut self,
+        before: &Player,
+        round: u8,
+        card_id: &str,
+        payload: RoundSpacePayload,
+        rounds: u8,
+    ) {
+        if !before.played_cards.iter().any(|id| id == card_id)
+            || self.occupied_stables() <= before.occupied_stables()
+        {
+            return;
+        }
+        let copies = |player: &Player, target: u8| {
+            player
+                .round_space_deliveries
+                .get(&target)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    entry.card_id == card_id && entry.payload == payload && entry.action.is_none()
+                })
+                .count()
+        };
+        for offset in 1..=rounds {
+            let Some(target) = round.checked_add(offset).filter(|&target| target <= 14) else {
+                break;
+            };
+            if copies(self, target) == copies(before, target) {
+                self.schedule_round_space_delivery(target, card_id, payload);
+            }
+        }
+    }
+
     /// Reserve material belonging to the player. Unlike ordinary scheduled
     /// grants, goods are removed from stock at placement time. The round must
     /// still be in the future, and a stable must exist in the owner's supply.
