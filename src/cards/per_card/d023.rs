@@ -185,7 +185,7 @@ mod tests {
         Detail::MarketChoice(Good::Vegetable)
     }
 
-    fn animal_detail(animal: Animal, plan: impl FnOnce(&mut AnimalPlan)) -> Detail {
+    fn animal_detail(animal: Animal, configure: impl FnOnce(&mut AnimalPlan)) -> Detail {
         let mut plan = AnimalPlan {
             animal,
             to_pastures: vec![],
@@ -195,7 +195,7 @@ mod tests {
             discard: 0,
             to_cards: vec![],
         };
-        plan(&mut plan);
+        configure(&mut plan);
         Detail::Animals(plan)
     }
 
@@ -250,12 +250,12 @@ mod tests {
 
     #[test]
     fn d023_is_collected_exactly_once_by_the_per_card_registry() {
-        let collected: Vec<&CardDefinition> = all_per_card_definitions()
-            .iter()
+        let collected: Vec<CardDefinition> = all_per_card_definitions()
+            .into_iter()
             .filter(|card| card.id == CARD)
             .collect();
         assert_eq!(collected.len(), 1);
-        assert_eq!(collected[0], &card_definition());
+        assert_eq!(collected[0], card_definition());
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
         assert!(verified_basic_card_set(2)
             .expect("two-player preset")

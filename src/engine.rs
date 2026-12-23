@@ -489,13 +489,9 @@ impl Game {
 
     fn can_use_pioneering_spirit(&self, player: usize) -> bool {
         self.card_set.enabled()
-            && self
-                .public
-                .players
-                .get(player)
-                .is_some_and(|p| {
-                    crate::d023_pioneering_spirit_ops::usable_by_owner(p, self.public.round)
-                })
+            && self.public.players.get(player).is_some_and(|p| {
+                crate::d023_pioneering_spirit_ops::usable_by_owner(p, self.public.round)
+            })
             && !self.public.used.contains(&Space::PioneeringSpirit)
     }
 

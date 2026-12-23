@@ -16,8 +16,9 @@
 //! use limit, one worker per round), exposed through
 //! [`crate::model::Space::PioneeringSpirit`].
 
+use crate::cards::CardSet;
 use crate::engine::{AnimalPlan, ConstructionPayment, Detail, PurchaseMode, RenovationTarget};
-use crate::model::{Animal, CardSet, Good, Player};
+use crate::model::{Animal, Good, Player};
 
 /// External card identifier of the personal action space.
 pub const CARD_ID: &str = "D023";
@@ -133,9 +134,7 @@ pub fn resolve_effect(
             }
             match detail {
                 Detail::MarketChoice(Good::Vegetable) => Ok(PioneeringSpiritEffect::Vegetable),
-                Detail::Animals(plan)
-                    if matches!(plan.animal, Animal::Boar | Animal::Cattle) =>
-                {
+                Detail::Animals(plan) if matches!(plan.animal, Animal::Boar | Animal::Cattle) => {
                     Ok(PioneeringSpiritEffect::Animal(plan.clone()))
                 }
                 _ => Err("D023 rounds 6-8 require vegetable, boar, or cattle".into()),
@@ -255,7 +254,7 @@ mod tests {
         };
         assert_eq!(
             resolve_effect(7, &Detail::Animals(boar_plan.clone()), None),
-            Ok(PioneeringSpiritEffect::Animal(boar_plan))
+            Ok(PioneeringSpiritEffect::Animal(boar_plan.clone()))
         );
         assert!(resolve_effect(5, &Detail::Animals(boar_plan), None).is_err());
         assert!(resolve_effect(6, &Detail::MarketChoice(Good::Grain), None).is_err());
