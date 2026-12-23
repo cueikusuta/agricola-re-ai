@@ -1080,12 +1080,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
-        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
-        // and plow one field for each when those rounds start. Source:
+        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9);
+        // when each of those rounds starts the owner chooses a legal farm
+        // cell to plow for free or declines, and that round's reservation is
+        // consumed exactly once either way. Source:
         // agricola.cloudfree.jp ?p=3237 (referenced by
         // data/bga-card-specs/B020.json): 「現在のラウンドに7、8、9を足す。
         // それらのラウンドスペースに畑1ずつ置く。各ラウンドのはじめにその畑を
-        // 耕せる。」 The planning document's card table (wood 1 /
+        // 耕せる。」 The spec records the round-start half as `optional: true`
+        // / `decision_owner: owner`, so each tile carries the same free
+        // `RoundSpaceAction::Plow` reservation as A019 手押し鋤 (Issue #2610).
+        // The planning document's card table (wood 1 /
         // rounds=remaining) disagrees with the spec JSON; the spec JSON is the
         // source of truth (recorded human decision, 2026-11-30).
         CardDefinition {
@@ -1097,7 +1102,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
@@ -1393,6 +1398,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 good: Good::Stone,
                 amount: 2,
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "B155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment {
+                    rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule::b155_art_teacher(),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;

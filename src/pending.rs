@@ -1117,11 +1117,12 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
-        // A019 手押し鋤: the free round-start plow offer keeps the engine's
-        // deterministic auto-placement on the one-shot headless path.
-        // `queue_due_round_space` freezes the first legal cell into the
-        // decision context (`a019_default_cell`), so the default accepts the
-        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // A019 手押し鋤 / B020 鎖状農具: the free round-start plow offer keeps
+        // the engine's deterministic auto-placement on the one-shot headless
+        // path. `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`, a name both cards share so
+        // saved A019 decisions stay valid), so the default accepts the free
+        // offer exactly where the former action-less delivery plowed.
         // Without the stored cell (no legal cell at queue time) the decision
         // falls through to the shared decline default below; the reservation
         // is consumed once either way. Interactive callers never reach this
@@ -1133,14 +1134,9 @@ impl PendingDecision {
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|cell| usize::try_from(cell).ok());
             if let Some(cell) = cell {
-                let entry = entries.iter().position(|entry| {
-                    entry.card_id == "A019"
-                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
-                        && matches!(
-                            entry.action,
-                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
-                        )
-                });
+                let entry = entries
+                    .iter()
+                    .position(crate::round_boundary::is_free_plow_reservation);
                 if let Some(entry) = entry {
                     return Some(PendingResolution::RoundSpace {
                         entry,
@@ -1374,7 +1370,13 @@ impl PendingKind {
                         | "A056"
                         | "A034"
                         | "C082"
-                        | "A138",
+                        | "A138"
+                        | "B028"
+                        | "C036"
+                        | "C093"
+                        | "C102"
+                        | "C114"
+                        | "C130",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))

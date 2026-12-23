@@ -200,7 +200,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
     })
 }
-fn small_pasture(p: &Player) -> Option<Vec<usize>> {
+pub(crate) fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {

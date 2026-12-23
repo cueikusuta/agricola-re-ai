@@ -1087,6 +1087,9 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            animal_accumulations_mut: None,
+                            space_extra_goods: None,
+                            player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -1257,6 +1260,9 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -1388,6 +1394,9 @@ impl Game {
                         previous_accumulations: placement.map(|p| &p.accumulations),
                         previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
                         worker_ordinal: placement.map_or(0, |p| p.ordinal),
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -1833,6 +1842,9 @@ impl Game {
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: self.config.players,
         };
 
         let previous_family = ctx.player.family;
@@ -2777,14 +2789,22 @@ impl Game {
                             if payload.get("action").and_then(|v| v.as_str())
                                 == Some("optional_pay_good_gain_animal")
                     );
-                    crate::card_events::apply_after_worker_optional_decision(
+                    let player_count = self.public.players.len();
+                    crate::card_events::apply_after_worker_optional_decision_with_board(
                         pending,
                         &mut self.public.players[beneficiary],
                         &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         Some(&mut self.public.accumulations),
+                        Some(&mut self.public.animal_accumulations),
+                        Some(&mut self.public.space_extra_goods),
+                        Some(&mut self.cards),
+                        Some(&self.card_set),
+                        Some(&mut self.immediate_extra_worker_player),
+                        player_count,
                         self.public.round,
                         confirmed,
+                        payload,
                     )?;
                     if pay_gain_animal && confirmed {
                         crate::card_events::award_animal_acquisition_bonuses(

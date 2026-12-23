@@ -187,6 +187,19 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | CardEffect::AfterWorkerPairTakeOther { .. }
+                        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
                         | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }

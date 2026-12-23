@@ -1129,6 +1129,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                         cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
                         max_play_round: None,
                         other_players_gain: None,
+                        require_any_player_improvement: None,
                     },
                 },
             ],
@@ -1792,6 +1793,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             points: 1,
             effects: vec![CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
                 spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "E152".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::StartRoundPlaceFoodAndPlayMinor {
+                space: Space::TravelingPlayers,
+                food_amount: 1,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
