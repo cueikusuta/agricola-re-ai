@@ -1085,7 +1085,7 @@ if(decision.type==="a019_plow"){
    $("actions").append(b);
   }
  }else if(decision.type==="c112_d017_plow"){
-  $("notice").textContent="先に追加の耕作を選ぶか、辞退してください。脱穀者の購入はその後です。";
+  $("notice").textContent="追加で耕すマスを選ぶか、追加の耕作を辞退してください。";
   for(const [label,body] of [
    ...decision.cells.map(cell=>[`マス ${cell} を耕す`,{c112_d017_cell:cell}]),
    ["耕さない",{c112_d017_cell:null}],
