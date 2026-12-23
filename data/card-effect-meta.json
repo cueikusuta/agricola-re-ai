@@ -22,6 +22,11 @@
       "tag": "after_any_improvement_place_on_card"
     },
     {
+      "variant": "AfterAnyPlayerRenovationToHouseGainPerRoom",
+      "phase": "after",
+      "tag": "after_any_player_renovation_to_house_gain_per_room"
+    },
+    {
       "variant": "AfterAnyWoodRoomBuildGain",
       "phase": "after",
       "tag": "after_any_wood_room_build_gain"
@@ -47,9 +52,19 @@
       "tag": "after_any_worker_pig_market_gain"
     },
     {
+      "variant": "AfterAnyWorkerPigMarketGainAnimal",
+      "phase": "after",
+      "tag": "after_any_worker_pig_market_gain_animal"
+    },
+    {
       "variant": "AfterAnyWorkerPlaceOnCard",
       "phase": "after",
       "tag": "after_any_worker_place_on_card"
+    },
+    {
+      "variant": "AfterAnyWorkerQuarryGain",
+      "phase": "after",
+      "tag": "after_any_worker_quarry_gain"
     },
     {
       "variant": "AfterAnyWorkerWoodlandPairGain",
@@ -190,6 +205,11 @@
       "variant": "AfterMajorImprovementPlaceOnRoundSpaces",
       "phase": "after",
       "tag": "after_major_improvement_place_on_round_spaces"
+    },
+    {
+      "variant": "AfterOccupationBakeBread",
+      "phase": "after",
+      "tag": "after_occupation_bake_bread"
     },
     {
       "variant": "AfterOccupationBuildStableAtCounts",
@@ -597,6 +617,11 @@
       "tag": "after_worker_schedule_food"
     },
     {
+      "variant": "AfterWorkerSpaceAddCropToSingleCropTypeFields",
+      "phase": "after",
+      "tag": "after_worker_space_add_crop_to_single_crop_type_fields"
+    },
+    {
       "variant": "AfterWorkerSpaceBakeBread",
       "phase": "after",
       "tag": "after_worker_space_bake_bread"
@@ -935,6 +960,11 @@
       "variant": "NonHarvestRoundEndFoodDebt",
       "phase": "after",
       "tag": "non_harvest_round_end_food_debt"
+    },
+    {
+      "variant": "NonHarvestRoundEndMoveFieldVegetableToSupply",
+      "phase": "after",
+      "tag": "non_harvest_round_end_move_field_vegetable_to_supply"
     },
     {
       "variant": "OnAnyPlayerBuildingResourceConverterPlayed",
