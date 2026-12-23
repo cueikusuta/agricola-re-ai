@@ -992,6 +992,10 @@ impl Game {
             self.public.workers_placed[player] + 1,
             action_accommodated_all_accumulated_animals(action),
             self.public.revealed.clone(),
+            // C081 資源拠点: the on-card multiset registry, so the
+            // dedicated after-worker scan can move a marker from the
+            // played card to its owner.
+            &mut self.public.card_stacks,
         )?;
         crate::card_events::settle_family_growth(self, player, previous_family)?;
         if let Transition::Paused(_) = result {
