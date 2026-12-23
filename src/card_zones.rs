@@ -408,6 +408,13 @@ pub fn play_from_hand_in_round(
         )
         .map_err(CardZoneError::InvalidMove)?;
     }
+    if id == "D075" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain("D075", 1, 2),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
     if crate::cards::card_definition(id).is_some_and(|card| {

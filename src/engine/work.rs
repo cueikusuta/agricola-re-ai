@@ -834,29 +834,29 @@ impl Game {
                 ) | (
                     Space::Fencing,
                     Detail::Fence { .. } | Detail::FenceDetailed { .. }
-                ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
-                    | (
-                        Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                        Detail::GrowWithMinor { .. }
-                    )
-                    | (
-                        Space::MajorImprovement,
-                        Detail::PlayMinor { .. }
-                            | Detail::PlayMinorChoice { .. }
-                            | Detail::Buy { .. }
-                            | Detail::BuyDetailed { .. }
-                            | Detail::BuyWithMode { .. }
-                    )
-                    | (
-                        Space::HouseRedevelopment,
-                        Detail::Renovate {
-                            bonus_improvement: Some(_),
-                            ..
-                        } | Detail::RenovateDetailed {
-                            bonus_improvement: Some(_),
-                            ..
-                        }
-                    )
+                ) | (
+                    Space::GrainUtilization,
+                    Detail::AgrarianFences { .. } | Detail::AgrarianFencesWithWood { .. }
+                ) | (
+                    Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
+                    Detail::GrowWithMinor { .. }
+                ) | (
+                    Space::MajorImprovement,
+                    Detail::PlayMinor { .. }
+                        | Detail::PlayMinorChoice { .. }
+                        | Detail::Buy { .. }
+                        | Detail::BuyDetailed { .. }
+                        | Detail::BuyWithMode { .. }
+                ) | (
+                    Space::HouseRedevelopment,
+                    Detail::Renovate {
+                        bonus_improvement: Some(_),
+                        ..
+                    } | Detail::RenovateDetailed {
+                        bonus_improvement: Some(_),
+                        ..
+                    }
+                )
             ) || matches!(
                 (space, detail),
                 (
@@ -1521,14 +1521,42 @@ impl Game {
                     pastures,
                     occupancy,
                     plantings,
-                    baking,
                     fence_first,
+                    ..
+                }
+                | Detail::AgrarianFencesWithWood {
+                    pastures,
+                    occupancy,
+                    plantings,
+                    fence_first,
+                    ..
                 } => {
+                    let sow_detail = match detail {
+                        Detail::AgrarianFencesWithWood { wood_slots, .. } => {
+                            if wood_slots.is_empty() {
+                                return Err("choose at least one wood slot".into());
+                            }
+                            Some(Detail::SowWithWood {
+                                plantings: plantings.clone(),
+                                wood_slots: wood_slots.clone(),
+                                baking: vec![],
+                            })
+                        }
+                        Detail::AgrarianFences { baking, .. } => {
+                            if !plantings.is_empty() && !baking.is_empty() {
+                                return Err("fencing replaces one of sowing or baking".into());
+                            }
+                            (!plantings.is_empty() || !baking.is_empty()).then(|| {
+                                Detail::SowDetailed {
+                                    plantings: plantings.clone(),
+                                    baking: baking.clone(),
+                                }
+                            })
+                        }
+                        _ => unreachable!("matched fence replacement"),
+                    };
                     if !p.played_cards.iter().any(|id| id == "B026") {
                         return Err("Agrarian Fences must be in play".into());
-                    }
-                    if !plantings.is_empty() && !baking.is_empty() {
-                        return Err("fencing replaces one of sowing or baking".into());
                     }
                     let fence = |p: &mut crate::model::Player| {
                         build_pastures_with_plan(
@@ -1541,14 +1569,11 @@ impl Game {
                     if *fence_first {
                         fence(p)?;
                     }
-                    if !plantings.is_empty() || !baking.is_empty() {
+                    if let Some(sow_detail) = sow_detail {
                         self.execute_work_with_substitution(
                             id,
                             space,
-                            &Detail::SowDetailed {
-                                plantings: plantings.clone(),
-                                baking: baking.clone(),
-                            },
+                            &sow_detail,
                             None,
                             major_or_minor_action,
                         )?;
@@ -1590,11 +1615,18 @@ impl Game {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
-                Detail::SowDetailed { plantings, baking } => {
-                    if plantings.is_empty() && baking.is_empty() {
+                Detail::SowDetailed { plantings, baking }
+                | Detail::SowWithWood {
+                    plantings, baking, ..
+                } => {
+                    let wood_slots = match detail {
+                        Detail::SowWithWood { wood_slots, .. } => wood_slots.as_slice(),
+                        _ => &[],
+                    };
+                    if plantings.is_empty() && baking.is_empty() && wood_slots.is_empty() {
                         return Err("must sow or bake".into());
                     }
-                    let sowed = !plantings.is_empty();
+                    let sowed = !plantings.is_empty() || !wood_slots.is_empty();
                     crate::sow_hooks::apply_before_sow_gains(
                         &self.card_set,
                         p,
@@ -1604,14 +1636,25 @@ impl Game {
                         },
                     )?;
                     sow(p, plantings)?;
-                    let payload = sowed.then(|| {
-                        crate::sow_hooks::SowPayload::from_plantings(
+                    for &slot in wood_slots {
+                        crate::card_field::sow_card_field(
                             p,
-                            Some(Space::GrainUtilization),
-                            true,
-                            plantings,
+                            "D075",
+                            slot,
+                            crate::card_field::CardFieldCrop::Wood,
+                            false,
+                        )?;
+                    }
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_action(
+                            p,
+                            &Action {
+                                space,
+                                detail: detail.clone(),
+                            },
                             &[],
                         )
+                        .expect("nonempty sow allocation")
                     });
                     if !baking.is_empty() {
                         self.apply_before_bake_gains_for(id)?;
@@ -1624,26 +1667,37 @@ impl Game {
                 _ => return Err("sow/bake details required".into()),
             },
             Space::Cultivation => {
-                let (newly_plowed, plantings) = match detail {
+                let (newly_plowed, plantings, wood_slots) = match detail {
                     Detail::Cultivate {
                         plow: cell,
                         plantings,
-                    } => (cell.as_slice(), plantings),
+                    } => (cell.as_slice(), plantings, &[][..]),
+                    Detail::CultivateWithWood {
+                        plow,
+                        plantings,
+                        wood_slots,
+                    } if !wood_slots.is_empty()
+                        && (plow.len() <= 1
+                            || (plow.len() == 2
+                                && may_plow_two(p, &self.card_set.definitions))) =>
+                    {
+                        (plow.as_slice(), plantings, wood_slots.as_slice())
+                    }
                     Detail::CultivateTwo { cells, plantings }
                         if may_plow_two(p, &self.card_set.definitions) =>
                     {
-                        (cells.as_slice(), plantings)
+                        (cells.as_slice(), plantings, &[][..])
                     }
                     _ => return Err("cultivation details required".into()),
                 };
-                if newly_plowed.is_empty() && plantings.is_empty() {
+                if newly_plowed.is_empty() && plantings.is_empty() && wood_slots.is_empty() {
                     return Err("must cultivate".into());
                 }
                 {
                     for &cell in newly_plowed {
                         plow(p, cell)?;
                     }
-                    let sowed = !plantings.is_empty();
+                    let sowed = !plantings.is_empty() || !wood_slots.is_empty();
                     crate::sow_hooks::apply_before_sow_gains(
                         &self.card_set,
                         p,
@@ -1653,14 +1707,25 @@ impl Game {
                         },
                     )?;
                     sow(p, plantings)?;
-                    let payload = sowed.then(|| {
-                        crate::sow_hooks::SowPayload::from_plantings(
+                    for &slot in wood_slots {
+                        crate::card_field::sow_card_field(
                             p,
-                            Some(Space::Cultivation),
-                            true,
-                            plantings,
+                            "D075",
+                            slot,
+                            crate::card_field::CardFieldCrop::Wood,
+                            false,
+                        )?;
+                    }
+                    let payload = sowed.then(|| {
+                        crate::sow_hooks::SowPayload::from_action(
+                            p,
+                            &Action {
+                                space,
+                                detail: detail.clone(),
+                            },
                             newly_plowed,
                         )
+                        .expect("nonempty cultivation sow allocation")
                     });
                     // Cultivation's plow half is not a sow; the trigger needs
                     // at least one planting.

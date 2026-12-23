@@ -34,6 +34,18 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D075: one scored card field with two separate wood-only sow slots.
+        CardDefinition {
+            use_limit: None,
+            id: "D075".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D090 鋤鍛冶 (Plow Maker, PR #809): occupation, no cost, 0 points.
         // Each time the owner uses Farmland or Cultivation, they may pay 1
         // food to plow 1 additional field. Spec:

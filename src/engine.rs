@@ -77,6 +77,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
+        | Detail::SowWithWood { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
             instant_baking: baking,
@@ -117,7 +118,10 @@ pub(crate) fn can_sow(p: &Player) -> bool {
         cf.empty_slots() > 0
             && (p.supply.vegetable > 0
                 && cf.allows_crop(crate::card_field::CardFieldCrop::Vegetable)
-                || p.supply.grain > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain))
+                || p.supply.grain > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain)
+                || cf.spec.card_id == "D075"
+                    && p.supply.wood > 0
+                    && cf.allows_crop(crate::card_field::CardFieldCrop::Wood))
     })
 }
 pub(super) fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
@@ -2203,7 +2207,8 @@ impl Game {
         }
         // A before-work effect can suspend before the regular detail guard.
         // Never expose such a decision for an unowned two-field action.
-        if matches!(action.detail, Detail::CultivateTwo { .. })
+        if (matches!(action.detail, Detail::CultivateTwo { .. })
+            || matches!(&action.detail, Detail::CultivateWithWood { plow, .. } if plow.len() == 2))
             && !may_plow_two(&self.public.players[player], &self.card_set.definitions)
         {
             return Err("cultivation details required".into());

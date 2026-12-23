@@ -116,7 +116,14 @@ fn a136_craft_allocation(
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
-    let field_tiles = p.farm_fields();
+    // D075 explicitly counts its card as one field for scoring; other
+    // virtual fields keep the existing farmyard-only scoring behavior.
+    let field_tiles = p.farm_fields()
+        + p.card_fields
+            .iter()
+            .filter(|field| field.spec.card_id == "D075")
+            .map(crate::card_field::CardField::counts_as_fields)
+            .sum::<usize>();
     c.insert(
         "fields".into(),
         if field_tiles <= 1 {

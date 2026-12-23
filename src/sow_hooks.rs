@@ -73,6 +73,22 @@ pub fn is_unconditional_sow_action(action: &Action) -> bool {
         (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
         (
             Space::Cultivation,
+            Detail::CultivateWithWood {
+                plantings,
+                wood_slots,
+                ..
+            },
+        )
+        | (
+            Space::GrainUtilization,
+            Detail::SowWithWood {
+                plantings,
+                wood_slots,
+                ..
+            },
+        ) => !plantings.is_empty() || !wood_slots.is_empty(),
+        (
+            Space::Cultivation,
             Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. },
         ) => !plantings.is_empty(),
         _ => false,
@@ -244,6 +260,36 @@ impl SowPayload {
     ) -> Option<Self> {
         let is_unconditional = is_unconditional_sow_action(action);
         match (action.space, &action.detail) {
+            (
+                Space::Cultivation,
+                Detail::CultivateWithWood {
+                    plantings,
+                    wood_slots,
+                    ..
+                },
+            )
+            | (
+                Space::GrainUtilization,
+                Detail::SowWithWood {
+                    plantings,
+                    wood_slots,
+                    ..
+                },
+            ) => {
+                if !is_unconditional {
+                    return None;
+                }
+                let mut payload = Self::from_plantings(
+                    player,
+                    Some(action.space),
+                    true,
+                    plantings,
+                    extra_newly_plowed,
+                );
+                payload.sown_field_count += wood_slots.len();
+                payload.any_card_field_sown |= !wood_slots.is_empty();
+                Some(payload)
+            }
             (Space::GrainUtilization, Detail::Sow { plantings, .. })
             | (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => {
                 if plantings.is_empty() {

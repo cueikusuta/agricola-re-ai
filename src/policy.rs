@@ -202,6 +202,23 @@ fn empty_field_target(p: &Player) -> Option<usize> {
 fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
+fn d075_simple_wood_slots(player: &crate::model::Player) -> Vec<usize> {
+    let Some(field) = player
+        .card_fields
+        .iter()
+        .find(|field| field.spec.card_id == "D075")
+    else {
+        return Vec::new();
+    };
+    field
+        .slots
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, value)| value.is_none().then_some(slot))
+        .take(player.supply.wood as usize)
+        .collect()
+}
+
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     let mut gr = p.supply.grain;
     let mut ve = p.supply.vegetable;
@@ -746,6 +763,17 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
+                let wood_slots = d075_simple_wood_slots(p);
+                if !wood_slots.is_empty() {
+                    return Some(Action {
+                        space,
+                        detail: Detail::SowWithWood {
+                            plantings: plant,
+                            wood_slots,
+                            baking,
+                        },
+                    });
+                }
                 if plant.is_empty() && baking.is_empty() {
                     return None;
                 }
@@ -758,6 +786,24 @@ impl DetailPolicy for SimpleDetails {
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten();
+                let wood_slots = d075_simple_wood_slots(p);
+                if !wood_slots.is_empty() {
+                    let plow: Vec<_> = pair
+                        .map(|cells| cells.to_vec())
+                        .unwrap_or_else(|| empty_field_target(p).into_iter().collect());
+                    let mut projected = p.clone();
+                    for &cell in &plow {
+                        crate::engine::plow_at(&mut projected, cell, true).ok()?;
+                    }
+                    return Some(Action {
+                        space,
+                        detail: Detail::CultivateWithWood {
+                            plow,
+                            plantings: plantings(&projected, None),
+                            wood_slots,
+                        },
+                    });
+                }
                 if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {
