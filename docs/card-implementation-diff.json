@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 632,
-    "default_registry_cards": 621,
-    "code_definitions": 634,
+    "code_cards": 634,
+    "default_registry_cards": 623,
+    "code_definitions": 636,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 601,
+    "cards_with_findings": 603,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 588,
+    "cards_with_informational_findings_only": 590,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 229,
+      "effect-hook-differs-from-spec": 230,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 10,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 580,
+      "preliminary-says-unimplemented": 582,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -273,6 +273,7 @@
       "B135",
       "B136",
       "B139",
+      "B141",
       "B143",
       "B144",
       "B145",
@@ -416,6 +417,7 @@
       "D009",
       "D011",
       "D012",
+      "D013",
       "D014",
       "D015",
       "D017",
@@ -11260,7 +11262,7 @@
         4
       ],
       "requirements": [
-        "HasImprovement"
+        "HasImprovementAnyOf"
       ],
       "registered_pools": [
         "verified_band_b_cards"
@@ -16267,6 +16269,60 @@
       "requirements": [
         "MinimumPlayers"
       ],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B141",
+      "name_ja": "畑の世話人",
+      "name_en": "Field Caretaker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [],
       "registered_pools": [
         "verified_band_b_cards"
       ],
@@ -24977,6 +25033,66 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D013",
+      "name_ja": "こて",
+      "name_en": "Trowel",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d013"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d013.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -37123,6 +37239,7 @@
       "per_card_c069",
       "per_card_c125",
       "per_card_d009",
+      "per_card_d013",
       "per_card_d036",
       "per_card_e085",
       "per_card_e091",
