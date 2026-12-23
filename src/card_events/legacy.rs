@@ -358,10 +358,19 @@ pub fn apply_on_play_effects_legacy(
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // A072 石灰肥料: the field growth fires after the owner's own
+            // Quarry use, never while playing the card; the legacy on-play
+            // projection intentionally does nothing. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A082: the optional take belongs to the after-worker dispatch;
+            // playing the card never moves anything. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {}
             // A058 (NonHarvestRoundEndTakeVegetableFromFieldExchange) stays in
             // tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST: the
             // take-and-exchange belongs to the non-harvest round-end

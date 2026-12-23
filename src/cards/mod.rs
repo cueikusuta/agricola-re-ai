@@ -577,6 +577,20 @@ pub enum CardEffect {
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
+    /// A072 石灰肥料 (Calcium Fertilizers): after the owner uses one of
+    /// `spaces` (the Quarry accumulation spaces Western/Eastern Quarry),
+    /// every field planted with a single crop type gains 1 more of its own
+    /// crop, bounded by the field stack cap (3 grain / 2 vegetables). The
+    /// printed 「農作物1種類だけ植えてある畑」 is a crop-TYPE
+    /// condition (1種類, not a token count), and the engine's `Tile::Field`
+    /// holds exactly one crop type, so the target set is every planted field
+    /// (`remaining >= 1`). The per-field crop logic lives in
+    /// `crate::field_crop_ops::apply_a072_lime_fertilizer`. Appended after
+    /// its sibling space-trigger family for readability; serde serializes
+    /// enum variants by name, so position does not affect saved-game bytes.
+    AfterWorkerSpaceAddCropToSingleCropTypeFields {
+        spaces: Vec<Space>,
+    },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
     /// Fired from the play dispatcher's after-play scan for improvements;
@@ -2999,6 +3013,31 @@ pub enum CardEffect {
         amount: u32,
         rounds: u8,
     },
+    /// A082 労働証明書 (Work Certificate): after EACH action-space use by the
+    /// owner, the owner MAY take 1 building resource (wood/clay/reed/stone)
+    /// from ONE building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]) that still holds at least
+    /// `min_building_resources` (A082: 4) building resources. The threshold
+    /// is evaluated AFTER the ordinary action resolved (「その後で」), so a
+    /// just-used accumulation space — emptied by its own action — never
+    /// qualifies (spec notes and contract A082-normal-action-drains-space).
+    ///
+    /// The printed choice of whether to take, and from which space, pauses
+    /// the after-worker chain through `PendingKind::Custom` (context type
+    /// `after_worker_optional_take_building_resource`); the decision context
+    /// records the qualifying candidates in canonical space order plus the
+    /// deterministic default choice (the fullest pile, canonical-order
+    /// tie-break — the same substitution family as A003's ID-sorted-first
+    /// policy), which the one-shot headless path accepts because the take is
+    /// free (the A137 free-take precedent). Counts read the public native
+    /// accumulations the dispatcher threads (the A137/A140 precedent);
+    /// heterogeneous `space_extra_goods` piles are not counted.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerOptionalTakeBuildingResource {
+        min_building_resources: u32,
+    },
     /// B026 耕地の垣根 (Agrarian Fences): each time the owner uses Grain
     /// Utilization, they MAY take a Build Fences action at the normal cost
     /// in place of one of the space's two printed actions (sow / bake
@@ -3019,6 +3058,14 @@ pub enum CardEffect {
     /// unaffected cards.
     AfterWorkerSpaceBuildFencesReplacement {
         space: Space,
+    },
+    /// After an already-played card's owner or any other player renovates to
+    /// the selected house, gain the specified resource for each room that
+    /// was actually renovated, not rooms added later in the same action.
+    AfterAnyPlayerRenovationToHouseGainPerRoom {
+        house: House,
+        good: Good,
+        amount: u32,
     },
     /// B081 手引き車 (Handcart): at the start of each work phase (the work
     /// phase opens after preparation and before the first worker placement),
@@ -3268,7 +3315,8 @@ pub(crate) fn apply_on_play_effects_at_round(
             // rewards resolve in the clay-construction dispatch scan, never
             // as on-play effects; listed explicitly so the legacy projection
             // drops them deliberately rather than by catch-all.
-            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+            CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+            | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)

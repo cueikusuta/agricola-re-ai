@@ -2479,7 +2479,9 @@ pub(crate) fn dispatch_room_construction_reactions(
 ///   the post-action player to both live in that house, so rooms are never
 ///   attributed across a same-action material change.
 ///
-/// The actor's own seat never fires, and effects resolve in printed card
+/// The actor's own seat fires only for all-seat effects held before the
+/// renovation; existing other-seat effects never fire for the actor.
+/// Effects resolve in printed card
 /// order per owner. This scan is reached both from
 /// `dispatch_after_clay_construction` and from the paused post-work chain
 /// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
@@ -2507,17 +2509,41 @@ pub(crate) fn dispatch_other_player_renovation(
         return Ok(());
     }
     for (seat, owner) in players.iter_mut().enumerate() {
-        if seat == actor {
-            continue;
-        }
+        let other_seat = seat != actor;
         for id in &owner.played_cards {
             let Some(card) = card_set.definition(id) else {
                 continue;
             };
             for effect in &card.effects {
                 match *effect {
+                    CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                        house,
+                        good,
+                        amount,
+                    } if house_changed
+                        && actor_house == house
+                        && (other_seat || previous.played_cards.contains(id)) =>
+                    {
+                        let rooms = u32::try_from(previous.rooms())
+                            .map_err(|_| "renovated room count overflow")?;
+                        if rooms == 0 {
+                            continue;
+                        }
+                        let total = amount
+                            .checked_mul(rooms)
+                            .ok_or("renovation reward overflow")?;
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            total,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
                     CardEffect::AfterOtherPlayerRenovationGain { good, amount }
-                        if house_changed =>
+                        if other_seat && house_changed =>
                     {
                         award_other_player_gain(
                             &mut owner.supply,
@@ -2533,7 +2559,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } if house_changed && actor_house == house => {
+                    } if other_seat && house_changed && actor_house == house => {
                         award_other_player_gain(
                             &mut owner.supply,
                             id,
@@ -2548,7 +2574,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } => {
+                    } if other_seat => {
                         let rooms = rooms_by_house
                             .iter()
                             .find(|(watched, _)| *watched == house)
