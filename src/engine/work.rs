@@ -3,6 +3,20 @@
 
 use super::*;
 
+// Keep the existing sparse save format. A legacy bonus is an offer only.
+const OFFER: u8 = 1;
+const DECLARED: u8 = 2;
+const MARKET_FIRST: u8 = 3;
+const OTHER_FIRST: u8 = 4;
+const MARKET_REQUIRED: u8 = 5;
+
+fn livestock_market(space: Space) -> bool {
+    matches!(
+        space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    )
+}
+
 impl Game {
     /// Resolve one already-removed reservation. The caller snapshots the game,
     /// so a rejected choice rolls back the removal and any resource changes.
@@ -417,26 +431,18 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
-        // B024 投げ縄: consecutive placement. If the player who just placed
-        // still has a consecutive bonus remaining and workers left this round,
-        // they place again immediately instead of yielding to the next player.
         let current = self.public.active_player;
-        let bonus = self
-            .public
-            .consecutive_bonus_remaining
-            .get(current)
-            .copied()
-            .unwrap_or(0);
-        if bonus > 0
-            && self
-                .public
-                .workers_placed
-                .get(current)
-                .copied()
-                .unwrap_or(0)
-                < self.public.work_quota.get(current).copied().unwrap_or(0)
-        {
-            self.public.consecutive_bonus_remaining[current] -= 1;
+        let stage = self.lasso_stage(current);
+        let repeat = matches!(stage, MARKET_FIRST | OTHER_FIRST)
+            && self.public.workers_placed[current] < self.public.work_quota[current];
+        if let Some(slot) = self.public.consecutive_bonus_remaining.get_mut(current) {
+            *slot = if repeat && stage == OTHER_FIRST {
+                MARKET_REQUIRED
+            } else {
+                0
+            };
+        }
+        if repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
@@ -493,38 +499,73 @@ impl Game {
         self.finish_round_end_after_pause()
     }
 
-    /// B024 投げ縄 (Lasso): grant a consecutive-placement bonus to `player`
-    /// when their work turn starts, if they hold the card, have at least two
-    /// unplaced workers remaining this round, and an unoccupied livestock
-    /// market space (Sheep/Pig/Cattle Market) is available. The bonus lets
-    /// the owner place one extra worker immediately after their current
-    /// placement (two consecutive placements total).
-    pub(crate) fn grant_b024_consecutive_bonus(&mut self, player: usize) {
-        let has_card = self.public.players[player]
+    fn lasso_stage(&self, player: usize) -> u8 {
+        self.public
+            .consecutive_bonus_remaining
+            .get(player)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    fn lasso_eligible(&self, player: usize) -> bool {
+        let quota = self.public.work_quota[player];
+        let remaining = quota.saturating_sub(self.public.workers_placed[player]);
+        self.public.players[player]
             .played_cards
             .iter()
-            .any(|id| id == "B024");
-        if !has_card {
-            return;
-        }
-        let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
-        let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
-        if quota.saturating_sub(placed) < 2 {
-            return;
-        }
-        let market_available = [Space::SheepMarket, Space::PigMarket, Space::CattleMarket]
-            .iter()
-            .any(|&s| !self.public.used.contains(&s));
-        if !market_available {
-            return;
-        }
-        if self.public.consecutive_bonus_remaining.len() <= player {
-            self.public
-                .consecutive_bonus_remaining
-                .resize(player + 1, 0);
-        }
-        self.public.consecutive_bonus_remaining[player] = 1;
+            .any(|id| id == "B024")
+            && remaining >= 2
+            && self
+                .available_spaces_for_resume()
+                .into_iter()
+                .any(livestock_market)
     }
+
+    // Only ordinary turn starts offer the choice. Placing without declaring
+    // consumes the offer, including when the placement plays another card.
+    pub(crate) fn grant_b024_consecutive_bonus(&mut self, player: usize) {
+        if self.lasso_eligible(player) {
+            let slots = &mut self.public.consecutive_bonus_remaining;
+            if slots.len() <= player {
+                slots.resize(player + 1, 0);
+            }
+            slots[player] = OFFER;
+        }
+    }
+
+    pub(super) fn can_declare_lasso(&self, player: usize) -> bool {
+        self.lasso_stage(player) == OFFER
+            && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.lasso_eligible(player)
+    }
+
+    pub(crate) fn lasso_declared(&self, player: usize) -> bool {
+        self.lasso_stage(player) == DECLARED
+    }
+
+    pub(super) fn declare_lasso(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_lasso(player) {
+            return Err("B024 unavailable".into());
+        }
+        self.public.consecutive_bonus_remaining[player] = DECLARED;
+        Ok(())
+    }
+
+    pub(super) fn record_lasso_first(&mut self, player: usize, space: Option<Space>) {
+        if self.lasso_declared(player) {
+            let stage = if space.is_some_and(livestock_market) {
+                MARKET_FIRST
+            } else {
+                OTHER_FIRST
+            };
+            self.public.consecutive_bonus_remaining[player] = stage;
+        }
+    }
+
+    pub(super) fn lasso_allows(&self, player: usize, space: Option<Space>) -> bool {
+        self.lasso_stage(player) != MARKET_REQUIRED || space.is_some_and(livestock_market)
+    }
+
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
     pub(crate) fn execute_worker_with_field_gains(
@@ -1042,6 +1083,41 @@ impl Game {
             );
             self.card_set = original;
             return result;
+        }
+        // B065 小麦貯蔵庫: the placement depends on which alternative-cost
+        // branch the PlayMinorChoice option pays, and play dispatch runs
+        // before that payment is applied, so materialize the concrete
+        // NextN placement from the chosen option first (B041 pattern) and
+        // re-dispatch the same choice detail. Only the Meeting Place /
+        // Major Improvement actions carry a PlayMinorChoice arm that pays
+        // the alternative cost through `apply_minor_choice`; other entry
+        // points (family growth, renovation bonus) keep failing closed for
+        // choice cards, as they do for the other alternative-cost cards.
+        if let Detail::PlayMinorChoice { card_id, option } = detail {
+            if matches!(space, Space::MeetingPlace | Space::MajorImprovement)
+                && self.card_set.definition(card_id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
+                        )
+                    })
+                })
+            {
+                let temporary =
+                    selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
+                let original =
+                    std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                let result = self.execute_work_with_substitution(
+                    id,
+                    space,
+                    detail,
+                    substitution_plan,
+                    major_or_minor_action,
+                );
+                self.card_set = original;
+                return result;
+            }
         }
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
@@ -2621,5 +2697,125 @@ impl Game {
             &self.card_set.definitions,
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod b024_tests {
+    use super::*;
+    use crate::cards::{card_definition, verified_basic_card_set, CardKind};
+
+    fn ready() -> Game {
+        let mut set = verified_basic_card_set(2).unwrap();
+        if set.definition("B024").is_none() {
+            set.definitions.push(card_definition("B024").unwrap());
+        }
+        let ids = |kind| {
+            set.definitions
+                .iter()
+                .filter(move |c| c.kind == kind && c.id != "B024")
+                .map(|c| c.id.clone())
+        };
+        let mut occ = ids(CardKind::Occupation);
+        let mut minor = std::iter::once("B024".to_owned()).chain(ids(CardKind::MinorImprovement));
+        let hands = (0..2)
+            .map(|_| occ.by_ref().take(7).chain(minor.by_ref().take(7)).collect())
+            .collect();
+        let mut g = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 2,
+                additional_action_space_enabled: true,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        use Space::*;
+        for space in [
+            ReedBank,
+            GrainSeeds,
+            MeetingPlace,
+            Fishing,
+            Forest,
+            GrainSeeds,
+            DayLaborer,
+            Fishing,
+        ] {
+            let detail = if space == MeetingPlace {
+                Detail::PlayMinor {
+                    card_id: "B024".into(),
+                }
+            } else {
+                Detail::None
+            };
+            g.apply(Action { space, detail }).unwrap();
+        }
+        assert!(g.public.players[0].played_cards.iter().any(|c| c == "B024"));
+        assert_eq!(g.public.active_player, 0);
+        assert_eq!(g.public.animal_accumulations.get(&SheepMarket), Some(&1));
+        g
+    }
+
+    fn sheep() -> Action {
+        let mut plan = AnimalPlan::discard_all(Animal::Sheep, 0);
+        plan.pet = true;
+        Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(plan),
+        }
+    }
+
+    fn declare(g: &mut Game) {
+        let action = FreeAction::CardAnytime {
+            card_id: "B024".into(),
+            effect_index: 0,
+            payload: AnytimePayload::Simple,
+        };
+        assert!(g.legal_anytime_actions(0).contains(&action));
+        g.apply_free(0, action.clone()).unwrap();
+        assert!(g.apply_free(0, action).is_err());
+    }
+
+    fn forest() -> Action {
+        Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn optional_and_market_first() {
+        let mut g = ready();
+        let mut decline = g.clone();
+        decline.apply(forest()).unwrap();
+        assert_eq!(decline.public.active_player, 1);
+        declare(&mut g);
+        g.apply(sheep()).unwrap();
+        assert_eq!(g.public.active_player, 0);
+        g.apply(forest()).unwrap();
+        assert_eq!(g.public.active_player, 1);
+    }
+
+    #[test]
+    fn market_second_survives_replay_and_blocks_sharing() {
+        let mut g = ready();
+        declare(&mut g);
+        g.apply(forest()).unwrap();
+        let mut g = Game::load_json(&g.save_json().unwrap()).unwrap();
+        assert_eq!(g.available_spaces(), vec![Space::SheepMarket]);
+        let mut shared = g.clone();
+        if shared.card_set.definition("B151").is_none() {
+            std::sync::Arc::make_mut(&mut shared.card_set)
+                .definitions
+                .push(card_definition("B151").unwrap());
+        }
+        shared.public.players[0].played_cards.push("B151".into());
+        assert!(shared.little_peasant_active(0));
+        assert!(!shared.legal_spaces().contains(&Space::Forest));
+        assert!(shared.apply(forest()).is_err());
+        g.apply(sheep()).unwrap();
+        assert_eq!(g.public.active_player, 1);
     }
 }

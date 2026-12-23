@@ -4,6 +4,47 @@
 mod verified_band_b_tests {
     use super::super::super::*;
 
+    #[test]
+    fn b019_catalog_and_spec_agree_on_prerequisite_and_tile_limit() {
+        let card = card_definition("B019").expect("B019 in catalog");
+        let spec: serde_json::Value =
+            serde_json::from_str(include_str!("../../data/bga-card-specs/B019.json")).unwrap();
+        let play = &spec["play"];
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(
+            play["cost"],
+            serde_json::json!([{"good": "wood", "amount": 2}])
+        );
+        assert_eq!(
+            play["prerequisites"],
+            serde_json::json!([{"predicate": "occupation_count", "params": {"n": 1}}])
+        );
+
+        // Each visit offers a choice. Only the two tiles limit successful placements.
+        assert!(card.use_limit.is_none());
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Farmland,
+                    max: 1,
+                },
+            ]
+        );
+        let stock = &spec["effects"][0];
+        assert_eq!(stock["frequency"], "once_per_play");
+        assert_eq!(stock["steps"][0]["params"]["amount"], 2);
+        let offer = &spec["effects"][1];
+        assert_eq!(offer["conditions"][0]["params"]["space"], "farmland");
+        assert_eq!(offer["frequency"], "every_use");
+        assert_eq!(offer["optional"], true);
+        assert_eq!(offer["steps"][0]["params"]["max"], 1);
+    }
+
     /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
     #[allow(dead_code)]
     fn band_b_test_card_set() -> CardSet {
@@ -1395,10 +1436,10 @@ mod verified_band_b_tests {
             card.effects.iter().any(|e| matches!(
                 e,
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
-                }
+                    rule: CardRequirement::HasImprovementAnyOf { improvements }
+                } if improvements == &vec![Improvement::Pottery, Improvement::LargePottery]
             )),
-            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+            "the printed prerequisite 製陶所(またはその改良進歩) is an OR over the major Pottery and its upgrade 大製陶所 (Large Pottery)"
         );
         assert!(
             card.effects.iter().any(|e| matches!(
@@ -1432,6 +1473,50 @@ mod verified_band_b_tests {
             can_play(&set, card, &p, 1, 0),
             "owning the Pottery satisfies the printed prerequisite"
         );
+    }
+
+    #[test]
+    fn b031_prerequisite_accepts_the_large_pottery_upgrade() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        // 大製陶所 (D060 Large Pottery) satisfies the printed OR prerequisite
+        // 「製陶所(またはその改良進歩)」 just like the base Pottery does.
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any relevant improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::LargePottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning Large Pottery satisfies the printed OR prerequisite"
+        );
+        // Either branch of the OR is sufficient; owning both still plays.
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning either improvement satisfies the OR prerequisite"
+        );
+    }
+
+    #[test]
+    fn d060_large_pottery_is_in_the_improvement_vocabulary() {
+        // D060 大製陶所 is represented in the Improvement vocabulary so the
+        // B031 OR prerequisite can name it. Its printed cost is "return Pottery
+        // + 1 clay + 1 stone" (the return part is not expressible in
+        // `Improvement::cost` and awaits card-level engine wiring), and it is
+        // worth 3 printed victory points.
+        assert_eq!(Improvement::LargePottery.id(), "LargePottery");
+        assert_eq!(Improvement::LargePottery.points(), 3);
+        assert_eq!(
+            Improvement::LargePottery.cost(),
+            vec![(Good::Clay, 1), (Good::Stone, 1)]
+        );
+        // It is a card-based improvement, not one of the 10 base major
+        // improvements kept in `Improvement::ALL` (the improvement market).
+        assert!(!Improvement::ALL.contains(&Improvement::LargePottery));
     }
 
     #[test]
@@ -4429,6 +4514,10 @@ mod b024_lasso_tests {
         )
         .unwrap();
         game.public.players[0].played_cards.push("B024".to_string());
+        use crate::model::RoundCard;
+        if !game.public.revealed.contains(&RoundCard::SheepMarket) {
+            game.public.revealed.push(RoundCard::SheepMarket);
+        }
         game.grant_b024_consecutive_bonus(0);
         assert_eq!(
             game.public.consecutive_bonus_remaining[0], 1,
@@ -4487,7 +4576,7 @@ mod b024_lasso_tests {
     }
 
     #[test]
-    fn b024_consecutive_bonus_keeps_owner_turn() {
+    fn b024_consecutive_bonus_offer_can_be_declined() {
         let mut game = Game::with_cards(
             Config::default(),
             verified_basic_card_set(2).expect("two-player base set"),
@@ -4496,15 +4585,15 @@ mod b024_lasso_tests {
         game.public.players[0].played_cards.push("B024".to_string());
         game.public.workers_placed[0] = 1; // first of the pair already placed
         game.public.consecutive_bonus_remaining.resize(1, 0);
-        game.public.consecutive_bonus_remaining[0] = 1; // bonus active
+        game.public.consecutive_bonus_remaining[0] = 1; // offer only
         game.public.active_player = 0;
 
         game.next_worker_or_round(None, None)
             .expect("consecutive turn advances");
-        assert_eq!(game.public.active_player, 0, "owner places again");
+        assert_eq!(game.public.active_player, 1, "ordinary rotation");
         assert_eq!(
             game.public.consecutive_bonus_remaining[0], 0,
-            "bonus consumed by the second placement"
+            "unused offer expires"
         );
     }
 

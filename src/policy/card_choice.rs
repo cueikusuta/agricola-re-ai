@@ -1216,6 +1216,27 @@ fn card_priority(
                                         | crate::model::RoundSpacePayload::Marker => 0,
                                     })
                                     .sum(),
+                                // B065 小麦貯蔵庫: the paid material picks how
+                                // many upcoming round spaces receive 1 grain
+                                // (wood 2 / clay 3 / stone 4). The player picks
+                                // the branch, so like the sibling conditional
+                                // arms this values the largest branch as an
+                                // upper bound, each placement at the same
+                                // per-remaining-round discount as
+                                // `OnPlayPlaceOnRoundSpaces`. The raw effect is
+                                // inert in the single-player projection above
+                                // (engine::work materializes it), so only this
+                                // forecast counts.
+                                CardEffect::OnPlayPlaceGrainByPaidMaterial {
+                                    rounds_by_paid_good,
+                                } => {
+                                    let max_rounds = rounds_by_paid_good
+                                        .iter()
+                                        .map(|(_, rounds)| i64::from(*rounds))
+                                        .max()
+                                        .unwrap_or(0);
+                                    max_rounds * card_good_value(Good::Grain) * horizon / 4
+                                }
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
                                 // A041 キッチンスライサー: 2 wood + 1 vegetable per
                                 // fireplace -> hearth upgrade. The heuristic cannot
