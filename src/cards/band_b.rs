@@ -1337,15 +1337,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
-            id: "B081".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
             id: "B155".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],

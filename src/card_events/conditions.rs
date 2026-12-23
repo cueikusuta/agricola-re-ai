@@ -605,6 +605,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // B081 手引き車: the work-phase-start accumulation take needs both
+        // `accumulations` and `space_extra_goods`; the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` owns it, so the
+        // generic phase scan must never collect it.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::OnPlayPlaceOnCard { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1620,6 +1625,9 @@ fn farm_and_other_condition_holds(
                     .iter()
                     .all(|(good, min)| player.supply.get(*good) >= *min)
         }
+        // Never routed here: `effect_condition_holds` returns false for the
+        // variant so the generic scan skips it. Kept for exhaustiveness.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::AfterRenovationRestockCard { .. } => {
             trigger.site == EventKind::ClayConstruction
         }
