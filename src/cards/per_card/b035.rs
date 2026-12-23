@@ -336,6 +336,187 @@ mod tests {
     }
 
     #[test]
+    fn b035_ordinary_sheep_market_score_and_once_ledger_survive_replay() {
+        use crate::model::RoundCard;
+
+        let cards = card_set_for_game(4, true);
+        let mut hands = vec![vec!["B035".to_owned()], vec![], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = cards
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "B035");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                (game.public.revealed.as_slice() == [RoundCard::SheepMarket]).then_some(game)
+            })
+            .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            assert!(game.available_spaces().contains(&space));
+            game.apply(Action { space, detail }).unwrap();
+        };
+        let others = [
+            Space::ClayPit,
+            Space::Fishing,
+            Space::ReedBank,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+        ];
+        let cells = vec![1, 2, 3];
+        for round in 1..=5 {
+            assert_eq!(game.public.round, round);
+            let (space, detail) = if round == 4 {
+                (
+                    Space::Fencing,
+                    Detail::Fence {
+                        pastures: vec![cells.clone()],
+                    },
+                )
+            } else {
+                (Space::Forest, Detail::None)
+            };
+            work(&mut game, 0, space, detail);
+            for (seat, space) in others[..3].iter().copied().enumerate() {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+            if round == 1 {
+                work(
+                    &mut game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B035".into(),
+                    },
+                );
+            } else {
+                work(&mut game, 0, Space::DayLaborer, Detail::None);
+            }
+            for (seat, space) in others[3..].iter().copied().enumerate() {
+                work(&mut game, seat + 1, space, Detail::None);
+            }
+        }
+        assert_eq!(game.public.round, 6);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 6);
+        let pasture = game.public.players[0]
+            .pastures
+            .iter()
+            .find(|pasture| pasture.cells == cells)
+            .unwrap()
+            .id;
+        assert_eq!(game.public.players[0].animal_acquisition_bonus_points, 0);
+        assert!(game.public.players[0]
+            .animal_acquisition_bonus_fired
+            .is_empty());
+        let before = Game::load_json(&game.save_json().unwrap()).unwrap();
+        let mut wrong_early = before.clone();
+        wrong_early.public.players[0]
+            .animal_acquisition_bonus_fired
+            .insert("B035".into());
+        assert!(Game::load_json(&wrong_early.save_json().unwrap())
+            .unwrap_err()
+            .contains("animal acquisition bonus"));
+
+        work(
+            &mut game,
+            0,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![(pasture, 6)],
+                to_stables: vec![],
+                pet: false,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        );
+        let check = |game: &Game, sheep| {
+            let p = &game.public.players[0];
+            assert_eq!(p.animal_count(Animal::Sheep), sheep);
+            assert_eq!(p.animal_acquisition_bonus_points, 2);
+            assert_eq!(p.animal_acquisition_bonus_fired.len(), 1);
+            assert!(p.animal_acquisition_bonus_fired.contains("B035"));
+            assert_eq!(
+                crate::score::score_with_cards(p, &cards).categories["cards"],
+                2
+            );
+        };
+        check(&game, 6);
+        for points_only in [false, true] {
+            let mut altered = game.clone();
+            if points_only {
+                altered.public.players[0].animal_acquisition_bonus_points = 0;
+            } else {
+                altered.public.players[0]
+                    .animal_acquisition_bonus_fired
+                    .clear();
+            }
+            assert!(Game::load_json(&altered.save_json().unwrap())
+                .unwrap_err()
+                .contains("animal acquisition bonus"));
+        }
+        game = Game::load_json(&game.save_json().unwrap()).unwrap();
+        check(&game, 6);
+        for (seat, space) in others[..3].iter().copied().enumerate() {
+            work(&mut game, seat + 1, space, Detail::None);
+        }
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        for (seat, space) in others[3..].iter().copied().enumerate() {
+            work(&mut game, seat + 1, space, Detail::None);
+        }
+        assert_eq!(game.public.round, 7);
+        assert_eq!(game.public.animal_accumulations[&Space::SheepMarket], 1);
+        work(
+            &mut game,
+            0,
+            Space::SheepMarket,
+            Detail::Animals(AnimalPlan {
+                animal: Animal::Sheep,
+                to_pastures: vec![],
+                to_stables: vec![],
+                pet: true,
+                cook: 0,
+                discard: 0,
+                to_cards: vec![],
+            }),
+        );
+        check(&game, 7);
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            cards.clone(),
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+        check(&replay, 7);
+        check(&Game::load_json(&game.save_json().unwrap()).unwrap(), 7);
+    }
+
+    #[test]
     fn b035_pays_two_points_immediately_on_the_eighth_sheep_at_two_players() {
         let mut game = b035_played_game(2);
         give_seat0_sheep(&mut game, 7);

@@ -467,7 +467,21 @@ pub(crate) fn resolve_acquirer(
         RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
             if options.contains(&purchase) =>
         {
-            acquirer::buy(player, purchase, &game.card_set)
+            let grain = purchase == AcquirerPurchase::Grain;
+            let before = player.family;
+            acquirer::buy(player, purchase, &game.card_set)?;
+            if grain {
+                crate::card_events::settle_grain_receipt(
+                    player,
+                    &mut game.public.card_accumulations,
+                    &mut game.public.card_uses_game,
+                    game.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+                crate::card_events::settle_family_growth(game, offer.player, before)?;
+            }
+            Ok(())
         }
         _ => Err("invalid E102 purchase choice".into()),
     }

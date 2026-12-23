@@ -512,7 +512,9 @@ pub(crate) fn yield_field_phase_for_player(
     seat: usize,
     card_set: &CardSet,
     mut card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
-) -> Result<()> {
+) -> Result<(u32, u32)> {
+    let mut grain = 0;
+    let mut stack_grain = 0;
     for (index, cell) in player.farm.iter_mut().enumerate() {
         if let Tile::Field {
             crop: Some(kind),
@@ -526,6 +528,7 @@ pub(crate) fn yield_field_phase_for_player(
                     Good::Vegetable
                 };
                 player.supply.gain(good, 1);
+                grain += u32::from(good == Good::Grain);
                 // D126 畑の耕作者 (Field Cultivator): the same inline hook
                 // `harvest_fields` applies per yielded field tile.
                 if player.played_cards.iter().any(|c| c == "D126") && card_set.enabled() {
@@ -534,6 +537,7 @@ pub(crate) fn yield_field_phase_for_player(
                             get_stack_mut(stacks, seat, "D126").and_then(|stack| stack.pop().ok());
                         if let Some(CardStackToken::Good(good)) = key_taken {
                             player.supply.gain(good, 1);
+                            stack_grain += u32::from(good == Good::Grain);
                         }
                         let exhausted = get_stack_mut(stacks, seat, "D126")
                             .is_some_and(|stack| stack.is_empty());
@@ -563,7 +567,12 @@ pub(crate) fn yield_field_phase_for_player(
     {
         player.supply.gain(Good::Food, 1);
     }
-    Ok(())
+    grain += card_field_events
+        .iter()
+        .filter(|event| event.good == Good::Grain)
+        .map(|event| event.amount)
+        .sum::<u32>();
+    Ok((grain, stack_grain))
 }
 
 impl Game {
@@ -704,7 +713,8 @@ impl Game {
             apply_d070_straw_fertilizer(&mut player.farm, &mut player.supply, &plan.d070_fields)?;
         }
         self.harvest_fields_for_plans(plans)?;
-        for (player, plan) in self.public.players.iter_mut().zip(plans) {
+        for (seat, plan) in plans.iter().enumerate() {
+            let player = &mut self.public.players[seat];
             if player.c108_next_harvest_skip.armed {
                 continue;
             }
@@ -717,14 +727,22 @@ impl Game {
                 {
                     return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
                 }
-                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
+                let crops = crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
                     &mut player.farm,
                     &mut player.supply,
                     &plan.d072_extra_harvest_fields,
                     crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
                 )?;
+                let grain = crops.iter().filter(|crop| **crop == Crop::Grain).count() as u32;
+                crate::card_events::settle_game_grain_receipt(
+                    self,
+                    seat,
+                    grain,
+                    crate::trigger_phase::GainSource::HarvestField,
+                )?;
             }
             if !plan.d071_replants.is_empty() {
+                let player = &mut self.public.players[seat];
                 if !player.played_cards.iter().any(|id| id == "D071")
                     || !self.card_set.definition("D071").is_some_and(|card| {
                         card.effects
@@ -824,6 +842,8 @@ impl Game {
             }
             let seat = p;
             let p = &mut self.public.players[p];
+            let mut harvested_grain = 0;
+            let mut d126_grain_receipts = 0;
             let retained = plans
                 .get(seat)
                 .map_or(&[][..], |plan| plan.e112_leave_crop_fields.as_slice());
@@ -847,6 +867,7 @@ impl Game {
                         // retained field.
                         if *kind == Crop::Grain && retained.contains(&index) {
                             p.supply.gain(Good::Grain, 1);
+                            harvested_grain += 1;
                             continue;
                         }
                         let good = if *kind == Crop::Grain {
@@ -855,6 +876,7 @@ impl Game {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
+                        harvested_grain += u32::from(good == Good::Grain);
                         // D126 畑の耕作者 (Field Cultivator): each time the
                         // owner harvests from a field tile, take the top good
                         // stacked on this card (LIFO: the last good pushed is
@@ -868,6 +890,7 @@ impl Game {
                                     .and_then(|stack| stack.pop().ok());
                             if let Some(CardStackToken::Good(good)) = key_taken {
                                 p.supply.gain(good, 1);
+                                d126_grain_receipts += u32::from(good == Good::Grain);
                             }
                             let exhausted =
                                 get_stack_mut(&mut self.public.card_stacks, seat, "D126")
@@ -940,6 +963,32 @@ impl Game {
                     p.supply.gain(Good::Food, 4);
                 }
             }
+            harvested_grain += card_field_events
+                .iter()
+                .filter(|event| event.good == Good::Grain)
+                .map(|event| event.amount)
+                .sum::<u32>();
+            let before_family = p.family;
+            crate::card_events::settle_grain_receipt(
+                p,
+                &mut self.public.card_accumulations,
+                &mut self.public.card_uses_game,
+                self.public.round,
+                harvested_grain,
+                crate::trigger_phase::GainSource::HarvestField,
+            )?;
+            // A D126 token is a separate card reward, not the field's crop.
+            for _ in 0..d126_grain_receipts {
+                crate::card_events::settle_grain_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+            crate::card_events::settle_family_growth(self, seat, before_family)?;
         }
         Ok(())
     }
@@ -1410,9 +1459,19 @@ impl Game {
                         continue;
                     }
                     player.supply.food -= food_cost;
+                    let mut grain = 0;
                     for (good, amount) in receive_goods {
                         player.supply.gain(good, amount);
+                        if good == Good::Grain {
+                            grain += amount;
+                        }
                     }
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        id,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
                 }
             }
             // C063 クラフトビール醸造所: the brewery takes 1 grain from a
@@ -2567,6 +2626,69 @@ fn place_one_animal(player: &mut Player, animal: Animal) -> bool {
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn b021_c105_and_d072_fourth_receipts_notify_growth_before_feeding() {
+        for basket in [false, true] {
+            for accept in [false, true] {
+                let cards = crate::cards::card_set_for_game(2, true);
+                let source = if basket { "C105" } else { "D072" };
+                assert!(cards.definition(source).is_some());
+                let mut game = Game::with_cards(Config::default(), cards).unwrap();
+                game.public.round = 4;
+                let owner = &mut game.public.players[0];
+                owner.played_cards = vec!["B021".into(), "E113".into(), source.into()];
+                owner.supply.food = 10;
+                let counter = if basket { 1 } else { 2 };
+                if !basket {
+                    owner.farm[2].tile = Tile::Field {
+                        crop: Some(Crop::Grain),
+                        remaining: 2,
+                    };
+                    owner.farm[6].stable = true;
+                }
+                game.public
+                    .card_accumulations
+                    .entry(0)
+                    .or_default()
+                    .entry("B021".into())
+                    .or_default()
+                    .insert(Good::Food, counter);
+                let plans = [
+                    FeedingPlan {
+                        c105_basket_carrier_purchase: basket && accept,
+                        d072_extra_harvest_fields: if !basket && accept { vec![2] } else { vec![] },
+                        ..FeedingPlan::default()
+                    },
+                    FeedingPlan::default(),
+                ];
+                let breeding: Vec<_> = game
+                    .public
+                    .players
+                    .iter()
+                    .map(BreedingPlan::simple)
+                    .collect();
+                game.harvest(&plans, &breeding).unwrap();
+                let owner = &game.public.players[0];
+                assert_eq!(owner.family, 2 + u8::from(accept), "{source}");
+                assert_eq!(owner.supply.vegetable, u32::from(accept), "{source}");
+                assert_eq!(
+                    owner.supply.grain,
+                    u32::from(!basket) + u32::from(accept),
+                    "{source}"
+                );
+                let remaining = game
+                    .public
+                    .card_accumulations
+                    .get(&0)
+                    .and_then(|cards| cards.get("B021"))
+                    .and_then(|goods| goods.get(&Good::Food))
+                    .copied()
+                    .unwrap_or_default();
+                assert_eq!(remaining, u32::from(!accept), "{source}");
+            }
+        }
+    }
     #[test]
     fn newborn_costs_one_food_and_is_reset_after_harvest() {
         let mut player = Player::new(0, 3);

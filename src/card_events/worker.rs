@@ -16,6 +16,16 @@ pub(super) fn handle_after_worker_gain(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+        if *good == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -3024,10 +3034,7 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     if trigger.space != Some(space) {
         return Ok(EffectResult::Resolved);
     }
-    // A replaced action must be one that stayed unused: a Grain
-    // Utilization use that performed both sow and bake bread offers
-    // nothing.
-    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+    if !grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref()) {
         return Ok(EffectResult::Resolved);
     }
     let can_perform = crate::engine::can_fence(ctx.player);
@@ -3055,25 +3062,27 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// Whether a Grain Utilization action detail performed BOTH printed
-/// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
-/// because they carry the same sow/bake payload underneath. Details that
-/// are not sow details (or a missing detail on legacy save paths) never
-/// count as "both performed".
-fn grain_utilization_performed_both_actions(detail: Option<&crate::engine::Detail>) -> bool {
+/// Whether Grain Utilization still has one printed action to replace.
+/// Running this in the trigger predicate prevents offering an order choice
+/// for a replacement already performed as part of the worker placement.
+pub(super) fn grain_utilization_has_fence_replacement(
+    detail: Option<&crate::engine::Detail>,
+) -> bool {
     let Some(detail) = detail else {
-        return false;
+        return true;
     };
+    use crate::engine::Detail;
     let detail = match detail {
-        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
         other => other,
     };
     match detail {
-        crate::engine::Detail::Sow { plantings, bake } => !plantings.is_empty() && *bake > 0,
-        crate::engine::Detail::SowDetailed {
+        Detail::AgrarianFences { .. } => false,
+        Detail::Sow { plantings, bake } => plantings.is_empty() || *bake == 0,
+        Detail::SowDetailed {
             plantings, baking, ..
-        } => !plantings.is_empty() && !baking.is_empty(),
-        _ => false,
+        } => plantings.is_empty() || baking.is_empty(),
+        _ => true,
     }
 }
 

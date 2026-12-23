@@ -182,6 +182,11 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "A162": (
+        "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
+        "execute_work grants the fixed reward through the ordinary worker path "
+        "(src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)"
+    ),
     "B029": (
         "commit_worker_placement records the 授業 (Lessons) half and the "
         "cooking-conversion sites record the pot-improvement half "
@@ -195,6 +200,16 @@ ENGINE_WIRED_EFFECTS = {
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "D116": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
+    "E161": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
     ),
     "C070": (
         "play_from_hand_in_round registers the vegetable-only card field "

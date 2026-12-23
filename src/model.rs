@@ -1156,6 +1156,14 @@ pub struct PublicState {
     /// when empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub space_extra_goods: BTreeMap<Space, BTreeMap<Good, u32>>,
+    /// Registry of card-provided action spaces (A039, A162, D116, E161).
+    /// Cleared at each round boundary; excluded from `PublicStateHashMaterialV5`
+    /// so `LOG_VERSION=5` `state_hash` values remain invariant when empty.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::card_action_space_ops::CardActionSpaceRegistry::is_empty"
+    )]
+    pub card_action_spaces: crate::card_action_space_ops::CardActionSpaceRegistry,
 }
 
 /// Cell as the LOG_VERSION=5 hash tuple serialized it (three fields).
@@ -1375,6 +1383,11 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // This is the structural board used by validation, not the active
+        // player's placement menu (Game::available_spaces).
+        if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
+            available.insert(Space::ForestClayGap);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
@@ -1685,6 +1698,7 @@ impl Game {
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
             reaction_execution_guard: ReactionExecutionGuard::default(),
+            card_action_spaces: crate::card_action_space_ops::CardActionSpaceRegistry::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2456,7 +2470,10 @@ impl Game {
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
         // or return. All-empty positions may be omitted from the saved JSON.
-        if result.card_set.requires_worker_positions() {
+        let a162_played = [&result.public, &replayed.public]
+            .into_iter()
+            .any(crate::card_action_space_ops::a162_is_in_play);
+        if result.card_set.requires_worker_positions() || a162_played {
             let saved = &result.public.used_by_player;
             let rebuilt = &replayed.public.used_by_player;
             let positions_match = saved == rebuilt
@@ -2466,6 +2483,14 @@ impl Game {
             {
                 return Err("saved worker placements differ from logged action replay".into());
             }
+        }
+        if a162_played
+            && !crate::card_action_space_ops::a162_replay_state_matches(
+                &result.public,
+                &replayed.public,
+            )
+        {
+            return Err("saved Forest Tallyman state differs from logged action replay".into());
         }
         use crate::cards::CardEffect;
         let effects = || {
@@ -2542,6 +2567,25 @@ impl Game {
                 .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // Animal acquisition scores live outside bonus_points and the legacy
+        // v5 hash. Compare the score and the once-only ledger, as either can
+        // diverge independently of the ordinary scored farm and hand.
+        if effects()
+            .any(|effect| matches!(effect, CardEffect::AfterAnimalAcquisitionBonusPoints { .. }))
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| {
+                    saved.animal_acquisition_bonus_points
+                        != replayed.animal_acquisition_bonus_points
+                        || saved.animal_acquisition_bonus_fired
+                            != replayed.animal_acquisition_bonus_fired
+                })
+        {
+            return Err("saved animal acquisition bonus differs from logged action replay".into());
         }
         // The legacy v5 state hash omits per-game use counters. A paid
         // fifth-person reward must remain spent on restore, and vice versa.
@@ -2743,6 +2787,10 @@ impl Game {
 
         self.public.round += 1;
         let card = self.hidden_round_deck.pop().expect("14 rounds only");
+        // Check if the newly revealed round card is a Quarry (stone accumulation space).
+        // D116 Tree Inspector: "when a Quarry is newly revealed, all wood on this card is discarded".
+        let is_quarry_revealed =
+            matches!(card, RoundCard::WesternQuarry | RoundCard::EasternQuarry);
         self.public.revealed.push(card);
         self.public.used.clear();
         self.public.used_by_player.clear();
@@ -2765,6 +2813,8 @@ impl Game {
         self.public.space_occupancy_ledger.clear();
         // Clear the other-player reaction execution guard for the new round.
         self.public.reaction_execution_guard.clear_round();
+        // Clear card action space occupancy for the new round.
+        self.public.card_action_spaces.clear_round_occupancy();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2799,6 +2849,15 @@ impl Game {
             if let Some((_, n)) = space.accumulation_for(players) {
                 *self.public.accumulations.entry(space).or_default() += n
             }
+        }
+        // Refill card action space accumulations (e.g., D116 Tree Inspector).
+        self.public.card_action_spaces.refill_round_accumulations();
+        // D116 Tree Inspector: when a Quarry is newly revealed, discard accumulated wood.
+        if is_quarry_revealed {
+            let _ = self
+                .public
+                .card_action_spaces
+                .on_stone_accumulation_space_revealed();
         }
         for space in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
             if self.public.revealed.contains(&round_for_space(space)) {
@@ -2837,6 +2896,7 @@ impl Game {
                 })
                 .cloned()
                 .collect();
+            let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
             // dispatch_start_round already walks every player, so one call covers them all.
             let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
@@ -2870,15 +2930,22 @@ impl Game {
                     self.public.round,
                     None,
                     &self.card_set,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
                 )?;
+            }
+            // Automatic crop receipts can complete B021 during either dispatch or fallback.
+            // Settle each seat once, including other-seat reactions to a fifth person.
+            for (seat, before) in family_before.into_iter().enumerate() {
+                if self.public.players[seat].family > before {
+                    crate::card_events::settle_family_growth(self, seat, before)?;
+                }
             }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
-                    &self.card_set,
-                    &mut self.public.players,
+                    self,
                     before,
-                    self.public.round,
                     crate::field_sow_occ_ops::FieldGainSource::RoundSpaceFieldDelivery,
                     &[],
                 )?;
@@ -3172,6 +3239,9 @@ impl Game {
         );
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
+        }
+        if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
+            return Err("invalid Forest Tallyman placement history".into());
         }
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());
