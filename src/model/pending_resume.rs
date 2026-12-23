@@ -118,6 +118,24 @@ impl Game {
         )
     }
 
+    /// Stop a disposable E144 projection before manual feeding.
+    pub(crate) fn preview_resume_wares_salesman(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self
+            .pending()
+            .is_some_and(|pending| pending.wares_salesman_options().is_some())
+        {
+            return Err("expected a Wares Salesman choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
@@ -1469,6 +1487,26 @@ impl Game {
             self.public.players[player].family,
         )?;
 
+        if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &next.card_set,
+                &next.public.players,
+                player,
+                &completion.previous_player,
+                &completion.action,
+            ) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         if let Some(expected_space) = stop_before_harvest {
             if !will_harvest || space != expected_space {
                 return Err("expected the specified final worker before harvest".into());
@@ -1642,7 +1680,13 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            player,
+            // The salesman's choice can belong to another seat. The worker
+            // stays in Continuation::PostWork and still finishes this action.
+            player: if p.wares_salesman_options().is_some() {
+                p.player
+            } else {
+                player
+            },
             kind: p.kind.clone(),
             state_hash_before: logged_before,
             context: p.context.clone(),
@@ -1955,6 +1999,15 @@ impl Game {
             }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
+                if pending.wares_salesman_options().is_some() {
+                    let mut supply = player.supply.clone();
+                    for good in [chosen.good, Good::Reed] {
+                        let next = supply.get(good).checked_add(1).ok_or("resource overflow")?;
+                        supply.set(good, next);
+                    }
+                    player.supply = supply;
+                    return Ok(());
+                }
                 let next = player
                     .supply
                     .get(chosen.good)
