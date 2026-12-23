@@ -7,6 +7,10 @@ fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 fn is_false(v: &bool) -> bool {
     !*v
 }
@@ -281,6 +285,19 @@ pub struct AnytimeExchangeRate {
     pub gain: Vec<(Good, u32)>,
 }
 
+/// One exchange rate inside [`AnytimeActionKind::ExchangeWithPoints`]: the
+/// same cost/gain shape as [`AnytimeExchangeRate`] plus the bonus points the
+/// rate awards the owner on each use (e.g., `B032` 煮沸釜's
+/// 3 wheat -> 4 food + 1 point tier).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeExchangeRateWithPoints {
+    pub cost: Vec<(Good, u32)>,
+    pub gain: Vec<(Good, u32)>,
+    /// Bonus points awarded to the owner per use of this rate.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub points: u32,
+}
+
 /// Concrete mutation kind performed by a V10 [`AnytimeSpec`] effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -338,6 +355,19 @@ pub enum AnytimeActionKind {
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
+    /// Multi-rate exchange whose rates additionally award the owner bonus
+    /// points per use, exactly one rate per exchange unless
+    /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat for
+    /// 3 food and 0 points, 3 wheat for 4 food and 1 point, 5 wheat for 5 food
+    /// and 2 points; intermediate amounts are not exchange rates).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    ExchangeWithPoints {
+        rates: Vec<AnytimeExchangeRateWithPoints>,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -444,6 +474,52 @@ impl RoundFilter {
     }
 }
 
+/// Dynamic count source for [`RoundSpaceTargets::DynamicNextN`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundCountSource {
+    /// Wood currently in the player's personal supply (e.g. D044 森の井戸).
+    WoodInSupply,
+    /// Total sheep currently owned by the player (e.g. D045 羊の井戸).
+    SheepOwned,
+    /// Clay currently in the player's personal supply.
+    ClayInSupply,
+    /// Reed currently in the player's personal supply.
+    ReedInSupply,
+    /// Stone currently in the player's personal supply.
+    StoneInSupply,
+    /// Sown fields currently on the player's farm (e.g. C047).
+    SownFields,
+    /// Total fences built on the player's farm.
+    FencesBuilt,
+}
+
+impl RoundCountSource {
+    pub fn count(self, player: &crate::model::Player) -> u32 {
+        match self {
+            Self::WoodInSupply => player.supply.wood,
+            Self::SheepOwned => player.animal_count(crate::model::Animal::Sheep),
+            Self::ClayInSupply => player.supply.clay,
+            Self::ReedInSupply => player.supply.reed,
+            Self::StoneInSupply => player.supply.stone,
+            Self::SownFields => player
+                .farm
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        c.tile,
+                        crate::model::Tile::Field {
+                            crop: Some(_),
+                            remaining
+                        } if remaining > 0
+                    )
+                })
+                .count() as u32,
+            Self::FencesBuilt => player.fences.len() as u32,
+        }
+    }
+}
+
 /// Which upcoming round spaces an [`CardEffect::OnPlayPlaceOnRoundSpaces`]
 /// targets, as offsets from the round the card is played in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -461,13 +537,34 @@ pub enum RoundSpaceTargets {
     /// The current round plus the owner's wood, clay, reed and stone in stock.
     ConstructionMaterialsInStock,
     /// The player may choose a subset of these positive offsets.
-    ChooseOffsets { offsets: Vec<u8>, min: u8, max: u8 },
+    ChooseOffsets {
+        offsets: Vec<u8>,
+        min: u8,
+        max: u8,
+    },
     /// The player chooses a consecutive prefix of future rounds.
-    ChooseConsecutive { min: u8, max: u8 },
+    ChooseConsecutive {
+        min: u8,
+        max: u8,
+    },
     /// The player chooses future odd-numbered rounds.
-    ChooseFutureOdd { min: u8, max: u8 },
+    ChooseFutureOdd {
+        min: u8,
+        max: u8,
+    },
     /// The first `count` odd-numbered rounds after the current round.
-    NextOdd { count: u8 },
+    NextOdd {
+        count: u8,
+    },
+    NextN(u8),
+    NextNFromSet {
+        rounds: Vec<u8>,
+        count: u8,
+    },
+    DynamicNextN {
+        source: RoundCountSource,
+    },
+    RemainingAll,
     /// All remaining unplayed future rounds (`current + 1..=14`), e.g.
     /// D047 教会墓地 / D057 卸売市場.
     Remaining,
@@ -479,15 +576,22 @@ pub enum RoundSpaceTargets {
     RemainingOdd,
     /// Up to `multiplier` next round spaces per currently planted (sown or
     /// stone-planted) field on the owner's farm, e.g. C047 園芸用熊手 (`multiplier = 3`).
-    PerPlantedField { multiplier: u8 },
+    PerPlantedField {
+        multiplier: u8,
+    },
     /// Next `rounds` round spaces selected from `(min_stables, rounds)`
     /// thresholds based on the owner's built stables at play time, e.g.
     /// E043 納屋の猫 (`[(1, 2), (2, 3), (3, 4), (4, 5)]`).
-    ByStableCountThresholds { thresholds: Vec<(u8, u8)> },
+    ByStableCountThresholds {
+        thresholds: Vec<(u8, u8)>,
+    },
     /// Explicitly numbered future rounds, placed only when played on or before
     /// `max_play_round` (e.g. E104 スパイス商人: played by round 4 -> round 11;
     /// played in round 5+ -> nothing placed).
-    AbsoluteIfPlayedBy { max_play_round: u8, rounds: Vec<u8> },
+    AbsoluteIfPlayedBy {
+        max_play_round: u8,
+        rounds: Vec<u8>,
+    },
 }
 
 impl RoundSpaceTargets {
@@ -527,7 +631,30 @@ impl RoundSpaceTargets {
                 .take(usize::from(*count))
                 .map(|round| Some(round as u8))
                 .collect(),
-            Self::Remaining => ((u16::from(current) + 1)..=14)
+            Self::NextN(n) => (1..=*n)
+                .map(|offset| future(u32::from(current) + u32::from(offset)))
+                .collect(),
+            Self::NextNFromSet { rounds, count } => {
+                let mut eligible: Vec<u8> = rounds
+                    .iter()
+                    .copied()
+                    .filter(|&r| r > current && r <= 14)
+                    .collect();
+                eligible.sort_unstable();
+                eligible.dedup();
+                eligible
+                    .into_iter()
+                    .take(usize::from(*count))
+                    .map(Some)
+                    .collect()
+            }
+            Self::DynamicNextN { source } => {
+                let count = source.count(player).min(14);
+                (1..=count)
+                    .map(|offset| future(u32::from(current) + offset))
+                    .collect()
+            }
+            Self::Remaining | Self::RemainingAll => ((u16::from(current) + 1)..=14)
                 .map(|round| Some(round as u8))
                 .collect(),
             Self::RemainingEven => ((u16::from(current) + 1)..=14)
@@ -1015,6 +1142,9 @@ pub enum PassiveRule {
     /// of Issue #2197), and `registry.rs` keeps its cards out of deals until
     /// then. Appended at the enum tail for serde stability.
     ActionTiming(crate::action_timing_ops::ActionTimingRule),
+    /// C010: four physical rooms let the house fit five people. Derived from
+    /// the played area at the housing check, rather than copied into Player.
+    BunkBeds,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1423,6 +1553,9 @@ pub enum CardRequirement {
     /// enum tail so existing variants' serialized representation is
     /// unaffected.
     MinimumBuildingMaterials(u8),
+    /// A minimum number of the large tiles the owner currently owns.
+    /// Small improvement cards in the played area do not count.
+    MinimumMajorImprovements(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

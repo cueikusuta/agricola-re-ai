@@ -169,6 +169,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D078 葦の池 (Reed Pond): place 1 reed on each of the next 3 round spaces.
+        card(
+            "D077",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                    house: House::Stone,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
+        ),
         // D078 葦の池 (Reed Pond): minor improvement, no cost, prereq 3
         // occupations, 0 pts. Place 1 reed on each of the next 3 round spaces;
         // gain at those round starts. Source: agricola.cloudfree.jp ?p=2843.

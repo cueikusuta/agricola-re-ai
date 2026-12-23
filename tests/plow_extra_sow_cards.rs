@@ -38,7 +38,7 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
 
 fn game_with_target_cards(seed: u64) -> Game {
     let registry = build_default_registry().expect("default registry builds");
-    let pool = CardPool::new(&registry, 2, true);
+    let pool = CardPool::new(&registry, 2);
     let mut card_set = card_set_from_pool(&registry, &pool);
     for card in target_pool().definitions {
         if !card_set.definitions.iter().any(|c| c.id == card.id) {
@@ -134,6 +134,7 @@ fn dispatch_aw(
         None,
         None,
         worker_ordinal,
+        game.public.revealed.clone(),
     )
 }
 
