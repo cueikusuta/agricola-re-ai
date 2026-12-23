@@ -962,7 +962,9 @@ fn b019_tiles_on_card(s: &Scenario, player: usize) -> Option<u32> {
 #[test]
 fn b019_play_stores_two_field_tiles_on_card() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
 
     assert_eq!(
@@ -983,7 +985,9 @@ fn b019_play_stores_two_field_tiles_on_card() {
 #[test]
 fn b019_owner_farmland_use_consumes_one_tile_and_plows_extra_field() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
     assert_eq!(b019_tiles_on_card(&s, 0), Some(2));
 
@@ -1009,7 +1013,9 @@ fn b019_owner_farmland_use_consumes_one_tile_and_plows_extra_field() {
 #[test]
 fn b019_second_farmland_use_consumes_last_tile() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
 
     // First Farmland use (P1 passes first).
@@ -1040,7 +1046,9 @@ fn b019_second_farmland_use_consumes_last_tile() {
 #[test]
 fn b019_exhausted_farmland_only_plows_base_field() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
 
     // Exhaust both tiles.
@@ -1068,7 +1076,9 @@ fn b019_exhausted_farmland_only_plows_base_field() {
 #[test]
 fn b019_tiles_stay_when_space_or_owner_does_not_match() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
 
     // Opponent's Farmland use must not touch the owner's stock.
@@ -1099,7 +1109,9 @@ fn b019_tiles_stay_when_space_or_owner_does_not_match() {
 #[test]
 fn b019_this_build_auto_consumes_when_tiles_exist() {
     let mut s = Scenario::new(2);
-    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.add_played_occupations(0, 1, &["B019"])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
     s.play_minor("B019").expect("B019 must be playable");
 
     // Owner must use Farmland (no decision hook to decline in this build).
