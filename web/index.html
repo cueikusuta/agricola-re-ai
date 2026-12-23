@@ -562,12 +562,13 @@ const animals={sheep:"羊",boar:"猪",cattle:"牛"};
 function animalId(label){return Object.entries(animals).find(([,ja])=>ja===label)?.[0]||label;}
 const improvements={fireplace2:"かまど2",fireplace3:"かまど3",hearth4:"調理場4",hearth5:"調理場5",clay_oven:"レンガ暖炉",stone_oven:"石の暖炉",well:"井戸",joinery:"製材所",pottery:"製陶所",basketry:"かご製作所"};
 
-const cardNames={C113:"冬場の管理人",D056:"屠畜場",E057:"チーズフォンデュ",C160:"先行騎手",B036:"ガラスビン",E049:"両頭つるはし",C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
+const cardNames={D018:"蒸気鋤",C113:"冬場の管理人",D056:"屠畜場",E057:"チーズフォンデュ",C160:"先行騎手",B036:"ガラスビン",E049:"両頭つるはし",C044:"鶏小屋",B164:"羊使い","B104":"夢羊病者","B080":"硬磁器","C144":"葦屋根の改装業者","D099":"土器作り","A005":"粘土積み場","A149":"塗装美術家","B145":"柴結び","A012":"水飲み場","A032":"かいば桶","A038":"羊の毛布","A063":"オランダ式風車","A067":"穀物スコップ","A075":"木挽水車","A078":"カヌー","A080":"石ばさみ","A088":"生け垣管理人","A098":"厩建築士","A110":"仕立屋","A116":"木こり","A119":"薪集め","A125":"聖職者","A133":"ほら吹き","A143":"石切り","A155":"奇術師","B010":"移動住宅","B013":"家具職人小屋","B050":"撹乳器","B057":"食器洗い場","B061":"三圃式農業","B062":"フォーク型くわ","B077":"粘土層の窪地","B095":"レンガ積み職人","B098":"有機農業者","B099":"家庭教師","B102":"女性顧問","B107":"召使","B118":"小作人","B121":"地質学者","B126":"大工","B142":"八百屋"};
 function cardLabel(id){return cardNames[id]?cardNames[id]+"（"+id+"）":id;}
 function enumValue(x){return typeof x==="string"?[x,null]:Object.entries(x||{})[0]||["",null];}
 function cardEffectLabel(effect){
  const [t,v]=enumValue(effect),good=g=>goods[g]||animals[g]||g,space=s=>names[s]||s;
  if(t==="StockProtectorFencing")return "「柵の建設」の直前に木材"+v.wood+"、直後にもう1人を任意で配置";
+ if(t==="ReturningHomePaidFarmlandUse")return "各帰宅フェイズの直後："+Object.entries(v.cost).map(([g,n])=>good(g)+n).join("・")+"を払って、人物を置かずに「農地」を使える";
  if(t==="OnPlayGain")return "使用時："+good(v.good)+v.amount+"個";
  if(t==="OnPlayGainIfPlayerCount")return v.players+"人対戦で出したとき："+good(v.good)+v.amount+"個";
  if(t==="AfterOtherPlayerRenovationGain")return "ほかのプレイヤーが改築するたび："+good(v.good)+v.amount+"個";
@@ -1159,6 +1160,14 @@ if(decision.type==="a019_plow"){
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";b.textContent=confirmed?"支払う":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="steam_plow"){
+  $("notice").textContent="蒸気鋤：木材2と食料1を払うと、人物を置かずに「農地」を使えます。";
+  for(const steam_plow of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=steam_plow===null?"辞退する":`マス${steam_plow.join("→")}に畑`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,steam_plow});
    $("actions").append(b);
   }
  }else if(decision.type==="ale_benches"){

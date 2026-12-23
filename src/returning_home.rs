@@ -742,6 +742,9 @@ pub enum ReturningHomeOp {
         space: Space,
         points_per_newborn: i32,
     },
+    /// D018 蒸気鋤: pay `cost` to use Farmland without placing a person. The
+    /// owner supplies the ordinary Farmland detail when accepting.
+    PaidFarmlandUse { cost: BTreeMap<Good, u32> },
 }
 
 /// Mandatory conditions whose timing is part of their printed rule.
@@ -1019,6 +1022,49 @@ pub(crate) fn night_school_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
         .collect()
 }
 
+/// Collect the paid Farmland uses offered immediately after returning home
+/// (D018 蒸気鋤). Affordability and a free site are checked at execution.
+pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomePaidFarmlandUse { cost } = effect else {
+                    continue;
+                };
+                let cost = cost.clone();
+                effects.push(ScheduledHomeEffect {
+                    stage: ReturningHomeStage::AfterReturningHome,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::PaidFarmlandUse { cost },
+                });
+            }
+        }
+    }
+    effects
+}
+
+/// Every legal cell order for one Farmland use: single cells, plus the
+/// ordered pairs of an owner whose Farmland action plows two fields.
+pub(crate) fn farmland_plow_options(game: &Game, owner: usize) -> Vec<Vec<usize>> {
+    let player = &game.public.players[owner];
+    let mut options: Vec<Vec<usize>> = (0..player.farm.len())
+        .filter(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
+        .map(|cell| vec![cell])
+        .collect();
+    if crate::engine::may_plow_two(player, &game.card_set.definitions) {
+        options.extend(crate::engine::skimmer_plow_pairs(player).map(|pair| pair.to_vec()));
+    }
+    options
+}
+
 /// One scheduled returning-home or round-end effect entry in the deterministic queue.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduledHomeEffect {
@@ -1113,7 +1159,29 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 }
 
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
-    is_night_school_offer(pending) || is_copy_offer(pending) || is_ale_benches_offer(pending)
+    is_pre_harvest_offer(pending) || is_copy_offer(pending) || is_ale_benches_offer(pending)
+}
+
+/// The paid Farmland use of D018 蒸気鋤.
+pub(crate) fn is_paid_farmland_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "paid_farmland_use"
+}
+
+/// Offers of the `AfterReturningHome` stage. Each one must be answered before
+/// a harvest is planned.
+pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
+    is_night_school_offer(pending) || is_paid_farmland_offer(pending)
+}
+
+/// Whether a played card can open an [`is_pre_harvest_offer`] decision.
+pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
+    !paid_farmland_effects(game).is_empty()
+        || game
+            .public
+            .players
+            .iter()
+            .any(|player| player.played_cards.iter().any(|card| card == "A152"))
 }
 
 pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
@@ -1570,6 +1638,45 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
+            ReturningHomeOp::PaidFarmlandUse { cost } => {
+                let player = &game.public.players[effect.owner];
+                if !can_afford(player, cost) || !crate::engine::available_field(player) {
+                    continue;
+                }
+                let decision = build_returning_home_pending(
+                    game,
+                    effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
+            ReturningHomeOp::NightSchoolOccupation { food_cost, .. }
+                if already_applied_count > 0 =>
+            {
+                // An offer answered earlier in this queue can have spent the
+                // goods a listed occupation needed.
+                let choices = night_school_occupation_choices(game, effect.owner, *food_cost);
+                if choices.is_empty() {
+                    continue;
+                }
+                let mut effect = effect.clone();
+                effect.op = ReturningHomeOp::NightSchoolOccupation {
+                    food_cost: *food_cost,
+                    choices,
+                };
+                let decision = build_returning_home_pending(
+                    game,
+                    &effect,
+                    stage,
+                    effects[idx + 1..].to_vec(),
+                    already_applied_count,
+                )?;
+                game.pending = Some(decision.clone());
+                return Ok(Transition::Paused(Box::new(decision)));
+            }
             ReturningHomeOp::CopyRoundSpace { .. }
             | ReturningHomeOp::NightSchoolOccupation { .. } => {
                 let decision = build_returning_home_pending(
@@ -1687,6 +1794,27 @@ pub fn apply_returning_home_resolution(
             game.execute_work(effect.owner, &action)?;
             if game.pending.is_some() {
                 return Err("copied action requires a nested decision".into());
+            }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
+        (ReturningHomeOp::PaidFarmlandUse { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (ReturningHomeOp::PaidFarmlandUse { cost }, ReturningHomeResolution::Accept) => {
+            let detail: crate::engine::Detail = serde_json::from_value(payload["detail"].clone())
+                .map_err(|e| format!("invalid Farmland detail: {e}"))?;
+            pay_cost(&mut game.public.players[effect.owner], cost)?;
+            // No placement, occupancy or before/after worker hooks.
+            game.execute_work(
+                effect.owner,
+                &crate::engine::Action {
+                    space: Space::Farmland,
+                    detail,
+                },
+            )?;
+            if game.pending.is_some() {
+                return Err("paid Farmland use requires a nested decision".into());
             }
             game.public
                 .returning_home

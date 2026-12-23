@@ -1133,6 +1133,9 @@ fn card_priority(
                                     gain_points,
                                     ..
                                 } => i64::from(*gain_points).max(0) * horizon,
+                                // D018 蒸気鋤: a paid plow the automatic
+                                // paths decline, so it adds no value here.
+                                CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

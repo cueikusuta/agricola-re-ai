@@ -1482,6 +1482,11 @@
       "tag": "returning_home_gain_points_per_newborn_from_space"
     },
     {
+      "variant": "ReturningHomePaidFarmlandUse",
+      "phase": "after",
+      "tag": "returning_home_paid_farmland_use"
+    },
+    {
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
