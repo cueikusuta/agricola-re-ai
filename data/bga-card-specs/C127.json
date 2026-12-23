@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per Official Lookout 15th Anniversary Appendix, Hobby Japan Errata, and Compendium v4.1: remaining rounds = 14 - current_round (excludes current round); food payment is mandatory; grants standard Family Growth Even without Room action."
+    "implementation_status": "tested",
+    "notes": "Confirmed per Official Lookout 15th Anniversary Appendix, Hobby Japan Errata, and Compendium v4.1: remaining rounds = 14 - current_round (excludes current round); food payment is mandatory; grants standard Family Growth Even without Room action. Implementation (2026-12-23): the three contract cases are covered by src/cards/band_c_c127_tests.rs. Known gaps in the Rust effect merged with PR #2918, tracked in PR #2961: a player who cannot pay may still play the card (the effect is skipped instead of the play being rejected), and the growth does not notify D160."
   }
 }

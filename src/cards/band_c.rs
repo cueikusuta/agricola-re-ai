@@ -1912,3 +1912,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 #[path = "band_c_tests.rs"]
 mod band_c_tests;
+
+#[cfg(test)]
+#[path = "band_c_c127_tests.rs"]
+mod band_c_c127_tests;
