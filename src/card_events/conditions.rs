@@ -468,6 +468,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
+        | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+        | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
@@ -965,6 +967,19 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceBuildRooms { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
+        // C090/C091/D090 (PR #809): every use of one of `spaces`, optionally
+        // paying `cost` to plow. The ordinal gate lives in the handler
+        // (needs ctx); a player who cannot pay has no trigger.
+        CardEffect::AfterWorkerSpaceOptionalPlow { spaces, cost, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && cost.is_none_or(|(good, amount)| player.supply.get(good) >= amount)
+        }
+        // D112 若い農夫 (PR #809): sow grant on Major Improvement use; the
+        // grant itself is gated on `can_sow` inside the handler.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -1047,7 +1062,14 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && (card_id != "B019"
+                    || (super::counters::b019_field_tiles(
+                        &*ctx.card_accumulations,
+                        ctx.card_owner,
+                    ) > 0
+                        && !crate::sow_hooks::valid_plow_sites_for_player(ctx.player).is_empty()))
         }
         CardEffect::AfterAnyWorkerPlaceOnCard { until_round, .. } => {
             trigger.site == EventKind::WorkerPlaced

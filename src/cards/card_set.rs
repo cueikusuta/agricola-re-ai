@@ -280,6 +280,12 @@ impl CardSet {
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        // C090/C091/D090: the per-use optional plow reports
+                        // its printed plow amount like A018; D112's sow
+                        // grant is an extra action and reports the neutral
+                        // unit for the sanity check.
+                        CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }

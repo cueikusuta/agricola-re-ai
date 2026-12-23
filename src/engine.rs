@@ -99,7 +99,7 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
 
-fn can_sow(p: &Player) -> bool {
+pub(crate) fn can_sow(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, cell)| {
         matches!(
             cell.tile,
@@ -2461,7 +2461,8 @@ impl Game {
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
-                        || pending.asset_value_options().is_some())
+                        || pending.asset_value_options().is_some()
+                        || pending.is_d132_exemption_offer())
                 {
                     return Ok(current);
                 }
@@ -2498,7 +2499,8 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::is_night_school_offer(pending)
-                    || pending.asset_value_options().is_some())
+                    || pending.asset_value_options().is_some()
+                    || pending.is_d132_exemption_offer())
             {
                 return Ok(step);
             }
