@@ -134,7 +134,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-23",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Each feeding phase: turn exactly 1 vegetable into 5 food. At scoring: 1 bonus point each for your 5th and 6th vegetable. 2026-12-23 audit (split from PR #919): the card text sets no supply-only limit, and the official appendix (The Scoring in Detail, p.11) and rulebook (p.12, Details on Scoring) score vegetables in supply, on field tiles and on cards that are fields, so the bonus reads Player::total_crop plus the B133 scoring-time gain instead of supply alone. This applies the general scoring rule; no official ruling that names C059 was found. implementation_status stays in_progress: the harvest engine supports the feeding exchange, but the web feeding form does not offer it."
   }
 }

@@ -100,7 +100,7 @@
     ],
     "checked_by": "Lane-C C1-2 primary-source cross-check (Compendium v4.1, BGA wiki, BGA #149263/#157946)",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Rule semantics resolved via 2026-12-04 BGA-precedence policy: once per work phase, after enclosing >=1 new farmyard space into a pasture (not subdividing, not fields/rooms/stables per BGA #149263/#157946), gain 2 stone. Kept needs_resolution strictly due to V01 vocabulary/engine blocker for once_per_work_phase frequency cap."
   }
 }

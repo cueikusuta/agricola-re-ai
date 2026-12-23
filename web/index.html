@@ -1000,6 +1000,19 @@ if(decision.type==="a019_plow"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
+ }else if(decision.type==="a164_exchange"){
+  const {plan}=decision;
+  const place=plan.pet?"家":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）`:plan.to_pastures.length?`牧場${plan.to_pastures[0][0]}`:"";
+  $("notice").textContent="柴刈り：この場所に木材1を戻し、羊1頭を受け取りますか？"+(place?`羊は${place}に入ります。`:"羊を置く場所がないため、交換しても羊は失われます。");
+  for(const take of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=take?"木材1を羊1頭に交換する"+(place?"":"（羊は失われる）"):"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a164_exchange:take});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
  }else if(decision.type==="a108_paired_plow"){
   $("notice").textContent=`焼畑農家：食料${decision.food_cost}を払って畑を耕しますか？`;
   for(const cell of [...decision.cells,null]){

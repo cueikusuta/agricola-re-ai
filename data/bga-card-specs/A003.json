@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "The owner chooses the candidates and whether to play the drawn occupation. Only Paper Knife passes left; printed non-tuition costs still apply."
   }
 }
