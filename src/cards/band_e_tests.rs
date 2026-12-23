@@ -133,7 +133,8 @@ mod verified_band_e_tests {
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         // On-play effect: highest unstarted-rounds tier (3/6/9) grants wood
-        // 2/3/4 and one free fence build (non-cumulative).
+        // 2/3/4 and one ordinary Build Fences action at normal material cost
+        // (non-cumulative).
         let effect = card
             .effects
             .iter()
@@ -143,13 +144,15 @@ mod verified_band_e_tests {
             good,
             thresholds,
             fence_spaces,
+            build_fences_action,
         } = effect
         else {
             unreachable!("matched above");
         };
         assert_eq!(*good, Good::Wood);
         assert_eq!(*thresholds, vec![(3, 2), (6, 3), (9, 4)]);
-        assert_eq!(*fence_spaces, 1);
+        assert_eq!(*fence_spaces, 0);
+        assert!(*build_fences_action, "E136 grants the normal-cost action");
         // End-game effect: all players tied for the most pastures get 2 points.
         assert!(card.effects.iter().any(|effect| matches!(
             effect,
@@ -199,17 +202,18 @@ mod verified_band_e_tests {
     }
 
     #[test]
-    fn e136_unstarted_rounds_grant_highest_wood_tier_and_one_free_pasture() {
+    fn e136_unstarted_rounds_grant_highest_tier_then_build_at_normal_cost() {
         let set = CardSet {
             definitions: verified_band_e_cards(),
         };
-        // Round 1 also proves non-cumulative behavior: 13 unstarted rounds
-        // grant only the 9+ tier (4 wood), not 2+3+4 wood and three pastures.
+        // Round 1 proves both the non-cumulative tier and the normal fence
+        // cost: the 9+ tier grants 4 wood, then one legal single-cell pasture
+        // consumes those 4 wood. The 6- and 3-round tiers cannot pay that cost.
         for (round, expected_wood, expected_pastures) in [
-            (1, 4, 1),
-            (5, 4, 1),
-            (8, 3, 1),
-            (11, 2, 1),
+            (1, 0, 1),
+            (5, 0, 1),
+            (8, 3, 0),
+            (11, 2, 0),
             (12, 0, 0),
             (14, 0, 0),
         ] {

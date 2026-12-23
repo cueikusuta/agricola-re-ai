@@ -1208,6 +1208,9 @@ fn on_play_condition_holds(
         // grant must pause through the post-work chain, which the generic
         // Before-phase scan cannot represent), so it never fires here.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
+        // C135/D135/D136/E136: on CardPlayed; the tier check (unstarted rounds vs
+        // thresholds) happens in the handler, so the scan always reports the
+        // effect triggerable.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,

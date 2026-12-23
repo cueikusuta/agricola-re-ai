@@ -34097,7 +34097,7 @@
       ],
       "hooks_spec": [
         "end_scoring",
-        "game_start"
+        "on_play"
       ],
       "players_code": null,
       "players_spec": null,

@@ -133,6 +133,7 @@ mod verified_band_c_tests {
                 good: Good::Wood,
                 thresholds: vec![(1, 1), (3, 2), (6, 3), (9, 4)],
                 fence_spaces: 0,
+                build_fences_action: false,
             }));
         assert!(card.effects.contains(&CardEffect::EndGameBonus {
             rule: ScoreBonusRule::NoNegativePoints,

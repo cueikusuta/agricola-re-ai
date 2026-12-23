@@ -2644,20 +2644,21 @@ pub enum CardEffect {
         clay_amount: u32,
         stone_amount: u32,
     },
-    /// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
-    /// table grants wood AND free "Build Fences" actions. `unstarted_rounds =
-    /// 14 - current_round`; the highest tier whose `min_unstarted_rounds` is
-    /// at or below it fires (non-cumulative, same table shape as the sibling
-    /// A135/E135 cards; below all thresholds nothing is granted). The
-    /// triggered tier grants `amount` of `good` and `fence_spaces` free
-    /// pasture fences using the B002 小牧場 mechanism (empty farmyard cells
-    /// become pastures at no wood cost; cell choice is deterministic).
-    /// Appended at the enum tail so existing serde variants and saved-game
-    /// bytes stay unchanged.
+    /// Bureaucrat/overseer-family on-play table (C135/D135/D136/E136):
+    /// `unstarted_rounds = 14 - current_round`; the highest tier whose
+    /// `min_unstarted_rounds` is at or below it fires (non-cumulative; below
+    /// all thresholds nothing is granted). The triggered tier grants `amount`
+    /// of `good`. `fence_spaces` retains the B002-style free-pasture behavior;
+    /// E136 instead sets `build_fences_action` to run one ordinary Build
+    /// Fences action after the resource gain, with normal material costs.
+    /// `build_fences_action` defaults false and is omitted from serde to keep
+    /// existing definitions and saved-game hashes stable.
     OnPlayUnstartedRoundsWoodAndFence {
         good: Good,
         thresholds: Vec<(u8, u32)>,
         fence_spaces: u8,
+        #[serde(default, skip_serializing_if = "types::is_false")]
+        build_fences_action: bool,
     },
     /// All-player end-game bonus: when ANY player has this card in play, the
     /// comparative rule is evaluated for every player and each player's

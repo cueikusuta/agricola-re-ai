@@ -486,9 +486,8 @@ impl CardSet {
                         CardEffect::AfterWorkerOptionalBundleGain { owner_goods, .. } => {
                             owner_goods.iter().map(|(_, amount)| *amount).sum::<u32>()
                         }
-                        // E136 reports its highest wood tier (the fence half
-                        // reports the neutral unit like other non-resource
-                        // effects).
+                        // C135/D135/D136/E136 report the highest resource tier;
+                        // the fence action is not part of this gain-amount bound.
                         CardEffect::OnPlayUnstartedRoundsWoodAndFence { thresholds, .. } => {
                             thresholds.iter().map(|(_, amt)| *amt).max().unwrap_or(0)
                         }

@@ -694,18 +694,20 @@ fn resolve_on_play(
         // run inside this Before-phase scan); dormant here so a stray
         // generic-scan reach resolves as a no-op instead of double-yielding.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => EffectResult::Resolved,
-        // C135/E136: highest unstarted-rounds tier grants the resource and,
-        // when configured, free pasture fences.
+        // C135/D135/D136/E136: highest unstarted-rounds tier grants the resource and
+        // then resolves its configured free-pasture or normal-cost fence effect.
         CardEffect::OnPlayUnstartedRoundsWoodAndFence {
             good,
             thresholds,
             fence_spaces,
+            build_fences_action,
         } => handle_on_play_unstarted_rounds_wood_and_fence(
             ctx,
             player,
             good,
             thresholds,
             *fence_spaces,
+            *build_fences_action,
         )?,
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
             handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
