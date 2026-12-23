@@ -156,9 +156,11 @@ fn generate_test_bundles(manifest_dir: &Path, out_dir: &Path) {
         let mod_name = sanitize_mod_name(stem);
         let escaped = path.to_string_lossy().replace('\\', "/");
         let bucket = &mut buckets[idx % TEST_BUNDLE_COUNT];
-        bucket.push_str(&format!("#[path = "{escaped}"]
-mod r#{mod_name};
-"));
+        bucket.push_str("#[path = \"");
+        bucket.push_str(&escaped);
+        bucket.push_str("\"]\nmod r#");
+        bucket.push_str(&mod_name);
+        bucket.push_str(";\n");
     }
 
     for (i, content) in buckets.iter().enumerate() {
