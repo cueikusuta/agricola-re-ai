@@ -2782,6 +2782,12 @@ pub(crate) fn dispatch_room_construction_reactions(
 ///   the post-action player to both live in that house, so rooms are never
 ///   attributed across a same-action material change.
 ///
+/// Also evaluates the V01 renovation reaction vocabulary
+/// (`crate::renovation_reaction_ops`, Issue #2586): reactions declared with
+/// `V01TriggerKind::AfterRenovation` + actor scope + renovation target
+/// (representative card C149 資材再生業者), after the unconditional
+/// `AfterOtherPlayerRenovationGain` grants.
+///
 /// The actor's own seat fires only for all-seat effects held before the
 /// renovation; existing other-seat effects never fire for the actor.
 /// Effects resolve in printed card
@@ -2901,6 +2907,17 @@ pub(crate) fn dispatch_other_player_renovation(
             }
         }
     }
+    // V01 renovation reactions (Issue #2586): the house material already
+    // changed, so the completed renovation event carries from/to. These
+    // reactions only touch the owning seat's own supply/farm; the card stays
+    // out of dealt pools via `has_unwired_gameplay_effect` until promoted.
+    crate::renovation_reaction_ops::dispatch_v01_renovation_reactions(
+        card_set,
+        actor,
+        previous.house,
+        players[actor].house,
+        players,
+    );
     Ok(())
 }
 
