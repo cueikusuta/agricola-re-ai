@@ -1,4 +1,8 @@
 use super::*;
+use crate::future_delivery_ops::{
+    execute_optional_payment_schedule, OptionalPaymentScheduleRule, RoundStartPlanChoice,
+};
+use crate::model::RoundSpacePayload;
 
 pub(super) fn handle_start_round_gain(
     ctx: &mut DispatchContext<'_>,
@@ -740,19 +744,49 @@ pub(super) fn handle_start_round_exchange_for_food_and_points(
 // may pay 1 grain to place 1 food on each of the next 4 round action
 // spaces. The food would be added to those spaces' accumulations and be
 // available when those rounds are reached. Optional.
-// ENGINE LIMITATION: dormant — needs a spend-vs-keep decision channel.
+// The spend-vs-keep decision cannot be paused for here: `GameState::
+// start_round` discards the dispatch Transition, so a pending created in
+// the round-start dispatch would brick the next round boundary (PR #385
+// finding (c)). Instead the owner's choice is pre-recorded in
+// `Player::round_start_plans` (the round-start plan channel, see
+// `future_delivery_ops.rs`) and consumed below; without a recorded plan
+// the card stays dormant: no payment, no pending, no state change.
 pub(super) fn handle_start_round_place_food_on_next_round_spaces(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _grain_cost: u32,
-    _food_per_space: u32,
-    _num_spaces: u8,
+    grain_cost: u32,
+    food_per_space: u32,
+    num_spaces: u8,
     _trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: the effect is optional and needs the spend-vs-keep
-    // grain decision the round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    let current_round = ctx.round;
+
+    // Dormant unless the owner pre-recorded a pay decision for this round.
+    // The plan is consumed either way so a stale Pay never repeats later.
+    let Some(RoundStartPlanChoice::Pay) = ctx.player.take_round_start_plan("C064", current_round)
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+
+    // Build the payment rule: pay grain_cost, schedule food on next num_spaces rounds.
+    let rule = OptionalPaymentScheduleRule {
+        card_id: "C064".to_owned(),
+        cost_good: Good::Grain,
+        cost_amount: grain_cost,
+        max_uses_per_round: 1,
+        offsets: (1..=num_spaces).collect(),
+        payload: RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: food_per_space,
+        },
+        action: None,
+        require_at_least_one_valid_round: true,
+    };
+
+    // Atomically pay and schedule. Insufficient grain or a round past the
+    // four-space horizon rejects the whole operation, leaving the owner
+    // unchanged — never a partial payment.
+    let _ = execute_optional_payment_schedule(ctx.player, &rule, current_round);
     Ok(EffectResult::Resolved)
 }
 
