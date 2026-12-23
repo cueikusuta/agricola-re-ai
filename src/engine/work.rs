@@ -409,29 +409,15 @@ impl Game {
                 return Ok(());
             }
         }
-        self.run_post_harvest_round_end_stage()?;
-        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
-        // resolved (workers placed, harvest done). The dispatch fires in
-        // every round; each card's own condition (non-harvest rounds only)
-        // gates whether anything happens.
-        if self.card_set.enabled() {
-            self.dispatch_round_end()?;
+        // A029 ビールベンチ: a card-declared optional payment at the RoundEnd
+        // stage pauses here (same early-return contract as the harvest pause
+        // above); the caller surfaces the stored decision and the resolution
+        // finishes the round tail via `finish_round_end_after_pause`.
+        let round_end = self.run_post_harvest_round_end_stage()?;
+        if matches!(round_end, crate::pending::Transition::Paused(_)) {
+            return Ok(());
         }
-        // A165 猪飼い (Pig Breeder): the round-12-end species-specific extra
-        // breed resolves on this same boundary, after the ordinary round-end
-        // dispatch and while the round counter still holds 12. An open pending
-        // decision means the boundary has not finished resolving; the resumed
-        // pass reruns it, and the rule's once-per-game flag keeps the breed to
-        // exactly one offspring.
-        if self.card_set.enabled() && self.pending.is_none() {
-            self.resolve_round_end_extra_breeds_for_owners()?;
-        }
-        if self.public.round == 14 {
-            self.public.finished = true
-        } else {
-            self.start_round()?;
-        }
-        Ok(())
+        self.finish_round_end_after_pause()
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.

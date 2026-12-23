@@ -267,6 +267,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),
             Some(crate::pending::Continuation::HarvestWindow(_))
+                // A029 ビールベンチ: a card-declared optional payment at the
+                // RoundEnd returning-home stage pauses the round flow with
+                // every worker placed and the round not yet advanced. Like
+                // the harvest-window pause above the cheap checks cannot
+                // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
         }

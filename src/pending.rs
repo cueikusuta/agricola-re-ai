@@ -897,6 +897,17 @@ impl PendingDecision {
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
         }
+        if crate::returning_home::is_returning_home_optional_payment_offer(self) {
+            // A029 ビールベンチ family: the printed 「may」 payment is DECLINED
+            // on the one-shot headless path (the B017 "never spend without a
+            // decision" precedent), so simulations never spend the grain
+            // without a decision. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact. Interactive
+            // callers still receive the Accept/Decline choice.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "action": "decline" }),
+            });
+        }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
