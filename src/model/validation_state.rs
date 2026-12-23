@@ -74,8 +74,16 @@ pub fn validate_search_public(
     if additional {
         available.extend(Space::extra_for(players));
     }
+    // Historical occupancy remains valid after another worker leaves Forest
+    // or Clay Pit, and after play advances to a different seat.
+    if cards_enabled && crate::card_action_space_ops::a162_is_in_play(public) {
+        available.insert(Space::ForestClayGap);
+    }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
+    }
+    if !crate::card_action_space_ops::a162_gap_history_is_valid(public) {
+        return Err("invalid Forest Tallyman placement history".into());
     }
     // Mutually-exclusive additional spaces: at most one
     if public

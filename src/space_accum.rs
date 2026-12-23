@@ -76,7 +76,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::FarmRedevelopment
         | Space::ResourceMarket
         | Space::AnimalMarket
-        | Space::ModestFamilyGrowth => None,
+        | Space::ModestFamilyGrowth
+        | Space::ForestClayGap => None,
     }
 }
 
@@ -133,6 +134,7 @@ pub const fn canonical_space_id(space: Space) -> &'static str {
         Space::Grove => "grove",
         Space::Hollow => "hollow",
         Space::TravelingPlayers => "small_theater",
+        Space::ForestClayGap => "forest_clay_gap",
         Space::HardworkingMan => "hardworking_man",
     }
 }
@@ -174,6 +176,7 @@ pub fn parse_canonical_space_id(id: &str) -> Option<Space> {
         "hollow" => Some(Space::Hollow),
         "hardworking_man" => Some(Space::HardworkingMan),
         "small_theater" | "traveling_players" => Some(Space::TravelingPlayers),
+        "forest_clay_gap" => Some(Space::ForestClayGap),
         _ => None,
     }
 }
@@ -212,6 +215,7 @@ pub const ALL_SPACES: &[Space] = &[
     Space::Grove,
     Space::Hollow,
     Space::TravelingPlayers,
+    Space::ForestClayGap,
     Space::HardworkingMan,
 ];
 

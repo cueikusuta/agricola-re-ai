@@ -160,6 +160,7 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    ForestClayGap,
     HardworkingMan,
 }
 impl From<RoundCard> for Space {
