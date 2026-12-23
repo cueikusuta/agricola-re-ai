@@ -69,7 +69,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `effect-hook-differs-from-spec` | 情報提供 | 224 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
-| `effect-wired-outside-definition` | 情報提供 | 9 |
+| `effect-wired-outside-definition` | 情報提供 | 10 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
@@ -106,6 +106,7 @@ Issue #115 が名指しした高リスクカードの在処:
 配線の存在を示す。カードルール全体や通常対局の動作を検証したという意味ではない。
 
 - **A162**: Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); execute_work grants the fixed reward through the ordinary worker path (src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)
+- **B024**: next_worker_or_round consumes consecutive_bonus_remaining so the owner places again in the same work phase when one of the two consecutive placements can use a livestock market, and grant_b024_consecutive_bonus arms the bonus when the owner's work turn starts (src/engine/work.rs; src/model.rs PublicState::consecutive_bonus_remaining; src/cards/band_b_tests.rs b024_lasso_tests)
 - **B029**: commit_worker_placement records the 授業 (Lessons) half and the cooking-conversion sites record the pot-improvement half (src/engine.rs commit_worker_placement; src/engine/anytime.rs CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs pay_animal_play_cost; src/special_rule_cards_ops.rs award; src/cards/per_card/b029.rs)
 - **C070**: play_from_hand_in_round registers the vegetable-only card field (src/card_zones.rs); each vegetable that field yields in a field phase may be turned into 4 food via FeedingPlan::c070_cook (src/harvest.rs; src/cards/band_c_tests.rs)
 - **D056**: d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; tests/d056_slaughterhouse.rs; ledger status `tested`)
@@ -296,6 +297,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B019 | 突き鋤 | Moldboard Plow | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | after_worker_space, on_play, prerequisite/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | — |
 | B020 | 鎖状農具 | Chain Float | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B021 | 干し草小屋 | Hayloft Barn | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, prerequisite/after_good_gain, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `effect-hook-differs-from-spec` |
+| B024 | 投げ縄 | Lasso | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | （なし）/your_turn_in_work_phase | 未記録/2, 3, 4 | empty | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | B025 | パン焼き棒 | Bread Paddle | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_occupation, on_play/after_occupation, on_play | 未記録/2, 3, 4 | resolved | b025.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B026 | 耕地の垣根 | Agrarian Fences | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | b026.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B027 | 工具箱 | Toolbox | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | other/after_own_turn | 未記録/2, 3, 4 | resolved | b027.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

@@ -196,6 +196,15 @@ ENGINE_WIRED_EFFECTS = {
         "pay_animal_play_cost; src/special_rule_cards_ops.rs award; "
         "src/cards/per_card/b029.rs)"
     ),
+    "B024": (
+        "next_worker_or_round consumes consecutive_bonus_remaining so the "
+        "owner places again in the same work phase when one of the two "
+        "consecutive placements can use a livestock market, and "
+        "grant_b024_consecutive_bonus arms the bonus when the owner's work "
+        "turn starts (src/engine/work.rs; "
+        "src/model.rs PublicState::consecutive_bonus_remaining; "
+        "src/cards/band_b_tests.rs b024_lasso_tests)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
