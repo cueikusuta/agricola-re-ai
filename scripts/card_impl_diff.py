@@ -28,6 +28,7 @@ Usage::
     python3 scripts/card_impl_diff.py                      # rewrite both reports
     python3 scripts/card_impl_diff.py --stdout             # JSON to stdout
     python3 scripts/card_impl_diff.py --check              # exit 1 on id drift
+    python3 scripts/card_impl_diff.py --check-reports      # verify both reports without writing
     python3 scripts/card_impl_diff.py --sample-size 16     # stratified sample
 """
 from __future__ import annotations
@@ -85,6 +86,7 @@ KIND_EXPRESSIONS = {
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
     ("AfterOtherPlayerRenovation", "after_renovation"),
+    ("AfterAnyPlayerRenovation", "after_renovation"),
     ("AfterOtherPlayerRoomBuildGain", "after_room_construction"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
@@ -184,6 +186,12 @@ ENGINE_WIRED_EFFECTS = {
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "C070": (
+        "play_from_hand_in_round registers the vegetable-only card field "
+        "(src/card_zones.rs); each vegetable that field yields in a field "
+        "phase may be turned into 4 food via FeedingPlan::c070_cook "
+        "(src/harvest.rs; src/cards/band_c_tests.rs)"
     ),
     "E072": (
         "play_from_hand_in_round registers the standard card field "
@@ -1863,11 +1871,18 @@ def main(argv: list[str] | None = None) -> int:
         help="exit 1 when the ledger and the code disagree on ids or declarations",
     )
     parser.add_argument(
+        "--check-reports",
+        action="store_true",
+        help="verify the existing JSON and Markdown reports without writing to them",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print the JSON report instead of writing the default files",
     )
     args = parser.parse_args(argv)
+    if args.check_reports and args.stdout:
+        parser.error("--check-reports and --stdout cannot be combined")
     if args.sample_size < 0:
         print("card implementation diff failed: sample-size must be >= 0", file=sys.stderr)
         return 2
@@ -1877,8 +1892,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"card implementation diff failed: {exc}", file=sys.stderr)
         return 2
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    stale_reports = False
     if args.stdout:
         sys.stdout.write(text)
+    elif args.check_reports:
+        for path, expected in ((args.json, text), (args.markdown, render_markdown(report))):
+            try:
+                actual = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                print(f"cannot read generated report {path}: {exc}", file=sys.stderr)
+                stale_reports = True
+                continue
+            if actual != expected:
+                print(f"stale generated report: {path}", file=sys.stderr)
+                stale_reports = True
     else:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(text, encoding="utf-8")
@@ -1888,6 +1915,12 @@ def main(argv: list[str] | None = None) -> int:
         print("ledger and code disagree:", file=sys.stderr)
         print(
             json.dumps(report["consistency"], ensure_ascii=False, indent=2),
+            file=sys.stderr,
+        )
+        return 1
+    if stale_reports:
+        print(
+            "regenerate the reports without --check-reports and commit the results",
             file=sys.stderr,
         )
         return 1

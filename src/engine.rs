@@ -2906,9 +2906,20 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
-        mut construction: Option<&crate::pending::PendingResolution>,
+        construction: Option<&crate::pending::PendingResolution>,
         plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        self.preview_final_work_for_harvest(action, planting, construction, plow)?
+            .project_harvest_after_final_work(feeding)
+    }
+
+    pub(crate) fn preview_final_work_for_harvest(
+        &self,
+        action: &Action,
+        planting: Option<&Plant>,
+        mut construction: Option<&crate::pending::PendingResolution>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+    ) -> Result<Self> {
         use crate::pending::OwnerPlowSource;
         let paid_plow = plow
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
@@ -3061,7 +3072,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.record_work_phase_commit(id, action.space, &self.public.players[id]);
-        next.project_harvest_after_final_work(feeding)
+        Ok(next)
     }
 
     /// Project fields and optional feeding after the final work action on a
@@ -3071,6 +3082,13 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
         self.prepare_pre_harvest()?;
+        self.project_harvest_after_preparation(feeding)
+    }
+
+    pub(crate) fn project_harvest_after_preparation(
+        mut self,
+        feeding: Option<&[FeedingPlan]>,
+    ) -> Result<PublicState> {
         if let Some(plans) = feeding {
             self.apply_before_harvest_plans(plans)?;
             self.harvest_fields_with_plan(plans)?;

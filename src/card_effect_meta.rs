@@ -108,6 +108,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_improvement_place_on_card")
         }
+        CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_player_renovation_to_house_gain_per_room",
+        ),
         CardEffect::AfterAnyWoodRoomBuildGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_wood_room_build_gain")
         }
@@ -480,6 +484,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_optional_take_other_accumulation",
         ),
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_optional_take_building_resource",
+        ),
         CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_ordinal_accumulation_gain",
@@ -499,6 +507,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerScheduleFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_schedule_food")
         }
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_add_crop_to_single_crop_type_fields",
+        ),
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
