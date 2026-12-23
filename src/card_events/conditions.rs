@@ -14,25 +14,6 @@ fn is_sow_space(space: Option<Space>) -> bool {
     )
 }
 
-// Check if the sow detail represents an unconditional sow action.
-// For pure sow spaces (GrainSeeds, VegetableSeeds, Cultivation, Farmland),
-// any sow detail qualifies. For GrainUtilization, it must have plantings
-// and no bake component.
-fn is_unconditional_sow(detail: Option<&Detail>) -> bool {
-    use crate::engine::Detail;
-    match detail {
-        Some(Detail::Sow { plantings, bake }) => !plantings.is_empty() && *bake == 0,
-        Some(Detail::SowDetailed { plantings, baking }) => {
-            !plantings.is_empty() && baking.is_empty()
-        }
-        Some(Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. }) => {
-            !plantings.is_empty()
-        }
-        Some(Detail::Plow { .. }) => false, // Plow only, no sow
-        _ => false,                         // Other details or None
-    }
-}
-
 // A068 アスパラガスの贈り物: the printed "build a number of fences" count is
 /// Number of fences newly placed during the triggering work action, computed as
 /// a pre-action snapshot difference (`D-1` / `D-7` in
@@ -266,6 +247,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
         | CardEffect::AfterAnyWorkerGain { .. }
@@ -278,6 +260,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -330,6 +315,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
+        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -381,6 +367,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterHarvestGainPointsIfHouse { .. }
         | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
         | CardEffect::AfterHarvestOptionalExchange { .. }
+        | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -425,6 +412,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
         | CardEffect::OnPlayBuildPasture { .. }
         | CardEffect::OnPlayBuildFences
+        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
         | CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. }
         | CardEffect::OnPlayDrawPlayOrPassOccupation { .. }
         | CardEffect::OnPlayGainByHandOccupationCount { .. }
@@ -461,6 +449,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
@@ -468,11 +457,18 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
+        | CardEffect::GrantActionAfterSpace { .. }
+        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // This decision is handled by `dispatch_before_work_step` at the
+        // occupation payment boundary, not by the generic phase scan.
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => false,
         CardEffect::AfterAnimalAcquisitionBonusPoints { .. } | CardEffect::Passive { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -511,7 +507,6 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. }
         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-        | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
         | CardEffect::StartRoundCollectOwnRoundSpace
@@ -535,16 +530,24 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::SpecialBreed { .. }
         | CardEffect::NonHarvestRoundEndChooseExchange { .. }
-        | CardEffect::NonHarvestRoundEndFoodDebt => {
+        | CardEffect::NonHarvestRoundEndFoodDebt
+        | CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::NonHarvestRoundEndBakeBread => {
+        CardEffect::NonHarvestRoundEndBakeBread
+        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+            round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
+        CardEffect::RoundEndGainFromVegetables { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -561,6 +564,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // B081 手引き車: the work-phase-start accumulation take needs both
+        // `accumulations` and `space_extra_goods`; the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` owns it, so the
+        // generic phase scan must never collect it.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::OnPlayPlaceOnCard { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -621,6 +629,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::BeforeCookingImprovementMoveFromCard { .. }
         | CardEffect::AfterAnyImprovementPlaceOnCard { .. }
         | CardEffect::AfterImprovementGain { .. }
+        | CardEffect::AfterImprovementGainIfPrintedCost { .. }
         | CardEffect::AfterImprovementChooseGain { .. }
         | CardEffect::FeedingPhaseGainPerCardCounter { .. }
         | CardEffect::GrowFamilyNoRoom
@@ -634,6 +643,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterFenceNewPastureGain { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
         | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -642,6 +652,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets
         | CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
         | CardEffect::SowYieldDelta { .. }
         | CardEffect::ReplantLastCropAfterHarvest
         | CardEffect::StableFertilizerExtraHarvest
@@ -694,8 +705,14 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
+        // E026 日時計: the end-of-work-phase sow offer; the round gate is
+        // judged in `farm_and_other_condition_holds`.
+        CardEffect::WorkPhaseEndOfferSow { .. } => {
+            farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         #[cfg(test)]
         CardEffect::PendingProbe { .. } => true,
@@ -792,6 +809,12 @@ fn worker_condition_holds(
                     .space
                     .is_some_and(|space| space == *sheep_market || space == *reed_bank)
         }
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+            // A082 労働証明書: every action-space use may qualify; the handler
+            // itself checks whether any accumulation space still holds the
+            // printed 4+ building resources after the ordinary action.
+            trigger.site == EventKind::WorkerPlaced
+        }
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -807,6 +830,9 @@ fn worker_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+        | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+        | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
@@ -887,7 +913,8 @@ fn worker_condition_holds(
                     .is_empty()
         }
         CardEffect::AfterWorkerOptionalBuyAnimalFromTable { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            trigger.site == EventKind::WorkerPlaced
+                && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
         }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -924,6 +951,10 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerSpaceBakeBread { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -934,6 +965,39 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpaceSowOneField { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // E115 種の下僕: the granted action follows the same worker-space
+        // placement gate as the sibling Bake Bread / Sow grants.
+        CardEffect::GrantActionAfterSpace { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // A073 農業用肥料: fires on every own worker placement; the
+        // farmyard-conversion threshold itself is judged inside the
+        // handler from the pre-action snapshot (missing snapshot fails
+        // closed there, the B015 guard).
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+        }
+        // E015 釘入れかご: only the owner's OWN use of a printed wood
+        // accumulation space opens the offer. The after-worker scan only
+        // walks the actor's played cards (actor == card_owner by
+        // construction), and the explicit guard keeps that contract in the
+        // condition itself so a future dispatcher change cannot silently
+        // offer another seat's nail basket.
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B026 耕地の垣根: only the owner's OWN use of Grain Utilization
+        // opens the offer (E015's explicit actor guard). Whether the use
+        // still has a replaceable action is checked by the handler against
+        // the trigger's sow detail.
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -994,6 +1058,9 @@ fn worker_condition_holds(
                 })
                 && crate::bonus_scoring_ops::card_play_round(player, card_id)
                     .is_some_and(|played_round| played_round.checked_add(1) == Some(round))
+        }
+        CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => {
+            worker::discard_for_building_resource_offer(ctx, trigger).is_some()
         }
         _ => unreachable!("unexpected effect variant in worker_condition_holds"),
     }
@@ -1080,6 +1147,10 @@ fn on_play_condition_holds(
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound => trigger.site == EventKind::CardPlayed,
         CardEffect::OnPlayBuildPasture { .. } => true,
         CardEffect::OnPlayBuildFences => true,
+        // C072: owned by `dispatch_play`'s dedicated scan (the play-time
+        // grant must pause through the post-work chain, which the generic
+        // Before-phase scan cannot represent), so it never fires here.
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,
@@ -1162,7 +1233,6 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. } => false,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => false,
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
@@ -1175,7 +1245,33 @@ fn round_phase_condition_holds(
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
                 && crate::engine::can_bake_bread(player)
         }
+        // A070 掘り取り機: the printed lift offer only exists at the end of
+        // a non-harvest round AND while the owner still has a planted
+        // vegetable field to lift from; otherwise the round end declines.
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && player.farm.iter().any(|cell| {
+                    matches!(
+                        cell.tile,
+                        Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining: 1..,
+                        }
+                    )
+                })
+        }
+        // D079 Carrot Museum: the printed round set is enforced here, so
+        // the handler only reads the two scaled counts.
+        CardEffect::RoundEndGainFromVegetables { rounds } => {
+            trigger.site == EventKind::RoundEnd && rounds.matches(round)
+        }
         CardEffect::ReturningHomeGainIf { .. }
+        | CardEffect::ReturningHomeCopyEffect { .. }
+        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+        // A035 水泳教室: the returning-home phase machinery owns the trigger
+        // check, so the generic dispatcher never fires it.
+        | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
@@ -1258,6 +1354,12 @@ fn harvest_condition_holds(
             trigger.site == EventKind::AfterHarvestComplete
                 && crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        // B082 資産価値: "after each harvest" — the same harvest-tail site as
+        // C113 冬場の管理人 and the A145/C066 family.
+        CardEffect::AfterHarvestOptionalPurchase => {
+            trigger.site == EventKind::AfterHarvestComplete
+                && crate::model::HARVEST_ROUNDS.contains(&round)
+        }
         CardEffect::HarvestFieldOptionalExchange { .. } => false,
         CardEffect::HarvestBreedingOptionalBuy { .. } => false,
         CardEffect::HarvestFeedingGain { .. }
@@ -1269,15 +1371,22 @@ fn harvest_condition_holds(
         | CardEffect::NonHarvestRoundEndFoodDebt => {
             trigger.site == EventKind::RoundEnd && !crate::model::HARVEST_ROUNDS.contains(&round)
         }
+        // A058 アスパラガスナイフ: the printed return-home offer only opens
+        // in rounds 8, 10 and 12 (`crate::field_crop_ops::A058_ROUNDS`).
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {
+            trigger.site == EventKind::RoundEnd
+                && !crate::model::HARVEST_ROUNDS.contains(&round)
+                && crate::field_crop_ops::A058_ROUNDS.contains(&round)
+        }
         CardEffect::AfterHarvestPlaceOnCard { .. } => trigger.site == EventKind::Harvest,
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         // The dedicated harvest window owns this decision. Ordinary field
         // dispatch also runs on previews and must not open a second window.
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets => false,
-        CardEffect::SkipNextHarvest | CardEffect::SowYieldDelta { .. } => {
-            trigger.site == EventKind::CardPlayed
-        }
+        CardEffect::SkipNextHarvest
+        | CardEffect::NextHarvestFamilyGrowthWithRoom
+        | CardEffect::SowYieldDelta { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::ReplantLastCropAfterHarvest | CardEffect::StableFertilizerExtraHarvest => false,
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
@@ -1340,6 +1449,9 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
             renovation_qualifies(player, trigger) && player.house != House::Wood
         }
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {
+            renovation_qualifies(player, trigger)
+        }
         CardEffect::AfterFireplaceUpgradeGain { .. } => {
             fireplace_upgrade_qualifies(player, trigger)
         }
@@ -1348,11 +1460,9 @@ fn farm_and_other_condition_holds(
                 && rounds.matches(round)
                 && house.is_none_or(|h| player.house == h)
         }
-        CardEffect::AfterSowGain { .. } => {
-            trigger.site == EventKind::WorkerPlaced
-                && is_sow_space(trigger.space)
-                && is_unconditional_sow(trigger.sow_detail.as_ref())
-        }
+        // A065's printed wording grants the seed before the Sow resolves;
+        // it is handled at the sow payment boundary, never in this post-work scan.
+        CardEffect::AfterSowGain { .. } => false,
         CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. }
             if trigger.site == EventKind::AfterSow =>
         {
@@ -1428,6 +1538,22 @@ fn farm_and_other_condition_holds(
             trigger.site == EventKind::WorkPhaseEnd
                 && player.supply.get(*good) > player.supply.get(*than)
         }
+        // E026 日時計 (end-of-work-phase offer; PR #919 chapter t_7b45f356
+        // split port): the round gate is enforced here so the effect is not
+        // even considered on other rounds. E026 is ledger rounds 7 and 9
+        // ONLY — not the range [7,9] — so round 8 must evaluate false here.
+        CardEffect::WorkPhaseEndOfferSow {
+            allowed_rounds,
+            round_min,
+            round_max,
+            ..
+        } => {
+            trigger.site == EventKind::WorkPhaseEnd
+                && match allowed_rounds {
+                    Some(allowed) => allowed.contains(&round),
+                    None => round >= round_min.unwrap_or(0) && round <= round_max.unwrap_or(14),
+                }
+        }
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             trigger.site == EventKind::RoundEnd
                 && ctx.accumulations.as_deref().is_some_and(|board| {
@@ -1458,6 +1584,9 @@ fn farm_and_other_condition_holds(
                     .iter()
                     .all(|(good, min)| player.supply.get(*good) >= *min)
         }
+        // Never routed here: `effect_condition_holds` returns false for the
+        // variant so the generic scan skips it. Kept for exhaustiveness.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::AfterRenovationRestockCard { .. } => {
             trigger.site == EventKind::ClayConstruction
         }
@@ -1493,6 +1622,12 @@ fn farm_and_other_condition_holds(
         | CardEffect::AfterImprovementChooseGain { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
+        // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): never through
+        // the generic phase scan. Minor plays are settled by `dispatch_play`'s
+        // after-play scan and major builds by
+        // `engine::grant_after_improvement_printed_cost_gain`; a scan arm here
+        // would grant the stone a second time.
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => false,
         CardEffect::FeedingPhaseGainPerCardCounter { .. } => trigger.site == EventKind::Harvest,
         CardEffect::GrowFamilyNoRoom
         | CardEffect::MoveAllCardCounterToSupply { .. }
@@ -1604,7 +1739,8 @@ fn farm_and_other_condition_holds(
                         && player.stables_committed() > prev.stables_committed()
                 })
         }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id)

@@ -42,7 +42,7 @@ pub(super) fn handle_prerequisite(
     _player: usize,
     card_id: &str,
     rule: &crate::cards::CardRequirement,
-    _trigger: &PhaseTriggerData,
+    trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
     let p = &mut ctx.player;
     let ok = match rule {
@@ -106,6 +106,9 @@ pub(super) fn handle_prerequisite(
         }
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
+        }
+        crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
+            p.improvements.len() >= usize::from(*min)
         }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
@@ -202,6 +205,47 @@ pub(super) fn handle_prerequisite(
                 crate::cards::unused_farm_spaces(p) as u32,
             )
         }
+        // A010 板張りの小屋 (Wooden Shed): printed 「大きい進歩」アクションで
+        // だけ出せる. This arm runs ONLY in the play dispatcher's Replace
+        // phase for the card being played, where `trigger.space` is the
+        // space the play resolved on (`played_on_space`). Only the Major
+        // Improvement action channel accepts the card; every other action
+        // channel (Meeting Place, Family Growth follow-ups, …) rejects it.
+        // A `None` space is a card-GRANTED improvement action (pending-resume
+        // plays and card-granted action executors pass no played_on_space):
+        // a granted "Major or Minor Improvement" action is still an
+        // improvement action, so it stays playable (the same unattributable
+        // reading B059 食料箱 documents for `played_on_space = None`).
+        // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a combined
+        // wood/clay/reed/stone stock count. Judged at play time, before the
+        // printed cost is paid: this Replace phase runs on the working clone
+        // after the play transaction (printed cost payment + hand->played
+        // zone move) was applied, so the printed cost's building materials
+        // are added back to recover the play-time stock. Cards without a
+        // printed building-material cost are unaffected.
+        crate::cards::CardRequirement::MinimumBuildingMaterials(min) => {
+            let printed: std::collections::BTreeMap<crate::model::Good, u32> = ctx
+                .card_set
+                .definition(card_id)
+                .map(|card| {
+                    card.cost
+                        .iter()
+                        .filter(|&(good, _)| {
+                            crate::predicate_expr::BUILDING_RESOURCES.contains(good)
+                        })
+                        .copied()
+                        .collect()
+                })
+                .unwrap_or_default();
+            crate::predicate_expr::BUILDING_RESOURCES
+                .iter()
+                .map(|&good| p.supply.get(good) + printed.get(&good).copied().unwrap_or(0))
+                .sum::<u32>()
+                >= u32::from(*min)
+        }
+        crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
+            .space
+            .is_none_or(|space| space == crate::model::Space::MajorImprovement),
     };
 
     if !ok {
@@ -295,6 +339,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::OwnFieldGain(_)
+        | crate::cards::PassiveRule::ActionTiming(_)
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
@@ -366,14 +411,14 @@ pub(super) fn handle_passive(
             );
         }
         crate::cards::PassiveRule::Millwright => {
-            for rule in crate::field_sow_occ_ops::FlexibleCostSubstitutionRule::d088_millwright() {
-                crate::field_sow_occ_ops::register_flexible_cost_substitution(p, rule);
-            }
+            crate::field_sow_occ_ops::register_millwright_substitutions(p);
         }
         crate::cards::PassiveRule::CarpentersApprentice
         | crate::cards::PassiveRule::Bricklayer
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
+        | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+        | crate::cards::PassiveRule::BunkBeds
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

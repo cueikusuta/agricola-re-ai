@@ -154,6 +154,12 @@ pub fn place_animals(
         // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
         // market or granted by a card is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
+        // B029 料理教室: accommodating overflow animals by cooking them is the
+        // pot-improvement half of the printed same-turn pair. Harvest breeding
+        // runs after the work phase's per-turn flags are cleared
+        // (`prepare_pre_harvest`), so a stale Lessons flag can never combine
+        // with it.
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
     }
     Ok(())
 }
