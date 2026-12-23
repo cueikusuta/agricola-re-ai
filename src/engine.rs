@@ -101,6 +101,11 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
 }
 
 pub(crate) fn can_sow(p: &Player) -> bool {
+    if (p.supply.grain > 0 || p.supply.vegetable > 0)
+        && p.pastures.iter().any(|pasture| p.can_sow_b072(pasture))
+    {
+        return true;
+    }
     p.farm.iter().enumerate().any(|(i, cell)| {
         matches!(
             cell.tile,
@@ -3689,6 +3694,34 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     let mut card_field_visited = BTreeSet::new();
     for a in assignments {
+        if a.cell < FARM_CELLS && matches!(p.farm[a.cell].tile, Tile::Pasture { .. }) {
+            use crate::card_field::{
+                register_card_field, sow_card_field, CardFieldCrop, CardFieldSpec,
+            };
+
+            let pasture = p
+                .pastures
+                .iter()
+                .find(|pasture| pasture.cells.contains(&a.cell))
+                .filter(|pasture| p.can_sow_b072(pasture))
+                .ok_or("invalid B072 pasture")?;
+            let key = format!("B072-pasture-{}", pasture.id);
+            let first = p.b072_field(pasture).is_none();
+            if first {
+                register_card_field(p, CardFieldSpec::standard(&key))?;
+            }
+            let crop = match a.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
+            if let Err(err) = sow_card_field(p, &key, 0, crop, a.extra) {
+                if first {
+                    p.card_fields.pop();
+                }
+                return Err(err);
+            }
+            continue;
+        }
         // E072 アーティチョーク畑: cells at or above `CARD_FIELD_CELL_BASE`
         // address a slot of a played card's virtual field (`card_as_field`,
         // `data/bga-card-specs/E072.json`). The card field sows exactly like a
@@ -3986,4 +4019,54 @@ pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bo
                     + u32::from(plan.pet))
                     > 0
     )
+}
+
+#[test]
+fn b072_pasture_sowing_capacity_and_harvest() {
+    let mut p = Player::new(0, 0);
+    for (id, cells) in [(0, vec![1usize]), (1, vec![2, 3]), (2, vec![6, 7, 8])] {
+        for &cell in &cells {
+            p.farm[cell].tile = Tile::Pasture { id };
+        }
+        p.pastures.push(Pasture {
+            id,
+            cells,
+            animal: None,
+            quantity: 0,
+        });
+    }
+    let grain = |cell| Plant {
+        cell,
+        crop: Crop::Grain,
+        extra: false,
+    };
+    p.supply.grain = 2;
+    assert!(!can_sow(&p));
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    p.played_cards.push("B072".into());
+    assert!(can_sow(&p));
+    assert_eq!(p.fields(), 0);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 4);
+    assert!(sow(&mut p, &[grain(6)]).is_err());
+    sow(&mut p, &[grain(3)]).unwrap();
+    assert!(sow(&mut p, &[grain(2)]).is_err());
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 2);
+    p.supply.grain = 0;
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    assert_eq!(p.fields(), 1);
+    p.supply.grain = 1;
+    sow(&mut p, &[grain(1)]).unwrap();
+    assert_eq!(p.supply.grain, 0);
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pastures.len(), 3);
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 1);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[2]), 6);
+    for _ in 0..3 {
+        crate::card_field::harvest_card_fields(&mut p);
+    }
+    assert_eq!(p.supply.grain, 6);
+    sow(&mut p, &[grain(2)]).unwrap();
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
 }
