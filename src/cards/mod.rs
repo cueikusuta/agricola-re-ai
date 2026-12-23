@@ -5131,6 +5131,10 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     if players != 2 {
         return Err("built-in A/B card pool currently supports two players only".into());
     }
+    static VERIFIED_BASIC_2P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    if let Some(cached) = VERIFIED_BASIC_2P.get() {
+        return Ok(cached.clone());
+    }
     let mut definitions = Vec::new();
     definitions.extend(verified_scoring_cards(players));
     definitions.extend(verified_minor_worker_cards(players));
@@ -5163,6 +5167,7 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     );
     let set = CardSet { definitions };
     set.validate(players)?;
+    let _ = VERIFIED_BASIC_2P.set(set.clone());
     Ok(set)
 }
 
@@ -5301,13 +5306,30 @@ pub fn card_set_for_game(players: usize, cards_enabled: bool) -> CardSet {
     if !cards_enabled {
         return CardSet::default();
     }
-    let registry = default_registry();
-    card_set_from_pool(&registry, &CardPool::new(&registry, players))
+    static POOL_2P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    static POOL_3P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    static POOL_4P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    let build = || {
+        let registry = default_registry();
+        card_set_from_pool(&registry, &CardPool::new(&registry, players))
+    };
+    match players {
+        2 => POOL_2P.get_or_init(build).clone(),
+        3 => POOL_3P.get_or_init(build).clone(),
+        4 => POOL_4P.get_or_init(build).clone(),
+        _ => build(),
+    }
+}
+
+/// Borrow the immutable full-catalog [`CardSet`] without cloning all definitions.
+pub(crate) fn card_set_full_catalog_ref() -> &'static CardSet {
+    static FULL_CATALOG: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    FULL_CATALOG.get_or_init(|| card_set_from_registry(&default_registry()))
 }
 
 /// Get a legacy CardSet with ALL implemented cards (for full-catalog observations).
 pub fn card_set_full_catalog() -> CardSet {
-    card_set_from_registry(&default_registry())
+    card_set_full_catalog_ref().clone()
 }
 
 /// Look up a card definition by external ID from the default registry.

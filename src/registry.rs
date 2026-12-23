@@ -572,6 +572,16 @@ fn recorded_player_exclusions() -> &'static BTreeMap<&'static str, [bool; 3]> {
 /// player-count-specific variants into single entries with prerequisites,
 /// and builds a validated, immutable CardRegistry with CardId assignments.
 pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError> {
+    static DEFAULT_REGISTRY: std::sync::OnceLock<Arc<CardRegistry>> = std::sync::OnceLock::new();
+    if let Some(cached) = DEFAULT_REGISTRY.get() {
+        return Ok(Arc::clone(cached));
+    }
+    let built = build_default_registry_uncached()?;
+    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
+    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
+}
+
+fn build_default_registry_uncached() -> Result<Arc<CardRegistry>, RegistryBuildError> {
     use std::collections::BTreeMap;
 
     // Collect all cards from all player counts, grouped by external_id
