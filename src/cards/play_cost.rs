@@ -1321,6 +1321,11 @@ fn prerequisites_met_in_context(
                     .sum::<u32>()
                     >= u32::from(*min)
             }
+            // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum
+            // judged at play time, before the printed cost is paid.
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
+            }
             CardRequirement::PlayViaMajorImprovementOnly => true,
         }
     })
