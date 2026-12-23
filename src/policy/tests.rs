@@ -424,6 +424,55 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn cultivation_details_decline_when_only_card_fields_can_sow() {
+        // The engine keeps Cultivation legal through the card-field branch of
+        // `can_sow` (E072-style virtual fields) even when no farmyard cell can
+        // be plowed and no farmyard field can be sown. The automatic detail
+        // generator can only express farmyard targets, so it must decline
+        // instead of producing the empty Cultivate detail the engine rejects
+        // with "must cultivate" (the paired_eval_draft replay failure, and the
+        // m7 seeded performance wave's "policy action Cultivation failed").
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            // No plow target and no farmyard sow slot: every farmyard cell
+            // holds a planted field (neither an empty plow site nor an open
+            // `crop: None` slot).
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 3,
+                };
+            }
+            player.supply.grain = 1;
+            crate::card_field::register_card_field(
+                player,
+                crate::card_field::CardFieldSpec::standard("E072"),
+            )
+            .unwrap();
+            player.played_cards.push("E072".into());
+        }
+        // Cultivation is a revealed round space, not an always-open board
+        // space; reveal it so the engine legality below is meaningful.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::Cultivation)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::Cultivation);
+        }
+        assert!(game.legal_spaces().contains(&Space::Cultivation));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::Cultivation)
+            .is_none());
+    }
+
+    #[test]
     fn decision_observer_does_not_change_the_game() {
         let mut plain = Game::new(Config {
             players: 4,
