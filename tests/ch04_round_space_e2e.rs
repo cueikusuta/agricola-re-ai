@@ -51,10 +51,12 @@ fn game_with_chapter_card_modifier(
     definitions.extend(chapter_cards());
     modify(&mut definitions);
     let card_set = CardSet { definitions };
-    let mut occupations = card_set
+    let is_occupation = card_set.definition(card_id).expect("fixture card must exist").kind
+        == CardKind::Occupation;
+    let occupations = card_set
         .definitions
         .iter()
-        .filter(|c| c.kind == CardKind::Occupation)
+        .filter(|c| c.kind == CardKind::Occupation && c.id != card_id)
         .map(|c| c.id.clone())
         .collect::<Vec<_>>();
     let minors = card_set
@@ -63,11 +65,15 @@ fn game_with_chapter_card_modifier(
         .filter(|c| c.kind == CardKind::MinorImprovement && c.id != card_id)
         .map(|c| c.id.clone())
         .collect::<Vec<_>>();
-    occupations.truncate(14);
-    let mut hands = vec![occupations[..7].to_vec(), occupations[7..14].to_vec()];
+    let occupations_for_owner = if is_occupation { 6 } else { 7 };
+    let minors_for_owner = if is_occupation { 7 } else { 6 };
+    let mut hands = vec![
+        occupations[..occupations_for_owner].to_vec(),
+        occupations[occupations_for_owner..occupations_for_owner + 7].to_vec(),
+    ];
     hands[0].push(card_id.to_owned());
-    hands[0].extend(minors[..6].iter().cloned());
-    hands[1].extend(minors[6..13].iter().cloned());
+    hands[0].extend(minors[..minors_for_owner].iter().cloned());
+    hands[1].extend(minors[minors_for_owner..minors_for_owner + 7].iter().cloned());
     let config = Config {
         players: 2,
         seed,
@@ -153,39 +159,36 @@ fn fixture_round_space_decision_survives_save_resume_and_replay() {
 
 #[test]
 fn fixture_a089_owner_selects_stables_and_replay_recreates_selection() {
-    use agricola_re_ai::cards::{CardEffect, RoundSpaceTargets};
-    use agricola_re_ai::model::{RoundSpaceAction, RoundSpacePayload};
+    use agricola_re_ai::hard_cluster_2_ops::cluster_two_cards;
     use agricola_re_ai::pending::{PendingResolution, Transition};
-    let (mut game, hands) = game_with_chapter_card_modifier("A019", 0, |definitions| {
-        let card = definitions.iter_mut().find(|c| c.id == "A019").unwrap();
-        card.cost.clear();
-        card.effects = vec![CardEffect::OnPlayPlaceOnRoundSpaces {
-            targets: RoundSpaceTargets::ChooseOffsets {
-                offsets: vec![3, 6, 9],
-                min: 0,
-                max: 3,
-            },
-            payloads: vec![RoundSpacePayload::Stable],
-            action: Some(RoundSpaceAction::BuildStable),
-            from_supply: true,
-        }];
+
+    let (mut game, hands) = game_with_chapter_card_modifier("A089", 0, |definitions| {
+        definitions.extend(cluster_two_cards().into_iter().filter(|card| card.id == "A089"));
     });
     let before = game.state_hash();
     let selection = |rounds| Action {
-        space: Space::MeetingPlace,
-        detail: Detail::PlayMinorWithRoundSpaces {
-            card_id: "A019".into(),
+        space: Space::Lessons,
+        detail: Detail::PlayOccupationWithRoundSpaces {
+            card_id: "A089".into(),
             rounds,
         },
     };
     assert!(game.apply_with_decisions(selection(vec![4, 4])).is_err());
+    assert!(game.apply_with_decisions(selection(vec![4, 6])).is_err());
+    assert!(game.apply_with_decisions(selection(vec![4, 15])).is_err());
     assert_eq!(game.state_hash(), before);
+    let mut declined = game.clone();
+    assert!(matches!(
+        declined.apply_with_decisions(selection(vec![])).unwrap(),
+        Transition::Completed
+    ));
+    assert!(scheduled_rounds(&declined.public.players[0], "A089").is_empty());
     assert!(matches!(
         game.apply_with_decisions(selection(vec![4, 10])).unwrap(),
         Transition::Completed
     ));
     assert_eq!(
-        scheduled_rounds(&game.public.players[0], "A019"),
+        scheduled_rounds(&game.public.players[0], "A089"),
         vec![4, 10]
     );
     assert_eq!(game.public.players[0].stables_committed(), 2);
