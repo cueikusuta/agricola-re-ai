@@ -142,7 +142,9 @@ mod tests {
         );
         for players in 2..=4 {
             assert!(
-                card_set_for_game(players, true).definition("D016").is_none(),
+                card_set_for_game(players, true)
+                    .definition("D016")
+                    .is_none(),
                 "D016 would do nothing in a real {players}-player game yet"
             );
         }
@@ -247,7 +249,10 @@ mod tests {
             declined,
             vec![("D016".to_string(), ActionTimingOutcome::Declined)]
         );
-        assert!(!scenario.player(0).farm[2].stable, "declined builds nothing");
+        assert!(
+            !scenario.player(0).farm[2].stable,
+            "declined builds nothing"
+        );
         assert_eq!(scenario.player(0).supply.wood, 1, "declined pays nothing");
     }
 
