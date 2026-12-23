@@ -5849,19 +5849,50 @@ CARDS = {
     },
     "A158": {
         "post": "played_area",
+        "checked_on": "2026-12-23",
         "effects": [
             effect("after_worker_space",
-                   [exchange(give=[{"good": "food", "amount": 4}],
-                             receive=[{"good": "wood", "amount": 1}])],
-                   cond=[cond("other_player_uses", space="forest")],
+                   [choice(options=[
+                       {"kind": "exchange",
+                        "give": [{"good": "grain", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 4}]},
+                       {"kind": "exchange",
+                        "give": [{"good": "sheep", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 5}]},
+                       {"kind": "exchange",
+                        "give": [{"good": "vegetable", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 7}]},
+                   ])],
+                   cond=[cond("other_player_uses", space="traveling_players")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Another player's Forest use: may exchange 4 food for 1 wood.",
+        "notes": "Corrected to the printed text (ledger card_text; BGA wiki ?p=3267, "
+                 "re-checked 2026-12-23): whenever another player uses the Traveling Players "
+                 "(小劇場) accumulation space, the owner may exchange 1 wheat, sheep, or "
+                 "vegetable for 4, 5, or 7 food. The earlier forest / 4-food-for-1-wood "
+                 "reading had no printed basis and is dropped. Trigger and step vocabulary "
+                 "follow the t_bcf3ae94 batch (after_worker_space + other_player_uses) and "
+                 "the choice-of-exchange-options shape used by A142; the sheep comes from the "
+                 "owner's farm animals, wheat and vegetable from their supply.",
         "tests": [
-            case("A158-normal", {"other_player_uses": "forest", "food": 4}, {"exchange": True},
-                 {"food_delta": -4, "wood_delta": 1}),
-            case("A158-not-triggered", {"owner_uses": "forest", "food": 4}, {"exchange": True},
-                 {"wood_delta": 0}),
+            case("A158-wheat", {"other_player_uses": "traveling_players", "grain": 1},
+                 {"exchange": "grain"}, {"grain_delta": -1, "food_delta": 4}),
+            case("A158-sheep", {"other_player_uses": "traveling_players", "sheep": 1},
+                 {"exchange": "sheep"}, {"sheep_delta": -1, "food_delta": 5}),
+            case("A158-vegetable", {"other_player_uses": "traveling_players", "vegetable": 1},
+                 {"exchange": "vegetable"}, {"vegetable_delta": -1, "food_delta": 7}),
+            case("A158-declined", {"other_player_uses": "traveling_players", "grain": 1},
+                 {"exchange": None}, {"grain_delta": 0, "food_delta": 0},
+                 notes="Optional (〜できる): declining is a choice, not a failure."),
+            case("A158-missing-good", {"other_player_uses": "traveling_players", "sheep": 0},
+                 {"exchange": "sheep"}, {"legal": False, "food_delta": 0},
+                 notes="Without the chosen good the exchange refuses atomically."),
+            case("A158-not-triggered", {"owner_uses": "traveling_players", "grain": 1},
+                 {"exchange": "grain"}, {"grain_delta": 0, "food_delta": 0},
+                 notes="The owner's own use does not trigger (ほかのプレイヤー)."),
+            case("A158-other-space", {"other_player_uses": "forest", "grain": 1},
+                 {"exchange": "grain"}, {"legal": False, "food_delta": 0},
+                 notes="Only the 小劇場 (traveling_players) accumulation space triggers."),
         ],
     },
     "A159": {
