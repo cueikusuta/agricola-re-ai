@@ -119,10 +119,10 @@ mod tests {
     }
 
     /// Play D023 through the real MeetingPlace route, then advance to `round`
-    /// using the always-available Day Laborer accumulation space. Returns a
-    /// fresh work phase at the start of `round` with seat 0 to act and zeroed
-    /// supplies, so each test controls exact resource deltas.
-    fn game_with_played_d023(round: u8) -> Game {
+    /// through real logged worker placements only, so the state stays exactly
+    /// replayable from the setup (save/load and log replays reproduce it).
+    /// Returns a fresh work phase at the start of `round` with seat 0 to act.
+    fn game_with_played_d023_unzeroed(round: u8) -> Game {
         let mut game = base_game();
         game.apply(Action {
             space: Space::MeetingPlace,
@@ -132,26 +132,55 @@ mod tests {
         })
         .expect("D023 is free to play on MeetingPlace");
         assert_eq!(game.public.players[0].played_cards, vec![CARD]);
-        for p in &mut game.public.players {
-            p.supply.food = 30;
-        }
-        while game.public.round < round
-            || game.public.active_player != 0
-            || !game.public.workers_placed.iter().all(|&n| n == 0)
-        {
+        // Advance only while the target round has not opened: the round
+        // transition inside the last placement of the previous round already
+        // leaves a fresh work phase, so a placement loop keyed on the active
+        // player would run past the target round. Every placement is a real
+        // logged move on a simple Detail::None space, so the state stays
+        // replayable; seat 0 draws only food (eaten or turned into begging
+        // markers by the harvests) and seat 1 only building materials that no
+        // assertion reads.
+        let seat_spaces: [&[Space]; 2] = [
+            &[Space::DayLaborer, Space::Fishing],
+            &[Space::Forest, Space::ClayPit, Space::ReedBank],
+        ];
+        while game.public.round < round {
+            let seat = game.public.active_player;
+            let space = seat_spaces[seat]
+                .iter()
+                .copied()
+                .find(|s| game.available_spaces().contains(s))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "no simple space open for seat {seat} in round {}",
+                        game.public.round
+                    )
+                });
             game.apply(Action {
-                space: Space::DayLaborer,
+                space,
                 detail: Detail::None,
             })
-            .expect("advance via Day Laborer");
+            .unwrap_or_else(|e| panic!("advance via {space:?}: {e}"));
         }
         assert_eq!(game.public.round, round);
-        assert_eq!(game.public.active_player, 0);
-        assert_eq!(game.public.workers_placed, vec![0, 0]);
+        if round >= 2 {
+            assert_eq!(game.public.active_player, 0);
+            assert_eq!(game.public.workers_placed, vec![0, 0]);
+        }
+        game.validate().expect("valid state at target round");
+        game
+    }
+
+    /// Same advancement as [`game_with_played_d023_unzeroed`], plus the direct
+    /// supply zeroing the placement tests rely on. The zeroing is not
+    /// replayable, so save/load and log-replay round-trips must use
+    /// [`game_with_played_d023_unzeroed`].
+    fn game_with_played_d023(round: u8) -> Game {
+        let mut game = game_with_played_d023_unzeroed(round);
         for p in &mut game.public.players {
             p.supply = Supply::default();
         }
-        game.validate().expect("valid state at target round");
+        game.validate().expect("valid zeroed state at target round");
         game
     }
 
@@ -491,6 +520,13 @@ mod tests {
     #[test]
     fn d023_renovation_fires_downstream_renovation_events() {
         let mut game = game_with_played_d023(4);
+        // Seat 1 owns D077 再生レンガ (gain 1 clay per room whenever any player
+        // renovates to a stone house). Pull it out of the deal first so the
+        // played-card partition stays duplicate-free.
+        game.cards.undealt.retain(|id| id != "D077");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "D077");
+        }
         game.public.players[1].played_cards.push("D077".to_owned());
         let p = &mut game.public.players[0];
         set_room_count(p, 3);
@@ -540,14 +576,20 @@ mod tests {
 
     #[test]
     fn d023_rounds_6_to_8_gains_boar_or_cattle_with_normal_livestock_rules() {
-        // 1 boar placed in an existing pasture.
+        // 1 boar placed in an existing pasture (fixture surgery like B015:
+        // tile, pasture record, and the cell's full border must agree).
         let mut pastured = game_with_played_d023(6);
-        pastured.public.players[0].pastures.push(Pasture {
-            id: 1,
-            cells: vec![2],
-            animal: None,
-            quantity: 0,
-        });
+        {
+            let owner = &mut pastured.public.players[0];
+            owner.farm[2].tile = Tile::Pasture { id: 1 };
+            owner.pastures.push(Pasture {
+                id: 1,
+                cells: vec![2],
+                animal: None,
+                quantity: 0,
+            });
+            owner.fences.extend(crate::model::cell_edges(2));
+        }
         pastured
             .apply(Action {
                 space: Space::PioneeringSpirit,
@@ -561,7 +603,16 @@ mod tests {
         pastured.validate().expect("valid boar pasture state");
 
         // 1 cattle cooked on a 4-food hearth (ordinary cooking conversion).
+        // Move the hearth out of the market so the major-improvement
+        // partition stays single-location (b027 give_improvement idiom).
         let mut cooked = game_with_played_d023(7);
+        let hearth_index = cooked
+            .public
+            .improvement_market
+            .iter()
+            .position(|&entry| entry == Improvement::Hearth4)
+            .expect("Hearth4 starts in the market");
+        cooked.public.improvement_market.remove(hearth_index);
         cooked.public.players[0]
             .improvements
             .push(Improvement::Hearth4);
@@ -625,8 +676,9 @@ mod tests {
             .is_err());
         assert_eq!(r6.save_json().expect("save after sheep"), before);
 
-        // Save/load/replay round-trip of a real D023 placement.
-        let mut r6_gain = game_with_played_d023(6);
+        // Save/load/replay round-trip of a real D023 placement. The state comes
+        // from the unzeroed helper, so the whole log replays from the setup.
+        let mut r6_gain = game_with_played_d023_unzeroed(6);
         r6_gain
             .apply(Action {
                 space: Space::PioneeringSpirit,
