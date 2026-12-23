@@ -88,7 +88,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "On play: remove 3 stables from personal stock (return to general supply), pay 2 wood, build 1 pasture on 2 farm spaces. Eligibility: 2=no, 3=no, 4=yes. Requires fence building with wood cost and stable removal from stock."
   }
 }

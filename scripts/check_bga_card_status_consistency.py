@@ -116,7 +116,8 @@ class SourceIndex:
                     self.tested[match.group(1).upper()].append(f"{relative}::{name}")
 
     def _scan_integration(self, integration: Path) -> None:
-        for path in sorted(integration.glob("*.rs")) if integration.is_dir() else []:
+        # tests/card_scenarios/ のシナリオテストも所有テストとして数える。
+        for path in sorted(integration.rglob("*.rs")) if integration.is_dir() else []:
             relative = path.relative_to(ROOT).as_posix()
             for name in test_names(path.read_text(encoding="utf-8")):
                 match = OWNING_TEST.match(name)

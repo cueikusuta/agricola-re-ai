@@ -93,7 +93,7 @@
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Encoded using established place_on_round_spaces vocabulary per Compendium v4.1 and Appendix p.2 (rounds >14 ignored). See docs/rule-decisions.md."
   }
 }

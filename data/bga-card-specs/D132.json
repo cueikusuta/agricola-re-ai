@@ -89,7 +89,7 @@
     ],
     "checked_by": "AI source comparison (Issue #2765 implementation)",
     "checked_on": "2026-12-22",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Occupation. At scoring the owner may pay 1 food per own unused farm space, for any number of them; those spaces stop counting as negative points. Resolutions 2026-12-22 (Issue #2765, primary sources + OSS comparison): (1) scoring integration - the decision opens at the round-14 EndOfHarvest window and commits before the score is finalized, so score re-reads never charge again; (2) 'any number' choice - the card owner decides 0..=min(own unused scoring spaces, available food), decision_owner=owner, recorded per farm cell; (3) Village Chief interaction - confirmed from the printed texts: the exemption removes the -1 penalty (the category reaches 0 at most, never positive), so a player with no other negative component qualifies for C135 村長's 3-point no-negative-points bonus. implementation_status stays not_started here to keep the base-ledger record (frozen for this task) consistent; check_bga_card_status_consistency --plan reconciles both records in the next batch."
   }
 }

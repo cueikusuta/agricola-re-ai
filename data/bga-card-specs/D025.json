@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Lane-C Batch C0 (2026-12-14): D025 の存在を確認（欠番ではなく Dulcinaria Deck 収録の Witches' Dance Floor、BGA未実装）。コストなし・印刷0点・「小さい進歩」アクションでのみプレイ可。英語版初版の『all of its effects』は Lookout 開発チームにより誤植と公式訂正済み（BGG #2592254：変換効果なし、ただし調理場等への交換返却は可；日本語版は訂正済み）。単一条件で複数役を同時計上不可（BGG #2555413）。2026-12-22 (PR #2757 固有意図の再構築): CardKind::MultiType と D025 定義（コスト0・0点・effects 空）を実装。「小さい進歩」アクション限定のプレイチャネルゲート（play_cost.rs）と、職業アクション拒否を tests/d025_witchs_dance_floor.rs で固定。役カウントは fail-closed（BGG #2555413 の単一役制約を満たす保守的扱い、配布プール除外は 40+40 ゲートの multi_type 扱いと同一方針）。プレイ時の畑耕作は印刷テキストに存在しないため実装しない。残課題は複合ロール基盤（判定ごとの役選択・仮想畑・かまど交換）および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

@@ -3,6 +3,7 @@
 use crate::breeding::BreedingPlan;
 use crate::card_stack::{get_stack_mut, remove_stack, CardStackToken};
 use crate::cards::{CardDefinition, CardEffect, CardSet};
+use crate::engine::find_free_fence_site_for_e149;
 use crate::engine::Result;
 use crate::model::*;
 use serde::{Deserialize, Serialize};
@@ -142,6 +143,12 @@ pub struct FeedingPlan {
     /// `false` declines, `true` executes the exchange.
     #[serde(default)]
     pub c105_basket_carrier_purchase: bool,
+    /// E149 真夜中の柵作り: at the start of the final harvest (round 14 only),
+    /// the owner may take up to 2 unbuilt fence materials from each other player
+    /// and build them for free, allowing over 15 fences. `false` declines,
+    /// `true` executes the effect. Once per game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e149_midnight_fence_building: bool,
     /// E153 石の彫刻家 (Stone Sculptor): during the feeding phase of each
     /// harvest the owner may exchange exactly 1 stone for 1 food and 1 bonus
     /// point. `false` declines. The printed effect is a single unit
@@ -211,6 +218,12 @@ pub struct FeedingPlan {
     /// E132: optionally convert one grain + vegetable pair before feeding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e132_exchange: bool,
+    /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
+    /// owner may pay 1 food to plow 1 field. `true` accepts the optional
+    /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
+    /// per harvest and frozen against replans like the sibling choices.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e091_plow: bool,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -235,6 +248,7 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             c105_basket_carrier_purchase: false,
+            e149_midnight_fence_building: false,
             e142_exchanges: 0,
             e153_stone_exchange: false,
             c109_cook: false,
@@ -247,6 +261,7 @@ impl Default for FeedingPlan {
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
+            e091_plow: false,
             spend_choices: BTreeMap::new(),
         }
     }
@@ -834,7 +849,7 @@ impl Game {
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
-                crate::card_events::dispatch_harvest_field_with_accumulations(
+                crate::card_events::dispatch_harvest_field_with_board_spaces(
                     &self.card_set,
                     p,
                     &mut self.cards,
@@ -844,10 +859,8 @@ impl Game {
                     &mut self.delayed_well,
                     self.public.round,
                     &self.public.used,
-                    // Current public accumulations, read-only: A104 木材収穫者
-                    // counts the wood accumulation spaces at the field phase.
-                    // The map is not consumed or mutated here.
-                    &self.public.accumulations,
+                    &mut self.public.accumulations,
+                    &mut self.public.space_extra_goods,
                     &mut self.event_budget,
                     &mut self.public.card_uses,
                     &self.card_use_limits,
@@ -1169,6 +1182,19 @@ impl Game {
                     let Some(rule) = rule else {
                         continue;
                     };
+                    // B101 建具大工: the optional purchase is offered only
+                    // when at least one player (any seat) has Joinery
+                    // (家具製作所) in play.
+                    if let Some(required) = rule.require_any_player_improvement {
+                        if !self
+                            .public
+                            .players
+                            .iter()
+                            .any(|other| other.improvements.contains(&required))
+                        {
+                            continue;
+                        }
+                    }
                     if crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule) == 0
                     {
                         continue;
@@ -1489,6 +1515,105 @@ impl Game {
                         grain,
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
+                }
+            }
+            // E149 真夜中の柵作り: at the start of the final harvest (round 14 only),
+            // the owner may take up to 2 unbuilt fence materials from each other player
+            // and build them for free, allowing over 15 fences. Once per game.
+            if self.card_set.enabled() && self.public.round == 14 {
+                for (id, plan) in feeding.iter().enumerate() {
+                    if !plan.e149_midnight_fence_building {
+                        continue;
+                    }
+                    // Parameters come from the played card's effect variant.
+                    let spec = self.public.players[id]
+                        .played_cards
+                        .iter()
+                        .find_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|eff| match eff {
+                                    CardEffect::HarvestStartTakeUnbuiltFencesAndBuild {
+                                        max_per_other_player,
+                                        allow_over_15_fences,
+                                    } => Some((*max_per_other_player, *allow_over_15_fences)),
+                                    _ => None,
+                                })
+                            })
+                        });
+                    let Some((max_per_other_player, allow_over_15_fences)) = spec else {
+                        continue;
+                    };
+                    // Check once-per-game usage.
+                    let used = self.public.card_uses_game.get("E149").copied().unwrap_or(0);
+                    if used >= 1 {
+                        continue;
+                    }
+                    // Do nothing if no buildable placement exists: check before
+                    // taking materials so a failed build never strips other
+                    // players' fence supplies (the once-per-game use is also
+                    // left unconsumed in that case).
+                    if find_free_fence_site_for_e149(&self.public.players[id], allow_over_15_fences)
+                        .is_none()
+                    {
+                        continue;
+                    }
+                    // Collect unbuilt fence materials from other players.
+                    let mut total_fences_taken = 0u32;
+                    for (other_id, other) in self.public.players.iter_mut().enumerate() {
+                        if other_id == id {
+                            continue;
+                        }
+                        let other_remaining = other.fence_materials_remaining();
+                        let take = other_remaining.min(max_per_other_player);
+                        if take > 0 {
+                            // Pay fence materials from other player.
+                            let _ = other.pay_fence_materials(take);
+                            total_fences_taken += take;
+                        }
+                    }
+                    if total_fences_taken == 0 {
+                        continue;
+                    }
+                    let player = &mut self.public.players[id];
+                    // Build fences for free on owner's farmyard.
+                    // We need to find legal fence placements and build them.
+                    // Use the engine's fence building logic but bypass the normal cost/limit checks.
+                    // For simplicity, we build single-cell pastures (the most common case).
+                    // The deterministic placement picks the first legal cell in farm order.
+                    let mut built_count = 0u32;
+                    for _ in 0..total_fences_taken {
+                        // Find a legal single-cell pasture site.
+                        // We use a modified version of single_cell_pasture that respects
+                        // allow_over_15_fences.
+                        if let Some(cell) =
+                            find_free_fence_site_for_e149(player, allow_over_15_fences)
+                        {
+                            // Build a pasture on this cell for free; the taken
+                            // materials already paid for it, so the wood cost
+                            // of a normal fence build does not apply.
+                            if crate::engine::build_free_single_cell_pasture_for_e149(
+                                player,
+                                cell,
+                                allow_over_15_fences,
+                            )
+                            .is_ok()
+                            {
+                                built_count += 1;
+                            } else {
+                                break;
+                            }
+                        } else {
+                            break;
+                        }
+                    }
+                    // Record the once-per-game usage.
+                    if built_count > 0 {
+                        *self
+                            .public
+                            .card_uses_game
+                            .entry("E149".to_string())
+                            .or_insert(0) += 1;
+                    }
                 }
             }
             // C063 クラフトビール醸造所: the brewery takes 1 grain from a
@@ -1836,7 +1961,9 @@ impl Game {
                         || frozen.d071_replants != plan.d071_replants
                         || frozen.c063_brew != plan.c063_brew
                         || frozen.c105_basket_carrier_purchase != plan.c105_basket_carrier_purchase
+                        || frozen.e149_midnight_fence_building != plan.e149_midnight_fence_building
                         || frozen.b165_grain_fields != plan.b165_grain_fields
+                        || frozen.e091_plow != plan.e091_plow
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
@@ -2218,6 +2345,20 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         p.supply.pay(good, 1)?;
         use_food(p, &mut owed, produced);
         used_workshops.insert(*card);
+    }
+    // E091 畑作り: when Joinery was used at harvest, the owner may pay 1 food
+    // to plow 1 field. `e091_plow` is the accept/decline choice; a decline,
+    // an unaffordable cost, or no legal field cell leaves nothing. `plow_field`
+    // only plows empty cells, so a repeat harvest pass does not plow twice.
+    let joinery_used = used_workshops.contains(&Improvement::Joinery)
+        || plan.extra_crafting.contains(&Improvement::Joinery);
+    if plan.e091_plow
+        && joinery_used
+        && p.played_cards.iter().any(|card_id| card_id == "E091")
+        && p.supply.food >= 1
+        && p.plow_field().is_ok()
+    {
+        let _ = p.supply.pay(Good::Food, 1);
     }
     p.begging += owed;
     Ok(())
