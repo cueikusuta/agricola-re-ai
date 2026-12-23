@@ -3003,15 +3003,6 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d027_reachable_through_the_default_registry() {
-        let registry = build_default_registry().expect("default registry");
-        assert!(
-            registry.iter().any(|c| c.external_id == "D027"),
-            "D027 must be registered from verified_band_d_cards"
-        );
-    }
-
-    #[test]
     fn d111_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -3068,32 +3059,9 @@ mod verified_band_d_tests {
         assert_eq!(end_game_bonus(&set, &p), 2);
     }
 
-    #[test]
-    fn d027_retraining_major_swap_roundtrip() {
-        use crate::anytime_free_action_ops::{apply_retraining_major_swap, RetrainingSwap};
-        use crate::model::Improvement;
-
-        let mut owned = vec![Improvement::Joinery];
-        let mut market = vec![Improvement::Pottery, Improvement::Basketry];
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::JoineryToPottery)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Pottery]);
-        assert!(market.contains(&Improvement::Joinery));
-        assert!(!market.contains(&Improvement::Pottery));
-
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::PotteryToBasketry)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Basketry]);
-        assert!(market.contains(&Improvement::Pottery));
-
-        // Fails if source improvement is not owned.
-        assert!(apply_retraining_major_swap(
-            &mut owned,
-            &mut market,
-            RetrainingSwap::JoineryToPottery
-        )
-        .is_err());
-    }
+    // D027's registry-reachability and retraining-swap tests live in
+    // src/cards/per_card/d027.rs (Issue #3046); the definition moved out of this
+    // band into that per-card file.
 
     #[test]
     fn d111_has_repeating_renovation_round_space_placement() {

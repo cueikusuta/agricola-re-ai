@@ -2335,7 +2335,19 @@ CARDS = {
                    optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "Before Sheep Market build 1 stable for 1 wood; before Cattle Market build it free.",
+        "notes": ("Before Sheep Market build 1 stable for 1 wood; before Cattle Market "
+                  "build it free. Defined in src/cards/per_card/D016.rs (Issue #3018): cost "
+                  "wood 1 + food 1, 0 points, minor improvement; the two market branches "
+                  "ride PassiveRule::ActionTiming carrying "
+                  "ActionTimingRule::d016_wooden_whey_bucket_sheep / "
+                  "::d016_wooden_whey_bucket_cattle (BeforeWorkerSpace + "
+                  "OptionalBuildStable, optional). The definition reaches the default "
+                  "registry through the build.rs-collected per-card chain in "
+                  "verified_band_a_cards; like B092 it stays out of new games' deal pool "
+                  "until the live worker dispatch reads OptionalBuildStable. Unit tests in "
+                  "the per-card file cover D016-sheep / D016-cattle / D016-not-triggered "
+                  "through ActionTimingScenario."),
+        "implementation_status": "in_progress",
         "tests": [
             case("D016-sheep", {"wood": 1, "stables": 0}, {"use_space": "sheep_market"},
                  {"stables_delta": 1, "wood_delta": -1}),
