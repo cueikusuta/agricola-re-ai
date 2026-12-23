@@ -151,6 +151,12 @@ pub(super) fn handle_prerequisite(
             p.occupied_stables() >= usize::from(*min)
         }
         crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any one of
+        // the listed improvements satisfies the OR (same semantics as
+        // cards::play_cost::prerequisites_met_in_context).
+        crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
+            improvements.iter().any(|imp| p.improvements.contains(imp))
+        }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p
                 .played_cards

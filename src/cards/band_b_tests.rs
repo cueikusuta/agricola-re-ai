@@ -1395,10 +1395,10 @@ mod verified_band_b_tests {
             card.effects.iter().any(|e| matches!(
                 e,
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
-                }
+                    rule: CardRequirement::HasImprovementAnyOf { improvements }
+                } if improvements == &vec![Improvement::Pottery, Improvement::LargePottery]
             )),
-            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+            "the printed prerequisite 製陶所(またはその改良進歩) is an OR over the major Pottery and its upgrade 大製陶所 (Large Pottery)"
         );
         assert!(
             card.effects.iter().any(|e| matches!(
@@ -1432,6 +1432,50 @@ mod verified_band_b_tests {
             can_play(&set, card, &p, 1, 0),
             "owning the Pottery satisfies the printed prerequisite"
         );
+    }
+
+    #[test]
+    fn b031_prerequisite_accepts_the_large_pottery_upgrade() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        // 大製陶所 (D060 Large Pottery) satisfies the printed OR prerequisite
+        // 「製陶所(またはその改良進歩)」 just like the base Pottery does.
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any relevant improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::LargePottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning Large Pottery satisfies the printed OR prerequisite"
+        );
+        // Either branch of the OR is sufficient; owning both still plays.
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning either improvement satisfies the OR prerequisite"
+        );
+    }
+
+    #[test]
+    fn d060_large_pottery_is_in_the_improvement_vocabulary() {
+        // D060 大製陶所 is represented in the Improvement vocabulary so the
+        // B031 OR prerequisite can name it. Its printed cost is "return Pottery
+        // + 1 clay + 1 stone" (the return part is not expressible in
+        // `Improvement::cost` and awaits card-level engine wiring), and it is
+        // worth 3 printed victory points.
+        assert_eq!(Improvement::LargePottery.id(), "LargePottery");
+        assert_eq!(Improvement::LargePottery.points(), 3);
+        assert_eq!(
+            Improvement::LargePottery.cost(),
+            vec![(Good::Clay, 1), (Good::Stone, 1)]
+        );
+        // It is a card-based improvement, not one of the 10 base major
+        // improvements kept in `Improvement::ALL` (the improvement market).
+        assert!(!Improvement::ALL.contains(&Improvement::LargePottery));
     }
 
     #[test]

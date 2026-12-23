@@ -47,13 +47,11 @@
   "post_play": { "destination": "played_area", "notes": "Stays in play area" },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "prerequisites[0]: has_pottery_or_upgrade — 製陶所ブランチは CardRequirement::HasImprovement(Improvement::Pottery) で実装済み。改良進歩ブランチ（大製陶所 D060）は Improvement に値がなく表現不能（Issue #2435）"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": ["B031-adjacent-spaces", "B031-no-adjacent-spaces"],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
     "implementation_status": "tested",
-    "notes": "印刷本文と spec・台帳は一致（コスト無し、前提 製陶所(またはその改良進歩)、印刷1点、得点計算時に隣接する未使用の農場スペースが2つ以上ならボーナス2点、未使用スペースのマイナス点は据え置き）。実装は CardRequirement::HasImprovement(Improvement::Pottery) + ScoreBonusRule::UnusedFarmAdjacentPair（src/cards/band_b.rs 定義、src/cards/mod.rs 得点配線）。未使用・隣接は farm_geometry::has_adjacent_unused_pair（Tile::Empty かつ厩なし、辺共有のみ）。テストは b031_* 5本を src/cards/band_b.rs に追加（本切り分けでは tests/ を保護対象のため追加しない）。残課題: 前提の改良進歩ブランチ（大製陶所 D060）は Issue #2435 で追跡。Ported from PR #754."
+    "notes": "印刷本文と spec・台帳は一致（コスト無し、前提 製陶所(またはその改良進歩)、印刷1点、得点計算時に隣接する未使用の農場スペースが2つ以上ならボーナス2点、未使用スペースのマイナス点は据え置き）。実装は CardRequirement::HasImprovementAnyOf { improvements: vec![Improvement::Pottery, Improvement::LargePottery] } + ScoreBonusRule::UnusedFarmAdjacentPair（src/cards/band_b.rs 定義、src/cards/mod.rs 得点配線）。未使用・隣接は farm_geometry::has_adjacent_unused_pair（Tile::Empty かつ厩なし、辺共有のみ）。テストは b031_* を src/cards/band_b.rs に追加（本切り分けでは tests/ を保護対象のため追加しない）。前提の改良進歩ブランチ（大製陶所 D060 = Improvement::LargePottery）は CardRequirement::HasImprovementAnyOf でOR表現・接続済み（Issue #2435 解消）。Ported from PR #754。"
   }
 }
