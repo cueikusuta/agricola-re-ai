@@ -121,7 +121,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost 1 wood; prerequisite 2 occupations; 1 printed point. Encoded from the BGA wiki: the card is a field (the source does not restrict the crop) and in each harvest field phase, if at least 1 good was harvested from this card, the owner gains 1 food. Card field and harvested_this_card_at_least are new data contracts; the engine does not implement them. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

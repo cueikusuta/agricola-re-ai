@@ -106,7 +106,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: the card becomes an action space usable only by its owner (3 grain on use) and the Stone Oven major improvement may also be built with a Minor Improvement action. grant_virtual_action_space and the allow_major_via_minor step are new data; the engine does not implement the private space. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

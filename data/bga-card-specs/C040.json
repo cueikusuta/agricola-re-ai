@@ -132,7 +132,7 @@
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-11-24",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3049. Alternative cost: 1 wheat OR 1 reed."
   }
 }

@@ -72,7 +72,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "解釈確定（Compendium v4.1）: 改築した手番の終わりに任意で1回、所有する家具製作所を製陶所に、または製陶所をカゴ製作所に交換できる。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

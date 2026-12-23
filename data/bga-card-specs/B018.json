@@ -115,7 +115,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Place 1 field tile on the round (current + building resources); plow it at that round's start. Prerequisites 職業2 and ストックに建設資材1 come from the ledger prerequisite column and agricola.cloudfree.jp ?p=3239 (the same page the bga references cite); 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone combined count). Implemented 2026-12 in src/cards/per_card/b018.rs; implementation_status stays in lockstep with the base ledger row."
   }
 }
