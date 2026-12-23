@@ -24,6 +24,96 @@ mod verified_band_b_tests {
         player
     }
 
+    fn b141_game(clay: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let b141 = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B141")
+            .unwrap();
+        let mut definitions = vec![b141];
+        let mut hands = vec![vec!["B141".to_owned()], vec![], vec![]];
+        for index in 1..42 {
+            let id = format!("Filler{index}");
+            hands[index % 3].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 21 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Clay, clay);
+        game
+    }
+
+    fn b141_action(option: Option<usize>) -> crate::engine::Action {
+        use crate::engine::{Action, Detail};
+
+        let card_id = "B141".to_owned();
+        Action {
+            space: Space::Lessons,
+            detail: match option {
+                Some(option) => Detail::PlayOccupationChoice { card_id, option },
+                None => Detail::PlayOccupation { card_id },
+            },
+        }
+    }
+
+    #[test]
+    fn b141_exchange_or_decline_registers_one_field_for_owner() {
+        use crate::card_field::CardFieldSpec;
+
+        for (clay, choice, remaining, grain) in [
+            (0, Some(0), 0, 1),
+            (2, Some(1), 1, 2),
+            (3, Some(2), 0, 3),
+            (3, None, 3, 0),
+        ] {
+            let mut game = b141_game(clay);
+            game.apply(b141_action(choice)).unwrap();
+            let owner = &game.public.players[0];
+            assert_eq!(owner.supply.get(Good::Clay), remaining);
+            assert_eq!(owner.supply.get(Good::Grain), grain);
+            assert_eq!(owner.card_fields.len(), 1);
+            assert_eq!(owner.card_fields[0].spec, CardFieldSpec::standard("B141"));
+            for other in &game.public.players[1..] {
+                assert!(other.card_fields.is_empty());
+                assert_eq!(other.supply.get(Good::Grain), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn b141_rejects_unaffordable_and_unknown_tiers() {
+        for (clay, option) in [(0, 1), (2, 2), (3, 3)] {
+            let mut game = b141_game(clay);
+            assert!(game.apply(b141_action(Some(option))).is_err());
+            let owner = &game.public.players[0];
+            assert!(owner.card_fields.is_empty());
+            assert_eq!(owner.supply.get(Good::Clay), clay);
+            assert_eq!(owner.supply.get(Good::Grain), 0);
+        }
+    }
+
     fn b113_game(food: u32) -> crate::model::Game {
         use crate::model::{Config, Game};
 
@@ -1305,10 +1395,10 @@ mod verified_band_b_tests {
             card.effects.iter().any(|e| matches!(
                 e,
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
-                }
+                    rule: CardRequirement::HasImprovementAnyOf { improvements }
+                } if improvements == &vec![Improvement::Pottery, Improvement::LargePottery]
             )),
-            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+            "the printed prerequisite 製陶所(またはその改良進歩) is an OR over the major Pottery and its upgrade 大製陶所 (Large Pottery)"
         );
         assert!(
             card.effects.iter().any(|e| matches!(
@@ -1342,6 +1432,50 @@ mod verified_band_b_tests {
             can_play(&set, card, &p, 1, 0),
             "owning the Pottery satisfies the printed prerequisite"
         );
+    }
+
+    #[test]
+    fn b031_prerequisite_accepts_the_large_pottery_upgrade() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        // 大製陶所 (D060 Large Pottery) satisfies the printed OR prerequisite
+        // 「製陶所(またはその改良進歩)」 just like the base Pottery does.
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any relevant improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::LargePottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning Large Pottery satisfies the printed OR prerequisite"
+        );
+        // Either branch of the OR is sufficient; owning both still plays.
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning either improvement satisfies the OR prerequisite"
+        );
+    }
+
+    #[test]
+    fn d060_large_pottery_is_in_the_improvement_vocabulary() {
+        // D060 大製陶所 is represented in the Improvement vocabulary so the
+        // B031 OR prerequisite can name it. Its printed cost is "return Pottery
+        // + 1 clay + 1 stone" (the return part is not expressible in
+        // `Improvement::cost` and awaits card-level engine wiring), and it is
+        // worth 3 printed victory points.
+        assert_eq!(Improvement::LargePottery.id(), "LargePottery");
+        assert_eq!(Improvement::LargePottery.points(), 3);
+        assert_eq!(
+            Improvement::LargePottery.cost(),
+            vec![(Good::Clay, 1), (Good::Stone, 1)]
+        );
+        // It is a card-based improvement, not one of the 10 base major
+        // improvements kept in `Improvement::ALL` (the improvement market).
+        assert!(!Improvement::ALL.contains(&Improvement::LargePottery));
     }
 
     #[test]

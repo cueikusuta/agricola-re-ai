@@ -134,8 +134,8 @@
       "A089-boundary",
       "A089-decline-all"
     ],
-    "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
+    "checked_by": "Japanese printed card + Official Appendix/Rules + Unofficial Compendium v4.1 cross-check",
+    "checked_on": "2026-12-23",
     "implementation_status": "not_started",
     "notes": "At play the owner may reserve a stable on each independently selected current+3/+6/+9 round through round 14. The reserved pieces are unavailable to build earlier. At the start of a marked round the owner may build the corresponding stable free; this is not on the owner's turn. The default deal pool does not include A089."
   }

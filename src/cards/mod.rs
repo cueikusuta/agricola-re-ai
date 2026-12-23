@@ -4130,8 +4130,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Without an explicit purchase B113 declines, even with food available.
-                if id == "B113" {
+                // Plain play declines the optional purchase or exchange.
+                if matches!(id, "B113" | "B141") {
                     continue;
                 }
                 if let Some(opt) = options.first() {
