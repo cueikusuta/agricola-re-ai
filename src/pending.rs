@@ -582,6 +582,27 @@ pub enum PendingKind {
         /// Eligible accumulation spaces when the offer was created.
         options: Vec<crate::model::Space>,
     },
+    /// B015 工作台 (Carpenter's Bench): after the owner uses one of the
+    /// printed wood accumulation spaces, they may build exactly one NEW
+    /// pasture paying only with the wood that use paid out, one fence
+    /// segment free
+    /// (`CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood`). The
+    /// handler only opens this decision when at least one legal new
+    /// single-cell pasture fits the gained-wood budget; the owner answers
+    /// with a one-region Build Fences `Detail` or declines (`detail: None`
+    /// — the printed "may"). Appended at the enum tail so pre-B015 saves
+    /// keep loading.
+    AfterWorkerBuildPastureFromGainedWood {
+        /// Source card ID that opened this decision (always `"B015"`).
+        source_card: String,
+        /// The wood accumulation space whose use triggered the decision.
+        trigger_space: crate::model::Space,
+        /// Wood the trigger use paid out to the owner (pre-placement
+        /// snapshot delta); the accepted build may not spend more.
+        wood_budget: u32,
+        /// Free fence segments the printed text grants (1).
+        free_fence_segments: u32,
+    },
     /// B028 林学教育 (Forestry Studies): after the owner uses the printed
     /// Forest accumulation space, the owner may return 2 wood from supply
     /// onto that space and play 1 occupation from hand without paying its
@@ -866,6 +887,17 @@ pub enum PendingResolution {
     BeforeWorkPhaseWorkerPlacement {
         /// The offered space to place on, or `None` to decline.
         space: Option<crate::model::Space>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerBuildPastureFromGainedWood`]:
+    /// `None` declines the optional effect (nothing is built or paid);
+    /// `Some(detail)` builds exactly one new pasture from empty cells
+    /// through the canonical fencing builder, with the printed free
+    /// segment applied and the wood spend capped at the trigger use's
+    /// payout.
+    AfterWorkerBuildPastureFromGainedWood {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// carrying exactly one all-empty region builds.
+        detail: Option<crate::engine::Detail>,
     },
     /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
     /// `None` declines the optional effect (nothing is returned or played);
@@ -1245,6 +1277,14 @@ impl PendingKind {
             // event, so replay and the re-run hash stay exact).
             Self::BeforeWorkPhaseWorkerPlacement { .. } => {
                 Some(PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
+            }
+            // B015 工作台: the printed "may" is DECLINED on the one-shot
+            // headless path (E115/E015/B016 precedent), so simulations
+            // never build a pasture without a decision. When a decision
+            // was opened interactively, the decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerBuildPastureFromGainedWood { .. } => {
+                Some(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -2027,6 +2067,34 @@ impl PendingDecision {
                     None => Ok(()),
                     Some(space) if options.contains(space) => Ok(()),
                     Some(_) => Err("space is not an offered night placement".into()),
+                }
+            }
+            (
+                PendingKind::AfterWorkerBuildPastureFromGainedWood { .. },
+                PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail },
+            ) => {
+                // The printed build is 建設 (construction of exactly one new
+                // pasture), so the answer must be a single-region Build
+                // Fences detail; cost substitutions are refused outright
+                // (the payment may only be the wood the space use paid
+                // out). Cell emptiness, legality, the free segment and the
+                // wood cap are re-checked by the resolution arm in
+                // `model::pending_resume` against live state.
+                fn is_single_region_fencing(detail: &crate::engine::Detail) -> bool {
+                    let regions = match detail {
+                        crate::engine::Detail::Fence { pastures } => Some(pastures),
+                        crate::engine::Detail::FenceDetailed { pastures, .. } => Some(pastures),
+                        _ => None,
+                    };
+                    regions.is_some_and(|pastures| pastures.len() == 1)
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    Some(detail) if is_single_region_fencing(detail) => Ok(()),
+                    Some(_) => {
+                        Err("B015 resolution must be a one-region Build Fences detail".into())
+                    }
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

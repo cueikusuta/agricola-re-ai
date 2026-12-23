@@ -478,6 +478,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
@@ -1037,6 +1038,14 @@ fn worker_condition_holds(
         // condition itself so a future dispatcher change cannot silently
         // offer another seat's nail basket.
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        // B015 工作台: only the owner's OWN use of a printed wood
+        // accumulation space opens the pasture-build offer (same contract
+        // as the sibling E015 nail basket above).
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
                 && trigger.space.is_some_and(|s| spaces.contains(&s))

@@ -3121,6 +3121,118 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// B015 工作台 (Carpenter's Bench): after the owner uses a printed wood
+/// accumulation space, they may build exactly one NEW pasture whose fence
+/// payment comes only from the wood that use paid out, one fence segment
+/// free. The offer exists only when at least one legal new single-cell
+/// pasture fits the gained-wood budget; the accepted resolution re-checks
+/// the plan through the canonical fencing builder
+/// (`model::pending_resume`'s B015 arm), so a stale or tampered answer
+/// can never overpay.
+pub(super) fn handle_after_worker_space_build_pasture_from_gained_wood(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    free_fence_segments: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Only the owner's OWN use opens the offer (the E015 guard: the
+    // after-worker scan only walks the actor's played cards, and the
+    // explicit check keeps that contract in the handler too).
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    // The payment budget is the wood THIS use paid out, measured as the
+    // supply delta against the pre-placement snapshot the after-worker
+    // dispatcher threads (the same source E140 uses). Without the
+    // snapshot the budget is unknowable; resolve with no offer rather
+    // than guessing (the B015 guard on `trigger.previous_player`).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let gained = ctx.player.supply.wood.saturating_sub(previous.supply.wood);
+    // Offer only when at least one legal NEW single-cell pasture is
+    // affordable: empty cell, not locked by a future building site,
+    // adjacent to an existing pasture when one exists (the canonical
+    // adjacency rule), inside the 15-segment fence supply, and payable
+    // from the gained wood after every free segment the owner already
+    // holds (standing discounts apply automatically at resolution). The
+    // cheapest legal new region is always a single cell, so this scan is
+    // a sound existence check for the larger regions the resolution also
+    // accepts.
+    let free_total = ctx
+        .player
+        .free_fence_wood
+        .saturating_add(free_fence_segments);
+    let affordable_site = (0..crate::model::FARM_CELLS).any(|i| {
+        // Shared reborrow: the closure must not move the dispatch context's
+        // `&mut Player` out of `ctx`.
+        let player = &*ctx.player;
+        if !matches!(player.farm[i].tile, crate::model::Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(player, i) {
+            return false;
+        }
+        if !player.pastures.is_empty()
+            && !crate::model::neighbors(i)
+                .iter()
+                .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let new_segments = crate::model::cell_edges(i)
+            .iter()
+            .filter(|edge| !player.fences.contains(*edge))
+            .count() as u32;
+        if player.fence_budget_used() + new_segments as usize > 15 {
+            return false;
+        }
+        new_segments.saturating_sub(free_total) <= gained
+    });
+    if !affordable_site {
+        return Ok(EffectResult::Resolved);
+    }
+    // E115/E015/B016 precedent: when this dispatch cannot represent a
+    // pause (one-shot headless apply, `pause_permitted == false`) the
+    // optional effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or build on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerBuildPastureFromGainedWood {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+        wood_budget: gained,
+        free_fence_segments,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "wood_budget": gained,
+            "free_fence_segments": free_fence_segments
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 /// Whether Grain Utilization still has one printed action to replace.
 /// Running this in the trigger predicate prevents offering an order choice
 /// for a replacement already performed as part of the worker placement.
