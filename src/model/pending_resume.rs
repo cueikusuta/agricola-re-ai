@@ -1784,6 +1784,16 @@ impl Game {
                     .checked_add(*gain_amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(*gain_good, next_val);
+                if *gain_good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        player,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        *gain_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
                 Ok(())
             }
             (
@@ -1838,15 +1848,29 @@ impl Game {
                     ..
                 },
                 PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
-            ) => Self::apply_bake_bread_optional_exchange(
-                &mut self.public.players[pending.player],
-                *give,
-                *give_amount,
-                *receive,
-                *receive_amount,
-                *bonus_points,
-                *confirmed,
-            ),
+            ) => {
+                let recipient = &mut self.public.players[pending.player];
+                Self::apply_bake_bread_optional_exchange(
+                    recipient,
+                    *give,
+                    *give_amount,
+                    *receive,
+                    *receive_amount,
+                    *bonus_points,
+                    *confirmed,
+                )?;
+                if *confirmed && *receive == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        recipient,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
                 let next = player
@@ -2145,14 +2169,36 @@ impl Game {
                             .and_then(|v| v.as_u64())
                             .unwrap_or(0) as u32;
                         let owner_player = &mut self.public.players[owner];
+                        let mut owner_grain = 0;
                         for (good, amount) in &owner_goods {
                             owner_player.supply.gain(*good, *amount);
+                            if *good == Good::Grain {
+                                owner_grain += *amount;
+                            }
                         }
+                        crate::card_events::settle_grain_receipt(
+                            owner_player,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            owner_grain,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
                         for (idx, p) in self.public.players.iter_mut().enumerate() {
                             if idx == owner {
                                 continue;
                             }
                             p.supply.gain(others_good, others_amount);
+                            if others_good == Good::Grain {
+                                crate::card_events::settle_grain_receipt(
+                                    p,
+                                    &mut self.public.card_accumulations,
+                                    &mut self.public.card_uses_game,
+                                    self.public.round,
+                                    others_amount,
+                                    crate::trigger_phase::GainSource::CardEffect,
+                                )?;
+                            }
                         }
                     }
                     Ok(())
@@ -2904,12 +2950,36 @@ impl Game {
                                 self, &offer, resolution,
                             );
                         }
+                        use crate::round_boundary::{
+                            RoundBoundaryOfferKind, RoundBoundaryResolution,
+                        };
+                        let grain = match (&offer.kind, &resolution) {
+                            (
+                                RoundBoundaryOfferKind::OptionalPayForGain { gain, .. },
+                                RoundBoundaryResolution::AcceptPayForGain,
+                            ) => gain.grain,
+                            (
+                                RoundBoundaryOfferKind::OptionalExchange { receive, .. },
+                                RoundBoundaryResolution::AcceptExchange,
+                            ) => receive.grain,
+                            _ => 0,
+                        };
                         let beneficiary = pending.player;
-                        let _ = crate::round_boundary::apply_offer_resolution(
+                        let before_family = self.public.players[beneficiary].family;
+                        crate::round_boundary::apply_offer_resolution(
                             &mut self.public.players[beneficiary],
                             &offer,
                             &resolution,
                         )?;
+                        crate::card_events::settle_grain_receipt(
+                            &mut self.public.players[beneficiary],
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            grain,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
+                        crate::card_events::settle_family_growth(self, beneficiary, before_family)?;
                         return Ok(());
                     }
                     // Extensible: other custom effects handle their own payload
@@ -3065,6 +3135,7 @@ impl Game {
                         None,
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     let num_players = self.public.players.len();
                     let card_set = self.card_set.clone();
@@ -3207,6 +3278,7 @@ impl Game {
                             None, // no played_on_space: granted action from pause
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();

@@ -489,7 +489,9 @@ pub(crate) fn yield_field_phase_for_player(
     seat: usize,
     card_set: &CardSet,
     mut card_stacks: Option<&mut crate::card_stack::CardStackRegistry>,
-) -> Result<()> {
+) -> Result<(u32, u32)> {
+    let mut grain = 0;
+    let mut stack_grain = 0;
     for cell in &mut player.farm {
         if let Tile::Field {
             crop: Some(kind),
@@ -503,6 +505,7 @@ pub(crate) fn yield_field_phase_for_player(
                     Good::Vegetable
                 };
                 player.supply.gain(good, 1);
+                grain += u32::from(good == Good::Grain);
                 // D126 畑の耕作者 (Field Cultivator): the same inline hook
                 // `harvest_fields` applies per yielded field tile.
                 if player.played_cards.iter().any(|c| c == "D126") && card_set.enabled() {
@@ -511,6 +514,7 @@ pub(crate) fn yield_field_phase_for_player(
                             get_stack_mut(stacks, seat, "D126").and_then(|stack| stack.pop().ok());
                         if let Some(CardStackToken::Good(good)) = key_taken {
                             player.supply.gain(good, 1);
+                            stack_grain += u32::from(good == Good::Grain);
                         }
                         let exhausted = get_stack_mut(stacks, seat, "D126")
                             .is_some_and(|stack| stack.is_empty());
@@ -543,7 +547,12 @@ pub(crate) fn yield_field_phase_for_player(
     {
         player.supply.gain(Good::Food, 1);
     }
-    Ok(())
+    grain += card_field_events
+        .iter()
+        .filter(|event| event.good == Good::Grain)
+        .map(|event| event.amount)
+        .sum::<u32>();
+    Ok((grain, stack_grain))
 }
 
 impl Game {
@@ -697,11 +706,20 @@ impl Game {
                 {
                     return Err("D072 extra harvest requires D072 Stable Fertilizer".into());
                 }
-                crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
+                let crops = crate::field_crop_batch3_ops::apply_d072_stable_fertilizer(
                     &mut player.farm,
                     &mut player.supply,
                     &plan.d072_extra_harvest_fields,
                     crate::field_crop_batch3_ops::D072TargetPolicy::DistinctFieldsOnly,
+                )?;
+                let grain = crops.iter().filter(|crop| **crop == Crop::Grain).count() as u32;
+                crate::card_events::settle_grain_receipt(
+                    player,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    grain,
+                    crate::trigger_phase::GainSource::HarvestField,
                 )?;
             }
             if !plan.d071_replants.is_empty() {
@@ -804,6 +822,8 @@ impl Game {
             }
             let seat = p;
             let p = &mut self.public.players[p];
+            let mut harvested_grain = 0;
+            let mut d126_grain_receipts = 0;
             let retained = plans
                 .get(seat)
                 .map_or(&[][..], |plan| plan.e112_leave_crop_fields.as_slice());
@@ -827,6 +847,7 @@ impl Game {
                         // retained field.
                         if *kind == Crop::Grain && retained.contains(&index) {
                             p.supply.gain(Good::Grain, 1);
+                            harvested_grain += 1;
                             continue;
                         }
                         let good = if *kind == Crop::Grain {
@@ -835,6 +856,7 @@ impl Game {
                             Good::Vegetable
                         };
                         p.supply.gain(good, 1);
+                        harvested_grain += u32::from(good == Good::Grain);
                         // D126 畑の耕作者 (Field Cultivator): each time the
                         // owner harvests from a field tile, take the top good
                         // stacked on this card (LIFO: the last good pushed is
@@ -848,6 +870,7 @@ impl Game {
                                     .and_then(|stack| stack.pop().ok());
                             if let Some(CardStackToken::Good(good)) = key_taken {
                                 p.supply.gain(good, 1);
+                                d126_grain_receipts += u32::from(good == Good::Grain);
                             }
                             let exhausted =
                                 get_stack_mut(&mut self.public.card_stacks, seat, "D126")
@@ -890,6 +913,32 @@ impl Game {
             {
                 p.supply.gain(Good::Food, 1);
             }
+            harvested_grain += card_field_events
+                .iter()
+                .filter(|event| event.good == Good::Grain)
+                .map(|event| event.amount)
+                .sum::<u32>();
+            let before_family = p.family;
+            crate::card_events::settle_grain_receipt(
+                p,
+                &mut self.public.card_accumulations,
+                &mut self.public.card_uses_game,
+                self.public.round,
+                harvested_grain,
+                crate::trigger_phase::GainSource::HarvestField,
+            )?;
+            // A D126 token is a separate card reward, not the field's crop.
+            for _ in 0..d126_grain_receipts {
+                crate::card_events::settle_grain_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+            crate::card_events::settle_family_growth(self, seat, before_family)?;
         }
         Ok(())
     }
@@ -1359,9 +1408,21 @@ impl Game {
                         continue;
                     }
                     player.supply.food -= food_cost;
+                    let mut grain = 0;
                     for (good, amount) in receive_goods {
                         player.supply.gain(good, amount);
+                        if good == Good::Grain {
+                            grain += amount;
+                        }
                     }
+                    crate::card_events::settle_grain_receipt(
+                        player,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
                 }
             }
             // C063 クラフトビール醸造所: the brewery takes 1 grain from a

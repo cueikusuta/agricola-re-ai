@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 569,
-    "default_registry_cards": 558,
-    "code_definitions": 571,
+    "code_cards": 571,
+    "default_registry_cards": 560,
+    "code_definitions": 573,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 538,
+    "cards_with_findings": 540,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 525,
+    "cards_with_informational_findings_only": 527,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 517,
+      "preliminary-says-unimplemented": 519,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -108,6 +108,7 @@
       "A076",
       "A077",
       "A079",
+      "A082",
       "A083",
       "A084",
       "A085",
@@ -5294,6 +5295,61 @@
       }
     },
     {
+      "card_id": "A082",
+      "name_ja": "労働証明書",
+      "name_en": "Work Certificate",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a082"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a082.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A083",
       "name_ja": "羊飼いの杖",
       "name_en": "Shepherd's Crook",
@@ -10346,15 +10402,13 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space",
-        "on_play",
-        "other"
+        "on_play"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_wood_gain",
+        "after_good_gain",
         "on_play"
       ],
       "players_code": null,
@@ -33593,6 +33647,7 @@
       "per_card_a072",
       "per_card_a073",
       "per_card_a074",
+      "per_card_a082",
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",

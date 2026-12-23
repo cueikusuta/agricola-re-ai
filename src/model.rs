@@ -2728,6 +2728,7 @@ impl Game {
                 })
                 .cloned()
                 .collect();
+            let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
             // dispatch_start_round already walks every player, so one call covers them all.
             let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
@@ -2761,7 +2762,16 @@ impl Game {
                     self.public.round,
                     None,
                     &self.card_set,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
                 )?;
+            }
+            // Automatic crop receipts can complete B021 during either dispatch or fallback.
+            // Settle each seat once, including other-seat reactions to a fifth person.
+            for (seat, before) in family_before.into_iter().enumerate() {
+                if self.public.players[seat].family > before {
+                    crate::card_events::settle_family_growth(self, seat, before)?;
+                }
             }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {

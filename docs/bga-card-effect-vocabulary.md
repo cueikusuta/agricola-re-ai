@@ -890,3 +890,8 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 - 2026-12-19 にソース内コメントで確認（2026-12-21 再確認予定であることは Issue #2591 の確認範囲）。
 - 取り入れる点: 1回だけ提示、購入しない選択は正常完了（`Ok(None)`）、収穫ごとに新しいトリガーを用意する。
 - 取り入れない点: 購入不可時の最適解探索や支払い不足時の部分処理は本語彙の責任外（購入不能は `apply_asset_value_purchase` がエラーとして返す）とし、収穫処理そのものとは独立に提示・解決させる。
+
+
+### B021: one stock receipt
+
+For B021, `acquired_good { good, n }` matches the positive amount and kind on one `after_good_gain` event, not total personal stock. Several grains in one acquisition count once. A payment, field/card placement, or forecast is not an acquisition. `card_food_just_emptied { from: 1, to: 0 }` denotes the transition caused by this acquisition; an already empty card cannot grant another worker.

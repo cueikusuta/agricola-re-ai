@@ -2438,6 +2438,9 @@ impl Game {
     /// `player` immediately before a Bake Bread action executes.
     pub(super) fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
         let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        let round = self.public.round;
+        let accumulations = &mut self.public.card_accumulations;
+        let uses = &mut self.public.card_uses_game;
         crate::card_events::apply_before_bake_gains(
             &self.card_set,
             &mut self.public.players[player],
@@ -2445,6 +2448,19 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+            |recipient, good, amount| {
+                if good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        recipient,
+                        accumulations,
+                        uses,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            },
         )
     }
 

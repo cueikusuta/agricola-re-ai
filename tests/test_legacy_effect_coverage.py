@@ -4,7 +4,7 @@
 
 - **dispatcher 経路**（``src/card_events/**``）: 全バリアントを exhaustive match で
   処理するため、新規追加はコンパイルエラーで更新漏れを検出できる。
-- **legacy 投影経路**（``src/cards/mod.rs::apply_on_play_effects_at_round`` と
+- **legacy 投影経路**（``src/cards/mod.rs::apply_on_play_with_receipts`` と
   ``src/card_events/legacy.rs``）: AI のカード選好・アクション投影から本番でも
   使われるが、明示的に列挙したバリアントだけを処理し、残りは catch-all で無視する。
 
@@ -17,7 +17,7 @@ allowlist」を強制し、新規バリアントを追加したら legacy 側の
 
 Scope（#2123 の指定どおり）:
 
-- 未対象バリアントの列挙元は ``apply_on_play_effects_at_round`` と ``legacy.rs`` の
+- 未対象バリアントの列挙元は ``apply_on_play_with_receipts`` と ``legacy.rs`` の
   2つだけ。コスト・前提判定を担当する ``play_in_context`` / ``can_play_in_context`` /
   ``apply_player_count_play_gains`` は範囲外（これらが扱う variant は allowlist 側に
   残る）。
@@ -239,7 +239,7 @@ def legacy_referenced_variants() -> tuple[set[str], set[str]]:
     at_round = _strip_comments(
         _function_body(
             cards_source,
-            r"pub\(crate\)\s+fn\s+apply_on_play_effects_at_round\s*\(",
+            r"pub\(crate\)\s+fn\s+apply_on_play_with_receipts\s*\(",
         )
     )
     legacy_source = _strip_comments(LEGACY_SOURCE.read_text(encoding="utf-8"))
@@ -257,7 +257,7 @@ class LegacyEffectCoverageTests(unittest.TestCase):
     def test_legacy_references_only_real_variants(self):
         variants = set(card_effect_variants())
         at_round, legacy = legacy_referenced_variants()
-        for source_name, refs in (("apply_on_play_effects_at_round", at_round),
+        for source_name, refs in (("apply_on_play_with_receipts", at_round),
                                   ("legacy.rs", legacy)):
             stale = sorted(refs - variants)
             self.assertEqual(
@@ -274,7 +274,7 @@ class LegacyEffectCoverageTests(unittest.TestCase):
             added,
             [],
             "legacy 投影側が未対応の新規 CardEffect。"
-            "apply_on_play_effects_at_round / legacy.rs で扱うか、"
+            "apply_on_play_with_receipts / legacy.rs で扱うか、"
             "意図的に未対象なら UNHANDLED_ALLOWLIST に追記すること: "
             f"{added}",
         )
@@ -295,10 +295,11 @@ class LegacyEffectCoverageTests(unittest.TestCase):
     def test_the_scoped_sources_still_exist(self):
         """範囲とした2ソースが将来の改名・削除で消えていないことを確認する。"""
         cards_source = CARD_EFFECT_SOURCE.read_text(encoding="utf-8")
-        self.assertRegex(
+        projection = _function_body(
             cards_source,
             r"pub\(crate\)\s+fn\s+apply_on_play_effects_at_round\s*\(",
         )
+        self.assertIn("apply_on_play_with_receipts(", _strip_comments(projection))
         self.assertTrue(LEGACY_SOURCE.exists())
         legacy_source = LEGACY_SOURCE.read_text(encoding="utf-8")
         self.assertIn("pub fn apply_on_play_effects_legacy(", legacy_source)
