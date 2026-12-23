@@ -848,7 +848,6 @@ impl Game {
 
     /// Registers card action spaces for cards that provide them.
     fn register_card_action_spaces(&mut self, player: usize, card_id: &str) {
-        use crate::card_action_space_ops::CardActionSpaceRegistry;
         match card_id {
             "A039" => self.public.card_action_spaces.register_a039_chapel(player),
             "A162" => self
