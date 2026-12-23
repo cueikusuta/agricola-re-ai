@@ -1292,9 +1292,7 @@ impl Game {
             plan.validate()?;
         }
         let mut fed = self.search_clone();
-        fed.apply_before_harvest_plans(&feeding)?;
-        fed.harvest_fields_with_plan(&feeding)?;
-        fed.feed_after_fields(&feeding)?;
+        fed.project_prepared_harvest_feeding(&feeding)?;
         let breeding = (0..self.public.players.len())
             .map(|owner| policy.plan_breeding(&fed.observation(owner).expect("valid player")))
             .collect::<Vec<_>>();
@@ -2486,9 +2484,7 @@ impl Game {
             let mut preview = next.clone();
             preview.prepare_pre_harvest()?;
             let feeding = harvest_plans.as_deref().expect("feeding plans");
-            preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
-            preview.feed_after_fields(feeding)?;
+            preview.project_prepared_harvest_feeding(feeding)?;
             let plans = if let Some(value) = forced_breeding {
                 value
             } else {
@@ -3039,9 +3035,7 @@ impl Game {
             let mut preview = next.clone();
             let feeding = harvest_plans.as_deref().expect("feeding plans");
             preview.prepare_pre_harvest()?;
-            preview.apply_before_harvest_plans(feeding)?;
-            preview.harvest_fields_with_plan(feeding)?;
-            preview.feed_after_fields(feeding)?;
+            preview.project_prepared_harvest_feeding(feeding)?;
             let plans = if let Some(value) = completion.breeding_plans {
                 value
             } else {
@@ -3339,9 +3333,7 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
         if let Some(plans) = feeding {
-            self.apply_before_harvest_plans(plans)?;
-            self.harvest_fields_with_plan(plans)?;
-            self.feed_after_fields(plans)?;
+            self.project_prepared_harvest_feeding(plans)?;
         } else {
             self.harvest_fields()?;
         }

@@ -120,10 +120,9 @@ pub struct FeedingPlan {
     /// (one shared choice per harvest). 0 declines. Validated: 0/2/3/4.
     #[serde(default)]
     pub d062_grain: u32,
-    /// E142 密輸業者: number of exchanges performed during this harvest's
-    /// feeding phase (max 2, reset at start of next harvest).
-    #[serde(default, skip_serializing_if = "is_zero_u32")]
-    pub e142_exchanges: u32,
+    /// E142: up to two exchanges in the owner's chosen order at feeding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub e142_exchanges: Vec<crate::harvest_conversion_ops::SmugglerExchange>,
     /// D084 飼料ペレット (Feed Pellets): during the feeding phase of each
     /// harvest the owner may convert 1 vegetable into 1 animal of a type
     /// already owned (placed into an existing pasture/stable with room).
@@ -235,7 +234,7 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             c105_basket_carrier_purchase: false,
-            e142_exchanges: 0,
+            e142_exchanges: vec![],
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,
@@ -276,7 +275,7 @@ impl FeedingPlan {
         if self.a062_grain > 3 {
             return Err("a062 grain exchange must be 0..=3".into());
         }
-        if self.e142_exchanges > E142_MAX_EXCHANGES {
+        if self.e142_exchanges.len() > E142_MAX_EXCHANGES as usize {
             return Err("e142 exchanges exceed the printed cap of 2".into());
         }
         if !matches!(self.d062_grain, 0 | 2 | 3 | 4) {
@@ -1038,6 +1037,7 @@ impl Game {
                 crate::cards::SpendResourceTrigger::HarvestFeeding,
             )?;
         }
+        self.apply_e142_feeding_choices(feeding)?;
         self.apply_e132_feeding_choices(feeding)?;
         self.pay_feeding_costs(feeding)
     }
@@ -1058,8 +1058,39 @@ impl Game {
             }
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
         }
+        self.apply_e142_feeding_choices(plans)?;
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)
+    }
+
+    fn apply_e142_feeding_choices(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        use crate::harvest_conversion_ops::{settle_smuggler_exchanges, SmugglerExchange};
+
+        if plans.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        for (seat, plan) in plans.iter().enumerate() {
+            let owner = &self.public.players[seat];
+            if plan.e142_exchanges.is_empty() || owner.c108_next_harvest_skip.armed {
+                continue;
+            }
+            if self.card_set.definition("E142").is_none()
+                || !owner.played_cards.iter().any(|id| id == "E142")
+            {
+                return Err("E142 exchanges require a played E142".into());
+            }
+            let mut settled = owner.supply.clone();
+            settle_smuggler_exchanges(&mut settled, &plan.e142_exchanges)?;
+            self.public.players[seat].supply = settled;
+            // Each WoodForGrain is a distinct receipt even when a later
+            // exchange in this plan spends that same grain.
+            for _ in plan.e142_exchanges.iter().filter(|&&step| step == SmugglerExchange::WoodForGrain) {
+                crate::card_events::settle_game_grain_receipt(
+                    self, seat, 1, crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+        }
+        Ok(())
     }
 
     fn apply_e132_feeding_choices(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -1341,13 +1372,60 @@ impl Game {
         existing_c063: Option<Vec<Option<usize>>>,
         skip_window_at_start: bool,
     ) -> Result<()> {
+        self.run_harvest_pipeline(
+            start_stage,
+            feeding,
+            breeding,
+            existing_c063,
+            skip_window_at_start,
+            false,
+        )
+    }
+
+    /// One entry point for projections from the pre-field harvest boundary.
+    pub(crate) fn project_prepared_harvest_feeding(&mut self, plans: &[FeedingPlan]) -> Result<()> {
+        if plans.iter().any(|plan| !plan.e142_exchanges.is_empty()) {
+            return self.project_harvest_through_feeding(plans);
+        }
+        self.apply_before_harvest_plans(plans)?;
+        self.harvest_fields_with_plan(plans)?;
+        self.feed_after_fields(plans)
+    }
+
+    /// A disposable final-work projection validates submitted feeding plans
+    /// using the real pre-field, field, and feeding passes. The real harvest
+    /// still owns its decision windows (and validates again after any answer).
+    fn project_harvest_through_feeding(&mut self, feeding: &[FeedingPlan]) -> Result<()> {
+        if feeding.len() != self.public.players.len() {
+            return Err("feeding plan per player required".into());
+        }
+        self.run_harvest_pipeline(
+            crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhase,
+            feeding,
+            &[],
+            None,
+            false,
+            true,
+        )
+    }
+
+    fn run_harvest_pipeline(
+        &mut self,
+        start_stage: crate::harvest_window_and_adjacency::HarvestSubStage,
+        feeding: &[FeedingPlan],
+        breeding: &[BreedingPlan],
+        existing_c063: Option<Vec<Option<usize>>>,
+        skip_window_at_start: bool,
+        stop_after_feeding: bool,
+    ) -> Result<()> {
         use crate::harvest_window_and_adjacency::HarvestSubStage;
 
         let mut c063_field_cell =
             existing_c063.unwrap_or_else(|| vec![None; self.public.players.len()]);
 
         if start_stage <= HarvestSubStage::FieldPhase {
-            if !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
+            if !stop_after_feeding
+                && !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhase)
                 && self.maybe_pause_harvest_window(
                     HarvestSubStage::FieldPhase,
                     feeding,
@@ -1591,7 +1669,8 @@ impl Game {
             }
         }
 
-        if start_stage <= HarvestSubStage::FieldPhaseAfterFields
+        if !stop_after_feeding
+            && start_stage <= HarvestSubStage::FieldPhaseAfterFields
             && !(skip_window_at_start && start_stage == HarvestSubStage::FieldPhaseAfterFields)
             && self.maybe_pause_harvest_window(
                 HarvestSubStage::FieldPhaseAfterFields,
@@ -1604,7 +1683,8 @@ impl Game {
         }
 
         if start_stage <= HarvestSubStage::FeedingPhaseBeforeFeed {
-            if !(skip_window_at_start && start_stage == HarvestSubStage::FeedingPhaseBeforeFeed)
+            if !stop_after_feeding
+                && !(skip_window_at_start && start_stage == HarvestSubStage::FeedingPhaseBeforeFeed)
                 && self.maybe_pause_harvest_window(
                     HarvestSubStage::FeedingPhaseBeforeFeed,
                     feeding,
@@ -1620,6 +1700,9 @@ impl Game {
             // is plan-driven and best-effort: an unaffordable or not-owned choice
             // resolves to nothing (spec tests A062-not-enough / D062-not-enough).
             self.finish_harvest_feeding(feeding, &c063_field_cell)?;
+        }
+        if stop_after_feeding {
+            return Ok(());
         }
 
         if start_stage <= HarvestSubStage::FeedingPhaseAfterFeed {
@@ -2493,26 +2576,7 @@ fn execute_harvest_feeding_exchanges(
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
 
-        // E142 密輸業者 (Smuggler): up to 2 exchanges per harvest feeding
-        // phase, run in the printed order — 1 wood -> 1 grain, then
-        // 1 grain -> 1 stone (「最大2つの品物を交換できる: [1木 => 1小麦]
-        // または [1小麦 => 1石]」). Each printed rate runs at most once per
-        // harvest; a rate whose resource is unavailable is skipped
-        // (best-effort like the sibling feeding exchanges), so the chained
-        // grain produced by the first rate can be spent by the second and a
-        // stale or tampered plan can never pay more than the owner holds.
-        if plan.e142_exchanges > 0 && owns("E142", &player.played_cards) {
-            let mut remaining = plan.e142_exchanges.min(E142_MAX_EXCHANGES);
-            if remaining > 0 && player.supply.wood >= 1 {
-                player.supply.wood -= 1;
-                player.supply.grain = player.supply.grain.checked_add(1).ok_or("grain overflow")?;
-                remaining -= 1;
-            }
-            if remaining > 0 && player.supply.grain >= 1 {
-                player.supply.grain -= 1;
-                player.supply.stone = player.supply.stone.checked_add(1).ok_or("stone overflow")?;
-            }
-        }
+
     }
     Ok(())
 }
@@ -3732,110 +3796,50 @@ mod harvest_feeding_tests {
         assert_eq!(player.begging, 0);
     }
 
-    // ---------------- E142 密輸業者 (Smuggler) gameplay ----------------
-
-    /// Spec reading of the printed rates: with 2 planned exchanges both run
-    /// in printed order — 1 wood -> 1 grain, then the chained grain goes to
-    /// 1 stone.
-    #[test]
-    fn e142_two_exchanges_chain_wood_to_grain_to_stone() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0, "the wood paid the first rate");
-        assert_eq!(p.supply.grain, 1, "1 held + 1 gained - 1 chained away");
-        assert_eq!(p.supply.stone, 1, "the chained grain became stone");
+    fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
+        let mut game = Game::with_cards(
+            Config::default(), crate::cards::card_set_for_game(2, true),
+        ).unwrap();
+        game.public.round = 4;
+        let player = &mut game.public.players[0];
+        if owner {
+            player.played_cards.push("E142".into());
+        }
+        player.supply.wood = wood;
+        player.supply.grain = grain;
+        game
     }
 
-    /// One planned exchange runs only the first printed rate.
     #[test]
-    fn e142_single_exchange_runs_the_first_printed_rate() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 1,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0);
-        assert_eq!(p.supply.grain, 2);
-        assert_eq!(p.supply.stone, 0);
-    }
+    fn e142_harvest_exchange_types_caps_and_ownership() {
+        use crate::harvest_conversion_ops::SmugglerExchange::{GrainForStone, WoodForGrain};
+        for (choices, expect) in [
+            (vec![WoodForGrain, GrainForStone], (1, 1, 1)),
+            (vec![WoodForGrain, WoodForGrain], (0, 3, 0)),
+            (vec![GrainForStone], (2, 0, 1)),
+        ] {
+            let mut game = e142_game(true, 2, 1);
+            game.apply_e142_feeding_choices(&[FeedingPlan {
+                e142_exchanges: choices, ..Default::default()
+            }, FeedingPlan::default()]).unwrap();
+            let stock = &game.public.players[0].supply;
+            assert_eq!((stock.wood, stock.grain, stock.stone), expect);
+        }
 
-    /// A rate whose resource is missing is skipped (best-effort): without
-    /// wood the grain -> stone rate still runs, and with only wood the
-    /// wood -> grain rate runs and its produced grain chains into the stone
-    /// rate (both planned exchanges resolve).
-    #[test]
-    fn e142_skips_unaffordable_rates_best_effort() {
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.supply.stone, 1, "grain -> stone ran without wood");
-
-        let mut player = make_player_with_cards(&["E142"]);
-        player.supply.wood = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 0);
-        assert_eq!(p.supply.grain, 0, "the produced grain chained away");
-        assert_eq!(p.supply.stone, 1, "wood -> grain -> stone counts as 2");
-    }
-
-    /// Without E142 in play the plan exchanges nothing.
-    #[test]
-    fn e142_requires_the_card_in_play() {
-        let mut player = make_player_with_cards(&[]);
-        player.supply.wood = 1;
-        player.supply.grain = 1;
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        let mut players = [player];
-        execute_harvest_feeding_exchanges(&mut players, &[plan], &[None], &card_defs()).unwrap();
-        let p = &players[0];
-        assert_eq!(p.supply.wood, 1);
-        assert_eq!(p.supply.grain, 1);
-        assert_eq!(p.supply.stone, 0);
-    }
-
-    /// The printed cap of 2 is validated on the plan; a third exchange is
-    /// rejected before execution.
-    #[test]
-    fn e142_plan_above_the_cap_is_rejected() {
-        let plan = FeedingPlan {
-            e142_exchanges: 3,
-            ..Default::default()
-        };
-        assert!(plan.validate().is_err(), "three exchanges exceed the cap");
-        let plan = FeedingPlan {
-            e142_exchanges: 2,
-            ..Default::default()
-        };
-        assert!(plan.validate().is_ok());
+        for (owner, choices) in [
+            (false, vec![WoodForGrain]),
+            (true, vec![GrainForStone, WoodForGrain]),
+            (true, vec![WoodForGrain; 3]),
+        ] {
+            let mut game = e142_game(owner, 1, 0);
+            let stock = game.public.players[0].supply.clone();
+            let plan = FeedingPlan { e142_exchanges: choices, ..Default::default() };
+            if plan.e142_exchanges.len() == 3 {
+                assert!(plan.validate().is_err());
+            }
+            assert!(game.apply_e142_feeding_choices(&[plan, FeedingPlan::default()]).is_err());
+            assert_eq!(game.public.players[0].supply, stock);
+        }
     }
 
     /// E153 without the stone (spec case E153-no-stone): the request resolves

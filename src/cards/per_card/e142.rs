@@ -15,10 +15,9 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 /// The 3rd exchange is prohibited, resource shortage stops the exchange,
 /// and the exchange counter resets at the start of the next harvest.
 ///
-/// Executed plan-driven by `harvest::execute_harvest_feeding_exchanges` from
-/// `FeedingPlan::e142_exchanges` (validated against
-/// `harvest::E142_MAX_EXCHANGES`); the two printed rates run in order, each at
-/// most once per harvest, skipping a rate whose resource is unavailable.
+/// The owner records up to two explicitly chosen exchanges in
+/// `FeedingPlan::e142_exchanges`. The harvest runs them in the chosen
+/// order, including two exchanges at the same rate if affordable.
 ///
 /// Spec: data/bga-card-specs/E142.json, test contract:
 /// data/bga-card-tests/E142.json. The ledger keeps
