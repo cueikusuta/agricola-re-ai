@@ -77,7 +77,6 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
-        | Detail::SowWithWood { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
             instant_baking: baking,
@@ -3710,25 +3709,6 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     p.newborns += 1;
     Ok(())
 }
-pub(crate) fn sow_wood(p: &mut Player, cells: &[usize]) -> Result<()> {
-    use crate::card_field::{sow_card_field, CardFieldCrop};
-
-    if cells.is_empty()
-        || cells.len() > p.supply.wood as usize
-        || cells.iter().copied().collect::<BTreeSet<_>>().len() != cells.len()
-        || cells
-            .iter()
-            .any(|&cell| !wood_sow_cells(p).any(|c| c == cell))
-    {
-        return Err("invalid wood planting".into());
-    }
-    for &cell in cells {
-        let (_, slot) = parse_card_field_sow_cell(cell).ok_or("expected card field")?;
-        sow_card_field(p, "D075", slot, CardFieldCrop::Wood, false)?;
-    }
-    Ok(())
-}
-
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     let mut card_field_visited = BTreeSet::new();
@@ -3768,10 +3748,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         // (3 grain / 2 vegetables) — through the shared `card_field` stack
         // rules, including the B115 extra crop.
         if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
+            let slot = if a.is_wood() { slot - WOOD_SLOT } else { slot };
             if !card_field_visited.insert((field_index, slot)) {
                 return Err("invalid empty field".into());
             }
             let good = match a.crop {
+                Crop::Grain if a.is_wood() => Good::Wood,
+                Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
                 Crop::Grain => Good::Grain,
                 Crop::Vegetable => Good::Vegetable,
             };

@@ -69,8 +69,6 @@ pub fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
 /// with at least one planting, or `Cultivation` with at least one planting).
 pub fn is_unconditional_sow_action(action: &Action) -> bool {
     match (action.space, &action.detail) {
-        (Space::GrainUtilization, Detail::SowWithWood { .. })
-        | (Space::Cultivation, Detail::CultivateWithWood { .. }) => true,
         (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
         (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
         (
@@ -170,12 +168,6 @@ pub struct SowPayload {
 }
 
 impl SowPayload {
-    pub(crate) fn include_wood(&mut self, count: usize) {
-        self.sown_field_count += count;
-        self.distinct_crop_types += 1;
-        self.any_card_field_sown = true;
-    }
-
     /// Build a rich [`SowPayload`] from the player's farm state and resolved plantings.
     pub fn from_plantings(
         player: &Player,
@@ -193,7 +185,15 @@ impl SowPayload {
         let mut sown_coords = Vec::with_capacity(plantings.len());
         let mut sown_fields = Vec::with_capacity(plantings.len());
 
+        let mut sown_wood = false;
         for plant in plantings {
+            // Wood contributes to the sow totals but has no board coordinate
+            // and must never appear in a grain or vegetable trigger.
+            if plant.is_wood() {
+                any_card_field_sown = true;
+                sown_wood = true;
+                continue;
+            }
             match plant.crop {
                 Crop::Grain => sown_grain_fields += 1,
                 Crop::Vegetable => sown_vegetable_fields += 1,
@@ -223,8 +223,9 @@ impl SowPayload {
             });
         }
 
-        let distinct_crop_types =
-            usize::from(sown_grain_fields > 0) + usize::from(sown_vegetable_fields > 0);
+        let distinct_crop_types = usize::from(sown_grain_fields > 0)
+            + usize::from(sown_vegetable_fields > 0)
+            + usize::from(sown_wood);
 
         Self {
             action_space,

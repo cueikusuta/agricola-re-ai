@@ -45,10 +45,15 @@ mod verified_band_d_tests {
             assert_eq!(p.supply.grain, 1);
             assert!(!can_sow(p));
             p.supply.wood = 2;
+            assert!(Plant::wood(0).is_none());
             let first = card_field_sow_cell(0, 0);
-            assert!(crate::engine::sow_wood(p, &[first, first]).is_err());
-            assert!(crate::engine::sow_wood(p, &[0]).is_err());
-            assert_eq!(p.supply.wood, 2);
+            let wood = Plant::wood(first).unwrap();
+            let json = serde_json::to_value(&wood).unwrap();
+            assert_eq!(json["crop"], "wood");
+            assert_eq!(json["cell"], first);
+            assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), wood);
+            let mut preview = p.clone();
+            assert!(sow(&mut preview, &[wood.clone(), wood]).is_err());
             p.supply.wood = count;
             assert!(can_sow(p));
             let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
@@ -56,14 +61,14 @@ mod verified_band_d_tests {
                 cells,
                 vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
             );
-            let wood_cells = cells.into_iter().take(count as usize).collect();
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant::wood(cell).unwrap())
+                .collect();
             let action = Action {
                 space: Space::GrainUtilization,
-                detail: Detail::SowWithWood {
-                    plantings: vec![],
-                    wood_cells,
-                    baking: vec![],
-                },
+                detail: Detail::Sow { plantings, bake: 0 },
             };
             game.execute_work(0, &action).unwrap();
             assert_eq!(game.public.players[0].supply.wood, 0);
