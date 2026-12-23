@@ -690,6 +690,7 @@ impl CardRegistryBuilder {
                 // A029 ビールベンチ: fired by the returning-home RoundEnd
                 // machinery, not the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeOptionalPayment { .. }
+                | crate::cards::CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
                 // D018 蒸気鋤: fired by the AfterReturningHome machinery.
                 | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
@@ -1257,6 +1258,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
+                        // D010 コウノトリの巣: the printed payment bounds
+                        // the sanity check (twin of the kind-index `continue`
+                        // arm above: the returning-home machinery owns it).
+                        crate::cards::CardEffect::ReturningHomeOptionalFamilyGrowth {
+                            food_cost,
+                        } => *food_cost,
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by
                         // the same `== 0` bound below.

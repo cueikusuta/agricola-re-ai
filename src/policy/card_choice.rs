@@ -1133,6 +1133,14 @@ fn card_priority(
                                     gain_points,
                                     ..
                                 } => i64::from(*gain_points).max(0) * horizon,
+                                // D010 コウノトリの巣: optional family growth
+                                // once per round while a room stands empty;
+                                // value it like the other optional family
+                                // growth arms (conservative: the family cap
+                                // and room count bound how often it fires).
+                                CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,

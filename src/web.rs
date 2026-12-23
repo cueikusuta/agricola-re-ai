@@ -3927,6 +3927,69 @@ impl Session {
         Ok(json!({ "legal": legal }))
     }
 
+    /// `describe` step of the action-details contract (Issue #2651): staged
+    /// hints for one space, taken from the exact `view()` payload the UI
+    /// already renders, so a describe response can never disagree with the
+    /// on-screen hints. Read-only: it runs no clock expiry and commits
+    /// nothing. An omitted hint never makes a detail illegal; the engine
+    /// validator at preview/commit time remains the authority.
+    fn describe_action_details(&self, input: &Value) -> Result<Value, String> {
+        let space: Space =
+            serde_json::from_value(input.get("space").cloned().ok_or("space is required")?)
+                .map_err(|e| e.to_string())?;
+        let view = self.view();
+        let key = serde_json::to_value(space)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_string))
+            .ok_or("invalid space")?;
+        let hints = view
+            .get("detail_hints")
+            .and_then(|all| all.get(key.as_str()))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let contains_space = |field: &str| {
+            view.get(field)
+                .and_then(Value::as_array)
+                .is_some_and(|spaces| spaces.contains(&json!(space)))
+        };
+        Ok(json!({
+            "player": 0,
+            "space": space,
+            "category": crate::legal_action_api::classify_work_space(space),
+            "stage": "query_parameters",
+            "allow_non_simple_details": true,
+            "structurally_available": contains_space("available"),
+            "in_ai_candidates": contains_space("legal"),
+            "hints": hints,
+            "fence_hints": if space == Space::Fencing {
+                view.get("fence_hints").cloned().unwrap_or(Value::Null)
+            } else {
+                Value::Null
+            },
+            "free_action_hints": view.get("free_action_hints").cloned().unwrap_or(Value::Null),
+            "feeding_hints": view.get("feeding_hints").cloned().unwrap_or(Value::Null),
+            "breeding_hints": view.get("breeding_hints").cloned().unwrap_or(Value::Null),
+            "work_revision": self.timed_work_revision(),
+            "observation_version": self.timed_work_revision(),
+        }))
+    }
+
+    /// `commit` step of the action-details contract (Issue #2651). Dispatches
+    /// to the identical handlers behind `/api/play` and `/api/free`, so the
+    /// commit path re-validates through the engine (and, for timed work, the
+    /// `work_revision` stale guard) exactly like the existing endpoints. A
+    /// rejected commit leaves the session untouched because both handlers
+    /// stage on a clone. The loopback UI has no `request_id` store; timed
+    /// matches surface a stale revision as the existing 409 response, and
+    /// an unlimited-clock resend simply re-validates and fails unchanged.
+    fn commit_action_details(&mut self, input: &Value, now: u64) -> Result<(), String> {
+        match input.get("kind").and_then(Value::as_str) {
+            Some("work") => self.play_with_match_clock_at(input, now),
+            Some("free") => self.free(input),
+            _ => Err("invalid action_detail commit request".into()),
+        }
+    }
+
     /// A human approves food/workshop choices first, then sees the exact
     /// post-feeding state before choosing animal births. CPU uses its default.
     pub fn harvest(&mut self, input: &Value) -> Result<(), String> {
@@ -5284,7 +5347,9 @@ fn handle(
     }
     // State polling and actions advance the clock. A preview is strictly
     // read-only, even if it arrives just after the deadline.
-    let read_only_preview = (method, path) == ("POST", "/api/preview");
+    let read_only_preview = (method, path) == ("POST", "/api/preview")
+        || (method, path) == ("POST", "/api/action_details/describe")
+        || (method, path) == ("POST", "/api/action_details/preview");
     if !read_only_preview && (method, path) != ("POST", "/api/play") {
         if let Err(error) = session.enforce_match_clock() {
             eprintln!("match clock timeout: {error}");
@@ -5292,9 +5357,14 @@ fn handle(
     }
     let result: Result<Value, String> = (|| match (method, path) {
         ("GET", "/api/state") => Ok(web_view(session, store)),
-        ("POST", "/api/preview") => {
+        ("POST", "/api/preview") | ("POST", "/api/action_details/preview") => {
             let input = serde_json::from_slice(&bytes).map_err(|_| "invalid preview request")?;
             session.preview_action(&input)
+        }
+        ("POST", "/api/action_details/describe") => {
+            let input = serde_json::from_slice(&bytes)
+                .map_err(|_| "invalid action_detail describe request")?;
+            session.describe_action_details(&input)
         }
         ("GET", "/api/draft/state") => session.draft_view(),
         ("POST", "/api/draft/checkpoint/save") | ("POST", "/api/draft/checkpoint/restore") => {
@@ -5350,7 +5420,8 @@ fn handle(
         | ("POST", "/api/play")
         | ("POST", "/api/free")
         | ("POST", "/api/harvest")
-        | ("POST", "/api/decision") => {
+        | ("POST", "/api/decision")
+        | ("POST", "/api/action_details/commit") => {
             let value: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
             if path == "/api/new" {
                 session.reset(&value)?;
@@ -5358,6 +5429,8 @@ fn handle(
                 session.play_with_match_clock_at(&value, now_millis())?;
             } else if path == "/api/free" {
                 session.free(&value)?;
+            } else if path == "/api/action_details/commit" {
+                session.commit_action_details(&value, now_millis())?;
             } else if path == "/api/harvest" {
                 session.harvest(&value)?;
             } else {
@@ -6178,6 +6251,39 @@ mod tests {
         );
         assert_eq!(session.export_save().unwrap(), after);
         Game::load_json(&session.game.save_json().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn action_details_describe_preview_commit_share_the_web_engine_path() {
+        let mut session = Session::new(Config::default()).unwrap();
+        let describe = session
+            .describe_action_details(&json!({"space": "farmland"}))
+            .unwrap();
+        assert_eq!(describe["space"], json!("farmland"));
+        assert_eq!(describe["category"], json!("fields"));
+        assert_eq!(describe["allow_non_simple_details"], json!(true));
+        assert_eq!(describe["structurally_available"], json!(true));
+        assert!(describe["hints"]["plow_cells"]
+            .as_array()
+            .is_some_and(|cells| cells.contains(&json!(2))));
+
+        let before = session.export_save().unwrap();
+        let payload = json!({"kind": "work", "space": "farmland", "detail": {"Plow": {"cell": 2}}});
+        assert_eq!(
+            session.preview_action(&payload).unwrap(),
+            json!({"legal": true})
+        );
+        assert_eq!(session.export_save().unwrap(), before);
+
+        session
+            .commit_action_details(&payload, now_millis())
+            .unwrap();
+        let after = session.export_save().unwrap();
+        assert_ne!(after, before);
+        assert!(session
+            .commit_action_details(&payload, now_millis())
+            .is_err());
+        assert_eq!(session.export_save().unwrap(), after);
     }
 
     #[test]

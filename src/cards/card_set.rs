@@ -417,6 +417,12 @@ impl CardSet {
                         | CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
+                        // D010 コウノトリの巣: the printed food payment bounds
+                        // the sanity check (twin of the registry builder's
+                        // amount arm).
+                        CardEffect::ReturningHomeOptionalFamilyGrowth { food_cost } => {
+                            *food_cost
+                        }
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {

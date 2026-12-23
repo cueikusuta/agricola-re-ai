@@ -3453,6 +3453,23 @@ pub enum CardEffect {
     OnPlayPlaceGrainByPaidMaterial {
         rounds_by_paid_good: Vec<(Good, u8)>,
     },
+    /// D010 コウノトリの巣 (Stork's Nest): at each round's returning-home
+    /// phase, while the owner has strictly more rooms than family members,
+    /// they MAY pay `food_cost` (printed: 1 food) once to take a Family
+    /// Growth action. The existing `ReturningHomeOptionalPayment` variant
+    /// carries no extra action and no rooms condition, so this dedicated
+    /// variant converts in `returning_home::scheduled_round_end_effects`
+    /// into `ReturningHomeOp::OptionalPayment { cost: food_cost,
+    /// extra_action: Some(ExtraHomeAction::FamilyGrowth { requires_room:
+    /// true }) }` (once per round, gated on `rooms_exceed_family` at both
+    /// scheduling and queue execution); `apply_extra_action` re-checks the
+    /// room capacity on acceptance. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards. Spec:
+    /// data/bga-card-specs/D010.json; contract: data/bga-card-tests/D010.json.
+    ReturningHomeOptionalFamilyGrowth {
+        food_cost: u32,
+    },
     /// D018 蒸気鋤 (Steam Plow): immediately after every returning-home phase
     /// (before a harvest) the owner may pay `cost` once to use the Farmland
     /// action space without placing a person. Scheduled and resolved by the
@@ -4369,6 +4386,12 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`returning_home::scheduled_round_end_effects`), so the on-play
             // projection intentionally applies nothing here.
             CardEffect::ReturningHomeOptionalPayment { .. } => {}
+            // D010 コウノトリの巣: the optional returning-home family
+            // growth is scheduled and executed by the RoundEnd
+            // returning-home machinery (`returning_home::
+            // scheduled_round_end_effects`), so the on-play projection
+            // intentionally applies nothing here.
+            CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
