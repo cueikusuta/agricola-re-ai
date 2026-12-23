@@ -846,7 +846,8 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
 }
 
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
-/// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`).
+/// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`;
+/// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`).
 /// Only played owners' effects are collected; the once-per-round cap
 /// (`max_per_round: Some(1)`) encodes the printed frequency, and affordability
 /// is judged at execution time so an owner without the grain never pauses the
@@ -863,14 +864,42 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                 continue;
             };
             for (order, effect) in card.effects.iter().enumerate() {
-                let CardEffect::ReturningHomeOptionalPayment {
-                    cost,
-                    gain_goods,
-                    gain_points,
-                    grant_to_others,
-                } = effect
-                else {
-                    continue;
+                // D010 コウノトリの巣: the printed 「家族の数より部屋の数が
+                // 多いなら」 condition is judged at scheduling time (the
+                // queue runs immediately afterwards, in the same round
+                // tail), so an owner without an empty room never pauses
+                // (spec case `D010-not-triggered`). `execute_sorted_queue`
+                // re-checks the room capacity before pausing as well.
+                let op = match effect {
+                    CardEffect::ReturningHomeOptionalPayment {
+                        cost,
+                        gain_goods,
+                        gain_points,
+                        grant_to_others,
+                    } => ReturningHomeOp::OptionalPayment {
+                        cost: cost.clone(),
+                        gain_goods: gain_goods.clone(),
+                        gain_points: *gain_points,
+                        grant_to_others: grant_to_others.clone(),
+                        extra_action: None,
+                        workerless_space: None,
+                    },
+                    CardEffect::ReturningHomeOptionalFamilyGrowth { food_cost } => {
+                        if player.rooms() <= player.family as usize {
+                            continue;
+                        }
+                        ReturningHomeOp::OptionalPayment {
+                            cost: BTreeMap::from([(Good::Food, *food_cost)]),
+                            gain_goods: BTreeMap::new(),
+                            gain_points: 0,
+                            grant_to_others: None,
+                            extra_action: Some(ExtraHomeAction::FamilyGrowth {
+                                requires_room: true,
+                            }),
+                            workerless_space: None,
+                        }
+                    }
+                    _ => continue,
                 };
                 effects.push(ScheduledHomeEffect {
                     stage,
@@ -879,14 +908,7 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                     effect_order: order as u16,
                     max_per_round: Some(1),
                     worker_index: None,
-                    op: ReturningHomeOp::OptionalPayment {
-                        cost: cost.clone(),
-                        gain_goods: gain_goods.clone(),
-                        gain_points: *gain_points,
-                        grant_to_others: grant_to_others.clone(),
-                        extra_action: None,
-                        workerless_space: None,
-                    },
+                    op,
                 });
             }
         }
@@ -1554,9 +1576,25 @@ fn execute_sorted_queue(
                     .increment_stage_use(&effect.card_id, effect.stage);
                 already_applied_count += 1;
             }
-            ReturningHomeOp::OptionalPayment { cost, .. } => {
+            ReturningHomeOp::OptionalPayment {
+                cost, extra_action, ..
+            } => {
                 // Skip if player cannot afford the optional payment.
                 if !can_afford(&game.public.players[effect.owner], cost) {
+                    continue;
+                }
+                // D010 コウノトリの巣: never pause for a family-growth
+                // payment when an earlier effect in the same queue has
+                // already filled the last empty room; the acceptance path
+                // would otherwise fail in `apply_extra_action`.
+                if matches!(
+                    extra_action,
+                    Some(ExtraHomeAction::FamilyGrowth {
+                        requires_room: true
+                    })
+                ) && game.public.players[effect.owner].rooms()
+                    <= game.public.players[effect.owner].family as usize
+                {
                     continue;
                 }
                 let remaining = effects[idx + 1..].to_vec();
