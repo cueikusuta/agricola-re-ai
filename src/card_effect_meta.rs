@@ -555,6 +555,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_space_place_stone_build_fences",
         ),
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_optional_plow")
+        }
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_sow_on_space")
+        }
         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_place_wood_play_occupation",
