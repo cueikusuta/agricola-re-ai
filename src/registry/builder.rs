@@ -92,6 +92,9 @@ impl CardRegistryBuilder {
         // For Step 1, we index based on CardEffect variants present
         for effect in &self.cards[index].effects {
             let kind = match effect {
+                crate::cards::CardEffect::LazybonesReserveStables { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::AfterWorkerGain { .. }
                 | crate::cards::CardEffect::AfterWorkerGainBundle { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
@@ -809,6 +812,9 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::LazybonesReserveStables { spaces } => {
+                            spaces.len() as u32
+                        }
                         crate::cards::CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;

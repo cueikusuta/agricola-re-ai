@@ -1518,6 +1518,84 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     Ok(())
 }
 
+// E148 怠け者 (Lazybones) other-player trigger: when a player other than the
+// owner uses an action space holding one of the owner's reserved stables,
+// consume that space's reservation immediately (releasing the stable into the
+// owner's available supply) and, if the owner has a legal farm site, pause
+// for the mandatory free placement. With no legal site the released stable
+// simply stays in the owner's unbuilt supply (BGA ruling #136140) and no
+// pause occurs. The deck contains a single E148, so at most one owner can
+// trigger; the scan nevertheless consumes every triggered reservation it
+// passes before returning the first placement decision.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_e148_reserved_stable_trigger(
+    card_set: &CardSet,
+    actor: usize,
+    action_space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    for owner in 0..players.len() {
+        if owner == actor {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::LazybonesReserveStables { spaces } = effect else {
+                    continue;
+                };
+                if !spaces.contains(&action_space)
+                    || !players[owner].e148_reserved_spaces.contains(&action_space)
+                {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                // Single-use consumption: remove the space from the reserved
+                // set immediately, releasing the stable back into the
+                // owner's available unbuilt supply.
+                players[owner].e148_reserved_spaces.remove(&action_space);
+                let valid_sites = crate::engine::free_stable_site_candidates(
+                    &players[owner],
+                    crate::cards::StablePlacementScope::AnySite,
+                );
+                if valid_sites.is_empty() {
+                    continue;
+                }
+                // The actor's own After/Interrupt phases have already run by
+                // the time this scan fires, so the resume position sits past
+                // every actor card: the paused decision's chain position uses
+                // the sentinel card_index = actor's played-card count.
+                let decision = PendingDecision::new(
+                    0,
+                    owner,
+                    crate::pending::PendingKind::PlaceTriggeredReservedStable {
+                        source_card: card_id.clone(),
+                        trigger_space: action_space,
+                        valid_sites,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "card_index": players[actor].played_cards.len(),
+                        "effect_index": 0,
+                        "phase": "Interrupt",
+                    }),
+                );
+                return Ok(Some(decision));
+            }
+        }
+    }
+    Ok(None)
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -2242,6 +2320,23 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
                     break; // Only gain once per action, even if multiple adjacent workers
                 }
             }
+        }
+    }
+
+    // E148: other-player reserved-stable trigger, after the actor's own
+    // After/Interrupt phases (skipped while the actor's chain is paused).
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_e148_reserved_stable_trigger(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
         }
     }
 
