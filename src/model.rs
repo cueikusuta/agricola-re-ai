@@ -2100,6 +2100,37 @@ impl Game {
         entries
     }
 
+    /// Stacking reservations earned by using a matching worker action space.
+    /// Read their source from the saved definitions, just like the rule that
+    /// produces the reservation. Leave unrelated legacy grants alone.
+    fn worker_round_deliveries(&self) -> Vec<(usize, u8, &RoundSpaceDelivery)> {
+        use crate::cards::CardEffect;
+
+        let mut entries = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for (&round, deliveries) in &player.round_space_deliveries {
+                for entry in deliveries {
+                    if entry.action.is_none()
+                        && self
+                            .card_set
+                            .definition(&entry.card_id)
+                            .is_some_and(|card| {
+                                card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
+                                    )
+                                })
+                            })
+                    {
+                        entries.push((seat, round, entry));
+                    }
+                }
+            }
+        }
+        entries
+    }
+
     /// Create a lightweight clone for search (MCTS/PUCT).
     /// This avoids cloning the event log and shares the card definitions via Arc.
     /// The returned game has `record_events = false` and an empty event log.
@@ -2508,6 +2539,13 @@ impl Game {
             && result.recurring_round_materials() != replayed.recurring_round_materials()
         {
             return Err("saved material deliveries differ from logged action replay".into());
+        }
+        if schedules_differ
+            && result.worker_round_deliveries() != replayed.worker_round_deliveries()
+        {
+            return Err(
+                "saved worker-triggered deliveries differ from logged action replay".into(),
+            );
         }
         // A restriction changes future legal crops even when the field is empty.
         // Check each seat's markers against the recorded actions, not the save stamp.
