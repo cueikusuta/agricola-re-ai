@@ -51,6 +51,7 @@ fn card_accumulations_field_exists_and_serializes() {
         space_extra_goods: std::collections::BTreeMap::new(),
         space_occupancy_ledger: Default::default(),
         reaction_execution_guard: ReactionExecutionGuard::default(),
+        card_action_spaces: Default::default(),
     };
 
     // Test serde round-trip

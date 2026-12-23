@@ -40,6 +40,7 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             // A019 手押し鋤: the free plow choice keeps the boundary paused so
             // the owner can pick the cell or decline (Issue #2723). The web
             // CPU path resolves this shape separately — a free placement is
@@ -467,7 +468,21 @@ pub(crate) fn resolve_acquirer(
         RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
             if options.contains(&purchase) =>
         {
-            acquirer::buy(player, purchase, &game.card_set)
+            let grain = purchase == AcquirerPurchase::Grain;
+            let before = player.family;
+            acquirer::buy(player, purchase, &game.card_set)?;
+            if grain {
+                crate::card_events::settle_grain_receipt(
+                    player,
+                    &mut game.public.card_accumulations,
+                    &mut game.public.card_uses_game,
+                    game.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+                crate::card_events::settle_family_growth(game, offer.player, before)?;
+            }
+            Ok(())
         }
         _ => Err("invalid E102 purchase choice".into()),
     }

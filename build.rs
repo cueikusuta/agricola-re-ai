@@ -9,7 +9,14 @@ fn main() {
     // Tell cargo to rerun if the per_card directory changes
     println!("cargo:rerun-if-changed=src/cards/per_card");
 
-    let per_card_dir = Path::new("src/cards/per_card");
+    // Resolve the scan against this package's manifest dir, not the process
+    // cwd: the generated `include!` lines below already read the card files
+    // relative to CARGO_MANIFEST_DIR, so a scan from a different cwd (shared
+    // cargo slot hosts run one build per worktree) would list another
+    // worktree's per_card files and emit includes for files this package
+    // does not have.
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".to_owned());
+    let per_card_dir = Path::new(&manifest_dir).join("src/cards/per_card");
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let dest_path = Path::new(&out_dir).join("per_card_generated.rs");
 
