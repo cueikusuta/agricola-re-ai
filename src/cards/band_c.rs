@@ -903,31 +903,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             })],
         ),
-        // C069 区画整理 (Land Consolidation): minor improvement, free, 0
-        // printed points. Anytime free action (V10): replace exactly 3 grain
-        // in one field with 1 vegetable in that same field. Kept out of
-        // `verified_basic_card_set` like the other band cards. Current engine
-        // windows expose this only in the active player's pre-work window;
-        // the printed anytime timing across other turns and harvest phases
-        // remains unresolved in the spec until the shared window model
-        // supports them.
-        // Spec: data/bga-card-specs/C069.json; BGA wiki
-        // agricola.cloudfree.jp ?p=3020.
-        card(
-            "C069",
-            minor,
-            vec![],
-            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
-                allowed_windows: vec![crate::cards::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: crate::cards::AnytimeFrequency::Unlimited,
-                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
-                triggers_downstream: false,
-                action: crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
-                    grain_cost: 3,
-                    vegetable_gain: 1,
-                },
-            })],
-        ),
         // C072 収穫祭計画 (Harvest Festival Planning): minor improvement
         // costing 1 food, prerequisite 2 occupations, 0 printed points. On
         // play, immediately run the field phase of a harvest for the
@@ -1635,6 +1610,18 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-C output here: C069 区画整理 lives in its own file since
+    // Issue #2777. Only band-C ids are chained so per-card files of other
+    // bands keep their own pools (the registry rejects a duplicated external
+    // id across the independent card arrays).
+    .into_iter()
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id.starts_with('C')),
+    )
+    .collect()
 }
 
 #[cfg(test)]
