@@ -2907,6 +2907,17 @@ pub(crate) fn dispatch_other_player_renovation(
             }
         }
     }
+    // V01 renovation reactions (Issue #2586): the house material already
+    // changed, so the completed renovation event carries from/to. These
+    // reactions only touch the owning seat's own supply/farm; the card stays
+    // out of dealt pools via `has_unwired_gameplay_effect` until promoted.
+    crate::renovation_reaction_ops::dispatch_v01_renovation_reactions(
+        card_set,
+        actor,
+        previous.house,
+        players[actor].house,
+        players,
+    );
     Ok(())
 }
 
@@ -2977,17 +2988,6 @@ pub(crate) fn dispatch_other_player_room_build_gains(
             }
         }
     }
-    // V01 renovation reactions (Issue #2586): the house material already
-    // changed, so the completed renovation event carries from/to. These
-    // reactions only touch the owning seat's own supply/farm; the card stays
-    // out of dealt pools via `has_unwired_gameplay_effect` until promoted.
-    crate::renovation_reaction_ops::dispatch_v01_renovation_reactions(
-        card_set,
-        actor,
-        previous.house,
-        players[actor].house,
-        players,
-    );
     Ok(())
 }
 

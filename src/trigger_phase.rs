@@ -743,16 +743,22 @@ mod tests {
     fn after_renovation_ledger_and_clockwise_collection() {
         let owner_a = 0usize;
         let owner_b = 2usize;
+        // Cross-player reactions (the C149/C153 shape): OtherPlayerOnly
+        // scope, so the owners fire when the ACTOR (seat 1) renovates.
+        let mut spec_c149 = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+        spec_c149.actor_scope = ActorScope::OtherPlayerOnly;
+        let mut spec_c153 = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+        spec_c153.actor_scope = ActorScope::OtherPlayerOnly;
         let candidates = vec![
             RegisteredPhaseTrigger {
                 key: TriggerUseKey::new(owner_a, "C149", 0),
                 play_order: 0,
-                spec: PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation),
+                spec: spec_c149,
             },
             RegisteredPhaseTrigger {
                 key: TriggerUseKey::new(owner_b, "C153", 0),
                 play_order: 1,
-                spec: PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation),
+                spec: spec_c153,
             },
         ];
         let event = PhaseEvent::AfterRenovation {
