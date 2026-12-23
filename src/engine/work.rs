@@ -1312,9 +1312,19 @@ impl Game {
                     // 1. Day Laborer (+2 food; does not trigger Space::DayLaborer
                     //    combos because the used space is Space::HardworkingMan).
                     p.supply.food += 2;
-                    // 2. Build Room (optional; 0 or more rooms).
-                    for &cell in rooms {
-                        build_room(p, cell)?;
+                    // 2. Build Room (optional; 0 or more rooms). The rooms
+                    // follow the ordinary Farm Expansion rules: the
+                    // round-based cost (including C128 木の家増築士 staircase)
+                    // and A123 batch planning apply. D127 grants no stables,
+                    // so no wood is reserved for them.
+                    for (idx, &cell) in rooms.iter().enumerate() {
+                        build_room_for_batch(
+                            p,
+                            cell,
+                            rooms.len() - idx,
+                            0,
+                            Some(self.public.round),
+                        )?;
                     }
                     if !rooms.is_empty() {
                         for (card_id, good, amount) in room_counter_cards {
@@ -1329,7 +1339,14 @@ impl Game {
                         }
                     }
                     // 3. Major Improvement (optional; major only, not minor).
+                    // The purchase follows the ordinary Major Improvement buy
+                    // path: B067 手押し台車 fires its mandatory before-bake
+                    // gains BEFORE the purchase (the gained grain can fund the
+                    // instant bake), and E144 セールスマン fires after it.
                     if let Some(imp) = improvement {
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
                         let p = &mut self.public.players[id];
                         buy_improvement(
                             p,
@@ -1347,6 +1364,14 @@ impl Game {
                                 via_minor: false,
                             },
                         )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *imp,
+                            ),
+                            None,
+                        );
                     }
                 }
                 _ => return Err("Hardworking Man (D127) rejects this detail".into()),

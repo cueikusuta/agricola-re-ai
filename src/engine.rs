@@ -3661,6 +3661,13 @@ mod explicit_cost_substitution_tests;
 #[cfg(test)]
 mod d126_field_cultivator_tests;
 
+// D127 稼ぎ頭 (Hardworking Man) regression tests through the real engine
+// paths: the C128 round-based room cost, the B067 before-bake gain ordering
+// and the E144 wares-salesman trigger. In-src module (the `tests/` tree is a
+// protected path for this change).
+#[cfg(test)]
+mod d127_hardworking_man_tests;
+
 // A065 Seed Pellets scenario coverage must stay in src/ because the external
 // tests/ tree is protected for this task.
 #[cfg(test)]
