@@ -206,7 +206,8 @@ ENGINE_WIRED_EFFECTS = {
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
         "harvest consume and yield wood through this field (src/engine.rs; "
         "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
-        "This records the runtime hook, not a complete card rules verification."
+        "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
+        "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
     ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "
@@ -1794,6 +1795,21 @@ def render_markdown(report: dict) -> str:
                 "記録のみ行い、後続Issueの入力とする。",
             ]
         )
+    wired_rows = [
+        row for row in report["cards"]
+        if "effect-wired-outside-definition" in row["finding_class"]["informational"]
+    ]
+    if wired_rows:
+        lines.extend([
+            "",
+            "### 3.2 カード定義外にある実装の根拠",
+            "",
+            "配線の存在を示す。カードルール全体や通常対局の動作を検証したという意味ではない。",
+            "",
+        ])
+        for row in wired_rows:
+            card_id = row["card_id"]
+            lines.append(f"- **{card_id}**: {ENGINE_WIRED_EFFECTS[card_id]}")
     lines.extend(
         [
             "",
