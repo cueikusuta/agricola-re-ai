@@ -36,30 +36,18 @@ impl Game {
         }
         // Active player's turn: determine window from phase/pending state.
         if self.pending.is_some() {
-            return self.action_window_from_pending(player);
+            if self.is_in_feeding_phase() {
+                return ActionWindow::FeedingPhase { player };
+            }
+            if self.is_at_round_boundary() {
+                return ActionWindow::RoundBoundary { player };
+            }
         }
         if self.public.round_placement_history.retained_work_turn_for == Some(player) {
             ActionWindow::OwnTurnAfterWork
         } else {
             ActionWindow::OwnTurnBeforeWork
         }
-    }
-
-    /// Determine the action window when a pending decision is active,
-    /// based on the current game phase.
-    fn action_window_from_pending(&self, player: usize) -> ActionWindow {
-        // Check if we're in the feeding phase (after a harvest, before round start).
-        // In Agricola, the feeding phase occurs after each harvest when animals need to be fed.
-        // We determine this from the round state and harvest status.
-        if self.is_in_feeding_phase() {
-            return ActionWindow::FeedingPhase { player };
-        }
-        // Check if we're at a round boundary.
-        if self.is_at_round_boundary() {
-            return ActionWindow::RoundBoundary { player };
-        }
-        // Default to OwnTurnBeforeWork for active player during pending.
-        ActionWindow::OwnTurnBeforeWork
     }
 
     /// Check if the game is in the feeding phase.
