@@ -2716,11 +2716,11 @@
       "requirements": [],
       "registered_pools": [],
       "enclosing_functions": [
-        "verified_exchange_cards"
+        "per_card_a036"
       ],
       "implemented": false,
       "files": [
-        "src/cards/presets.rs"
+        "src/cards/per_card/A036.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -34559,6 +34559,7 @@
       "occupation",
       "per_card_a003",
       "per_card_a010",
+      "per_card_a036",
       "per_card_a053",
       "per_card_a058",
       "per_card_a059",
