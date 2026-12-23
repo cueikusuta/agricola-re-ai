@@ -3155,6 +3155,126 @@ mod verified_band_e_tests {
         game
     }
 
+    #[test]
+    fn e144_c055_each_resource_resumes_from_the_same_save() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Good, Space};
+        use crate::pending::{GainOption, PendingResolution, Transition};
+
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut occupations = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "E144")
+            .map(|card| card.id.clone());
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C055")
+            .map(|card| card.id.clone());
+        let hands = (0..3)
+            .map(|seat| {
+                let mut hand = Vec::new();
+                if seat == 0 {
+                    hand.push("E144".to_owned());
+                }
+                hand.extend(occupations.by_ref().take(7 - hand.len()));
+                if seat == 1 {
+                    hand.push("C055".to_owned());
+                }
+                hand.extend(minors.by_ref().take(14 - hand.len()));
+                hand
+            })
+            .collect();
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                seed: 2465,
+                players: 3,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        for (space, detail) in [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "E144".into(),
+                },
+            ),
+            (Space::ClayPit, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.active_player, 1);
+        let before = game.public.players[0].supply.clone();
+        let action = Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C055".into(),
+            },
+        };
+        let Transition::Paused(offer) = game.apply_with_decisions(action).unwrap() else {
+            panic!("expected E144 choice");
+        };
+        assert_eq!(offer.player, 0);
+        let paused = game.save_json().unwrap();
+        for good in [Good::Wood, Good::Clay, Good::Stone] {
+            let mut resumed = crate::Game::load_json(&paused).unwrap();
+            let answer = PendingResolution::ChooseGain {
+                chosen: GainOption { good, amount: 1 },
+            };
+            assert!(matches!(
+                resumed.resolve_pending_and_resume(answer).unwrap(),
+                Transition::Completed
+            ));
+            let mut expected = before.clone();
+            expected.set(good, expected.get(good) + 1);
+            expected.reed += 1;
+            assert_eq!(resumed.public.players[0].supply, expected);
+            let saved = resumed.save_json().unwrap();
+            let replay = crate::Game::load_json(&saved).unwrap();
+            assert_eq!(replay.save_json().unwrap(), saved);
+        }
+    }
+
+    #[test]
+    fn e144_converter_builds_complete_without_a_choice() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Good, Improvement, Space};
+
+        for (improvement, good) in [
+            (Improvement::Joinery, Good::Wood),
+            (Improvement::Pottery, Good::Clay),
+            (Improvement::Basketry, Good::Reed),
+        ] {
+            let mut game = e144_major_build_game();
+            game.public.players[0].supply.set(good, 10);
+            let mut expected = game.public.players[1].supply.clone();
+            expected.set(good, expected.get(good) + 1);
+            expected.reed += 1;
+            let action = Action {
+                space: Space::MajorImprovement,
+                detail: Detail::BuyDetailed {
+                    improvement,
+                    instant_baking: vec![],
+                },
+            };
+            assert!(matches!(
+                game.apply_with_decisions(action).unwrap(),
+                crate::pending::Transition::Completed
+            ));
+            assert_eq!(game.public.players[1].supply, expected);
+        }
+    }
+
     /// Building Joinery through the UI's purchase path (`Detail::BuyWithMode`,
     /// `web/index.html` calls `game.apply()` with `purchaseMode`) must count
     /// as a build for E144 — PR #954's dispatch loop covered `Detail::Buy`
