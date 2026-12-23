@@ -319,6 +319,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationOptionalExchange { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
@@ -1098,6 +1099,7 @@ impl CardRegistryBuilder {
                         }
                         // B016 builds a stable instead of granting goods; the
                         // resource-amount sanity check reports the neutral unit.
+                        crate::cards::CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                         | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {

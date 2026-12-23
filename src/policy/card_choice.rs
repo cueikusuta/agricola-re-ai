@@ -505,6 +505,7 @@ fn card_priority(
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
                 // optional triggers (at most two renovations per game).
+                CardEffect::AfterRenovationOptionalExchange { .. } => horizon,
                 CardEffect::AfterRenovationBuildStable { .. } => horizon * 6,
                                 CardEffect::EndGameBonus { .. } => 12,
                                 // E136 all-player "most pastures" comparison — the

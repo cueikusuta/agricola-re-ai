@@ -1019,6 +1019,14 @@ pub enum CardEffect {
     /// renovation identification reuses the same trigger data as the legacy
     /// `AfterClayConstructionGain` arm (site plus the pre-action player
     /// snapshot) without adding an event kind or an event field.
+    /// The renovator may pay one resource price for goods and bonus points.
+    AfterRenovationOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     AfterRenovationGain {
         good: Good,
         amount: u32,
