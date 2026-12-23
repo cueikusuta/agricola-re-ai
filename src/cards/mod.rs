@@ -3696,6 +3696,13 @@ pub(crate) fn apply_on_play_effects_at_round(
                 }
                 PassiveRule::ForbidRenovation => {
                     player.renovation_forbidden = true;
+                    crate::persistent_effects::register_action_prohibition(
+                        player,
+                        crate::persistent_effects::ActionProhibition::new(
+                            id,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                        ),
+                    );
                 }
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);

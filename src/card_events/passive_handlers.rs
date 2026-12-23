@@ -391,7 +391,16 @@ pub(super) fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
-        crate::cards::PassiveRule::ForbidRenovation => p.renovation_forbidden = true,
+        crate::cards::PassiveRule::ForbidRenovation => {
+            p.renovation_forbidden = true;
+            crate::persistent_effects::register_action_prohibition(
+                p,
+                crate::persistent_effects::ActionProhibition::new(
+                    card_id,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                ),
+            );
+        }
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
         crate::cards::PassiveRule::StrawThatchedRoof => {
             crate::persistent_effects::register_cost_waiver(
