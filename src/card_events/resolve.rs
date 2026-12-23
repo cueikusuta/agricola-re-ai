@@ -192,6 +192,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
         | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -1266,6 +1267,15 @@ fn resolve_after_worker(
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+        }
+        // A072 石灰肥料: one extra of each planted field's own crop per
+        // Quarry accumulation-space use.
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
+            handle_after_worker_space_add_crop_to_single_crop_type_fields(
+                ctx,
+                spaces,
+                trigger_data,
+            )?
         }
         // A095 釣り師
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, max_food } => {
