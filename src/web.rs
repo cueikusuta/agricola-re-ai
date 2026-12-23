@@ -5931,6 +5931,11 @@ mod tests {
                 .position(pick)
                 .unwrap();
             let before = session.game.public.players[0].clone();
+            let Some(PendingHarvest::PostWorkSequence { game: paid, .. }) = &session.pending else {
+                panic!("the suspended Paper Knife purchase must remain staged");
+            };
+            let wood_after_paying_for_knife = paid.public.players[0].supply.wood;
+            assert_eq!(wood_after_paying_for_knife + 1, before.supply.wood);
             session.resolve_decision(&json!({
                 "decision_id":resumed["decision_id"],"paper_knife":{"answer":"play","play":true,"option":index},
             })).unwrap();
@@ -5952,7 +5957,7 @@ mod tests {
                 })),
                 "E157" => assert_eq!(owner.supply.food, before.supply.food + 1),
                 "A117" => {
-                    assert_eq!(owner.supply.wood, before.supply.wood + 1);
+                    assert_eq!(owner.supply.wood, wood_after_paying_for_knife + 1);
                     assert!(!owner.played_cards.iter().any(|id| id == "A003"));
                 }
                 "E104" => {
