@@ -211,7 +211,7 @@ mod tests {
 
     fn play_d010(
         set: &CardSet,
-        occupations: &[&str],
+        occupations: &[String],
     ) -> (Result<(), String>, Vec<String>, Player) {
         let mut player = Player::new(0, 0);
         player.played_cards = occupations.iter().map(|id| id.to_string()).collect();
