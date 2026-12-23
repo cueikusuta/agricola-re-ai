@@ -73,17 +73,15 @@ jobs:
             data_specs:
               - 'data/bga-card-specs/**'
 
-  format:
-    name: rustfmt
+  lint:
+    name: rustfmt & clippy
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      # Official Ubuntu images already include rustfmt. Avoid a redundant
-      # rustup install that can stall on network/toolchain updates. Surface the
-      # formatter diff as an annotation as well as a log, so failures stay
-      # actionable in restricted log viewers.
+      # Official Ubuntu images already include rustfmt. Run it inside the clippy
+      # job to avoid paying an extra runner queue wait for a ~8s check.
       - name: Check Rust formatting
         shell: bash
         run: |
@@ -94,14 +92,6 @@ jobs:
             python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
           fi
           exit "$fmt_status"
-
-  lint:
-    name: clippy
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
       # Ubuntu 24.04 includes Rust, cargo and clippy; avoid extra rustup traffic.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -140,7 +130,7 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-mold-v1
+          shared-key: ci-test-bundle-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
           cache-on-failure: 'true'
@@ -164,9 +154,6 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      # Reuse compiled workspace library artifacts across runs via sccache.
-      - name: Install compiler cache (sccache)
-        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Install nextest (prebuilt v0.9.151)
         uses: taiki-e/install-action@v2
         with:
@@ -177,19 +164,11 @@ jobs:
       - name: Run full Rust test suite (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
         if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
         run: python3 scripts/run_spec_tests.py
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       - name: Check inline browser JavaScript syntax
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: |
@@ -231,16 +210,10 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - name: Install compiler cache for benchmark
-        uses: mozilla-actions/sccache-action@v0.0.11
       # Compile ONLY the two release binaries actually executed by this job
       # instead of building all 12 workspace binaries.
       - name: Build shared release benchmark binaries
         run: cargo build --release --locked --bin agricola-re-ai --bin card_pool_report
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       # Run independent seeded benchmarks in parallel waves across the 4-vCPU runner.
       - name: Run M1/M2/M7 seeded benchmarks and M10 pool report in parallel
         shell: bash
@@ -278,14 +251,13 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() }}
-    needs: [changes, format, lint, test, benchmark]
+    needs: [changes, lint, test, benchmark]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
       RUST: ${{ needs.changes.outputs.rust }}
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
-      FORMAT: ${{ needs.format.result }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
       PERFORMANCE: ${{ needs.benchmark.result }}
@@ -295,10 +267,10 @@ jobs:
         run: |
           set -euo pipefail
           echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME"
-          echo "rustfmt=$FORMAT clippy=$LINT test=$TEST benchmark=$PERFORMANCE"
+          echo "rustfmt_and_clippy=$LINT test=$TEST benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
-            [[ "$FORMAT" == success && "$LINT" == success && "$TEST" == success ]] || exit 1
+            [[ "$LINT" == success && "$TEST" == success ]] || exit 1
           elif [[ "$DATA_SPECS" == true ]]; then
             [[ "$TEST" == success ]] || exit 1
           fi

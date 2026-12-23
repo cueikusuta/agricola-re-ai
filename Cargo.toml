@@ -3,6 +3,7 @@ name = "agricola-re-ai"
 version = "0.1.0"
 edition = "2021"
 description = "Agricola Revised 2016 rules simulator prototype"
+autotests = false
 
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
@@ -33,3 +34,93 @@ codegen-units = 32
 
 [profile.ci-test.package."*"]
 opt-level = 3
+
+# Bundled integration tests (build.rs auto-includes all other tests/*.rs)
+[[test]]
+name = "tests_bundle_0"
+path = "tests_harness/bundle_0.rs"
+
+[[test]]
+name = "tests_bundle_1"
+path = "tests_harness/bundle_1.rs"
+
+[[test]]
+name = "tests_bundle_2"
+path = "tests_harness/bundle_2.rs"
+
+[[test]]
+name = "tests_bundle_3"
+path = "tests_harness/bundle_3.rs"
+
+# Standalone targets kept for m8-evidence.yml, card_scenarios, and data-spec runs
+[[test]]
+name = "a006_storage_barn"
+path = "tests/a006_storage_barn.rs"
+
+[[test]]
+name = "card_scenarios"
+path = "tests/card_scenarios.rs"
+
+[[test]]
+name = "ch02_b_onplay_simple"
+path = "tests/ch02_b_onplay_simple.rs"
+
+[[test]]
+name = "ch03_onplay_per_count"
+path = "tests/ch03_onplay_per_count.rs"
+
+[[test]]
+name = "ch07_animal_holding_contracts"
+path = "tests/ch07_animal_holding_contracts.rs"
+
+[[test]]
+name = "farm_buildings"
+path = "tests/farm_buildings.rs"
+
+[[test]]
+name = "harvest_feeding"
+path = "tests/harvest_feeding.rs"
+
+[[test]]
+name = "integration_acceptance"
+path = "tests/integration_acceptance.rs"
+
+[[test]]
+name = "legal_invariants"
+path = "tests/legal_invariants.rs"
+
+[[test]]
+name = "m8_eval_reproducibility"
+path = "tests/m8_eval_reproducibility.rs"
+
+[[test]]
+name = "m8_legal_detail_api"
+path = "tests/m8_legal_detail_api.rs"
+
+[[test]]
+name = "m8_mcts_repro"
+path = "tests/m8_mcts_repro.rs"
+
+[[test]]
+name = "m8_observation_noninterference"
+path = "tests/m8_observation_noninterference.rs"
+
+[[test]]
+name = "official_improvements"
+path = "tests/official_improvements.rs"
+
+[[test]]
+name = "round_additional"
+path = "tests/round_additional.rs"
+
+[[test]]
+name = "rule_regressions"
+path = "tests/rule_regressions.rs"
+
+[[test]]
+name = "scoring_categories"
+path = "tests/scoring_categories.rs"
+
+[[test]]
+name = "variant_action_matrix"
+path = "tests/variant_action_matrix.rs"
