@@ -21,7 +21,7 @@ use crate::cards::{
     all_per_card_definitions, CardDefinition, CardKind, CardSet, PostPlayDestination,
 };
 use crate::engine::{Action, Detail};
-use crate::model::{Animal, Config, Game, Good, Space};
+use crate::model::{Animal, Config, Game, Good, Space, Tile};
 use crate::pending::{PendingKind, PendingResolution, Transition};
 use crate::player_targeting::{resolve_players, PlayerSelector, PlayerTargetContext};
 
@@ -102,7 +102,15 @@ fn new_game(players: usize, owner: usize) -> Game {
     )
     .expect("the E167 scenario game must set up");
     for player in &mut game.public.players {
-        player.farm[0].stable = true;
+        // farm[0]/farm[5] start as the wooden house rooms, so the stable
+        // must land on an Empty cell to house a gained animal.
+        if let Some(cell) = player
+            .farm
+            .iter_mut()
+            .find(|cell| matches!(cell.tile, Tile::Empty))
+        {
+            cell.stable = true;
+        }
         player.supply.set(Good::Food, 0);
     }
     game
@@ -118,10 +126,13 @@ fn play_e167(game: &mut Game) -> Transition {
     .expect("E167 must be playable at Lessons")
 }
 
+type GoodOffers = Vec<(Good, u32)>;
+type AnimalOffer = Option<(Animal, u32)>;
+
 /// The offers stamped into the pending decision: good options and the
 /// optional animal option (`Good` has no animal variants, so the pick
 /// cannot ride `PendingKind::ChooseGain`).
-fn pending_offers(game: &Game) -> (Vec<(Good, u32)>, Option<(Animal, u32)>) {
+fn pending_offers(game: &Game) -> (GoodOffers, AnimalOffer) {
     match &game.pending().expect("a decision must be pending").kind {
         PendingKind::Custom {
             source_card,
