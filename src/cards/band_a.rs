@@ -1826,6 +1826,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A158 台所の芸術家 (Culinary Artist): 4-player-only occupation, no cost,
+        // 0 points. Whenever another player uses the Traveling Players (小劇場)
+        // accumulation space, the owner may exchange 1 wheat/sheep/vegetable for
+        // 4/5/7 food (ledger card_text; BGA wiki ?p=3267). Helper-only semantics
+        // live in `other_player_interrupt_t3_ops::a158_exchange_on_other_traveling_players`.
         CardDefinition {
             use_limit: None,
             id: "A158".to_owned(),

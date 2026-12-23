@@ -1237,3 +1237,11 @@ mod a163_building_expert_scenario_tests;
 // reward ordering, every-use repeats, sow belongs to A132).
 #[cfg(test)]
 mod a154_paymaster_scenario_tests;
+
+// A158 台所の芸術家 (Culinary Artist) scenario tests: printed definition vs
+// spec, the 小劇場 (Traveling Players) trigger against the owner's own use and
+// every other space, the three printed exchanges (wheat→4 / sheep→5 /
+// vegetable→7) with supply and farm-animal payment, decline / unpayable
+// atomic refusal, and every-use repeats.
+#[cfg(test)]
+mod a158_culinary_artist_scenario_tests;
