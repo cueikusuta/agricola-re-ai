@@ -1043,6 +1043,41 @@ impl Game {
             self.card_set = original;
             return result;
         }
+        // B065 小麦貯蔵庫: the placement depends on which alternative-cost
+        // branch the PlayMinorChoice option pays, and play dispatch runs
+        // before that payment is applied, so materialize the concrete
+        // NextN placement from the chosen option first (B041 pattern) and
+        // re-dispatch the same choice detail. Only the Meeting Place /
+        // Major Improvement actions carry a PlayMinorChoice arm that pays
+        // the alternative cost through `apply_minor_choice`; other entry
+        // points (family growth, renovation bonus) keep failing closed for
+        // choice cards, as they do for the other alternative-cost cards.
+        if let Detail::PlayMinorChoice { card_id, option } = detail {
+            if matches!(space, Space::MeetingPlace | Space::MajorImprovement)
+                && self.card_set.definition(card_id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
+                        )
+                    })
+                })
+            {
+                let temporary =
+                    selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
+                let original =
+                    std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                let result = self.execute_work_with_substitution(
+                    id,
+                    space,
+                    detail,
+                    substitution_plan,
+                    major_or_minor_action,
+                );
+                self.card_set = original;
+                return result;
+            }
+        }
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
             first_payload,
