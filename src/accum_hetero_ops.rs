@@ -213,14 +213,32 @@ pub fn space_stock(public: &PublicState, players: usize, space: Space) -> SpaceS
 /// Returns the total quantity of `good` currently on `space` (counting both
 /// native accumulation stock and any extra goods).
 pub fn good_on_space(public: &PublicState, players: usize, space: Space, good: Good) -> u32 {
+    good_on_space_maps(
+        &public.accumulations,
+        &public.space_extra_goods,
+        players,
+        space,
+        good,
+    )
+}
+
+/// Map-level form of [`good_on_space`] for dispatchers that borrow the two
+/// public ledgers separately from `PublicState` (e.g. the work-phase-start
+/// dispatch, whose `DispatchContext` cannot hold a second `PublicState`).
+pub fn good_on_space_maps(
+    accumulations: &BTreeMap<Space, u32>,
+    space_extra_goods: &BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    space: Space,
+    good: Good,
+) -> u32 {
     let native = match space.accumulation_for(players) {
         Some((native_good, _)) if native_good == good => {
-            public.accumulations.get(&space).copied().unwrap_or(0)
+            accumulations.get(&space).copied().unwrap_or(0)
         }
         _ => 0,
     };
-    let extra = public
-        .space_extra_goods
+    let extra = space_extra_goods
         .get(&space)
         .and_then(|m| m.get(&good))
         .copied()
@@ -353,10 +371,31 @@ fn drain_good_storage(
     good: Good,
     amount: u32,
 ) -> Result<(), String> {
+    drain_good_from_space_maps(
+        &mut public.accumulations,
+        &mut public.space_extra_goods,
+        players,
+        space,
+        good,
+        amount,
+    )
+}
+
+/// Map-level form of the drain in [`drain_good_storage`] for dispatchers that
+/// borrow the public ledgers separately from `PublicState`. Same native-first
+/// order, validation and zero-entry cleanup.
+pub fn drain_good_from_space_maps(
+    accumulations: &mut BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    space: Space,
+    good: Good,
+    amount: u32,
+) -> Result<(), String> {
     if amount == 0 {
         return Ok(());
     }
-    let available = good_on_space(public, players, space, good);
+    let available = good_on_space_maps(accumulations, space_extra_goods, players, space, good);
     if available < amount {
         return Err(format!(
             "insufficient {:?} on {:?}: requested {}, available {}",
@@ -370,13 +409,13 @@ fn drain_good_storage(
         None => false,
     };
     if is_native {
-        if let Some(native_count) = public.accumulations.get(&space).copied() {
+        if let Some(native_count) = accumulations.get(&space).copied() {
             let take_native = remaining.min(native_count);
             let left = native_count - take_native;
             if left == 0 {
-                public.accumulations.remove(&space);
+                accumulations.remove(&space);
             } else {
-                public.accumulations.insert(space, left);
+                accumulations.insert(space, left);
             }
             remaining -= take_native;
         }
@@ -384,7 +423,7 @@ fn drain_good_storage(
 
     if remaining > 0 {
         let mut remove_space = false;
-        if let Some(goods) = public.space_extra_goods.get_mut(&space) {
+        if let Some(goods) = space_extra_goods.get_mut(&space) {
             if let Some(extra_count) = goods.get(&good).copied() {
                 let take_extra = remaining.min(extra_count);
                 let left = extra_count - take_extra;
@@ -398,7 +437,7 @@ fn drain_good_storage(
             remove_space = goods.is_empty();
         }
         if remove_space {
-            public.space_extra_goods.remove(&space);
+            space_extra_goods.remove(&space);
         }
     }
 
