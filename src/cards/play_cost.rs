@@ -1319,6 +1319,11 @@ fn prerequisites_met_in_context(
             CardRequirement::ExactPastureCount(n) => player.pastures.len() == usize::from(*n),
             CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
+            /// B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any
+            /// one of the listed improvements satisfies the OR.
+            CardRequirement::HasImprovementAnyOf { improvements } => improvements
+                .iter()
+                .any(|imp| player.improvements.contains(imp)),
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }

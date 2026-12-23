@@ -1135,14 +1135,15 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
-        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 — the
-        // major Pottery in front of the player. Its upgrade 大製陶所 (D060
-        // Large Pottery) has no `Improvement` value yet, so only Pottery can
-        // be required today; the OR branch is tracked in Issue #2435 and
-        // recorded in the spec's `review.unresolved_fields`. At scoring: +2
-        // points when at least two unused farmyard spaces are orthogonally
-        // adjacent (「隣接する未使用の農場スペースが2つ以上」); the ordinary
-        // unused-space penalty stays. Sources: printed card
+        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 —
+        // expressed as an OR over the Improvement vocabulary: the owner must
+        // hold the major Pottery (Improvement::Pottery) OR its upgrade
+        // 大製陶所 (D060 Large Pottery, Improvement::LargePottery). The
+        // OR branch is now representable via CardRequirement::HasImprovementAnyOf
+        // (Issue #2435, tracked in this card's spec `review.unresolved_fields`).
+        // At scoring: +2 points when at least two unused farmyard spaces are
+        // orthogonally adjacent (「隣接する未使用の農場スペースが2つ以上」);
+        // the ordinary unused-space penalty stays. Sources: printed card
         // (agricola.cloudfree.jp ?p=3226) and data/bga-card-specs/B031.json,
         // which agree. Ported from PR #754 (originally PR #506).
         CardDefinition {
@@ -1153,7 +1154,9 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             points: 1,
             effects: vec![
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovement(Improvement::Pottery),
+                    rule: CardRequirement::HasImprovementAnyOf {
+                        improvements: vec![Improvement::Pottery, Improvement::LargePottery],
+                    },
                 },
                 CardEffect::EndGameBonus {
                     rule: ScoreBonusRule::UnusedFarmAdjacentPair,
