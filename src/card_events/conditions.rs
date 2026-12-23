@@ -247,6 +247,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
         | CardEffect::AfterAnyWorkerGain { .. }
@@ -801,6 +802,12 @@ fn worker_condition_holds(
                 && trigger
                     .space
                     .is_some_and(|space| space == *sheep_market || space == *reed_bank)
+        }
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+            // A082 労働証明書: every action-space use may qualify; the handler
+            // itself checks whether any accumulation space still holds the
+            // printed 4+ building resources after the ordinary action.
+            trigger.site == EventKind::WorkerPlaced
         }
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
