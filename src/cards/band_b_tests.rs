@@ -3980,10 +3980,12 @@ mod b103_field_merchant_tests {
     /// (MinimumPlayers(3)/(4) cards that lose every effect at low counts) stay
     /// out of the way.
     fn b035_projected(players: usize) -> CardSet {
-        let raw = verified_band_b_cards()
+        // B035 moved to src/cards/per_card/B035.rs; per_card definitions are
+        // chained to band_a output in verified_band_a_cards().
+        let raw = verified_band_a_cards()
             .into_iter()
             .find(|card| card.id == "B035")
-            .expect("B035 must be defined in verified_band_b_cards");
+            .expect("B035 must be defined in verified_band_a_cards (from per_card/B035.rs)");
         CardSet {
             definitions: vec![raw],
         }
