@@ -525,6 +525,8 @@ pub enum ActionWindow {
     HarvestFeeding { player: usize },
     HarvestBeforeBreeding { player: usize },
     RoundStartAfterSetup,
+    FeedingPhase { player: usize },
+    RoundBoundary { player: usize },
     Closed,
 }
 
@@ -547,7 +549,7 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
-            )
+            ),
         )
     }
 }

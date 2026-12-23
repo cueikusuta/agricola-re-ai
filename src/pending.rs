@@ -975,6 +975,16 @@ impl PendingDecision {
         }
     }
 
+    /// E167 酪農家 (Dairy Crier): one affected player's independent
+    /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
+    /// The decision belongs to the affected player (`pending.player`),
+    /// never to the card owner acting for the table.
+    pub(crate) fn is_e167_dairy_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("e167_dairy_crier")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
@@ -1016,6 +1026,40 @@ impl PendingDecision {
                 .first()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
+        }
+        // E167: each affected player's sheep/food choice is mandatory, so
+        // the one-shot headless path takes the first offered option for
+        // every queued player in turn order (the E144 precedent);
+        // interactive callers still receive each player's own decision.
+        if self.is_e167_dairy_offer() {
+            if let PendingKind::Custom { payload, .. } = &self.kind {
+                // First offered option, matching the legacy projection:
+                // the animal option when present (printed order), else
+                // the first good option.
+                if let Some(animal) = payload
+                    .get("animal_option")
+                    .filter(|value| !value.is_null())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "animal": animal["animal"].clone(),
+                            "amount": animal["amount"].clone(),
+                        }),
+                    });
+                }
+                if let Some(first) = payload
+                    .get("good_options")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|options| options.first())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "good": first["good"].clone(),
+                            "amount": first["amount"].clone(),
+                        }),
+                    });
+                }
+            }
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
