@@ -6,6 +6,29 @@ use super::{
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
+/// E146 転売人 (Reseller): occupation, no play cost, 0 points. Once this
+/// game, immediately after playing or building an improvement, the owner
+/// may gain that improvement's printed cost from the general supply (BGA
+/// card wiki E146 and compendium v4.1). The typed
+/// effect carries no fields: the offered goods are derived at trigger time
+/// from the triggering improvement's printed cost, with grain, vegetable
+/// and animal components withheld while their printed-cost handling stays
+/// unresolved in the spec record (PR #859); the once-per-game use is held
+/// in the per-game card-use ledger at offer time. No player-count
+/// prerequisite: the ledger eligibility is unknown (kept out of the
+/// two-player preset like the rest of band E).
+pub fn e146_reseller() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E146".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::AfterImprovementGainPrintedCost],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 /// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
 /// On play, place unbuilt stables from personal supply onto any subset of
 /// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
@@ -57,6 +80,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        e146_reseller(),
         CardDefinition {
             use_limit: None,
             id: "E165".into(),

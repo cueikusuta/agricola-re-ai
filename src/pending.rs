@@ -536,6 +536,21 @@ pub enum PendingKind {
         /// `Space::GrainUtilization` for the printed card).
         trigger_space: crate::model::Space,
     },
+    /// E146 転売人 (Reseller): the once-per-game offer to gain the printed
+    /// cost of the improvement that was just played or built, from the
+    /// general supply. `gains` lists the confirmed printable components
+    /// (building resources and food) at offer time.
+    AfterImprovementPrintedCostGain {
+        /// Source card ID that triggered this decision (always "E146").
+        source_card: String,
+        /// Identifier of the triggering improvement: a major improvement id
+        /// (e.g. "Hearth5") or the minor improvement card id (e.g. "A015").
+        improvement: String,
+        /// Confirmed printable cost components offered from the general
+        /// supply. Empty never occurs (offers with nothing to gain are not
+        /// created).
+        gains: Vec<(Good, u32)>,
+    },
 }
 
 /// A single gain option.
@@ -790,6 +805,13 @@ pub enum PendingResolution {
         /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
         /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterImprovementPrintedCostGain`]:
+    /// `confirmed: true` gains every offered component from the general
+    /// supply; `confirmed: false` declines. The once-per-game use is
+    /// consumed when the offer is created, so declining gains nothing.
+    AfterImprovementPrintedCostGain {
+        confirmed: bool,
     },
 }
 
@@ -1311,6 +1333,14 @@ impl PendingKind {
                     chosen_order: (0..triggers.len()).collect(),
                 })
             }
+            // E146 転売人: take the offered printed cost. The once-per-game
+            // use is consumed when the offer is created (declining would
+            // waste it), and the goods come from the general supply, so the
+            // headless default accepts — the same "take the offer"
+            // convention as A015/A023.
+            Self::AfterImprovementPrintedCostGain { .. } => {
+                Some(PendingResolution::AfterImprovementPrintedCostGain { confirmed: true })
+            }
             _ => None,
         }
     }
@@ -1826,6 +1856,12 @@ impl PendingDecision {
                     Some(_) => Err("B026 resolution must be a Build Fences detail".into()),
                 }
             }
+            // E146 転売人: either confirmation is structurally valid; the
+            // decision carries no selectable options to range-check.
+            (
+                PendingKind::AfterImprovementPrintedCostGain { .. },
+                PendingResolution::AfterImprovementPrintedCostGain { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
