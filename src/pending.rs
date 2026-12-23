@@ -117,6 +117,13 @@ where
     serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
 }
 
+fn deserialize_boxed_previous_player<'de, D>(deserializer: D) -> Result<Box<Player>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    deserialize_previous_player(deserializer).map(Box::new)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -187,6 +194,13 @@ pub enum Continuation {
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
     /// The field phase is settled; obtain new inputs before resuming the harvest.
     HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
+    /// Complete the ordinary renovation effect phases without consuming a worker.
+    FreeRenovation {
+        player: usize,
+        #[serde(deserialize_with = "deserialize_boxed_previous_player")]
+        previous: Box<Player>,
+        resume_interrupt: bool,
+    },
 }
 
 /// The kind of decision pending.

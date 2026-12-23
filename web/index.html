@@ -1041,7 +1041,14 @@ if(decision.type==="a019_plow"){
   }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
+ }else if(decision.type==="e013_renovation_stable"){
+  $("notice").textContent="改築後の無料の厩を建てるか、辞退してください。";
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.textContent=cell===null?"辞退":`マス${cell}に厩を建てる`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,stable_cell:cell});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="e013_trigger_order"||decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1067,7 +1074,7 @@ if(decision.type==="a019_plow"){
   }
   const choices=order?[]:
    [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
-  if(decision.type!=="b094_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
+  if(decision.type!=="b094_trigger_order"&&decision.type!=="e013_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
   for(const choice of choices){
    const b=document.createElement("button");b.type="button";b.textContent=choice.text;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
@@ -1387,7 +1394,19 @@ case "farm_redevelopment":fencePaymentField(state.farm_redevelopment_fence_hints
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 if(space==="animal_market")select("家畜の種類","species",Object.entries(animals));else add("家畜の種類（固定）","species","text",space==="sheep_market"?"sheep":space==="pig_market"?"boar":"cattle").disabled=true;
 add("牧場への割り当て（例：0:2,1:3）","animalPastures");add("厩のマス（例：4,5）","animalStables");add("家に1匹置く","pet","checkbox",false);add("調理して食料にする数","cook","number",0);add("返す数","discard","number",0);break;
-case "lessons":case "extra_lessons":select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));break;
+case "lessons":case "extra_lessons":{
+ const occupation=select("使う職業","occupation",choiceFrom(hints.occupations&&hints.occupations.length?hints.occupations:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="occupation")),false));
+ const picks=document.createElement("fieldset");picks.id="a089Rounds";
+ const legend=document.createElement("legend");legend.textContent="厩の予約（選ばなくても可・残り"+state.a089_free_stables+"軒）";picks.append(legend);
+ for(const offset of [3,6,9]){
+  const round=state.public.round+offset;
+  if(round>14)continue;
+  const label=document.createElement("label"),box=document.createElement("input");
+  box.type="checkbox";box.value=round;label.append(box,"ラウンド"+round);picks.append(label);
+ }
+ const update=()=>{picks.hidden=occupation.value!=="A089";};
+ occupation.addEventListener("change",update);update();$("fields").append(picks);break;
+}
 case "meeting_place":{
  const payments=hints.d131_payments??{};
  const majors=Object.keys(payments);
@@ -1563,7 +1582,15 @@ case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("bu
 case "farm_redevelopment":{const p=pastures("pastures"),o=parseOccupancy();return {"RenovateDetailed":{bonus_improvement:null,instant_baking:[],purchase_mode:"Auto",pastures:p,occupancy:o.length?o:null}};}
 case "sheep_market":case "pig_market":case "cattle_market":case "animal_market":
 return {"Animals":{animal:val("species"),to_pastures:pairs("animalPastures").map(([id,n])=>[Number(id),Number(n)]),to_stables:cells("animalStables"),pet:checked("pet"),cook:num("cook"),discard:num("discard")}};
-case "lessons":case "extra_lessons":return {"PlayOccupation":{card_id:val("occupation")}};
+case "lessons":case "extra_lessons":{
+ const card_id=val("occupation");
+ if(card_id==="A089"){
+  const rounds=Array.from($("a089Rounds").querySelectorAll("input:checked"),box=>Number(box.value));
+  if(rounds.length>state.a089_free_stables)throw Error("予約できる厩の数を超えています。");
+  return {PlayOccupationWithRoundSpaces:{card_id,rounds}};
+ }
+ return {PlayOccupation:{card_id}};
+}
 case "meeting_place":
  if($("buyKind")?.value==="major")return val("d131Major")?{"BuyWithMode":{improvement:val("d131Major"),instant_baking:parseBaking(),mode:"Pay"}}:"None";
  return ordinaryMinorDetail(space);
@@ -1930,14 +1957,15 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  const move=choice.payload.move_crop;
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
-const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves]);
+const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
+ const fixed=picker.value==="e013-renovation"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -1945,6 +1973,7 @@ picker.onchange=()=>{
 }
 function freeAction(){
 const kind=val("freeKind");
+if(kind==="e013-renovation")return state.free_action_hints.e013_renovation;
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
 if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};

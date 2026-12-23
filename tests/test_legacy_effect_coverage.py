@@ -39,6 +39,13 @@ LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
     {
+    # E085 is triggered by cooking boar or cattle and checks room capacity
+    # against the live board; none of these happen when a card is played.
+    "CheckCardBecomesRoom",
+    "ConvertAnimalToFoodBoar",
+    "ConvertAnimalToFoodCattle",
+    # E142 executes an explicit feeding exchange in the harvest engine.
+    "HarvestFeedingExchange",
     "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
     "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPigMarketGainAnimal", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerQuarryGain", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
