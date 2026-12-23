@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 638,
-    "default_registry_cards": 627,
-    "code_definitions": 640,
+    "code_cards": 639,
+    "default_registry_cards": 628,
+    "code_definitions": 641,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 607,
-    "cards_with_hard_findings": 14,
-    "cards_with_informational_findings_only": 592,
+    "cards_with_findings": 608,
+    "cards_with_hard_findings": 13,
+    "cards_with_informational_findings_only": 594,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 233,
+      "effect-hook-differs-from-spec": 234,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 3,
       "effect-wired-outside-definition": 10,
@@ -25,9 +25,8 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 586,
-      "spec-cost-not-comparable": 13,
-      "spec-cost-unrecorded": 1,
+      "preliminary-says-unimplemented": 587,
+      "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -36,8 +35,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "points-differ-from-spec": 4,
-      "spec-cost-unrecorded": 1
+      "points-differ-from-spec": 4
     }
   },
   "consistency": {
@@ -425,6 +423,7 @@
       "D013",
       "D014",
       "D015",
+      "D016",
       "D017",
       "D019",
       "D020",
@@ -13268,7 +13267,7 @@
       "kind_spec": "minor_improvement",
       "cost_code": [],
       "cost_spec": null,
-      "cost_spec_comparable": true,
+      "cost_spec_comparable": false,
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
@@ -13304,15 +13303,14 @@
       "findings": [
         "preliminary-says-unimplemented",
         "effect-hook-differs-from-spec",
-        "spec-cost-unrecorded"
+        "spec-cost-not-comparable"
       ],
       "finding_class": {
-        "hard": [
-          "spec-cost-unrecorded"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
+          "effect-hook-differs-from-spec",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -25404,6 +25402,78 @@
       }
     },
     {
+      "card_id": "D016",
+      "name_ja": "木製ホエイ桶",
+      "name_en": "Wooden Whey Bucket",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d016"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D016.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D017",
       "name_ja": "ドリル鍬",
       "name_en": "Drill Harrow",
@@ -25760,14 +25830,14 @@
         "MinimumOccupations"
       ],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d027"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d027.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -37475,6 +37545,8 @@
       "per_card_c125",
       "per_card_d009",
       "per_card_d013",
+      "per_card_d016",
+      "per_card_d027",
       "per_card_d036",
       "per_card_e085",
       "per_card_e091",
