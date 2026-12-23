@@ -2776,10 +2776,8 @@ impl Game {
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
-                    &self.card_set,
-                    &mut self.public.players,
+                    self,
                     before,
-                    self.public.round,
                     crate::field_sow_occ_ops::FieldGainSource::RoundSpaceFieldDelivery,
                     &[],
                 )?;

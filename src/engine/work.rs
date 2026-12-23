@@ -463,14 +463,7 @@ impl Game {
             _ => FieldGainSource::CardPlow,
         };
         let chosen = action.detail.chosen_field_order().unwrap_or_default();
-        settle_field_gains(
-            &self.card_set,
-            &mut self.public.players,
-            before,
-            self.public.round,
-            source,
-            chosen,
-        )
+        settle_field_gains(self, before, source, chosen)
     }
 
     /// Pay, move and dispatch one occupation without committing a worker placement.

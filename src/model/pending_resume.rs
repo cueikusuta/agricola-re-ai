@@ -1748,10 +1748,8 @@ impl Game {
             _ => return Ok(()),
         };
         settle_field_gains(
-            &self.card_set,
-            &mut self.public.players,
+            self,
             &previous.public.players[pending.player],
-            self.public.round,
             source,
             &chosen,
         )
