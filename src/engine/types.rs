@@ -150,6 +150,11 @@ pub enum Detail {
     Plow {
         cell: usize,
     },
+    /// A129: use both spaces in order, building on Farm Expansion only.
+    Swagman {
+        rooms: Vec<usize>,
+        stables: Vec<usize>,
+    },
     Build {
         rooms: Vec<usize>,
         stables: Vec<usize>,

@@ -306,7 +306,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             (pre.public.space_occupants.get(space).copied().unwrap_or(0) + 1 == n).then_some(*space)
         });
         placed_space
-            .map(|space| pre.passive_shared_space_allowed(actor, space))
+            .map(|space| {
+                pre.passive_shared_space_allowed(actor, space)
+                    || post.is_swagman_arrival(actor, space)
+            })
             .unwrap_or(false)
     } else {
         false

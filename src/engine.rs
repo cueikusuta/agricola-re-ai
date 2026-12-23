@@ -33,6 +33,7 @@ mod anytime;
 mod card_hooks;
 mod improvements;
 mod replay;
+mod swagman;
 mod types;
 mod work;
 pub(crate) use improvements::{
@@ -2417,7 +2418,7 @@ impl Game {
             // the shared-entry exception, then run the shared space/worker
             // bookkeeping (chronological-first record, occupants, used set).
             next.consume_bassinet_share(player, action.space);
-            next.commit_worker_placement(player, action.space);
+            next.commit_work_action(player, &action)?;
             next.record_work_phase_commit(player, action.space, &self.public.players[player]);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
@@ -3008,7 +3009,7 @@ impl Game {
             next.commit_card_action_space_placement(player, card_id);
         } else {
             next.consume_bassinet_share(player, completion.action.space);
-            next.commit_worker_placement(player, completion.action.space);
+            next.commit_work_action(player, &completion.action)?;
             next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
@@ -3318,7 +3319,7 @@ impl Game {
         } else {
             // A025 Bassinet: same shared logic as in apply_with_plans_impl.
             next.consume_bassinet_share(id, action.space);
-            next.commit_worker_placement(id, action.space);
+            next.commit_work_action(id, action)?;
             next.record_work_phase_commit(id, action.space, &self.public.players[id]);
         }
         Ok(next)
