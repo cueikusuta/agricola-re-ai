@@ -97,6 +97,7 @@
     "field_sow_special",
     "e148_reserved_spaces",
     "frame_builder_substitution",
-    "granted_actions"
+    "granted_actions",
+    "e085_food_on_card"
   ]
 }

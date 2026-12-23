@@ -3,9 +3,8 @@
 mod harness;
 use agricola_re_ai::action_timing_ops::{apply_granted_action, GrantedTimingAction};
 use agricola_re_ai::cards::{card_set_for_game, verified_basic_card_set, CardKind};
-use agricola_re_ai::engine::{Action, Detail, Plant};
-use agricola_re_ai::model::{Crop, Good, RoundCard, Space};
-use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+use agricola_re_ai::engine::{Action, Detail};
+use agricola_re_ai::model::{Good, RoundCard, Space};
 use agricola_re_ai::score::standings_with_cards;
 use agricola_re_ai::{Config, Game};
 use harness::Scenario;
@@ -237,12 +236,8 @@ fn other_growth_paths_grant_once_to_a_different_owner() {
                         );
                 }
                 2 => {
-                    // Exercise the ordered-effect hand-off only; B021 has independent
-                    // validation limitations and is not the save fixture for this card.
-                    s.place_played_card(0, "B021")
-                        .set_field(0, 14, None)
-                        .set_good(0, Good::Grain, 1)
-                        .reveal_round_card(RoundCard::GrainUtilization);
+                    // Real stock receipt: planting spends grain and must not fire B021.
+                    s.place_played_card(0, "B021");
                     s.game
                         .public
                         .card_accumulations
@@ -251,32 +246,7 @@ fn other_growth_paths_grant_once_to_a_different_owner() {
                         .entry("B021".into())
                         .or_default()
                         .insert(Good::Food, 1);
-                    let detail = Detail::Sow {
-                        plantings: vec![Plant {
-                            cell: 14,
-                            crop: Crop::Grain,
-                            extra: false,
-                        }],
-                        bake: 0,
-                    };
-                    let Transition::Paused(p) = s
-                        .apply_with_decisions(Space::GrainUtilization, detail)
-                        .unwrap()
-                    else {
-                        panic!("expected effect order")
-                    };
-                    let PendingKind::ChooseTriggerOrder { triggers, .. } = p.kind else {
-                        panic!("wrong choice")
-                    };
-                    assert_eq!(s.good(owner, Good::Food), food);
-                    let order = PendingResolution::ChooseTriggerOrder {
-                        chosen_order: (0..triggers.len()).collect(),
-                    };
-                    assert!(matches!(
-                        s.resolve_pending(order.clone()).unwrap(),
-                        Transition::Completed
-                    ));
-                    assert!(s.resolve_pending(order).is_err());
+                    s.must_apply(Space::GrainSeeds, Detail::None);
                 }
                 _ => {
                     apply_granted_action(

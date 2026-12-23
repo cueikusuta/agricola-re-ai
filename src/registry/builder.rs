@@ -600,6 +600,17 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                // E085 皮なめし職人 (Master Tanner): convert animal to food runs
+                // at the engine's cooking-conversion sites
+                // (`d_round_and_cooking_ops::e085_placement_allowance`); check
+                // card becomes room is the live `Player::e085_counts_as_room`
+                // condition inside `Player::housing_capacity`.
+                | crate::cards::CardEffect::ConvertAnimalToFoodBoar
+                | crate::cards::CardEffect::ConvertAnimalToFoodCattle
+                | crate::cards::CardEffect::CheckCardBecomesRoom
+                // E142 密輸業者 (Smuggler): harvest feeding exchange executed
+                // plan-driven by `harvest::execute_harvest_feeding_exchanges`.
+                | crate::cards::CardEffect::HarvestFeedingExchange
                 | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
                     ..
                 }
@@ -1391,6 +1402,13 @@ impl CardRegistryBuilder {
                             stone_amount,
                             ..
                         } => (*clay_amount).max(*stone_amount),
+                        // E085 皮なめし職人 (Master Tanner): 1 food per conversion
+                        crate::cards::CardEffect::ConvertAnimalToFoodBoar => 1,
+                        crate::cards::CardEffect::ConvertAnimalToFoodCattle => 1,
+                        // E085: card becomes room - no resource amount to validate (1 = valid non-zero sentinel)
+                        crate::cards::CardEffect::CheckCardBecomesRoom => 1,
+                        // E142 密輸業者 (Smuggler): up to 2 exchanges
+                        crate::cards::CardEffect::HarvestFeedingExchange => 2,
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()
