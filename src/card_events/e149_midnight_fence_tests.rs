@@ -2,7 +2,7 @@ use super::*;
 use crate::cards::{
     verified_band_e_cards, verified_basic_card_set, CardDefinition, CardKind, CardSet,
 };
-use crate::model::{Good, Space, Tile};
+use crate::model::{Space, Tile};
 
 fn e149_test_hands(set: &CardSet, players: usize) -> Vec<Vec<String>> {
     let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
