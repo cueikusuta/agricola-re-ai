@@ -130,7 +130,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Round-start owner choice with an explicit decline; legal livestock accommodation and immediate cooking are separate choices. tests/ch07_round_start_phase_cards.rs)"
   }
 }

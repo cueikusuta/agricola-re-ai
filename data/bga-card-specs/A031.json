@@ -96,7 +96,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "At scoring: 1 point per major improvement, capped at the number of unused farmyard spaces."
   }
 }
