@@ -854,7 +854,10 @@ fn a023_non_stone_payable_only_does_not_trigger() {
     game.public
         .improvement_market
         .retain(|improvement| *improvement == Improvement::Fireplace2);
-    assert_eq!(game.public.improvement_market, vec![Improvement::Fireplace2]);
+    assert_eq!(
+        game.public.improvement_market,
+        vec![Improvement::Fireplace2]
+    );
     game.public.players[owner].supply.stone = 5;
     game.public.players[owner].supply.clay = 2;
     game.public.players[owner].supply.wood = 0;
