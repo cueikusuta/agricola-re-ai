@@ -1191,11 +1191,8 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
-    /// Per-player remaining consecutive (extra) worker placements granted by
-    /// B024 投げ縄 (Lasso). When nonzero, the player who just placed may
-    /// place again immediately instead of yielding to the next player.
-    /// Empty unless a bonus is active: entries are created on grant (readers
-    /// treat a short or empty vector as 0) and cleared at each round
+    /// Per-seat B024 offer, declaration and pair progress (engine/work.rs).
+    /// Missing entries are inactive. Cleared at each round
     /// boundary. Skipped when empty so pre-existing saves, the
     /// `initial_public_state` snapshot and `LOG_VERSION=5` `state_hash`
     /// stay byte-identical.

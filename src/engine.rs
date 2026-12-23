@@ -539,6 +539,7 @@ impl Game {
         }
         let players = self.config.players;
         let mut list = self.space_pool();
+        list.retain(|&s| self.lasso_allows(self.public.active_player, Some(s)));
         list.retain(|&s| {
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
@@ -694,6 +695,9 @@ impl Game {
             }
         }
         list.retain(|&s| {
+            if !self.lasso_allows(self.public.active_player, Some(s)) {
+                return false;
+            }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
@@ -769,9 +773,7 @@ impl Game {
                             )
                     })
                 }
-                Space::FamilyGrowthWithRoom => {
-                    crate::persistent_effects::can_grow_family_with_room(me, self.public.round)
-                }
+                Space::FamilyGrowthWithRoom => self.can_grow_on_room_space(me),
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
                         && !crate::persistent_effects::is_action_prohibited(
@@ -780,11 +782,7 @@ impl Game {
                         )
                 }
                 Space::ModestFamilyGrowth => {
-                    self.public.round >= 5
-                        && crate::persistent_effects::can_grow_family_with_room(
-                            me,
-                            self.public.round,
-                        )
+                    self.public.round >= 5 && self.can_grow_on_room_space(me)
                 }
                 Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
@@ -996,12 +994,35 @@ impl Game {
         self.public.players[player].bassinet_first_occupied_used = true;
     }
 
+    fn can_grow_on_room_space(&self, p: &Player) -> bool {
+        crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+            || (!self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p))
+    }
+
+    // Regular, resumed and preview placements all operate on a speculative copy.
+    fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+        if matches!(
+            action.space,
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
+        ) {
+            let p = &self.public.players[before.id];
+            if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
+                if !self.can_grow_on_room_space(p) {
+                    return Err("family growth not permitted".into());
+                }
+                self.public.card_uses_game.insert("E092".into(), 1);
+            }
+        }
+        self.execute_worker_with_field_gains(before, action)
+    }
+
     /// Space/worker bookkeeping shared by every worker-placement commit site
     /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`) so the
     /// round's chronological first-non-accumulating-space record (A025), the
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+        self.record_lasso_first(player, Some(space));
         if self.public.first_non_accum_space_used.is_none()
             && space.accumulation_for(self.config.players).is_none()
         {
@@ -1080,6 +1101,7 @@ impl Game {
     /// Commit a card action space placement (A039, A162, D116, E161).
     /// Increments the worker count.
     pub(crate) fn commit_card_action_space_placement(&mut self, player: usize, _card_id: &str) {
+        self.record_lasso_first(player, None);
         self.public.workers_placed[player] += 1;
         // Card action spaces have their own occupancy tracking in CardActionSpaceRegistry.
         // They are not recorded in RoundPlacementHistory which tracks board spaces.
@@ -1632,6 +1654,9 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        if !self.lasso_allows(player, Some(space)) {
+            return false;
+        }
         if space == Space::ForestClayGap {
             return self.a162_bassinet_share_allowed(player);
         }
@@ -2029,6 +2054,7 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         )
         .then(|| me.clone())
+        .filter(|p| self.can_grow_on_room_space(p))
         .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
@@ -2321,6 +2347,12 @@ impl Game {
         };
         let player = self.public.active_player;
 
+        let board_space =
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
+        if !self.lasso_allows(player, board_space) {
+            return Err("B024 requires a livestock market".into());
+        }
+
         // Handle card action spaces (A039, A162, D116, E161) before board space validation.
         if let Detail::UseCardActionSpace { card_id } = &action.detail {
             // Validate that the card action space exists and is available for this player.
@@ -2414,7 +2446,7 @@ impl Game {
                 );
             }
         }
-        next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
+        next.execute_growth_checked_worker(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
                 Transition::Paused(Box::new(play_pending)),
@@ -3085,7 +3117,7 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
-        next.execute_worker_with_field_gains(&pre_work_player, &completion.action)?;
+        next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -3321,7 +3353,7 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
-        next.execute_worker_with_field_gains(&self.public.players[id], action)?;
+        next.execute_growth_checked_worker(&self.public.players[id], action)?;
         // The D002 renovation or decline must precede harvest. Preserve the
         // old headless default only when no explicit Web choice was supplied.
         let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
@@ -3840,6 +3872,25 @@ pub(crate) fn place_auto_fields(p: &mut Player, fields: u32, adjacent: bool) -> 
     Ok(planned_cells)
 }
 
+fn field_doctor_allows(p: &Player) -> bool {
+    if !p.played_cards.iter().any(|id| id == "E092")
+        || p.family >= 5
+        || crate::persistent_effects::is_action_prohibited(
+            p,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        )
+    {
+        return false;
+    }
+    // Rooms 0 and 5 border 1, 6 and 10. Cell 11 closes the corner.
+    let surrounded = [1, 6, 10, 11]
+        .iter()
+        .all(|&cell| matches!(p.farm[cell].tile, Tile::Field { .. }));
+    crate::housing_family_exceptions_ops::E092FieldDoctorState::new()
+        .try_use_family_growth_without_room(p.rooms() as u32, surrounded)
+        .is_ok()
+}
+
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     if p.family >= 5
         || crate::persistent_effects::is_action_prohibited(
@@ -3847,7 +3898,8 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
             crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
         )
         || (room_only
-            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize)
+            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize
+            && !field_doctor_allows(p))
     {
         return Err("family growth not permitted".into());
     }

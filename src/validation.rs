@@ -268,11 +268,17 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = expected_active_player(
-        pre.public.active_player,
-        &post.public.workers_placed,
-        &post.public.work_quota,
-    );
+    let expected = if pre.lasso_declared(actor)
+        && post.public.workers_placed[actor] < post.public.work_quota[actor]
+    {
+        actor
+    } else {
+        expected_active_player(
+            pre.public.active_player,
+            &post.public.workers_placed,
+            &post.public.work_quota,
+        )
+    };
     if expected >= n {
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),
