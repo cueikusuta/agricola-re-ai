@@ -334,6 +334,14 @@ pub struct HarvestReplanContinuation {
     c063_field_cell: Vec<Option<usize>>,
 }
 
+impl HarvestReplanContinuation {
+    pub(crate) fn e112_leave_crop_fields(&self, player: usize) -> &[usize] {
+        self.feeding
+            .get(player)
+            .map_or(&[], |plan| &plan.e112_leave_crop_fields)
+    }
+}
+
 /// Find the playable one-exchange field rule on this specific source card.
 pub(crate) fn harvest_index_for_round(round: u8) -> Option<usize> {
     match round {
@@ -641,17 +649,15 @@ impl Game {
             {
                 return Err("grain retention requires a played E112".into());
             }
+            if plan.d071_replants.iter().any(|(cell, _)| {
+                fields.contains(cell) && !plan.d072_extra_harvest_fields.contains(cell)
+            }) {
+                return Err("D071 requires an actual harvest from the selected field".into());
+            }
+            let eligible = e112_standing_grain_fields(player);
             let mut seen = BTreeSet::new();
             for &index in fields {
-                if !seen.insert(index)
-                    || !matches!(
-                        player.farm.get(index).map(|cell| cell.tile),
-                        Some(Tile::Field {
-                            crop: Some(Crop::Grain),
-                            remaining: 1..,
-                        })
-                    )
-                {
+                if !seen.insert(index) || !eligible.contains(&index) {
                     return Err("E112 requires distinct standing grain fields".into());
                 }
             }
@@ -3567,6 +3573,27 @@ mod harvest_feeding_tests {
     }
 }
 
+pub(crate) fn e112_standing_grain_fields(player: &crate::model::Player) -> Vec<usize> {
+    if player.c108_next_harvest_skip.armed {
+        return Vec::new();
+    }
+    player
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(index, cell)| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..
+                }
+            )
+            .then_some(index)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod d071_replant_plan_tests {
     use super::*;
@@ -3595,6 +3622,41 @@ mod d071_replant_plan_tests {
             ..Default::default()
         };
         assert!(plan.validate().is_err());
+    }
+
+    #[test]
+    fn d071_cannot_replant_the_grain_e112_did_not_harvest() {
+        let mut game = Game::with_cards(
+            crate::model::Config::default(),
+            crate::cards::card_set_for_game(2, true),
+        )
+        .unwrap();
+        let p = &mut game.public.players[0];
+        p.played_cards
+            .extend(["E112".to_owned(), "D071".to_owned()]);
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let before = game.public.clone();
+        let mut plans = vec![FeedingPlan::default(); game.config.players];
+        plans[0].e112_leave_crop_fields = vec![2];
+        plans[0].d071_replants = vec![replant(2, Crop::Grain)];
+        assert!(game
+            .harvest_fields_with_plan(&plans)
+            .unwrap_err()
+            .contains("D071 requires an actual harvest"));
+        assert_eq!(game.public, before);
+        plans[0].d071_replants.clear();
+        game.harvest_fields_with_plan(&plans).unwrap();
+        assert_eq!(
+            game.public.players[0].farm[2].tile,
+            before.players[0].farm[2].tile
+        );
+        assert_eq!(
+            game.public.players[0].supply.grain,
+            before.players[0].supply.grain + 1
+        );
     }
 
     #[test]
