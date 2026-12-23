@@ -2978,10 +2978,7 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::OneCellPasture { pasture_size: 1 },
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C002 厩 (Stable): cost 1 wood; on play build 1 free stable (the
         // stable itself is free, the card cost is still paid).

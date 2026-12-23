@@ -891,6 +891,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
+const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
 const freePlow=decision?.type==="additional_plow";
 const choosingPaidPlow=decision?.type==="paid_plow"||freePlow||typeof cancelPaidPlowId==="number";
@@ -903,9 +904,9 @@ const cancelSiteManagerId=state?.cancel_site_manager_id;
 const choosingSiteManager=typeof cancelSiteManagerId==="number";
 const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
-$("saveGame").disabled=choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
+$("saveGame").disabled=stagingShelter||choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
 $("quickSave").disabled=$("saveGame").disabled;
-$("saveGame").title=choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+$("saveGame").title=stagingShelter?"雨除けと収穫を確定してから保存してください":choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
  choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
  choosingSiteManager?"現場監督の建設を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
@@ -1313,6 +1314,36 @@ if(decision.type==="a019_plow"){
    button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,gain_index:i});
    $("actions").append(button);
   });
+ }else if(decision.type==="shelter_cottar"){
+  $("notice").textContent="小作農：木材かレンガを受け取ってから、雨除けを解決します。";
+  for(const [gainIndex,option] of decision.options.entries()){
+   const button=document.createElement("button");button.type="button";button.id=`shelterCottar${option.good}`;
+   const label=option.good==="wood"?"木材":option.good==="clay"?"レンガ":goods[option.good];
+   button.textContent=`${label}${option.amount}を受け取る`;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,gain_index:gainIndex});
+   $("actions").append(button);
+  }
+  if(decision.cancellable){
+   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+   $("actions").append(cancel);
+  }
+ }else if(decision.type==="shelter_stable"){
+  $("notice").textContent="雨除け：1マス牧場に無料で厩を建てるか、辞退してください。";
+  for(const [siteIndex,cell] of decision.valid_sites.entries()){
+   const button=document.createElement("button");button.type="button";button.id=`shelterSite${cell}`;
+   button.textContent=`マス${cell}に厩を建てる（無料）`;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,site_index:siteIndex});
+   $("actions").append(button);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.id="shelterDecline";
+  decline.textContent="辞退する";decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,site_index:null});
+  $("actions").append(decline);
+  if(decision.cancellable){
+   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+   $("actions").append(cancel);
+  }
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);

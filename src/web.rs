@@ -691,6 +691,7 @@ impl HarvestWork {
                 let mut step = projected.apply_with_decisions(action.clone())?;
                 if !(animal_purchase_work_space(action.space)
                     || action.space == Space::Farmland
+                    || crate::on_play_real_actions::shelter_work_play(&game.card_set, action)
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         crate::paper_knife::web_sequence_offer(&projected, p).is_some()
@@ -952,6 +953,13 @@ fn preview_resume_post_work_sequence(
     space: Space,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
+    if game
+        .pending()
+        .and_then(|p| shelter_offer(game, p, 0))
+        .is_some()
+    {
+        return game.preview_resume_shelter(choice);
+    }
     if game.pending().is_some_and(|pending| {
         crate::paper_knife::web_sequence_offer(game, pending).is_some()
             || crate::paper_knife::fishing_sibling_default(pending).is_some()
@@ -986,8 +994,56 @@ fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) ->
         })
 }
 
+fn web_shelter_decision(decision_id: u64, sites: &[usize], cancellable: bool) -> Value {
+    json!({"type":"shelter_stable","player":0,"source_card":"A001",
+        "decision_id":decision_id,"valid_sites":sites,"cancellable":cancellable})
+}
+
+fn web_shelter_resolution(
+    input: &Value,
+    id: u64,
+    sites: &[usize],
+) -> Result<PendingResolution, String> {
+    check_construction_id(input, id)?;
+    if !input.as_object().is_some_and(|input| input.len() == 2) {
+        return Err("現在の雨除けの選択ではありません。".into());
+    }
+    let site_index: Option<usize> = serde_json::from_value(
+        input
+            .get("site_index")
+            .cloned()
+            .ok_or("厩の建設場所か辞退を指定してください。")?,
+    )
+    .map_err(|_| "提示された建設場所を選んでください。")?;
+    if site_index.is_some_and(|i| i >= sites.len()) {
+        return Err("提示された建設場所を選んでください。".into());
+    }
+    Ok(PendingResolution::BuildStable { site_index })
+}
+
+fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Value> {
+    if pending.player != 0 {
+        return None;
+    }
+    if let Some(sites) = crate::on_play_real_actions::shelter_pending_sites(game, pending) {
+        return Some(web_shelter_decision(id, sites, true));
+    }
+    if crate::on_play_real_actions::shelter_preceding_cottar(game, pending) {
+        if let PendingKind::ChooseGain { options, .. } = &pending.kind {
+            return Some(json!({
+                "type":"shelter_cottar","player":0,"source_card":"E122",
+                "decision_id":id,"options":options,"cancellable":true,
+            }));
+        }
+    }
+    None
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = shelter_offer(game, decision, id) {
+        return Some(offer);
+    }
     if let Some(mut choice) = crate::paper_knife::web_sequence_offer(game, decision) {
         choice["decision_id"] = json!(id);
         return Some(choice);
@@ -1132,6 +1188,27 @@ impl Session {
                     .cloned()
                     .ok_or("ペーパーナイフの選択がありません。")?,
             },
+            Some("shelter_stable") => {
+                let sites = game
+                    .pending()
+                    .and_then(|p| crate::on_play_real_actions::shelter_pending_sites(game, p))
+                    .ok_or("雨除けの建設場所がありません。")?;
+                web_shelter_resolution(input, *id, sites)?
+            }
+            Some("shelter_cottar") => {
+                let PendingKind::ChooseGain { options, .. } =
+                    &game.pending().ok_or("追加選択がありません。")?.kind
+                else {
+                    return Err("小作農の選択がありません。".into());
+                };
+                let chosen = input["gain_index"]
+                    .as_u64()
+                    .and_then(|i| usize::try_from(i).ok())
+                    .and_then(|i| options.get(i))
+                    .ok_or("提示された小作農の資材を選んでください。")?
+                    .clone();
+                PendingResolution::ChooseGain { chosen }
+            }
             Some("a003_gain") => {
                 let PendingKind::ChooseGain { options, .. } =
                     &game.pending().ok_or("追加選択がありません。")?.kind
@@ -3514,6 +3591,23 @@ impl Session {
         // candidate-narrowed `legal_spaces` listing never defines legality.
         let action = Action { space, detail };
         let (probe, projection) = self.game.probe_action(&action)?;
+        if projection
+            .pending()
+            .and_then(|p| shelter_offer(&projection, p, 0))
+            .is_some()
+        {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("雨除けの選択を再現できません。".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
+            });
+            return Ok(());
+        }
         if projection.pending().is_some_and(|pending| {
             pending.player == 0
                 && crate::paper_knife::web_sequence_offer(&projection, pending).is_some()
