@@ -26099,14 +26099,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d031"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d031.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -37620,6 +37620,7 @@
       "per_card_d013",
       "per_card_d016",
       "per_card_d027",
+      "per_card_d031",
       "per_card_d036",
       "per_card_e085",
       "per_card_e091",
