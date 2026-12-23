@@ -187,6 +187,12 @@ ENGINE_WIRED_EFFECTS = {
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "C070": (
+        "play_from_hand_in_round registers the vegetable-only card field "
+        "(src/card_zones.rs); each vegetable that field yields in a field "
+        "phase may be turned into 4 food via FeedingPlan::c070_cook "
+        "(src/harvest.rs; src/cards/band_c_tests.rs)"
+    ),
     "E072": (
         "play_from_hand_in_round registers the standard card field "
         "(src/card_zones.rs); the field phase awards one food only when that "
