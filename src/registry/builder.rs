@@ -107,7 +107,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                // C081 資源拠点: an after-worker take trigger (engine scan).
+                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
                     EventKind::WorkerPlaced
                 }
                 // t_45273004 action-space trigger chapter 2: the after-worker
@@ -738,7 +740,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => continue,
                 // D126 畑の耕作者: the stack is created when the card is
                 // played, so the event index treats it as a CardPlayed entry.
-                crate::cards::CardEffect::CardStackLoad { .. } => EventKind::CardPlayed,
+                // C081 資源拠点's multiset sibling behaves identically; its
+                // take trigger lives on the dedicated after-worker scan, so
+                // the registry needs no WorkerPlaced row for it.
+                crate::cards::CardEffect::CardStackLoad { .. }
+                | crate::cards::CardEffect::CardStackLoadMultiset { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. } => continue,
                 // E140 荷馬車の運転手: an after-worker trigger on the owner's
                 // own building-resource accumulation space use.
@@ -926,7 +932,11 @@ impl CardRegistryBuilder {
                                                 | crate::cards::CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainIfStockAtMost { .. }
                                                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. } => 1,
+                                                | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+                                                // C081 資源拠点: one marker per qualifying
+                                                // take; the on-play load carries the
+                                                // printed 2 markers per kind.
+                                                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => 1,
                                                 // t_45273004: fixed-amount before/after rows carry their
                                                 // printed amount; choice rows are bounded option
                                                 // lists reported as one unit.
@@ -1596,8 +1606,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
                         // D126 畑の耕作者: the effect places tokens on the card
                         // instead of granting them; the token count bounds the
-                        // sanity check (the CardSet::validate twin).
-                        crate::cards::CardEffect::CardStackLoad { tokens } => {
+                        // sanity check (the CardSet::validate twin). C081
+                        // 資源拠点's multiset sibling behaves identically.
+                        crate::cards::CardEffect::CardStackLoad { tokens }
+                        | crate::cards::CardEffect::CardStackLoadMultiset { tokens } => {
                             tokens.len().max(1) as u32
                         }
                         // E146 転売人 gains the triggering improvement's
