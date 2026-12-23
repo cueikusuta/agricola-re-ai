@@ -820,6 +820,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // B025 パン焼き棒: an extra Bake Bread action
+                                // after each occupation play; valued like the
+                                // sibling granted bake actions.
+                                CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
                                 // count quarry uses or farm growth, so value one
