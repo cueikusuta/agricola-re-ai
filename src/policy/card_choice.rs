@@ -627,6 +627,22 @@ fn card_priority(
                                                                                                                                     let animal_val = if has_animal { card_animal_value(Animal::Sheep) } else { 0 };
                                                                                                                                     (card_good_value(Good::Food) * i64::from(max_food) + animal_val + i64::from(max_points)) * horizon / 2
                                                                                                                                 }
+                                                                                                                                // E085 皮なめし職人 (Master Tanner): when converting boar/cattle to food,
+                                                                                                                                // may place 1 food on this card; when food equals rooms, card becomes a room.
+                                                                                                                                CardEffect::ConvertAnimalToFoodBoar
+                                                                                                                                | CardEffect::ConvertAnimalToFoodCattle => {
+                                                                                                                                    // Heuristic: ~1 food per harvest when converting boar/cattle
+                                                                                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                                                                                }
+                                                                                                                                CardEffect::CheckCardBecomesRoom => {
+                                                                                                                                    // Heuristic: room worth ~3 points, but conditional on food == rooms
+                                                                                                                                    3 * horizon / 4
+                                                                                                                                }
+                                                                                                                                // E142 密輸業者 (Smuggler): up to 2 exchanges per harvest (wood->grain, grain->stone)
+                                                                                                                                CardEffect::HarvestFeedingExchange => {
+                                                                                                                                    // Heuristic: similar to optional exchanges, up to 2 food-equivalent per harvest
+                                                                                                                                    card_good_value(Good::Food) * 2 * horizon / 2
+                                                                                                                                }
                                                                                                                                 // E083 牧人の笛: conditional per-harvest animal gain (needs an
                                                                                                                                 // empty unfenced stable), so valued at half the animal worth.
                                                                                                                                 CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { animal, amount, .. } => {
@@ -1665,7 +1681,10 @@ impl DetailPolicy for CardChoiceDetails {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
                             Some(Detail::PlayMinorChoice { card_id, option })
-                                if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
+                                if matches!(
+                                    card_id.as_str(),
+                                    "A064" | "B044" | "B046" | "C044"
+                                ) =>
                             {
                                 Detail::PlayMinorChoice { card_id, option }
                             }

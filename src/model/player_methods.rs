@@ -56,6 +56,7 @@ impl Player {
             has_discarded_from_hand: false,
             sheep_gained_excluding_breeding: 0,
             sheep_converted_to_food: false,
+            e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
             hand_size: 0,
@@ -1056,6 +1057,19 @@ impl Player {
             + usize::from(self.extra_housing)
             + usize::from(self.homekeeper_extra_capacity())
             + self.card_housing_latches.len()
+            + usize::from(self.e085_counts_as_room())
+    }
+
+    /// E085 皮なめし職人 (Master Tanner): live 「食料＝部屋数で1人用の部屋」 check.
+    /// The printed text is a present-tense condition (「…部屋の数と同じになり次第、
+    /// このカードは人物1人が住める部屋になる」), so the card counts as a room only
+    /// while the food on it equals the physical room count; the threshold is
+    /// re-reached after building more rooms (the BGA wiki reading). Compares
+    /// against `rooms()` (physical Room tiles), not the card's own room.
+    pub fn e085_counts_as_room(&self) -> bool {
+        self.e085_food_on_card > 0
+            && self.e085_food_on_card == self.rooms() as u32
+            && self.played_cards.iter().any(|id| id == "E085")
     }
 
     /// D-4: latch `card_id` as an active card-housing slot (idempotent).

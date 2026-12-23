@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 215,
+      "effect-hook-differs-from-spec": 217,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 8,
@@ -540,6 +540,7 @@
       "E082",
       "E083",
       "E084",
+      "E085",
       "E086",
       "E089",
       "E094",
@@ -571,6 +572,7 @@
       "E138",
       "E139",
       "E140",
+      "E142",
       "E144",
       "E145",
       "E146",
@@ -32710,6 +32712,57 @@
       }
     },
     {
+      "card_id": "E085",
+      "name_ja": "皮なめし職人",
+      "name_en": "Master Tanner",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "check_card_becomes_room",
+        "convert_animal_to_food"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e085"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e085.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E086",
       "name_ja": "檻作り",
       "name_en": "Pen Builder",
@@ -34262,6 +34315,56 @@
       }
     },
     {
+      "card_id": "E142",
+      "name_ja": "密輸業者",
+      "name_en": "Smuggler",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_feeding"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_feeding_phase"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e142"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e142.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E144",
       "name_ja": "セールスマン",
       "name_en": "Wares Salesman",
@@ -35040,6 +35143,8 @@
       "per_card_c125",
       "per_card_d009",
       "per_card_d036",
+      "per_card_e085",
+      "per_card_e142",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",
