@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Returning home in rounds 8/10/12: may take 1 vegetable from 1 field and exchange it for 3 food and 1 point."
   }
 }
