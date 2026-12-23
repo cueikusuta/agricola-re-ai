@@ -592,6 +592,12 @@ pub enum AnytimePayload {
     FieldGrainToVegetable {
         field: usize,
     },
+    /// B157 塩作り (Salt Making): which animal was chosen to pay (Sheep/Boar/Cattle).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    PlaceOnFutureRoundSpacesAnimalCost {
+        animal: Animal,
+    },
     /// C094 厩掃除人 (Stable Cleaner): how many stables to build and on which
     /// farm cells.
     BuildStables {

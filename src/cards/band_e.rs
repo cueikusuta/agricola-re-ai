@@ -658,7 +658,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // E037 牛の頭骨 (Ox Skull): minor improvement, no cost, prerequisite
         // 1 cattle, 0 printed points. When played, gain 1 food (English card
         // text / Compendium v4.1; the Japanese wiki summary omitted it). At
@@ -687,6 +686,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // reed/stone the owner already holds at least 4 of, gain 1 of that
         // good, then pass the card to the left neighbor's hand
         // (PostPlayPassLeft). The card does not remain in the owner's
