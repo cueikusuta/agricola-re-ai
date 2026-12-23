@@ -30,6 +30,7 @@ pub(crate) use animals::rearrange_animals;
 use animals::*;
 
 use crate::breeding::BreedingPlan;
+use crate::action_timing_ops::{apply_granted_action, GrantedTimingAction};
 use crate::card_events::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
 };
@@ -4560,6 +4561,26 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                        match condition {
+                            crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                                let own_family = p.family;
+                                let others_more = self
+                                    .public
+                                    .players
+                                    .iter()
+                                    .enumerate()
+                                    .all(|(idx, other)| idx == player || other.family > own_family);
+                                if others_more && can_build_room_with_reed_discount(p, 0) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::Simple,
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -7425,6 +7446,28 @@ impl Game {
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
                 take_clay_from_cells(p, &[*plow_cell]);
+            }
+            crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                match condition {
+                    crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        let own_family = p.family;
+                        let others_more = self
+                            .public
+                            .players
+                            .iter()
+                            .enumerate()
+                            .all(|(idx, other)| idx == id || other.family > own_family);
+                        if !others_more {
+                            return Err("not all other players have more family members".into());
+                        }
+                        apply_granted_action(
+                            self,
+                            id,
+                            GrantedTimingAction::BuildRoomWithoutPerson,
+                            None,
+                        )?;
+                    }
+                }
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {

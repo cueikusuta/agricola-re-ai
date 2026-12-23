@@ -2845,6 +2845,14 @@ pub struct AnytimeExchangeRate {
     pub gain: Vec<(Good, u32)>,
 }
 
+/// Condition for a granted Build Room action without placing a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantBuildRoomCondition {
+    /// All other players have strictly more family members than the owner (E014).
+    AllOtherPlayersMoreFamily,
+}
+
 /// Concrete mutation kind performed by a V10 [`AnytimeSpec`] effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2891,6 +2899,11 @@ pub enum AnytimeActionKind {
         requires_cultivated_fields: u8,
         fields_to_clear: u8,
         plow_amount: u8,
+    },
+    /// Grant a Build Room action without placing a person, paying normal cost
+    /// for the current house material, when `condition` is satisfied (e.g., E014).
+    GrantBuildRoomWithoutPerson {
+        condition: GrantBuildRoomCondition,
     },
 }
 
