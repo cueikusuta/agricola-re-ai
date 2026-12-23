@@ -18,26 +18,10 @@ use std::collections::BTreeMap;
 ///
 /// At the returning-home phase of each round the owner MAY pay exactly 1
 /// grain to gain 1 bonus point; on acceptance every OTHER player gains 1
-/// food (the owner gains no goods). The effect rides the existing
-/// returning-home RoundEnd vocabulary end to end: the per-card variant
-/// `CardEffect::ReturningHomeOptionalPayment` is collected by
-/// `returning_home::scheduled_round_end_effects` into
-/// `ReturningHomeOp::OptionalPayment { cost: grain 1, gain_points: 1,
-/// grant_to_others: AllOthers food 1 }` (once per round), the queue pauses
-/// with the owner's Accept/Decline decision
-/// (`Continuation::ReturningHome`), and the resolution finishes the same
-/// round tail (`Game::finish_round_end_after_pause`). The one-shot headless
-/// path declines the printed 「may」 (the B017 "never spend without a
-/// decision" precedent), so AI simulations never spend the grain.
-///
-/// The BGA spec (data/bga-card-specs/A029.json, `review.status:
-/// bga_checked`) places the trigger at `round_end`; the executable
-/// foundation test (`returning_home.rs`
-/// `a029_round_end_optional_payment_accept_decline_and_unaffordable`) pins
-/// the same `ReturningHomeStage::RoundEnd`. The ledger keeps
-/// `implementation_status: not_started` for this card and the spec JSON
-/// matches it (台帳CSV is frozen for this task), so the spec-side status
-/// stays untouched (the A072 precedent).
+/// food (the owner gains no goods). The existing optional payment is queued
+/// during returning home, before the field/feeding/breeding phases. The Web
+/// accepts or declines the stored owner decision; headless play declines.
+/// This timing is independent of the catalog's historical `round_end` label.
 ///
 /// Spec: data/bga-card-specs/A029.json, test contract:
 /// data/bga-card-tests/A029.json.
@@ -74,8 +58,8 @@ mod tests {
     use crate::model::{Config, Game, Good, Space};
     use crate::pending::{PendingResolution, Transition};
     use crate::returning_home::{
-        is_returning_home_optional_payment_offer, scheduled_round_end_effects, OtherPlayerFilter,
-        ReturningHomeOp, ReturningHomeResolution, ReturningHomeStage,
+        ale_benches_effects, is_returning_home_optional_payment_offer, scheduled_round_end_effects,
+        OtherPlayerFilter, ReturningHomeOp, ReturningHomeResolution, ReturningHomeStage,
     };
     use std::collections::BTreeMap;
 
@@ -225,7 +209,7 @@ mod tests {
 
     /// Places the round's first three workers in rotation; the caller's next
     /// placement (seat 1's second) completes the round quota and reaches the
-    /// returning-home / RoundEnd boundary.
+    /// returning-home boundary.
     fn place_three_workers(game: &mut Game) {
         game.apply(Action {
             space: Space::Forest,
@@ -251,12 +235,13 @@ mod tests {
     }
 
     #[test]
-    fn a029_schedules_once_per_round_at_the_round_end_stage() {
+    fn a029_schedules_once_per_round_during_returning_home() {
         let game = game_with_a029(1);
-        let effects = scheduled_round_end_effects(&game);
+        let effects = ale_benches_effects(&game);
+        assert!(scheduled_round_end_effects(&game).is_empty());
         assert_eq!(effects.len(), 1, "one played copy schedules one entry");
         let effect = &effects[0];
-        assert_eq!(effect.stage, ReturningHomeStage::RoundEnd);
+        assert_eq!(effect.stage, ReturningHomeStage::DuringReturningHome);
         assert_eq!(effect.owner, 0);
         assert_eq!(effect.card_id, "A029");
         assert_eq!(effect.max_per_round, Some(1));
@@ -316,7 +301,7 @@ mod tests {
                 space: Space::ReedBank,
                 detail: Detail::None,
             })
-            .expect("the final placement reaches the RoundEnd pause");
+            .expect("the final placement reaches the returning-home pause");
         assert!(
             matches!(transition, Transition::Paused(_)),
             "the affordable optional payment must pause for the owner"
@@ -348,7 +333,7 @@ mod tests {
         // The printed frequency is per round: the fresh ledger schedules the
         // payment again for the next round.
         assert_eq!(
-            scheduled_round_end_effects(&game).len(),
+            ale_benches_effects(&game).len(),
             1,
             "every round offers the payment again"
         );

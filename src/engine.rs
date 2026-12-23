@@ -1171,13 +1171,14 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
+    pub(crate) fn pause_at_live_returning_home_offer(&mut self) -> Result<Option<Transition>> {
         use crate::returning_home::ReturningHomeStage;
-        if self.config.players != 4
-            || self.pending.is_some()
+        let night_school_possible = self.config.players == 4
+            && (0..self.public.players.len())
+                .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some());
+        if self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || !(0..self.public.players.len())
-                .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
+            || (!night_school_possible && !crate::returning_home::has_ale_benches(self))
             || self
                 .public
                 .returning_home
@@ -1275,16 +1276,15 @@ impl Game {
         projected.pending = None;
         let payload = serde_json::json!({"action":"decline"});
         crate::returning_home::apply_returning_home_resolution(&mut projected, pending, &payload)?;
-        if !matches!(
-            crate::returning_home::resume_returning_home_continuation(
-                &mut projected,
-                (**cont).clone()
-            )?,
-            Transition::Completed
-        ) {
-            return Err(
-                "Night-School Student declined before the returning-home queue finished".into(),
-            );
+        let result = crate::returning_home::resume_returning_home_continuation(
+            &mut projected,
+            (**cont).clone(),
+        )?;
+        if matches!(result, Transition::Paused(_))
+            || projected.pause_at_live_returning_home_offer()?.is_some()
+        {
+            // The final offer, not this one, records the caller's harvest plans.
+            return Ok(crate::pending::PendingResolution::Custom { payload });
         }
         projected.prepare_pre_harvest()?;
         let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
@@ -1333,17 +1333,13 @@ impl Game {
     /// `WorkerReturning` + real worker-return boundary -> `DuringReturningHome` ->
     /// `AfterReturningHome`). Idempotent per round via `completed_stages`.
     ///
-    /// A stage that pauses for a player decision makes this return `Err`: the
-    /// current call sites (commit path, previews, harvest resume) cannot yet
-    /// route a `Continuation::ReturningHome` pause back into the remaining
-    /// pipeline, so failing loudly is safer than marking stages complete or
-    /// skipping the harvest. Only mandatory gains are collected here today;
-    /// optional cards need resume chaining before they can be collected.
+    /// Projection callers apply mandatory effects only. The committed worker
+    /// paths run the live owner-offer queue before choosing harvest plans.
     pub fn run_pre_harvest_returning_home_stages(&mut self) -> Result<()> {
         self.run_returning_home_stages(false)
     }
 
-    fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
+    fn run_returning_home_stages(&mut self, allow_live_choices: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
@@ -1357,14 +1353,20 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+            let mut effects = if allow_live_choices
+                && self.config.players == 4
+                && stage == ReturningHomeStage::AfterReturningHome
+            {
                 crate::returning_home::night_school_effects(self)
             } else {
                 crate::returning_home::scheduled_gains(self, stage)
             };
+            if allow_live_choices && stage == ReturningHomeStage::DuringReturningHome {
+                effects.extend(crate::returning_home::ale_benches_effects(self));
+            }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school && crate::returning_home::is_night_school_offer(&pending) {
+                if allow_live_choices && crate::returning_home::keep_live_web_home_offer(&pending) {
                     return Ok(());
                 }
                 return Err(format!(
@@ -1380,17 +1382,8 @@ impl Game {
 
     /// Execute the post-harvest `RoundEnd` stage. Idempotent per round.
     ///
-    /// Card-declared optional payments (A029 ビールベンチ,
-    /// `CardEffect::ReturningHomeOptionalPayment`) schedule here through
-    /// `returning_home::scheduled_round_end_effects` and pause with the
-    /// owner's Accept/Decline decision (stored on `Game::pending` with a
-    /// `Continuation::ReturningHome` at the `RoundEnd` stage). The returned
-    /// `Transition::Paused` tells the round-flow callers
-    /// (`next_worker_or_round`, `finish_harvest_resume`) to stop before the
-    /// round-end dispatch; the resolution resumes the remaining queue and the
-    /// round tail via [`Self::finish_round_end_after_pause`]. The one-shot
-    /// headless path resolves the pause with the stored decline default, so
-    /// `apply` never surfaces it.
+    /// Round-end-specific payments can pause the round tail. The printed A029
+    /// payment is not one of them: it resolves during returning home.
     pub fn run_post_harvest_round_end_stage(&mut self) -> Result<Transition> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         if !self
@@ -2453,13 +2446,13 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
-        if let Some(transition) = next.pause_at_night_school()? {
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
             crate::validation::check_full(&next)?;
             if forced.is_some() || forced_breeding.is_some() {
-                return Err("harvest plans precede the Night-School Student decision".into());
+                return Err("harvest plans precede the returning-home decision".into());
             }
             if matches!(resolution, WorkResolution::ReplayComplete) {
-                return Err("recorded Night-School Student decision is missing".into());
+                return Err("recorded returning-home decision is missing".into());
             }
             if record {
                 next.log.events.push(Event {
@@ -2664,7 +2657,7 @@ impl Game {
             {
                 return Ok(step);
             }
-            let default = if crate::returning_home::is_night_school_offer(pending)
+            let default = if crate::returning_home::keep_live_web_home_offer(pending)
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
@@ -3086,6 +3079,14 @@ impl Game {
             next.consume_bassinet_share(player, completion.action.space);
             next.commit_worker_placement(player, completion.action.space);
             next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
+        }
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the returning-home decision".into());
+            }
+            *self = next;
+            return Ok(transition);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);

@@ -1945,9 +1945,8 @@ impl Game {
                 decision.clone(),
             )));
         }
-        // A029 ビールベンチ: a card-declared optional payment at the RoundEnd
-        // stage pauses here; the pause propagates and the resolution finishes
-        // the round tail via `finish_round_end_after_pause`.
+        // True RoundEnd offers can pause the round tail, after breeding.
+        // Returning-home offers have already settled before the harvest.
         let round_end = self.run_post_harvest_round_end_stage()?;
         if matches!(round_end, crate::pending::Transition::Paused(_)) {
             return Ok(round_end);

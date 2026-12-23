@@ -843,20 +843,46 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
     effects
 }
 
-/// Collect the card-declared optional payments scheduled at the `RoundEnd`
-/// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`).
-/// Only played owners' effects are collected; the once-per-round cap
-/// (`max_per_round: Some(1)`) encodes the printed frequency, and affordability
-/// is judged at execution time so an owner without the grain never pauses the
-/// queue (spec case `A029-not-triggered`).
+/// A029 is a returning-home payment, not a generic post-harvest payment.
+/// Keeping the declared rule preserves its cost, recipient and offer shape.
+pub(crate) fn ale_benches_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    scheduled_optional_payment_effects(game, ReturningHomeStage::DuringReturningHome)
+}
+
+pub(crate) fn has_ale_benches(game: &Game) -> bool {
+    game.public.players.iter().any(|p| {
+        p.played_cards.iter().any(|id| id == "A029")
+            && game.card_set.definition("A029").is_some_and(|card| {
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::ReturningHomeOptionalPayment { .. }))
+            })
+    })
+}
+
+/// Other ordinary round-end payment rules keep their existing boundary.
 pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    scheduled_optional_payment_effects(game, ReturningHomeStage::RoundEnd)
+}
+
+fn scheduled_optional_payment_effects(
+    game: &Game,
+    stage: ReturningHomeStage,
+) -> Vec<ScheduledHomeEffect> {
     if !game.card_set.enabled() {
         return Vec::new();
     }
-    let stage = ReturningHomeStage::RoundEnd;
     let mut effects = Vec::new();
     for (owner, player) in game.public.players.iter().enumerate() {
         for card_id in &player.played_cards {
+            let printed_stage = if card_id == "A029" {
+                ReturningHomeStage::DuringReturningHome
+            } else {
+                ReturningHomeStage::RoundEnd
+            };
+            if stage != printed_stage {
+                continue;
+            }
             let Some(card) = game.card_set.definition(card_id) else {
                 continue;
             };
