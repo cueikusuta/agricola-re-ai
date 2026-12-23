@@ -299,8 +299,15 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             kind: CardKind::Occupation,
             cost: vec![],
             points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A089StablePlanner,
+            effects: vec![CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::ChooseOffsets {
+                    offsets: vec![3, 6, 9],
+                    min: 0,
+                    max: 3,
+                },
+                payloads: vec![crate::model::RoundSpacePayload::Stable],
+                action: Some(crate::model::RoundSpaceAction::BuildStable),
+                from_supply: true,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -404,19 +411,7 @@ pub(crate) fn on_play(
     };
     let (targets, payload, options) = match kind {
         A089StablePlanner => {
-            for target in a089_target_rounds(round) {
-                if player.stables_committed() >= 4 {
-                    break;
-                }
-                player.reserve_round_space_action(
-                    round,
-                    target,
-                    id,
-                    Payload::Stable,
-                    Action::BuildStable,
-                )?;
-            }
-            return Ok(());
+            return Err("A089 requires an explicit selection of future rounds".into());
         }
         A127Lodger => {
             use crate::persistent_effects::TemporaryHousingRule;
