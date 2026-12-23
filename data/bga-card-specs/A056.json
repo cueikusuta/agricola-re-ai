@@ -98,7 +98,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "After a wood accumulation space: may exchange 2 wood for 3 food and return the wood there."
   }
 }

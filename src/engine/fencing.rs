@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn can_fence(p: &Player) -> bool {
+pub(crate) fn can_fence(p: &Player) -> bool {
     single_cell_pasture(p).is_some()
         || split_candidate(p).is_some()
         || split_occupied_candidate(p).is_some()
@@ -234,6 +234,14 @@ pub(crate) fn build_pastures_with_plan_on_space(
     for original in &p.pastures {
         if affected.contains(&original.id) && original.cells.iter().any(|c| !visited.contains(c)) {
             return Err("changed pasture must account for every old cell".into());
+        }
+        // A B072 pasture is also one field. Until subdivision is ruled,
+        // do not move the field or its capacity penalty to a new region.
+        if affected.contains(&original.id)
+            && p.b072_field(original).is_some()
+            && !regions.iter().any(|cells| original.has_same_cells(cells))
+        {
+            return Err("fencing cannot change the boundaries of a B072 field".into());
         }
     }
     // Every newly proposed region must connect to an existing pasture, or
@@ -562,7 +570,7 @@ pub fn split_candidate(p: &Player) -> Option<Vec<Vec<usize>>> {
         return None;
     }
     for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity > 0 {
+        if pasture.cells.len() < 2 || pasture.quantity > 0 || p.b072_field(pasture).is_some() {
             continue;
         }
         for &one in &pasture.cells {
@@ -600,7 +608,7 @@ pub fn general_split_candidate(
     }
     for pasture in &player.pastures {
         let count = pasture.cells.len();
-        if count < 2 {
+        if count < 2 || player.b072_field(pasture).is_some() {
             continue;
         }
         for mask in 1..((1usize << count) - 1) {
@@ -662,7 +670,7 @@ pub fn split_occupied_candidate(p: &Player) -> Option<(Vec<Vec<usize>>, Vec<Past
         return None;
     }
     for pasture in &p.pastures {
-        if pasture.cells.len() < 2 || pasture.quantity == 0 {
+        if pasture.cells.len() < 2 || pasture.quantity == 0 || p.b072_field(pasture).is_some() {
             continue;
         }
         let species = pasture.animal?;
@@ -756,5 +764,211 @@ mod b002_free_pasture_legality_tests {
         let mut p = player_with_pasture_at(0);
         build_free_single_cell_pasture(&mut p, 1).expect("adjacent cell must be legal");
         assert_eq!(p.pastures.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod b072_pasture_boundary_tests {
+    use super::*;
+
+    fn fence(pastures: Vec<Vec<usize>>) -> Action {
+        Action {
+            space: Space::Fencing,
+            detail: Detail::Fence { pastures },
+        }
+    }
+
+    #[test]
+    fn b072_fencing_keeps_the_sown_region_in_both_split_orders() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let set = card_set_for_game(2, true);
+        assert!(set.definition("B072").is_some());
+        let mut hands = vec![vec!["B072".to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut filler = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "B072");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let take = if seat == 0 && kind == CardKind::MinorImprovement {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(filler.by_ref().take(take).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let plain = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B072".into(),
+            },
+        })
+        .unwrap();
+        for space in [Space::ReedBank, Space::GrainSeeds, Space::ClayPit] {
+            game.apply(plain(space)).unwrap();
+        }
+        for round in 2..4 {
+            assert_eq!(game.public.round, round);
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::ClayPit,
+            ] {
+                game.apply(plain(space)).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        game.apply(fence(vec![vec![6, 7]])).unwrap();
+        game.apply(plain(Space::ReedBank)).unwrap();
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 7,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        })
+        .unwrap();
+        game.apply(plain(Space::ClayPit)).unwrap();
+        assert_eq!(game.public.round, 5);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 2);
+        assert_eq!(owner.fields(), 1);
+        assert!(owner.b072_field(&owner.pastures[0]).unwrap().slots[0].is_some());
+        assert!(split_candidate(owner).is_none());
+        assert!(general_split_candidate(owner).is_none());
+        let before = game.save_json().unwrap();
+        for regions in [vec![vec![6], vec![7]], vec![vec![7], vec![6]]] {
+            let mut branch = game.clone();
+            assert!(branch
+                .apply(fence(regions))
+                .unwrap_err()
+                .contains("B072 field"));
+            assert_eq!(branch.save_json().unwrap(), before);
+        }
+
+        // Adding a separate pasture remains legal, even if the full layout
+        // repeats the original region in its reverse cell order.
+        game.apply(fence(vec![vec![8], vec![7, 6]])).unwrap();
+        let owner = &game.public.players[0];
+        let sown = owner
+            .pastures
+            .iter()
+            .find(|p| p.cells.contains(&7))
+            .unwrap();
+        let other = owner.pastures.iter().find(|p| p.cells == vec![8]).unwrap();
+        assert_eq!(owner.pasture_capacity(sown), 2);
+        assert!(owner.b072_field(sown).unwrap().slots[0].is_some());
+        assert_eq!(owner.pasture_capacity(other), 2);
+        assert!(owner.b072_field(other).is_none());
+        assert_eq!(owner.fields(), 1);
+
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, game.public);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+
+        // C001 may rebuild the same regions with fresh numeric pasture IDs.
+        // It must remap the field by geometry, not move it to the first ID.
+        for regions in [vec![vec![8], vec![7, 6]], vec![vec![6, 7], vec![8]]] {
+            let mut rebuilt = owner.clone();
+            for pasture in &mut rebuilt.pastures {
+                pasture.animal = Some(Animal::Sheep);
+                pasture.quantity = if pasture.cells.contains(&7) { 1 } else { 2 };
+            }
+            crate::pass_left_special_ops::apply_c001_overhaul_with_regions(
+                &mut rebuilt,
+                3,
+                &regions,
+            )
+            .unwrap();
+            let sown = rebuilt
+                .pastures
+                .iter()
+                .find(|p| p.cells.contains(&7))
+                .unwrap();
+            let other = rebuilt
+                .pastures
+                .iter()
+                .find(|p| p.cells == vec![8])
+                .unwrap();
+            assert_eq!(rebuilt.pasture_capacity(sown), 2);
+            assert_eq!(rebuilt.fields(), 1);
+            assert!(rebuilt.b072_field(sown).unwrap().slots[0].is_some());
+            assert!(rebuilt.b072_field(other).is_none());
+            assert_eq!(rebuilt.animal_count(Animal::Sheep), 3);
+            assert!(rebuilt
+                .pastures
+                .iter()
+                .all(|pasture| pasture.quantity <= rebuilt.pasture_capacity(pasture)));
+        }
+        let mut rebuilt = owner.clone();
+        assert!(
+            crate::pass_left_special_ops::apply_c001_overhaul_with_regions(
+                &mut rebuilt,
+                3,
+                &[vec![6], vec![7], vec![8]],
+            )
+            .unwrap_err()
+            .contains("B072 field")
+        );
+        assert_eq!(&rebuilt, owner);
+    }
+
+    #[test]
+    fn b072_same_shape_rebuild_keeps_the_normal_modified_capacity() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 4;
+        build_pastures(&mut player, &[vec![6]], None).unwrap();
+        player.played_cards.push("B072".into());
+        player.lawn_fertilizer_size_one = true;
+        player.supply.grain = 1;
+        sow(
+            &mut player,
+            &[Plant {
+                cell: 6,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .unwrap();
+        player.pastures[0].animal = Some(Animal::Sheep);
+        player.pastures[0].quantity = 2;
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+
+        crate::pass_left_special_ops::apply_c001_overhaul_with_regions(&mut player, 0, &[vec![6]])
+            .unwrap();
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+        assert_eq!(player.pastures[0].quantity, 2);
+        assert!(player.b072_field(&player.pastures[0]).unwrap().slots[0].is_some());
     }
 }

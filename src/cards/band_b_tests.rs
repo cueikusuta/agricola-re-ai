@@ -24,6 +24,100 @@ mod verified_band_b_tests {
         player
     }
 
+    fn b113_game(food: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let b113 = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B113")
+            .unwrap();
+        let mut definitions = vec![b113];
+        let mut hands = vec![vec!["B113".to_owned()], vec![]];
+        for index in 1..28 {
+            let id = format!("Filler{index}");
+            hands[index % 2].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 14 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Food, food);
+        game
+    }
+
+    fn b113_action(option: Option<usize>) -> crate::engine::Action {
+        use crate::engine::{Action, Detail};
+
+        let card_id = "B113".to_owned();
+        Action {
+            space: Space::Lessons,
+            detail: match option {
+                Some(option) => Detail::PlayOccupationChoice { card_id, option },
+                None => Detail::PlayOccupation { card_id },
+            },
+        }
+    }
+
+    #[test]
+    fn b113_purchase_or_decline_always_registers_one_standard_field() {
+        use crate::card_field::CardFieldSpec;
+
+        for (choice, food, remaining, grain, vegetable) in [
+            (Some(0), 4, 3, 1, 0),
+            (Some(1), 4, 1, 0, 1),
+            (Some(2), 4, 4, 0, 0),
+            (None, 0, 0, 0, 0),
+        ] {
+            let mut game = b113_game(food);
+            game.apply(b113_action(choice)).unwrap();
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.get(Good::Food), remaining);
+            assert_eq!(player.supply.get(Good::Grain), grain);
+            assert_eq!(player.supply.get(Good::Vegetable), vegetable);
+            assert_eq!(player.card_fields.len(), 1);
+            assert_eq!(player.card_fields[0].spec, CardFieldSpec::standard("B113"));
+            assert!(game.public.players[1].card_fields.is_empty());
+        }
+    }
+
+    #[test]
+    fn b113_rejects_unaffordable_or_unknown_purchase() {
+        for (food, option) in [(0, 0), (2, 1), (4, 3)] {
+            let mut game = b113_game(food);
+            assert!(game.apply(b113_action(Some(option))).is_err());
+            assert!(game.public.players[0].card_fields.is_empty());
+            assert_eq!(game.public.players[0].supply.get(Good::Food), food);
+        }
+    }
+
+    #[test]
+    fn b113_lessons_fee_is_unavailable_for_purchase() {
+        let mut game = b113_game(3);
+        let result = game.play_occupation_with_fee(0, "B113", Some(1), 1, None, None);
+        assert!(result.is_err());
+        assert!(game.public.players[0].card_fields.is_empty());
+    }
+
     #[test]
     fn b122_stone_from_clay_spaces_clay_from_stone_spaces() {
         // B122: clay_pit/hollow -> stone; western/eastern_quarry -> clay
@@ -654,6 +748,9 @@ mod verified_band_b_tests {
                 played_on_space == Some(Space::MajorImprovement)
                     || played_on_space == Some(Space::MeetingPlace),
                 played_on_space,
+                &game.public.accumulations,
+                &mut game.public.card_stacks,
+                &mut game.public.card_uses_game,
             )
             .expect("B059 dispatch must succeed");
 
@@ -3802,5 +3899,677 @@ mod b002_scenario_tests {
             "the owner no longer holds the card to replay"
         );
         game.validate().expect("state stays valid");
+    }
+}
+
+/// B103 畑の取引人 (Field Merchant): on-play wood/reed gain and the owner-side
+/// decline compensation (Meeting Place -> 1 food, Major Improvement -> 1 vegetable).
+#[cfg(test)]
+mod b103_field_merchant_tests {
+    use super::super::super::*;
+    use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Player, Space};
+
+    fn b103_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    #[test]
+    fn b103_definition_is_occupation_with_on_play_wood_and_reed() {
+        let set = b103_set();
+        let card = set.definition("B103").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn b103_play_grants_one_wood_and_one_reed() {
+        let set = b103_set();
+        let mut p = Player::new(0, 0);
+        let mut hand = vec!["B103".to_owned()];
+        let r = play(&set, &mut hand, &mut p, "B103", CardKind::Occupation, 0, 0);
+        r.unwrap();
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.supply.reed, 1);
+        assert_eq!(p.played_cards, vec!["B103"]);
+    }
+
+    #[test]
+    fn b103_registration_is_idempotent_and_matches_field_merchant_rule() {
+        let mut p = Player::new(0, 0);
+        register_played_card_special_ops(&mut p, "B103");
+        register_played_card_special_ops(&mut p, "B103");
+        assert_eq!(
+            p.special_ops.decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
+    }
+
+    fn b103_game(with_rule: bool) -> Game {
+        // Card-enabled game: the cardless legacy mode accumulates 1 food on
+        // the Meeting Place at every round start, so a Meeting Place action
+        // pays that bonus even without the B103 rule and masks the decline
+        // compensation under test (CI diagnosis on #2691).
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        if with_rule {
+            // The engine decline grant is gated on the played-card fact, not
+            // the registered rule alone: `special_ops` is excluded from the
+            // LOG_VERSION=5 state hash, so a hash-visible supply gain must be
+            // derivable from `played_cards` to stay replay-identical (see
+            // `engine::work::b103_owner`). Mirror a played B103 the way a real
+            // play leaves the seat, then register the rule the play dispatcher
+            // registers.
+            game.public.players[0].played_cards.push("B103".to_owned());
+            register_played_card_special_ops(&mut game.public.players[0], "B103");
+        }
+        game
+    }
+
+    fn act(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    #[test]
+    fn b103_declined_meeting_place_grants_one_food() {
+        // Without the rule the card-enabled Meeting Place grants nothing, so
+        // compare the owner's game against a game without the rule instead of
+        // absolute values.
+        let mut with_rule = b103_game(true);
+        let mut without_rule = b103_game(false);
+        let food_before = with_rule.public.players[0].supply.food;
+        let base_before = without_rule.public.players[0].supply.food;
+        let r1 = with_rule.execute_work(0, &act(Space::MeetingPlace));
+        let r2 = without_rule.execute_work(0, &act(Space::MeetingPlace));
+        let food_rule = with_rule.public.players[0].supply.food - food_before;
+        let food_base = without_rule.public.players[0].supply.food - base_before;
+        r1.unwrap();
+        r2.unwrap();
+        assert_eq!(food_base, 0);
+        assert_eq!(food_rule, food_base + 1);
+        assert_eq!(with_rule.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_declined_major_improvement_grants_one_vegetable() {
+        let mut game = b103_game(true);
+        let veg_before = game.public.players[0].supply.vegetable;
+        let food_before = game.public.players[0].supply.food;
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        let veg_delta = game.public.players[0].supply.vegetable - veg_before;
+        let food_delta = game.public.players[0].supply.food - food_before;
+        r.unwrap();
+        assert_eq!(veg_delta, 1);
+        assert_eq!(food_delta, 0);
+    }
+
+    #[test]
+    fn b103_decline_requires_the_played_card() {
+        // Without a played B103 (no ownership, no registered rule) the
+        // Major Improvement action still demands a real improvement and the
+        // decline compensation never fires.
+        let mut game = b103_game(false);
+        let r = game.execute_work(0, &act(Space::MajorImprovement));
+        assert!(r.is_err());
+        assert_eq!(game.public.players[0].supply.vegetable, 0);
+    }
+
+    #[test]
+    fn b103_decline_grant_is_derivable_from_played_cards_alone() {
+        // Replay-safety regression (#2691/#2715 paired-eval draft replay): the
+        // grant must fire from the hash-visible played-card fact even when the
+        // registered rule was never seeded, because the engine re-derives the
+        // registration at the decline site.
+        let mut game = Game::with_cards(
+            Config {
+                seed: 7,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("card-enabled 2-player game");
+        game.public.players[0].played_cards.push("B103".to_owned());
+        let food_before = game.public.players[0].supply.food;
+        game.execute_work(0, &act(Space::MeetingPlace)).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before + 1);
+        assert_eq!(
+            game.public.players[0]
+                .special_ops
+                .decline_improvement_grants,
+            vec![DeclineImprovementGrantRule::field_merchant_b103()]
+        );
+    }
+}
+
+/// B092 靴下編み (Little Stick Knitter), Issue #2278: the registered
+/// definition and the contract of the rule it carries. The round-4, spare-room
+/// and full-house scenes follow the old PR #1147 test
+/// `b092_little_stick_knitter_grants_family_growth_from_round_5_on_sheep_market`.
+/// Live worker dispatch is split 2/2 of Issue #2197, so each scene uses the
+/// Sheep Market through the engine and then resolves the definition's own rule
+/// with `ActionTimingScenario`.
+#[cfg(test)]
+mod b092_little_stick_knitter_tests {
+    use super::super::super::*;
+    use crate::action_timing_ops::{
+        ActionSpaceCondition, ActionTimingEffect, ActionTimingOutcome, ActionTimingPhase,
+        ActionTimingRule, ActionTimingScenario, GrantedActionOutcome, GrantedTimingAction,
+    };
+    use crate::card_pool::Eligibility;
+    use crate::engine::{Action, AnimalPlan, Detail};
+    use crate::model::{Animal, Game, Player, Space};
+
+    fn b092_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    /// The rule carried by the definition: its only effect.
+    fn b092_rule() -> ActionTimingRule {
+        let set = b092_set();
+        let card = set.definition("B092").expect("B092 is defined");
+        let [CardEffect::Passive { rule }] = card.effects.as_slice() else {
+            panic!("B092 has one passive effect, got {:?}", card.effects);
+        };
+        let PassiveRule::ActionTiming(rule) = rule else {
+            panic!("B092 carries an action-timing rule, got {rule:?}");
+        };
+        rule.clone()
+    }
+
+    /// A valid two-player game at the start of `round`. Seat 0 moves first and
+    /// holds the definition's rule; both seats have two people in three rooms.
+    fn b092_scenario(round: u8) -> ActionTimingScenario {
+        let mut scenario = ActionTimingScenario::new(2, 401)
+            .with_extra_room(0, 1)
+            .with_extra_room(1, 1)
+            .with_timing_rule(0, b092_rule());
+        let game = scenario.game_mut();
+        game.public.start_player = 0;
+        while game.public.round < round {
+            game.start_round().expect("the next round opens");
+        }
+        scenario
+    }
+
+    /// The active player places a person on a space without further choices.
+    fn place(game: &mut Game, space: Space) {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("the placement resolves");
+    }
+
+    /// The active player uses the Sheep Market and releases every sheep.
+    fn use_sheep_market(game: &mut Game) {
+        let sheep = game.public.animal_accumulations[&Space::SheepMarket];
+        game.apply(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(AnimalPlan::discard_all(Animal::Sheep, sheep)),
+        })
+        .expect("the Sheep Market resolves");
+    }
+
+    /// Resolve what `player`'s own rules grant for that player's Sheep Market
+    /// use, declining anything optional. Empty when no rule triggers.
+    fn resolve_rules(
+        scenario: &mut ActionTimingScenario,
+        player: usize,
+    ) -> Vec<Result<GrantedActionOutcome, String>> {
+        let triggered = scenario
+            .trigger_space_timing(
+                player,
+                ActionTimingPhase::OnActionSpaceUse,
+                Space::SheepMarket,
+                false,
+                None,
+            )
+            .expect("matching a rule cannot fail");
+        triggered
+            .into_iter()
+            .map(|(card_id, outcome)| {
+                assert_eq!(card_id, "B092");
+                let ActionTimingOutcome::PendingGrantedAction(action) = outcome else {
+                    panic!("B092 grants an action, got {outcome:?}");
+                };
+                scenario.run_granted_action(player, action, None)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn b092_definition_carries_the_little_stick_knitter_rule() {
+        let set = b092_set();
+        let card = set.definition("B092").expect("B092 is defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.use_limit, None);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+
+        let expected = ActionTimingRule {
+            card_id: "B092".to_owned(),
+            phase: ActionTimingPhase::OnActionSpaceUse,
+            condition: ActionSpaceCondition::SheepMarketFromRound(5),
+            effect: ActionTimingEffect::GrantAction(GrantedTimingAction::FamilyGrowthIfRoom),
+            optional: false,
+        };
+        assert_eq!(b092_rule(), expected);
+    }
+
+    #[test]
+    fn b092_is_registered_but_not_dealt_until_its_rule_is_wired() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card = registry
+            .get_by_external("B092")
+            .expect("B092 is in the default registry");
+        for players in 2..=4 {
+            let eligible = card.review.eligibility_at(players);
+            assert_eq!(eligible, Some(Eligibility::Yes));
+            let dealt = card_set_for_game(players, true);
+            assert!(
+                dealt.definition("B092").is_none(),
+                "B092 would do nothing in a real {players}-player game yet"
+            );
+        }
+    }
+
+    #[test]
+    fn b092_play_changes_neither_family_nor_supply() {
+        let set = b092_set();
+        let mut player = Player::new(0, 2);
+        let supply = player.supply.clone();
+        let mut hand = vec!["B092".to_owned()];
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "B092",
+            CardKind::Occupation,
+            5,
+            0,
+        )
+        .expect("B092 has no cost and no prerequisite");
+        assert!(hand.is_empty());
+        assert_eq!(player.played_cards, vec!["B092"]);
+        assert_eq!(player.supply, supply);
+        assert_eq!((player.family, player.newborns), (2, 0));
+    }
+
+    #[test]
+    fn b092_sheep_market_grows_the_family_from_round_5() {
+        for round in [5, 14] {
+            let mut scenario = b092_scenario(round);
+            use_sheep_market(scenario.game_mut());
+            assert_eq!(
+                resolve_rules(&mut scenario, 0),
+                vec![Ok(GrantedActionOutcome::FamilyGrown { new_family: 3 })],
+                "round {round}"
+            );
+            let owner = scenario.player(0);
+            assert_eq!((owner.family, owner.newborns), (3, 1), "round {round}");
+        }
+    }
+
+    #[test]
+    fn b092_round_4_sheep_market_does_not_grow_the_family() {
+        let mut scenario = b092_scenario(4);
+        use_sheep_market(scenario.game_mut());
+        assert!(resolve_rules(&mut scenario, 0).is_empty());
+        let owner = scenario.player(0);
+        assert_eq!((owner.family, owner.newborns), (2, 0));
+    }
+
+    #[test]
+    fn b092_full_house_does_not_grow_and_play_goes_on() {
+        // Three people already fill the three rooms.
+        let mut scenario = b092_scenario(5).with_family(0, 3);
+        use_sheep_market(scenario.game_mut());
+        let before = scenario.game().state_hash();
+        assert_eq!(
+            resolve_rules(&mut scenario, 0),
+            vec![Err("no room available for family growth".to_owned())]
+        );
+        assert_eq!(scenario.game().state_hash(), before);
+        let owner = scenario.player(0);
+        assert_eq!((owner.family, owner.newborns), (3, 0));
+
+        // The refused growth leaves nothing to resolve: both seats still act.
+        place(scenario.game_mut(), Space::DayLaborer);
+        place(scenario.game_mut(), Space::Fishing);
+    }
+
+    #[test]
+    fn b092_other_players_sheep_market_use_does_not_trigger() {
+        let mut scenario = b092_scenario(5);
+        place(scenario.game_mut(), Space::DayLaborer);
+        assert_eq!(scenario.game().public.active_player, 1);
+        use_sheep_market(scenario.game_mut());
+        assert!(resolve_rules(&mut scenario, 1).is_empty());
+        for seat in 0..2 {
+            let player = scenario.player(seat);
+            assert_eq!((player.family, player.newborns), (2, 0), "seat {seat}");
+        }
+    }
+
+    #[test]
+    fn b092_newborn_is_not_placed_before_the_next_round() {
+        let mut scenario = b092_scenario(5);
+        use_sheep_market(scenario.game_mut());
+        assert_eq!(resolve_rules(&mut scenario, 0).len(), 1);
+        assert_eq!(scenario.player(0).newborns, 1);
+
+        // The other three adult placements close round 5: seats 1, 0 and 1.
+        for space in [Space::DayLaborer, Space::Fishing, Space::GrainSeeds] {
+            assert_eq!(scenario.game().public.round, 5);
+            place(scenario.game_mut(), space);
+        }
+        let public = &scenario.game().public;
+        assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
+        assert_eq!(public.work_quota, vec![3, 2]);
+    }
+}
+
+/// Tests for B136 執事 (House Steward) (Issue #2367): the on-play
+/// remaining-rounds wood table (1/3/6/9 rounds -> 1/2/3/4 wood) and the
+/// all-player end-scoring most-rooms 3-point bonus. The immediate-gain cases
+/// ride the production play dispatcher, which owns the remaining-rounds
+/// determination (`15 - current_round`, counting the play round — the merged
+/// A135 convention); the scoring cases ride the shared
+/// `all_player_end_game_bonuses` / `standings_with_cards` integration.
+#[cfg(test)]
+mod b136_house_steward_tests {
+    use super::super::super::*;
+    use crate::cards::CardState;
+    use std::collections::BTreeMap;
+
+    fn b136_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    /// Dispatches the B136 play at `round` (1..=14) through the production
+    /// play dispatcher (`card_events::dispatch_play`).
+    fn dispatch_b136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["B136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("B136".to_owned());
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_play(
+            set,
+            0,
+            "B136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("dispatch_play B136");
+        assert!(pending.is_none(), "B136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn b136_definition_matches_printed_table_and_most_rooms_bonus() {
+        let set = b136_set();
+        let card = set.definition("B136").expect("B136 is defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // 3+ players only (ledger eligible_2 = no; same guard as A135 家畜官).
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        // Printed table rows, in print order.
+        let rows: Vec<(u8, Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds,
+                    good,
+                    amount,
+                } => Some((*remaining_rounds, *good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (1, Good::Wood, 1),
+                (3, Good::Wood, 2),
+                (6, Good::Wood, 3),
+                (9, Good::Wood, 4),
+            ]
+        );
+        // End scoring: all players tied for the most rooms get 3 points.
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::MostRooms(3)
+            }
+        )));
+    }
+
+    /// Printed table: 1/3/6/9 not-yet-started rounds -> 1/2/3/4 wood,
+    /// granted immediately on play (remaining rounds = 15 - current round,
+    /// the merged A135 convention: round 6/9/12/14 -> 9/6/3/1 remaining).
+    #[test]
+    fn b136_remaining_rounds_table_gains_wood_immediately() {
+        let set = b136_set();
+        for (round, expected_wood) in [(6u8, 4u32), (9, 3), (12, 2), (14, 1)] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// Remaining-round counts outside the printed table grant nothing.
+    #[test]
+    fn b136_non_table_remaining_rounds_gain_nothing() {
+        let set = b136_set();
+        // Round 1 -> 14 remaining; round 10 -> 5 remaining. Neither is a row.
+        for round in [1u8, 10u8] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            for good in [
+                Good::Wood,
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// At end scoring every player tied for the most rooms scores the 3-point
+    /// bonus — holder or not — through the shared standings integration.
+    #[test]
+    fn b136_most_rooms_tie_scores_every_leader_in_standings() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0); // 2 rooms (starting hut)
+        owner.played_cards.push("B136".to_owned());
+        owner.farm[2].tile = Tile::Room; // 3 rooms
+        let tied_non_owner = {
+            let mut p = Player::new(1, 0);
+            p.farm[2].tile = Tile::Room; // 3 rooms
+            p
+        };
+        let lower = Player::new(2, 0); // 2 rooms
+        let players = vec![owner, tied_non_owner, lower];
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![3, 3, 0],
+            "both most-rooms leaders score even when only one owns B136"
+        );
+        let standings = crate::score::standings_with_cards(&players, &set);
+        for score in &standings.scores[..2] {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
+        }
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&0));
+    }
+
+    /// A sole most-rooms leader scores alone. Every player always keeps the
+    /// 2-room starting hut, so the family all-zero policy cannot trigger for
+    /// rooms in a real game.
+    #[test]
+    fn b136_most_rooms_sole_non_owner_leader_scores() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("B136".to_owned());
+        let mut leader = Player::new(1, 0);
+        leader.farm[2].tile = Tile::Room;
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[owner, leader]),
+            vec![0, 3]
+        );
+    }
+
+    /// The card joins the deal pools at 3/4 players (ledger eligibility) and
+    /// stays out of the two-player pool.
+    #[test]
+    fn b136_pools_at_three_plus_players_only() {
+        assert!(
+            crate::cards::card_set_for_game(2, true)
+                .definition("B136")
+                .is_none(),
+            "B136 must stay out of the two-player pool"
+        );
+        for seats in [3usize, 4] {
+            assert!(
+                crate::cards::card_set_for_game(seats, true)
+                    .definition("B136")
+                    .is_some(),
+                "B136 must be dealable at {seats} players"
+            );
+        }
+    }
+
+    #[test]
+    fn b136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("B136").expect("B136 has a CardId");
+        let card = registry.get(card_id).expect("B136 is retrievable");
+        assert_eq!(card.external_id, "B136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayGainIfRemainingRounds { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
+    }
+
+    /// Engine-level scenario: playing B136 at 3 players in round 6 (9 rounds
+    /// not yet started) grants 4 wood through the real Lessons play path.
+    #[test]
+    fn b136_game_play_at_round_6_grants_4_wood() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut hands = vec![vec!["B136".to_owned()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|c| c.id != "B136" && c.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("B136 test game");
+        // Round 6 leaves 15 - 6 = 9 rounds not yet started.
+        game.public.round = 6;
+        let wood_before = game.public.players[0].supply.wood;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B136".into(),
+            },
+        })
+        .expect("playing B136 at round 6 succeeds");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B136"));
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 4);
     }
 }

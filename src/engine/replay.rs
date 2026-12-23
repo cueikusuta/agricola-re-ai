@@ -120,12 +120,24 @@ impl Game {
             Some(serde_json::Value::Bool(true)) => true,
             Some(_) => return Err("invalid recorded automatic post-work mode".into()),
         };
-        let stamp = match (headless_b060, headless_post_work) {
-            (true, false) => PostWorkStamp::B060,
-            (false, true) if next.is_some_and(|event| event.kind == "pending_resolution") => {
+        let web_wares_salesman = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("web_wares_salesman"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded Web Wares Salesman mode".into()),
+        };
+        let stamp = match (headless_b060, headless_post_work, web_wares_salesman) {
+            (true, false, false) => PostWorkStamp::B060,
+            (false, true, false)
+                if next.is_some_and(|event| event.kind == "pending_resolution") =>
+            {
                 PostWorkStamp::Default
             }
-            (false, false) => PostWorkStamp::None,
+            (false, false, true) if paused => PostWorkStamp::WebWaresSalesman,
+            (false, false, false) => PostWorkStamp::None,
             _ => return Err("invalid recorded automatic post-work continuation".into()),
         };
         if paused {
@@ -290,15 +302,61 @@ impl Game {
                 if stamp == PostWorkStamp::B060 && action.space != Space::Fishing {
                     return Err("recorded B060 decision requires Fishing".into());
                 }
+                // For harvest turns that paused, use the recorded feeding/breeding plans
+                // to exactly replay the harvest phase (including final bonus exchanges).
+                // For non-harvest turns, SimpleHarvestDetails is sufficient.
+                let harvest_policy: &dyn HarvestDetailPolicy =
+                    if harvest_plans.is_some() || breeding_plans.is_some() {
+                        struct ReplayHarvestPolicy {
+                            feeding: Vec<FeedingPlan>,
+                            breeding: Vec<BreedingPlan>,
+                        }
+                        impl HarvestDetailPolicy for ReplayHarvestPolicy {
+                            fn plan_feeding(&self, obs: &Observation) -> FeedingPlan {
+                                self.feeding[obs.player_id].clone()
+                            }
+                            fn plan_breeding(&self, obs: &Observation) -> BreedingPlan {
+                                self.breeding[obs.player_id].clone()
+                            }
+                        }
+                        // Clone the plans for the policy, keeping the originals for the apply call.
+                        let feeding = harvest_plans
+                            .clone()
+                            .unwrap_or_else(|| vec![FeedingPlan::default(); self.config.players]);
+                        let breeding = breeding_plans.clone().unwrap_or_else(|| {
+                            (0..self.config.players)
+                                .map(|i| BreedingPlan::simple(&self.public.players[i]))
+                                .collect()
+                        });
+                        &ReplayHarvestPolicy { feeding, breeding }
+                    } else {
+                        &SimpleHarvestDetails
+                    };
                 let transition = self.apply_work_with_pause_options(
                     action,
                     harvest_plans.clone(),
                     breeding_plans.clone(),
-                    &SimpleHarvestDetails,
-                    WorkResolution::ReplayPaused {
-                        offer_trigger_order: stamp == PostWorkStamp::None,
+                    harvest_policy,
+                    if stamp == PostWorkStamp::WebWaresSalesman {
+                        WorkResolution::ReplayWebWaresSalesman
+                    } else {
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: stamp == PostWorkStamp::None,
+                        }
                     },
                 )?;
+                if stamp == PostWorkStamp::WebWaresSalesman
+                    && !matches!(
+                        &transition,
+                        Transition::Paused(pending)
+                            if pending.player == 0
+                                && pending.wares_salesman_options().is_some()
+                                && matches!(pending.continuation,
+                                    crate::pending::Continuation::PostWork { .. })
+                    )
+                {
+                    return Err("recorded Web Wares Salesman choice did not recur".into());
+                }
                 if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
@@ -316,6 +374,7 @@ impl Game {
                     }
                     let expected = pending
                         .headless_default_resolution()
+                        .or_else(|| self.wares_salesman_cpu_prefix_default(pending))
                         .filter(|_| !pending.is_b060_fishing_offer())
                         .ok_or("recorded post-work choice has no supported default")?;
                     let following =

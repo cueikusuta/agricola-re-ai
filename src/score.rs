@@ -57,35 +57,57 @@ fn craft_allocation(p: &Player, reserve: u32) -> CraftAllocation {
 /// Reserve 0, 1, 2 or 3 of each building material, then buy the highest
 /// legal tier at each owned craft building. Spending more within a reserve
 /// never lowers craft points or increases E124's penalty, so no lower tier
-/// can improve the result unless it reaches a higher A136 reserve.
+/// can improve the result unless it reaches a higher A136 reserve — or, with
+/// C133 兵士 in play, a higher soldier stone+wood pair count on the shared
+/// scoring pool.
 fn a136_craft_allocation(
     p: &Player,
     cards: &crate::cards::CardSet,
     reeve_rules: i64,
 ) -> CraftAllocation {
-    let wood_stone_penalties = p
+    let mut wood_stone_penalties = 0i64;
+    let mut soldier_rules = 0i64;
+    for effect in p
         .played_cards
         .iter()
         .filter_map(|id| cards.definition(id))
         .flat_map(|card| &card.effects)
-        .filter(|effect| {
-            matches!(
-                effect,
-                crate::cards::CardEffect::EndGameBonus {
-                    rule: crate::cards::ScoreBonusRule::WoodStoneSupplyPenalty
+    {
+        if let crate::cards::CardEffect::EndGameBonus { rule } = effect {
+            match rule {
+                crate::cards::ScoreBonusRule::WoodStoneSupplyPenalty => {
+                    wood_stone_penalties += 1;
                 }
-            )
-        })
-        .count() as i64;
+                crate::cards::ScoreBonusRule::StoneWoodPairExclusive => {
+                    soldier_rules += 1;
+                }
+                _ => {}
+            }
+        }
+    }
     (0..=3)
         .map(|reserve| craft_allocation(p, reserve))
         .max_by_key(|allocation| {
-            let reeve = crate::cards::building_resources_threshold_bonus(&allocation.remaining);
+            // C133 兵士 spends its automatic stone+wood pairs from the shared
+            // scoring pool before A136 reads the thresholds, so the reeve term
+            // is evaluated on the pool the exclusivity rule leaves to other
+            // scoring sources and the soldier's own bonus joins the objective.
+            let post_pair_pool = crate::cards::supply_after_soldier_pairs(
+                &allocation.remaining,
+                soldier_rules as usize,
+            );
+            let reeve = crate::cards::building_resources_threshold_bonus(&post_pair_pool);
+            let soldier_pairs = i64::from(crate::scoring_and_pair_ops::available_stone_wood_pairs(
+                &allocation.remaining,
+            )) * soldier_rules;
             let penalty = i64::from(crate::cards::wood_stone_supply_penalty(
                 &allocation.remaining,
             )) * wood_stone_penalties;
             (
-                i64::from(allocation.points) + i64::from(reeve) * reeve_rules + penalty,
+                i64::from(allocation.points)
+                    + i64::from(reeve) * reeve_rules
+                    + soldier_pairs
+                    + penalty,
                 allocation.remaining.building_total(),
                 allocation.points,
             )
@@ -135,8 +157,16 @@ pub fn score(p: &Player) -> Score {
         "cattle".into(),
         at_least(p.animal_count(Animal::Cattle), &[1, 2, 4, 6]),
     );
-    let unused = crate::cards::unused_scoring_spaces(p) as i32;
-    c.insert("unused".into(), -unused);
+    let unused = crate::cards::unused_scoring_spaces(p);
+    // D132 隠れ農夫 (Hide Farmer): each unused space whose -1 penalty the
+    // owner paid 1 food to negate stops counting (「それらのスペースは
+    // マイナス点にならない」). The exemption count is committed once before
+    // the score is finalized and only ever reduces this category — never a
+    // positive value — so C135 村長's zero-negative-points test reads the
+    // same exempted state. The cap guards a stale record against a farm that
+    // changed after the payment.
+    let exempted = p.unused_space_food_exemptions.min(unused as u32) as usize;
+    c.insert("unused".into(), -((unused - exempted) as i32));
     c.insert(
         "fenced_stables".into(),
         p.farm
@@ -272,18 +302,12 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
     let scoring_players = adjusted_players.as_deref().unwrap_or(players);
 
     // Cross-player rules that belong in `card_bonus` are computed before the
-    // per-player scores: C136 compares the best single-pasture capacity and
-    // E136's AllPlayerEndGameBonus compares every seat. Single-farm projection
-    // cannot decide either rule, so their all-player maxima are folded in here.
-    let mut cross_player_bonuses =
-        crate::cards::highest_capacity_cross_player_bonuses(&cards.definitions, scoring_players);
-    // E136's "most pastures" (and every CardEffect::AllPlayerEndGameBonus rule)
-    // compares ALL players, so the shared bonuses are computed up front and
-    // folded into the same cross-player `card_bonus` total.
-    let shared_bonuses = crate::cards::all_player_end_game_bonuses(cards, scoring_players);
-    for (slot, shared) in cross_player_bonuses.iter_mut().zip(shared_bonuses) {
-        *slot += shared;
-    }
+    // per-player scores: every CardEffect::AllPlayerEndGameBonus rule (C136's
+    // highest single-pasture capacity, E136's "most pastures", D135's "most
+    // field vegetables", ...) compares ALL seats, which the single-farm
+    // projection cannot decide. The shared bonuses are folded into the same
+    // cross-player `card_bonus` total.
+    let cross_player_bonuses = crate::cards::all_player_end_game_bonuses(cards, scoring_players);
 
     // First compute base scores for all players
     let mut scores = scoring_players

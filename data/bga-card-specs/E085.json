@@ -130,7 +130,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "When converting boar/cattle to food, may place 1 food on this card; when food on card equals room count, card becomes a room for 1 person; stays in played area."
   }
 }
