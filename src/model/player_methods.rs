@@ -970,7 +970,12 @@ impl Player {
         }
         match self.b072_field(p) {
             Some(field) => field.empty_slots() > 0,
-            None => p.quantity <= self.pasture_capacity(p).saturating_sub(p.cells.len() as u32),
+            None => {
+                p.quantity
+                    <= self
+                        .pasture_capacity(p)
+                        .saturating_sub(p.cells.len() as u32)
+            }
         }
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,
