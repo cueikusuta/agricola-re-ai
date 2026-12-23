@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 575,
-    "default_registry_cards": 564,
-    "code_definitions": 577,
+    "code_cards": 578,
+    "default_registry_cards": 567,
+    "code_definitions": 580,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 544,
+    "cards_with_findings": 547,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 531,
+    "cards_with_informational_findings_only": 534,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 208,
+      "effect-hook-differs-from-spec": 209,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
-      "effect-wired-outside-definition": 4,
+      "effect-wired-outside-definition": 5,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 523,
+      "preliminary-says-unimplemented": 526,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -190,6 +190,7 @@
       "B020",
       "B025",
       "B026",
+      "B029",
       "B030",
       "B031",
       "B032",
@@ -226,6 +227,7 @@
       "B073",
       "B075",
       "B080",
+      "B081",
       "B082",
       "B086",
       "B089",
@@ -392,6 +394,7 @@
       "D027",
       "D029",
       "D030",
+      "D031",
       "D032",
       "D033",
       "D034",
@@ -10565,6 +10568,68 @@
       }
     },
     {
+      "card_id": "B029",
+      "name_ja": "料理教室",
+      "name_en": "Cookery Lesson",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "on_use_lesson_and_major_improvement"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b029"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b029.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B030",
       "name_ja": "棒杭柵",
       "name_en": "Wood Palisades",
@@ -10925,7 +10990,7 @@
       ],
       "implemented": true,
       "files": [
-        "src/cards/per_card/B035.rs"
+        "src/cards/per_card/b035.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -13216,6 +13281,70 @@
       "implemented": true,
       "files": [
         "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B081",
+      "name_ja": "手引き車",
+      "name_en": "Handcart",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "work_phase_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b081"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b081.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -23629,6 +23758,76 @@
       }
     },
     {
+      "card_id": "D031",
+      "name_ja": "貯蔵部屋",
+      "name_en": "Storeroom",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "stone",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "stone",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "end_scoring"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D032",
       "name_ja": "木のくまで",
       "name_en": "Wood Rake",
@@ -33912,10 +34111,12 @@
       "per_card_b018",
       "per_card_b025",
       "per_card_b026",
+      "per_card_b029",
       "per_card_b032",
       "per_card_b035",
       "per_card_b044",
       "per_card_b046",
+      "per_card_b081",
       "per_card_c010",
       "per_card_c069",
       "per_card_d009",

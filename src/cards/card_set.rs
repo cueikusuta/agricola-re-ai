@@ -667,6 +667,10 @@ impl CardSet {
                         }
                         CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                            take_amount,
+                            ..
+                        } => *take_amount,
                         // E099: bonus points are not a supply resource; the
                         // printed 1 point still bounds the value used here.
                         CardEffect::AfterHarvestGainPointsIfHouse { points, .. } => *points,
