@@ -41,21 +41,15 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(1),
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 4,
                 },
-                CardEffect::AfterWorkerGainFromCard {
-                    space: Space::GrainUtilization,
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::CardEmptyTrigger {
-                    good: Good::Food,
-                    // "家族を増やす。住む場所がなくてもよい": one family member
-                    // without the usual room requirement.
-                    effect: Box::new(CardEffect::GrowFamilyNoRoom),
-                },
+                // Positive stock receipts drive the transfer and empty trigger
+                // through card_events::react_to_stock_receipt, not a space-use proxy.
             ],
         },
         // B048 森の石 (Forest Stone): place 2 food on card; each use of wood
