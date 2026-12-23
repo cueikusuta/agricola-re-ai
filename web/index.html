@@ -1092,6 +1092,14 @@ if(decision.type==="a019_plow"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
    $("actions").append(b);
   }
+ }else if(decision.type==="ale_benches"){
+  $("notice").textContent="ビールベンチ：小麦1で勝利点1を得ます。他のプレイヤー全員が食料1を得ます。";
+  for(const accept of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=accept?"小麦1を払う":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,ale_benches:accept});
+   $("actions").append(b);
+  }
  }else if(decision.type==="night_school"){
   $("notice").textContent="夜学生：食料1で職業を1枚出すか、辞退してください。";
   for(const [occupation,choice] of decision.options.entries()){

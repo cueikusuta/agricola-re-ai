@@ -410,6 +410,7 @@ pub(super) fn resolve_effect(
         | CardEffect::FreePlayRoundOneLaborStart
         | CardEffect::PostPlayPassLeft
         | CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. }
+        | CardEffect::ReturningHomeAleBenches
         | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
@@ -2506,7 +2507,8 @@ fn resolve_misc_effects(
             gain,
             amount,
         } => handle_after_work_phase_gain_if_resource_greater_than(ctx, good, than, gain, *amount)?,
-        CardEffect::ReturningHomeGainIf { .. }
+        CardEffect::ReturningHomeAleBenches
+        | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         // A035 水泳教室: the per-newborn bonus is applied by the
         // returning-home phase machinery itself (returning_home.rs), so the

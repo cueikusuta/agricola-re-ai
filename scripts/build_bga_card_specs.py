@@ -500,7 +500,7 @@ CARDS = {
     "A029": {
         "post": "played_area",
         "effects": [
-            effect("round_end",
+            effect("returning_home_phase",
                    [spend("grain", 1), points(1), gain("food", 1, target="all_other_players")],
                    optional=True, freq="once_per_round", dur="permanent",
                    decision="owner"),

@@ -616,6 +616,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::MoveAllCardCounterToSupply { .. }
                 | crate::cards::CardEffect::ExchangeCardCounterForBoarOnCard { .. }
                 | crate::cards::CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
+                | crate::cards::CardEffect::ReturningHomeAleBenches
                 | crate::cards::CardEffect::ReturningHomeGainIf { .. }
                 | crate::cards::CardEffect::ReturningHomeCopyEffect { .. }
                 | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
@@ -1257,6 +1258,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty {
                             ..
                         }
+                        | crate::cards::CardEffect::ReturningHomeAleBenches
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }

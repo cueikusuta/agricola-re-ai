@@ -107,6 +107,7 @@ VARIANT_FAMILIES = (
     ("StartRound", "round_start"),
     ("NonHarvestRoundEndFoodDebt", "round_end"),
     ("RoundEndGainFromVegetables", "round_end"),
+    ("ReturningHomeAleBenches", "round_end"),
     ("ReturningHomeGainIf", "round_end"),
     ("ReturningHomePlayOccupationIfLessonsEmpty", "round_end"),
     ("AfterOwnFamilyGrowthGain", "after_family_growth"),

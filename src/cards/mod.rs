@@ -1262,6 +1262,8 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// A029: optional grain-for-point exchange during returning home.
+    ReturningHomeAleBenches,
     /// Mandatory gain during the pre-harvest returning-home stages.
     ReturningHomeGainIf {
         condition: crate::returning_home::ReturningHomeGainCondition,
