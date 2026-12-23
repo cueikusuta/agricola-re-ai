@@ -39,7 +39,14 @@
         "amount": 2
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -84,7 +91,7 @@
         }
       ],
       "optional": true,
-      "frequency": "once_per_game",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
@@ -104,6 +111,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "implemented",
-    "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card."
+    "notes": "Requires 1 occupation (Lookout Revised Edition Appendix p. 3). After Farmland, optionally plow one extra field; each successful placement spends one of the two field tiles on the card."
   }
 }
