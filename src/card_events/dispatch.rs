@@ -3877,8 +3877,12 @@ pub fn dispatch_before_work_step(
             };
             // Card-only placement keeps a placeholder board space in Action;
             // it is not actual use of Grain Utilization, Farmland or Cultivation.
+            let effective_detail = match &action.detail {
+                crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+                detail => detail,
+            };
             let board_space = !matches!(
-                &action.detail,
+                effective_detail,
                 crate::engine::Detail::UseCardActionSpace { .. }
             );
             let thresher = board_space
