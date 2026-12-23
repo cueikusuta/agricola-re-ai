@@ -2954,10 +2954,7 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
             crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
             action => action,
         };
-        matches!(
-            action,
-            crate::engine::Detail::AgrarianFences { .. }
-        )
+        matches!(action, crate::engine::Detail::AgrarianFences { .. })
     });
     if already_fenced || grain_utilization_performed_both_actions(detail) {
         return Ok(EffectResult::Resolved);
