@@ -1336,22 +1336,61 @@ impl Game {
 
     /// Execute the post-harvest `RoundEnd` stage. Idempotent per round.
     ///
-    /// Returns `Err` if the stage pauses for a player decision; see
-    /// [`Self::run_pre_harvest_returning_home_stages`] for why.
-    pub fn run_post_harvest_round_end_stage(&mut self) -> Result<()> {
+    /// Card-declared optional payments (A029 ビールベンチ,
+    /// `CardEffect::ReturningHomeOptionalPayment`) schedule here through
+    /// `returning_home::scheduled_round_end_effects` and pause with the
+    /// owner's Accept/Decline decision (stored on `Game::pending` with a
+    /// `Continuation::ReturningHome` at the `RoundEnd` stage). The returned
+    /// `Transition::Paused` tells the round-flow callers
+    /// (`next_worker_or_round`, `finish_harvest_resume`) to stop before the
+    /// round-end dispatch; the resolution resumes the remaining queue and the
+    /// round tail via [`Self::finish_round_end_after_pause`]. The one-shot
+    /// headless path resolves the pause with the stored decline default, so
+    /// `apply` never surfaces it.
+    pub fn run_post_harvest_round_end_stage(&mut self) -> Result<Transition> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         if !self
             .public
             .returning_home
             .is_stage_completed(ReturningHomeStage::RoundEnd)
         {
+            let effects = crate::returning_home::scheduled_round_end_effects(self);
             let transition =
-                execute_returning_home_queue(self, ReturningHomeStage::RoundEnd, Vec::new())?;
-            if let Transition::Paused(_) = transition {
-                return Err(
-                    "round-end stage paused for a decision; paused returning-home decisions are not yet wired into this path".to_string(),
-                );
+                execute_returning_home_queue(self, ReturningHomeStage::RoundEnd, effects)?;
+            if let Transition::Paused(pending) = transition {
+                return Ok(Transition::Paused(pending));
             }
+        }
+        Ok(Transition::Completed)
+    }
+
+    /// The tail of `next_worker_or_round` after the `RoundEnd` stage completed:
+    /// round-end card dispatch, the A165 猪飼い extra breeds, and the round
+    /// advance. Shared with the returning-home pause resume
+    /// (`Continuation::ReturningHome` at `ReturningHomeStage::RoundEnd`), so a
+    /// paused optional payment (A029) and the uninterrupted round flow take
+    /// exactly the same boundary.
+    pub(crate) fn finish_round_end_after_pause(&mut self) -> Result<()> {
+        // C084 ライ麦飼料 family (A084/C084/D167): the round has fully
+        // resolved (workers placed, harvest done). The dispatch fires in
+        // every round; each card's own condition (non-harvest rounds only)
+        // gates whether anything happens.
+        if self.card_set.enabled() {
+            self.dispatch_round_end()?;
+        }
+        // A165 猪飼い (Pig Breeder): the round-12-end species-specific extra
+        // breed resolves on this same boundary, after the ordinary round-end
+        // dispatch and while the round counter still holds 12. An open pending
+        // decision means the boundary has not finished resolving; the resumed
+        // pass reruns it, and the rule's once-per-game flag keeps the breed to
+        // exactly one offspring.
+        if self.card_set.enabled() && self.pending.is_none() {
+            self.resolve_round_end_extra_breeds_for_owners()?;
+        }
+        if self.public.round == 14 {
+            self.public.finished = true;
+        } else {
+            self.start_round()?;
         }
         Ok(())
     }
