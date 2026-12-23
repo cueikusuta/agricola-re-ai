@@ -15,12 +15,14 @@ pub(crate) use construction::{
 };
 mod fencing;
 use fencing::*;
-pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_pastures_with_plan_on_space,
-    build_specified_pasture, can_fence, fence_edges, free_single_cell_pasture_candidates,
-};
 pub use fencing::{
-    general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
+    boundary, find_free_fence_site_for_e149, general_split_candidate, single_cell_pasture,
+    split_candidate, split_occupied_candidate,
+};
+pub(crate) use fencing::{
+    build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
+    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
+    can_fence, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;

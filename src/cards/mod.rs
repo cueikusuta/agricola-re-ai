@@ -2022,6 +2022,16 @@ pub enum CardEffect {
         food_cost: u32,
         receive_goods: Vec<(Good, u32)>,
     },
+    /// E149 真夜中の柵作り: at the start of the final harvest (round 14 only),
+    /// the owner may take up to `max_per_other_player` unbuilt fence materials
+    /// from each other player and immediately build them on their own farmyard
+    /// at no wood cost. The owner's farmyard may exceed the normal 15-fence
+    /// limit (`allow_over_15_fences`). Optional, once per game.
+    /// Spec: data/bga-card-specs/E149.json.
+    HarvestStartTakeUnbuiltFencesAndBuild {
+        max_per_other_player: u32,
+        allow_over_15_fences: bool,
+    },
     /// A167 種畜買い付け人 (Breeder Buyer): after a worker turn in which the
     /// owner builds at least `min_rooms` (1) room and at least `min_stables` (1)
     /// stable, gain 1 Sheep / Boar / Cattle according to their current house
@@ -4315,6 +4325,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // `accumulations` and `space_extra_goods`), so the legacy on-play
             // projection intentionally does nothing here.
             CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
+            // E149 真夜中の柵作り: the harvest-start fence taking is wired in
+            // the engine's harvest pipeline (src/harvest.rs); playing the card
+            // only moves it to the played area, so the on-play projection
+            // intentionally applies nothing here.
+            CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {}
             // A029 ビールベンチ: the optional returning-home payment is
             // scheduled and executed by the RoundEnd returning-home machinery
             // (`returning_home::scheduled_round_end_effects`), so the on-play
