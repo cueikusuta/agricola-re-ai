@@ -1141,6 +1141,7 @@ mod tests {
             .open_window(actor, "B024", ActionWindowKind::Anytime, true);
         assert_ne!(post.state_hash(), game.state_hash());
         assert_ne!(post.integrity_hash(), game.integrity_hash());
+        assert_eq!(post.search_clone().state_hash(), post.state_hash());
         let mut tampered = post.clone();
         tampered.turn_flow.open_windows[0].consumed = true;
         assert_ne!(tampered.state_hash(), post.state_hash());
