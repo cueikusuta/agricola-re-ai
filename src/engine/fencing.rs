@@ -943,4 +943,32 @@ mod b072_pasture_boundary_tests {
         );
         assert_eq!(&rebuilt, owner);
     }
+
+    #[test]
+    fn b072_same_shape_rebuild_keeps_the_normal_modified_capacity() {
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 4;
+        build_pastures(&mut player, &[vec![6]], None).unwrap();
+        player.played_cards.push("B072".into());
+        player.lawn_fertilizer_size_one = true;
+        player.supply.grain = 1;
+        sow(
+            &mut player,
+            &[Plant {
+                cell: 6,
+                crop: Crop::Grain,
+                extra: false,
+            }],
+        )
+        .unwrap();
+        player.pastures[0].animal = Some(Animal::Sheep);
+        player.pastures[0].quantity = 2;
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+
+        crate::pass_left_special_ops::apply_c001_overhaul_with_regions(&mut player, 0, &[vec![6]])
+            .unwrap();
+        assert_eq!(player.pasture_capacity(&player.pastures[0]), 2);
+        assert_eq!(player.pastures[0].quantity, 2);
+        assert!(player.b072_field(&player.pastures[0]).unwrap().slots[0].is_some());
+    }
 }

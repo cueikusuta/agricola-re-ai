@@ -528,18 +528,17 @@ pub fn apply_c001_overhaul_with_regions(
         .pastures
         .iter()
         .map(|pasture| {
+            if working.b072_field(pasture).is_some() {
+                // Apply the same capacity and modifiers as normal play.
+                // Preserve the pre-existing capacity calculation elsewhere.
+                return working.pasture_capacity(pasture);
+            }
             let stables = pasture
                 .cells
                 .iter()
                 .filter(|&&cell| working.farm[cell].stable)
                 .count();
-            let area = pasture.cells.len() as u32;
-            let b072_reduction = if working.b072_field(pasture).is_some() {
-                area
-            } else {
-                0
-            };
-            (area * 2 * (1u32 << stables)).saturating_sub(b072_reduction)
+            (pasture.cells.len() as u32) * 2 * (1u32 << stables)
         })
         .collect();
 
