@@ -681,6 +681,109 @@ mod tests {
     use super::*;
     use crate::model::Good;
 
+    /// Issue #2586: the cross-player `after_renovation` trigger vocabulary —
+    /// kind, actor scopes, target condition, and default snapshot timing.
+    #[test]
+    fn after_renovation_spec_matches_kind_scope_and_target() {
+        let mut spec = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+        // Default scope is OwnerOnly: only the renovator's own card fires.
+        assert_eq!(spec.actor_scope, ActorScope::OwnerOnly);
+        // Default snapshot timing for AfterRenovation is AfterEvent.
+        assert_eq!(
+            spec.effective_snapshot_timing(),
+            TriggerSnapshotTiming::AfterEvent
+        );
+
+        let wood_to_stone = PhaseEvent::AfterRenovation {
+            from: House::Wood,
+            to: House::Stone,
+        };
+        let clay_to_stone = PhaseEvent::AfterRenovation {
+            from: House::Clay,
+            to: House::Stone,
+        };
+        let wood_to_clay = PhaseEvent::AfterRenovation {
+            from: House::Wood,
+            to: House::Clay,
+        };
+
+        // OwnerOnly: the owner's own renovation fires, others' do not.
+        assert!(spec.matches_event(0, 0, &wood_to_stone));
+        assert!(!spec.matches_event(0, 1, &wood_to_stone));
+
+        // OtherPlayerOnly (cross-player `after_renovation`, e.g. C149/C153):
+        // only another player's renovation fires.
+        spec.actor_scope = ActorScope::OtherPlayerOnly;
+        assert!(spec.matches_event(0, 1, &wood_to_stone));
+        assert!(!spec.matches_event(0, 0, &wood_to_stone));
+
+        // AnyPlayer covers both.
+        spec.actor_scope = ActorScope::AnyPlayer;
+        assert!(spec.matches_event(0, 0, &wood_to_stone));
+        assert!(spec.matches_event(0, 1, &wood_to_stone));
+
+        // renovation_target condition filters on the `to` house (D014-style).
+        spec.condition.renovation_target = Some(House::Stone);
+        assert!(spec.matches_event(0, 1, &wood_to_stone));
+        assert!(spec.matches_event(0, 1, &clay_to_stone));
+        assert!(!spec.matches_event(0, 1, &wood_to_clay));
+
+        // A different trigger kind never matches an AfterRenovation event.
+        let before = PhaseEvent::BeforeRenovation {
+            from: House::Wood,
+            to: House::Stone,
+        };
+        assert!(!spec.matches_event(0, 1, &before));
+    }
+
+    /// Issue #2586: frequency caps track AfterRenovation firings through the
+    /// ledger, and `collect_matching_triggers` orders eligible owners
+    /// clockwise from the acting player.
+    #[test]
+    fn after_renovation_ledger_and_clockwise_collection() {
+        let owner_a = 0usize;
+        let owner_b = 2usize;
+        // Cross-player reactions (the C149/C153 shape): OtherPlayerOnly
+        // scope, so the owners fire when the ACTOR (seat 1) renovates.
+        let mut spec_c149 = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+        spec_c149.actor_scope = ActorScope::OtherPlayerOnly;
+        let mut spec_c153 = PhaseTriggerSpec::new(V01TriggerKind::AfterRenovation);
+        spec_c153.actor_scope = ActorScope::OtherPlayerOnly;
+        let candidates = vec![
+            RegisteredPhaseTrigger {
+                key: TriggerUseKey::new(owner_a, "C149", 0),
+                play_order: 0,
+                spec: spec_c149,
+            },
+            RegisteredPhaseTrigger {
+                key: TriggerUseKey::new(owner_b, "C153", 0),
+                play_order: 1,
+                spec: spec_c153,
+            },
+        ];
+        let event = PhaseEvent::AfterRenovation {
+            from: House::Clay,
+            to: House::Stone,
+        };
+        let ledger = TriggerUseLedger::default();
+
+        // Actor 1 renovates: owners fire in clockwise seat order 2 -> 0
+        // (3-player table, actor 1).
+        let matched = collect_matching_triggers(3, 1, &event, &candidates, &ledger);
+        assert_eq!(matched.len(), 2);
+        assert_eq!(matched[0].key.owner, 2);
+        assert_eq!(matched[1].key.owner, 0);
+
+        // A OncePerWorkPhase cap blocks the second firing of the same key.
+        let mut capped = candidates.clone();
+        capped[0].spec.frequency = TriggerFrequency::OncePerWorkPhase;
+        let mut ledger = TriggerUseLedger::default();
+        assert!(ledger.record_fire(capped[0].key.clone(), TriggerFrequency::OncePerWorkPhase));
+        let matched = collect_matching_triggers(3, 1, &event, &capped, &ledger);
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].key.owner, 2, "capped owner A no longer matches");
+    }
+
     #[test]
     fn after_improvement_event_includes_paid_cost() {
         let mut paid_cost = BTreeMap::new();
