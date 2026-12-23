@@ -3646,19 +3646,29 @@ CARDS = {
     "A003": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("pick_random_from_hand", pool="occupation",
-                                       sample_size=3, then="play_free")],
-                   freq="once_per_play", dur="instant",
-                   decision="random",
-                   notes="random selection; the drawn occupation is played without paying its cost"),
+            effect("on_play",
+                   [special("owner_choose_subset_then_draw_one", pool="occupation",
+                            choose_count=3, when_fewer="use_all", draw_count=1,
+                            then="may_play_without_occupation_fee")],
+                   freq="once_per_play", dur="instant", decision="owner",
+                   notes="Choose three held occupations and randomly draw one of them. You may play "
+                         "the drawn occupation immediately without the occupation fee. Pass only "
+                         "Paper Knife left. When fewer than three are held, the existing game "
+                         "fallback considers all held occupations."),
         ],
-        "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
+        "notes": "The owner chooses the candidates and whether to play the drawn occupation. Only "
+                 "Paper Knife passes left; printed non-tuition costs still apply.",
         "tests": [
-            case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
-                 {"occupations_sampled": 3, "occupation_played": 1,
-                  "occupation_cost_paid": 0}),
+            case("A003-normal", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "play"},
+                 {"occupations_chosen_by_owner": 3, "randomly_drawn_from_chosen": 1,
+                  "occupation_played": 1, "occupation_fee_paid": 0, "passed_left": ["A003"]}),
             case("A003-few-cards", {"hand_occupations": 2}, {"play": "A003"},
-                 {"occupations_sampled": 2}),
+                 {"occupations_considered": 2, "randomly_drawn_from_chosen": 1}),
+            case("A003-decline", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "decline"},
+                 {"occupation_played": 0, "drawn_occupation_kept_in_hand": True,
+                  "passed_left": ["A003"]}),
         ],
             },
             "C003": {

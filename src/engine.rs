@@ -409,11 +409,12 @@ impl PostWorkStamp {
     fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
-        } else if pending
-            .context
-            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
-            == Some(&serde_json::Value::Bool(true))
-            && pending.headless_default_resolution().is_some()
+        } else if crate::paper_knife::web_offer(pending).is_some()
+            || (pending
+                .context
+                .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+                == Some(&serde_json::Value::Bool(true))
+                && pending.headless_default_resolution().is_some())
         {
             Self::Default
         } else {
@@ -2641,6 +2642,8 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
+                    || (pending.player == 0
+                        && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
@@ -3352,7 +3355,10 @@ impl Game {
             } else {
                 None
             };
-            let Some(resolution) = choice.or_else(|| pending.kind.default_resolution()) else {
+            let Some(resolution) = choice.or_else(|| {
+                crate::paper_knife::cpu_child_default(pending)
+                    .or_else(|| pending.kind.default_resolution())
+            }) else {
                 return Err("preview cannot handle paused decision".into());
             };
             let hash = next.state_hash();

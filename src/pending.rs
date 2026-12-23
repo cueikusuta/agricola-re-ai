@@ -944,6 +944,23 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if let Some(payload) = crate::paper_knife::default_answer(self) {
+            return Some(PendingResolution::Custom { payload });
+        }
+        if self.context["paper_knife_gain"] == true {
+            if let PendingKind::ChooseGain {
+                source_card,
+                options,
+            } = &self.kind
+            {
+                if source_card == "E122" {
+                    return options
+                        .first()
+                        .cloned()
+                        .map(|chosen| PendingResolution::ChooseGain { chosen });
+                }
+            }
+        }
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
         }
