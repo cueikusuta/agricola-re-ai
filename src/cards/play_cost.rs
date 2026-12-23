@@ -618,6 +618,14 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    if !crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        supply.food,
+        context.round(),
+    ) {
+        return Err(crate::on_play_immediate_batch_ops::C127_NOT_EXECUTABLE.into());
+    }
     Ok(supply)
 }
 

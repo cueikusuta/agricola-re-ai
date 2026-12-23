@@ -6,13 +6,18 @@
 //! (`14 - round`) and grows the family without needing a spare room.
 //!
 //! The numbers are read from the contract file, so the file and the engine
-//! cannot drift apart. Only the affordable contract cases are covered here.
+//! cannot drift apart.
+//!
+//! The remaining tests cover the rest of the printed rule: the payment and the
+//! growth are both mandatory, so the card is unplayable when either cannot
+//! happen, and the growth is a Family Growth action that D160 助産師 reacts to.
 
-use crate::cards::{card_set_for_game, CardKind};
+use crate::cards::{card_set_for_game, verified_band_d_cards, CardKind};
 use crate::engine::{Action, Detail};
 use crate::model::{Config, Game, Space};
 
 const CARD: &str = "C127";
+const MIDWIFE: &str = "D160";
 const PLAYERS: usize = 3;
 
 fn contract_case(id: &str) -> serde_json::Value {
@@ -36,24 +41,32 @@ fn number(value: &serde_json::Value) -> u32 {
     u32::try_from(number).expect("contract number fits u32")
 }
 
-/// A three-player game in `round` whose first seat holds C127.
-fn game_in_round(round: u32) -> Game {
-    let set = card_set_for_game(PLAYERS, true);
-    assert!(set.definition(CARD).is_some(), "3-player set has C127");
-    let mut hands = vec![Vec::new(); PLAYERS];
+/// A game in `round` whose first seat holds C127.
+fn game_in_round(players: usize, round: u32) -> Game {
+    let mut set = card_set_for_game(players, true);
+    assert!(set.definition(CARD).is_some(), "the set has C127");
+    // D160 is not dealt in new games yet; add its real definition for tests.
+    if set.definition(MIDWIFE).is_none() {
+        let midwife = verified_band_d_cards()
+            .into_iter()
+            .find(|card| card.id == MIDWIFE)
+            .expect("D160 is defined");
+        set.definitions.push(midwife);
+    }
+    let mut hands = vec![Vec::new(); players];
     hands[0].push(CARD.to_owned());
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut filler = set
             .definitions
             .iter()
-            .filter(|card| card.kind == kind && card.id != CARD);
+            .filter(|card| card.kind == kind && card.id != CARD && card.id != MIDWIFE);
         for (seat, hand) in hands.iter_mut().enumerate() {
             let held = usize::from(seat == 0 && kind == CardKind::Occupation);
             hand.extend(filler.by_ref().take(7 - held).map(|card| card.id.clone()));
         }
     }
     let config = Config {
-        players: PLAYERS,
+        players,
         seed: 127,
         additional_action_space_enabled: false,
     };
@@ -67,6 +80,38 @@ fn game_in_round(round: u32) -> Game {
     game
 }
 
+fn play_lover(space: Space) -> Action {
+    Action {
+        space,
+        detail: Detail::PlayOccupation {
+            card_id: CARD.into(),
+        },
+    }
+}
+
+/// C127 is neither offered nor accepted on `space`, and nothing changes.
+fn assert_unplayable(game: &mut Game, space: Space, why: &str) {
+    let offered = game.detail_hints(space).occupations;
+    assert!(!offered.iter().any(|id| id == CARD), "{why}: not offered");
+    let before = (game.public.clone(), game.cards.hands.clone());
+    assert!(game.apply(play_lover(space)).is_err(), "{why}: rejected");
+    assert_eq!(game.public, before.0, "{why}: public state is untouched");
+    assert_eq!(game.cards.hands, before.1, "{why}: hands are untouched");
+}
+
+/// C127 is offered on `space`, spends all of the owner's food and grows once.
+fn assert_playable_for_all_food(game: &mut Game, space: Space, why: &str) {
+    let family = game.public.players[0].family;
+    let offered = game.detail_hints(space).occupations;
+    assert!(offered.iter().any(|id| id == CARD), "{why}: offered");
+    game.apply(play_lover(space))
+        .unwrap_or_else(|err| panic!("{why}: C127 must be playable: {err}"));
+    let owner = &game.public.players[0];
+    assert!(owner.played_cards.iter().any(|id| id == CARD), "{why}");
+    assert_eq!(owner.supply.food, 0, "{why}: food left");
+    assert_eq!(owner.family, family + 1, "{why}: family");
+}
+
 fn assert_contract_case(id: &str) {
     let case = contract_case(id);
     let round = number(&case["setup"]["round"]);
@@ -77,7 +122,7 @@ fn assert_contract_case(id: &str) {
     assert_eq!(case["expected"]["room_required"].as_bool(), Some(false));
     assert_eq!(paid, 14 - round, "{id}: one food per unstarted round");
 
-    let mut game = game_in_round(round);
+    let mut game = game_in_round(PLAYERS, round);
     game.public.players[0].supply.food = food;
     let before = game.public.players[0].clone();
     assert_eq!(
@@ -86,13 +131,8 @@ fn assert_contract_case(id: &str) {
         "{id}: every room is already occupied"
     );
 
-    game.apply(Action {
-        space: Space::Lessons,
-        detail: Detail::PlayOccupation {
-            card_id: CARD.into(),
-        },
-    })
-    .unwrap_or_else(|err| panic!("{id}: C127 must be playable: {err}"));
+    game.apply(play_lover(Space::Lessons))
+        .unwrap_or_else(|err| panic!("{id}: C127 must be playable: {err}"));
 
     let owner = &game.public.players[0];
     assert!(owner.played_cards.iter().any(|card| card == CARD));
@@ -121,4 +161,106 @@ fn c127_early_game_pays_thirteen_food_in_round_one() {
 #[test]
 fn c127_late_game_pays_two_food_in_round_twelve() {
     assert_contract_case("C127-late-game");
+}
+
+/// One food short of the nine unstarted rounds in round 5: no free card.
+#[test]
+fn c127_cannot_be_played_without_the_full_payment() {
+    let mut game = game_in_round(PLAYERS, 5);
+    game.public.players[0].supply.food = 8;
+    assert_unplayable(&mut game, Space::Lessons, "eight food in round 5");
+
+    game.public.players[0].supply.food = 9;
+    assert_playable_for_all_food(&mut game, Space::Lessons, "nine food in round 5");
+}
+
+/// The occupation fee (two food on Extra Lessons in a three-player game) is
+/// paid first, so the owner needs the fee plus the nine unstarted rounds.
+#[test]
+fn c127_payment_comes_on_top_of_the_lessons_fee() {
+    let mut game = game_in_round(PLAYERS, 5);
+    game.public.players[0].supply.food = 10;
+    assert_unplayable(&mut game, Space::ExtraLessons, "ten food with a fee");
+
+    game.public.players[0].supply.food = 11;
+    assert_playable_for_all_food(&mut game, Space::ExtraLessons, "eleven food with a fee");
+}
+
+/// A family of five cannot grow, so the mandatory growth blocks the play.
+#[test]
+fn c127_cannot_be_played_with_a_full_family() {
+    let mut game = game_in_round(PLAYERS, 5);
+    game.public.players[0].supply.food = 9;
+    game.public.players[0].family = 5;
+    assert_unplayable(&mut game, Space::Lessons, "five people");
+
+    game.public.players[0].family = 4;
+    assert_playable_for_all_food(&mut game, Space::Lessons, "four people");
+}
+
+/// B003 密造酒 plays the drawn occupation for two food or passes it left. A
+/// C127 its owner cannot pay for on top of that fee is passed.
+#[test]
+fn c127_drawn_by_moonshine_is_passed_unless_it_can_be_paid() {
+    for (food, played) in [(10, false), (11, true)] {
+        let mut game = game_in_round(PLAYERS, 5);
+        game.cards.hands[0] = vec!["B003".into(), CARD.into()];
+        game.public.players[0].supply.food = food;
+        let family = game.public.players[0].family;
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B003".into(),
+            },
+        })
+        .unwrap_or_else(|err| panic!("B003 with {food} food: {err}"));
+
+        let owner = &game.public.players[0];
+        let in_front = owner.played_cards.iter().any(|id| id == CARD);
+        let passed = game.cards.hands[1].iter().any(|id| id == CARD);
+        assert_eq!(in_front, played, "{food} food: played");
+        assert_eq!(passed, !played, "{food} food: passed left");
+        assert_eq!(owner.family, family + u8::from(played), "{food} food");
+        assert_eq!(owner.supply.food, if played { 0 } else { food });
+    }
+}
+
+/// Grain gained by the D160 owner in `midwife_seat` when seat 0 plays C127 in
+/// round 5 of a four-player game, with its first or its second person.
+fn midwife_grain(midwife_seat: usize, first_person: bool) -> u32 {
+    let mut game = game_in_round(4, 5);
+    game.public.players[midwife_seat]
+        .played_cards
+        .push(MIDWIFE.into());
+    if !first_person {
+        let spaces = [
+            Space::DayLaborer,
+            Space::ClayPit,
+            Space::Forest,
+            Space::Copse,
+        ];
+        for space in spaces {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap_or_else(|err| panic!("{space:?}: {err}"));
+        }
+    }
+    assert_eq!(game.public.active_player, 0);
+    // Nine unstarted rounds, plus one for the second-occupation fee when D160
+    // is the lover's own card.
+    game.public.players[0].supply.food = 9 + u32::from(midwife_seat == 0);
+    let before = game.public.players[midwife_seat].supply.grain;
+    assert_playable_for_all_food(&mut game, Space::Lessons, "C127 with D160 in play");
+    game.public.players[midwife_seat].supply.grain - before
+}
+
+/// The growth from C127 is a Family Growth action, so D160 reacts to another
+/// player's first person of the round, and to nothing else.
+#[test]
+fn c127_growth_notifies_midwife_for_the_first_person_only() {
+    assert_eq!(midwife_grain(1, true), 1, "another player's first person");
+    assert_eq!(midwife_grain(1, false), 0, "another player's second person");
+    assert_eq!(midwife_grain(0, true), 0, "the D160 owner's own growth");
 }

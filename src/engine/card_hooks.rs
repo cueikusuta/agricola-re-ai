@@ -1149,13 +1149,17 @@ impl Game {
         // from `dispatch_other_player_renovation` when the house material
         // actually changed (Issue #2586).
         if self.card_set.enabled() {
-            let performed_family_growth = matches!(
-                (action.space, &action.detail),
-                (
-                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
-                    Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
-                )
-            );
+            // Growth granted by a card on this placement (C127 愛人 played on
+            // Lessons) counts as well, per the D160 ruling in
+            // docs/rule-decisions.md.
+            let performed_family_growth = self.public.players[player].family > previous.family
+                || matches!(
+                    (action.space, &action.detail),
+                    (
+                        Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
+                        Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
+                    )
+                );
             // Compute adjacent occupied spaces for C145-style adjacency conditions.
             let adjacent_occupied_spaces = {
                 let mut adj = BTreeSet::new();
