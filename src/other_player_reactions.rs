@@ -68,8 +68,6 @@ pub enum ReactionCondition {
     SpaceIn(Vec<Space>),
     FirstTurnOfRound,
     FamilyGrowthPerformed,
-    /// True when the used space was a renovation space (after_renovation trigger).
-    AfterRenovation,
     /// True when at least one space adjacent to the used space is already occupied.
     AnyAdjacentSpaceOccupied,
     /// True when at least one of the specified adjacent spaces is occupied.
@@ -84,7 +82,6 @@ impl ReactionCondition {
             ReactionCondition::SpaceIn(spaces) => spaces.contains(&ctx.used_space),
             ReactionCondition::FirstTurnOfRound => ctx.turn_index_in_round == 0,
             ReactionCondition::FamilyGrowthPerformed => ctx.performed_family_growth,
-            ReactionCondition::AfterRenovation => ctx.performed_renovation,
             ReactionCondition::AnyAdjacentSpaceOccupied => !ctx.adjacent_occupied_spaces.is_empty(),
             ReactionCondition::SpecificAdjacentOccupied(spaces) => spaces
                 .iter()
@@ -121,10 +118,15 @@ pub struct ActionSpaceReactionContext {
     pub acting_player: usize,
     pub used_space: Space,
     pub performed_family_growth: bool,
-    pub performed_renovation: bool,
     #[serde(default)]
     pub adjacent_occupied_spaces: BTreeSet<Space>,
 }
+
+// Renovation reactions deliberately do NOT live in this module: reacting to a
+// completed house renovation is the V01 trigger vocabulary
+// (`crate::renovation_reaction_ops`, kind `AfterRenovation` with actor scope
+// and target filters), wired at the live cross-player renovation dispatch
+// point. See the module docs there (Issue #2586).
 
 /// Single resolved grant produced by evaluating reaction rules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -414,7 +416,6 @@ mod tests {
             acting_player: 0,
             used_space: Space::Fishing,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let own_grants =
@@ -429,7 +430,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::Fishing,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -464,7 +464,6 @@ mod tests {
             acting_player: 0,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -483,7 +482,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -502,7 +500,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -521,7 +518,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants = apply_action_space_reactions(
@@ -555,7 +551,6 @@ mod tests {
             acting_player: 0,
             used_space: Space::Forest,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -571,7 +566,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -607,7 +601,6 @@ mod tests {
             acting_player: 2,
             used_space: Space::ClayPit,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -636,7 +629,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants = apply_action_space_reactions(
@@ -656,7 +648,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: adj,
         };
         let grants = apply_action_space_reactions(
@@ -687,7 +678,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -706,7 +696,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let first =
@@ -734,7 +723,6 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
-            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         // Starting clockwise from acting_player=1 in 3p: seat 1 -> seat 2 -> seat 0

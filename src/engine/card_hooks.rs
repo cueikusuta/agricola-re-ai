@@ -1015,17 +1015,14 @@ impl Game {
                 ));
             }
         }
-        // Other-player action-space reactions (Issue #2586): after all card
+        // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
         // from other players' cards that respond to this action space use.
+        // Renovation reactions are NOT handled here — they are the V01
+        // trigger vocabulary (`crate::renovation_reaction_ops`), dispatched
+        // from `dispatch_other_player_renovation` when the house material
+        // actually changed (Issue #2586).
         if self.card_set.enabled() {
-            let performed_renovation = matches!(
-                (action.space, &action.detail),
-                (
-                    Space::HouseRedevelopment | Space::FarmRedevelopment,
-                    Detail::Renovate { .. } | Detail::RenovateDetailed { .. }
-                )
-            );
             let performed_family_growth = matches!(
                 (action.space, &action.detail),
                 (
@@ -1059,7 +1056,6 @@ impl Game {
                 acting_player: player,
                 used_space: action.space,
                 performed_family_growth,
-                performed_renovation,
                 adjacent_occupied_spaces,
             };
             let rules = crate::other_player_reactions::collect_other_player_reaction_rules(

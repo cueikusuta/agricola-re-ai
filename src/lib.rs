@@ -112,6 +112,7 @@ pub mod puct_ablation;
 pub mod puct_eval_scale_ops;
 pub mod puct_teacher_labels;
 pub mod registry;
+pub mod renovation_reaction_ops;
 pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod returning_home;

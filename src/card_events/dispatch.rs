@@ -2166,6 +2166,11 @@ pub(crate) fn dispatch_room_build_rewards(
 
 /// Award the other seats' mandatory gains once when the actor actually
 /// changed house material, before the actor's pending renovation benefits.
+/// Also evaluates the V01 renovation reaction vocabulary
+/// (`crate::renovation_reaction_ops`, Issue #2586): reactions declared with
+/// `V01TriggerKind::AfterRenovation` + actor scope + renovation target
+/// (representative card C149 資材再生業者), after the unconditional
+/// `AfterOtherPlayerRenovationGain` grants.
 pub(crate) fn dispatch_other_player_renovation(
     card_set: &CardSet,
     actor: usize,
@@ -2205,6 +2210,17 @@ pub(crate) fn dispatch_other_player_renovation(
             }
         }
     }
+    // V01 renovation reactions (Issue #2586): the house material already
+    // changed, so the completed renovation event carries from/to. These
+    // reactions only touch the owning seat's own supply/farm; the card stays
+    // out of dealt pools via `has_unwired_gameplay_effect` until promoted.
+    crate::renovation_reaction_ops::dispatch_v01_renovation_reactions(
+        card_set,
+        actor,
+        previous.house,
+        players[actor].house,
+        players,
+    );
     Ok(())
 }
 
