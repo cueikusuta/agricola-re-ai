@@ -1039,6 +1039,16 @@ fn card_priority(
                                     points_per_newborn,
                                     ..
                                 } => i64::from(*points_per_newborn).max(0) * horizon,
+                                // A029 ビールベンチ: optional 1-grain payment
+                                // for 1 bonus point; the owner can decline, so
+                                // value only the point side per remaining
+                                // round at the weight the sibling point arm
+                                // uses (the avoidable 1-grain cost is not
+                                // charged to the heuristic).
+                                CardEffect::ReturningHomeOptionalPayment {
+                                    gain_points,
+                                    ..
+                                } => i64::from(*gain_points).max(0) * horizon,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
