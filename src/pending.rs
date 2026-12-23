@@ -1182,7 +1182,20 @@ impl PendingDecision {
                 return Some(PendingResolution::ChooseAnimalPlacement { plan });
             }
         }
-        self.kind.default_resolution()
+        match &self.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "E122"
+                && self.context.get("shelter_followup") == Some(&serde_json::Value::Bool(true)) =>
+            {
+                options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen })
+            }
+            _ => self.kind.default_resolution(),
+        }
     }
 
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {

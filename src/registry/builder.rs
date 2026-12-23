@@ -95,7 +95,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::LazybonesReserveStables { .. } => {
                     EventKind::WorkerPlaced
                 }
-                crate::cards::CardEffect::AfterWorkerGain { .. }
+                crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop
+                | crate::cards::CardEffect::AfterWorkerGain { .. }
                 | crate::cards::CardEffect::AfterWorkerGainBundle { .. } => EventKind::WorkerPlaced,
                 // t_128d1f02 action-space trigger chapter: all seven variants
                 // are after-worker scans (worker placement sites).
@@ -191,6 +192,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
                                 }
+                                | crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                                     EventKind::CardPlayed
                                 }
@@ -906,6 +908,11 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => 1,
+                        // A113 異端教師: the placed under-crop vegetable
+                        // grants no good by itself, so the resource-amount
+                        // sanity check has nothing to measure and reports
+                        // the neutral unit (same as A095/A115 above).
+                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
@@ -1437,6 +1444,8 @@ impl CardRegistryBuilder {
                         // offset, at most 13 (round 1 -> round 14).
                         crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B065: the materialized placement pays 1 grain per round.
+                        crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..
                         }

@@ -257,6 +257,34 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpacesAnimalCost {
+                        animal_choices,
+                        targets,
+                        ..
+                    } => {
+                        let has_target = targets
+                            .resolve(self.public.round, p)
+                            .into_iter()
+                            .flatten()
+                            .any(|r| r <= 14);
+                        let can_pay = animal_choices
+                            .iter()
+                            .any(|animal| p.animal_count(*animal) >= 1);
+                        if has_target && can_pay {
+                            for animal in animal_choices {
+                                if p.animal_count(*animal) >= 1 {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload:
+                                            AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+                                                animal: *animal,
+                                            },
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::RenovateClayToStone => {
                         let action = FreeAction::CardAnytime {
                             card_id: card_id.clone(),
@@ -275,6 +303,21 @@ impl Game {
                             for (good, amt) in extra_cost {
                                 *needed.entry(*good).or_insert(0) += *amt;
                             }
+                            if needed.iter().all(|(good, amt)| p.supply.get(*good) >= *amt) {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::Simple,
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::RenovateToStoneByMaterial {
+                        wood_per_room,
+                        clay_per_room,
+                    } => {
+                        let cost = material_renovation_cost(p, wood_per_room, clay_per_room);
+                        if let Ok(needed) = cost {
                             if needed.iter().all(|(good, amt)| p.supply.get(*good) >= *amt) {
                                 out.push(FreeAction::CardAnytime {
                                     card_id: card_id.clone(),
@@ -471,7 +514,7 @@ impl Game {
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
-        let normal_stone_renovation = match &free {
+        let triggers_renovation_downstream = match &free {
             FreeAction::CardAnytime {
                 card_id,
                 effect_index,
@@ -481,8 +524,16 @@ impl Game {
                 .definition(card_id)
                 .and_then(|card| card.effects.get(usize::from(*effect_index)))
                 .is_some_and(|effect| {
-                    matches!(effect, crate::cards::CardEffect::Anytime(spec)
-                    if matches!(&spec.action, crate::cards::AnytimeActionKind::RenovateClayToStone))
+                    let crate::cards::CardEffect::Anytime(spec) = effect else {
+                        return false;
+                    };
+                    match &spec.action {
+                        crate::cards::AnytimeActionKind::RenovateClayToStone => true,
+                        crate::cards::AnytimeActionKind::RenovateToStoneByMaterial { .. } => {
+                            spec.triggers_downstream
+                        }
+                        _ => false,
+                    }
                 }),
             _ => false,
         };
@@ -499,7 +550,7 @@ impl Game {
             .free_actions_this_turn
             .checked_add(1)
             .ok_or("free action counter overflow")?;
-        if normal_stone_renovation {
+        if triggers_renovation_downstream {
             next.advance_free_renovation(
                 player,
                 &self.public.players[player],
@@ -1200,6 +1251,93 @@ impl Game {
                     }
                 }
             }
+            crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpacesAnimalCost {
+                animal_choices,
+                payload: rs_payload,
+                targets,
+                allow_batch_quantity,
+            } => {
+                let (animal, qty) = match payload {
+                    AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal } => (*animal, 1),
+                    AnytimePayload::Simple => {
+                        return Err("expected PlaceOnFutureRoundSpacesAnimalCost payload".into())
+                    }
+                    AnytimePayload::Quantity(q) if *q == 0 => {
+                        return Err("placement quantity must be positive".into())
+                    }
+                    AnytimePayload::Quantity(q) if *q > 1 && !allow_batch_quantity => {
+                        return Err("batch placement not allowed for this card".into())
+                    }
+                    AnytimePayload::Quantity(_) => {
+                        return Err(
+                            "unsupported Quantity payload for anytime round-space placement with animal cost"
+                                .into(),
+                        )
+                    }
+                    _ => {
+                        return Err(
+                            "unsupported payload for anytime round-space placement with animal cost"
+                                .into(),
+                        )
+                    }
+                };
+                let rounds: Vec<u8> = targets
+                    .resolve(self.public.round, &self.public.players[id])
+                    .into_iter()
+                    .flatten()
+                    .filter(|&r| r <= 14)
+                    .collect();
+                if rounds.is_empty() {
+                    return Err("no remaining future round spaces to place on".into());
+                }
+                // Verify the animal is in the allowed choices
+                if !animal_choices.contains(&animal) {
+                    return Err("chosen animal not in allowed choices".into());
+                }
+                let p = &mut self.public.players[id];
+                // Check and pay the animal cost (1 animal)
+                if p.animal_count(animal) < qty {
+                    return Err(format!(
+                        "insufficient {:?} on farm for round-space placement",
+                        animal
+                    ));
+                }
+                for _ in 0..qty {
+                    // Remove animal from farm (pastures, stables, pet)
+                    crate::action_timing_ops::remove_one_animal_from_farm(p, animal)?;
+                }
+                for round in rounds {
+                    match *rs_payload {
+                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Good {
+                                    good,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Animal {
+                                    animal,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        other => {
+                            for _ in 0..qty {
+                                p.schedule_round_space_delivery(round, card_id, other);
+                            }
+                        }
+                    }
+                }
+            }
             crate::cards::AnytimeActionKind::ClearFieldAndPlow {
                 requires_cultivated_fields,
                 fields_to_clear,
@@ -1326,6 +1464,27 @@ impl Game {
                 }
                 p.house = House::Stone;
             }
+            crate::cards::AnytimeActionKind::RenovateToStoneByMaterial {
+                wood_per_room,
+                clay_per_room,
+            } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for anytime renovation".into());
+                }
+                let p = &mut self.public.players[id];
+                let total_cost = material_renovation_cost(p, wood_per_room, clay_per_room)?;
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime renovation"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    if amt > 0 {
+                        p.supply.pay(good, amt)?;
+                    }
+                }
+                finish_anytime_stone_renovation(p);
+            }
         }
 
         match spec.frequency {
@@ -1348,6 +1507,53 @@ impl Game {
             }
         }
         Ok(())
+    }
+}
+
+fn material_renovation_cost(
+    p: &Player,
+    wood_per_room: &[(Good, u32)],
+    clay_per_room: &[(Good, u32)],
+) -> Result<BTreeMap<Good, u32>> {
+    if p.renovation_forbidden || crate::persistent_effects::is_renovation_forbidden(p) {
+        return Err("renovation is forbidden by a played card".into());
+    }
+    if p.house == House::Stone {
+        return Err("house is already Stone".into());
+    }
+    let rooms = u32::try_from(p.rooms()).map_err(|_| "room count overflow")?;
+    if rooms == 0 {
+        return Err("renovation requires at least one room".into());
+    }
+    let per_room = match p.house {
+        House::Wood => wood_per_room,
+        House::Clay => clay_per_room,
+        House::Stone => return Err("house is already Stone".into()),
+    };
+    let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+    for &(good, amt) in per_room {
+        let room_cost = amt.checked_mul(rooms).ok_or("renovation cost overflow")?;
+        let entry = total_cost.entry(good).or_insert(0);
+        *entry = entry
+            .checked_add(room_cost)
+            .ok_or("renovation cost overflow")?;
+    }
+    Ok(total_cost)
+}
+
+fn finish_anytime_stone_renovation(p: &mut Player) {
+    p.house = House::Stone;
+    if p.timber_shingle_maker {
+        let supply = &mut p.supply;
+        for cell in &mut p.farm {
+            if matches!(cell.tile, Tile::Room)
+                && cell.wood_on_room == 0
+                && supply.get(Good::Wood) > 0
+            {
+                let _ = supply.pay(Good::Wood, 1);
+                cell.wood_on_room = 1;
+            }
+        }
     }
 }
 

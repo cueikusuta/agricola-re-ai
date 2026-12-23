@@ -24,6 +24,96 @@ mod verified_band_b_tests {
         player
     }
 
+    fn b141_game(clay: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let b141 = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B141")
+            .unwrap();
+        let mut definitions = vec![b141];
+        let mut hands = vec![vec!["B141".to_owned()], vec![], vec![]];
+        for index in 1..42 {
+            let id = format!("Filler{index}");
+            hands[index % 3].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 21 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Clay, clay);
+        game
+    }
+
+    fn b141_action(option: Option<usize>) -> crate::engine::Action {
+        use crate::engine::{Action, Detail};
+
+        let card_id = "B141".to_owned();
+        Action {
+            space: Space::Lessons,
+            detail: match option {
+                Some(option) => Detail::PlayOccupationChoice { card_id, option },
+                None => Detail::PlayOccupation { card_id },
+            },
+        }
+    }
+
+    #[test]
+    fn b141_exchange_or_decline_registers_one_field_for_owner() {
+        use crate::card_field::CardFieldSpec;
+
+        for (clay, choice, remaining, grain) in [
+            (0, Some(0), 0, 1),
+            (2, Some(1), 1, 2),
+            (3, Some(2), 0, 3),
+            (3, None, 3, 0),
+        ] {
+            let mut game = b141_game(clay);
+            game.apply(b141_action(choice)).unwrap();
+            let owner = &game.public.players[0];
+            assert_eq!(owner.supply.get(Good::Clay), remaining);
+            assert_eq!(owner.supply.get(Good::Grain), grain);
+            assert_eq!(owner.card_fields.len(), 1);
+            assert_eq!(owner.card_fields[0].spec, CardFieldSpec::standard("B141"));
+            for other in &game.public.players[1..] {
+                assert!(other.card_fields.is_empty());
+                assert_eq!(other.supply.get(Good::Grain), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn b141_rejects_unaffordable_and_unknown_tiers() {
+        for (clay, option) in [(0, 1), (2, 2), (3, 3)] {
+            let mut game = b141_game(clay);
+            assert!(game.apply(b141_action(Some(option))).is_err());
+            let owner = &game.public.players[0];
+            assert!(owner.card_fields.is_empty());
+            assert_eq!(owner.supply.get(Good::Clay), clay);
+            assert_eq!(owner.supply.get(Good::Grain), 0);
+        }
+    }
+
     fn b113_game(food: u32) -> crate::model::Game {
         use crate::model::{Config, Game};
 
@@ -1305,10 +1395,10 @@ mod verified_band_b_tests {
             card.effects.iter().any(|e| matches!(
                 e,
                 CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovement(Improvement::Pottery)
-                }
+                    rule: CardRequirement::HasImprovementAnyOf { improvements }
+                } if improvements == &vec![Improvement::Pottery, Improvement::LargePottery]
             )),
-            "the printed prerequisite 製陶所(またはその改良進歩) resolves to the major Pottery"
+            "the printed prerequisite 製陶所(またはその改良進歩) is an OR over the major Pottery and its upgrade 大製陶所 (Large Pottery)"
         );
         assert!(
             card.effects.iter().any(|e| matches!(
@@ -1342,6 +1432,50 @@ mod verified_band_b_tests {
             can_play(&set, card, &p, 1, 0),
             "owning the Pottery satisfies the printed prerequisite"
         );
+    }
+
+    #[test]
+    fn b031_prerequisite_accepts_the_large_pottery_upgrade() {
+        let set = CardSet {
+            definitions: verified_band_b_cards(),
+        };
+        let card = set.definition("B031").expect("B031 must be registered");
+        // 大製陶所 (D060 Large Pottery) satisfies the printed OR prerequisite
+        // 「製陶所(またはその改良進歩)」 just like the base Pottery does.
+        let mut p = Player::new(0, 0);
+        assert!(
+            !can_play(&set, card, &p, 1, 0),
+            "without any relevant improvement the prerequisite fails"
+        );
+        p.improvements.push(Improvement::LargePottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning Large Pottery satisfies the printed OR prerequisite"
+        );
+        // Either branch of the OR is sufficient; owning both still plays.
+        p.improvements.push(Improvement::Pottery);
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "owning either improvement satisfies the OR prerequisite"
+        );
+    }
+
+    #[test]
+    fn d060_large_pottery_is_in_the_improvement_vocabulary() {
+        // D060 大製陶所 is represented in the Improvement vocabulary so the
+        // B031 OR prerequisite can name it. Its printed cost is "return Pottery
+        // + 1 clay + 1 stone" (the return part is not expressible in
+        // `Improvement::cost` and awaits card-level engine wiring), and it is
+        // worth 3 printed victory points.
+        assert_eq!(Improvement::LargePottery.id(), "LargePottery");
+        assert_eq!(Improvement::LargePottery.points(), 3);
+        assert_eq!(
+            Improvement::LargePottery.cost(),
+            vec![(Good::Clay, 1), (Good::Stone, 1)]
+        );
+        // It is a card-based improvement, not one of the 10 base major
+        // improvements kept in `Improvement::ALL` (the improvement market).
+        assert!(!Improvement::ALL.contains(&Improvement::LargePottery));
     }
 
     #[test]
@@ -4708,5 +4842,122 @@ mod b136_house_steward_tests {
             .iter()
             .any(|id| id == "B136"));
         assert_eq!(game.public.players[0].supply.wood, wood_before + 4);
+    }
+}
+
+/// B043 料理店 (Chophouse) pays its printed 「2 木/2 レンガ」 branch from the
+/// supply the payment actually sees: mandatory pre-cost income (B075
+/// 木工作業場 credits 1 wood before improvement costs) is credited and the
+/// empty base cost paid before `apply_minor_choice` charges the branch. The
+/// engine's pre-payment choice validation must judge the chosen option
+/// against that same supply — validating against the raw stock rejected a
+/// legal play with `cannot pay chosen alternative cost` (the m7 seeded
+/// benchmark failure this PR's deal-pool change exposed).
+#[cfg(test)]
+mod b043_chophouse_payment_tests {
+    use super::super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game};
+
+    /// Two-player game with B043 in seat 0's minor-improvement hand, mirroring
+    /// the A004 scenario harness (fixed 7 minors + 7 occupations per seat).
+    fn b043_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        for id in ["B043", "B075"] {
+            if set.definition(id).is_none() {
+                let card = verified_band_b_cards()
+                    .into_iter()
+                    .find(|card| card.id == id)
+                    .unwrap_or_else(|| panic!("{id} must be defined in verified_band_b_cards"));
+                set.definitions.push(card);
+            }
+        }
+        let mut hand0: Vec<String> = vec!["B043".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "B043" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("B043 scenario game setup")
+    }
+
+    fn play_b043_wood_branch(game: &mut Game) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "B043".into(),
+                option: 0,
+            },
+        })
+    }
+
+    /// 1 raw wood + B075's 1 credited wood pays the 2-wood branch.
+    #[test]
+    fn b043_two_wood_branch_pays_from_b075_pre_cost_income() {
+        let mut game = b043_game();
+        game.public.players[0].played_cards.push("B075".to_owned());
+        game.public.players[0].supply.wood = 1;
+
+        play_b043_wood_branch(&mut game)
+            .expect("B075's credited wood must fund B043's 2-wood branch");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(
+            p0.supply.wood, 0,
+            "1 raw + 1 credited wood pays exactly the 2-wood branch"
+        );
+        assert!(p0.played_cards.iter().any(|id| id == "B043"));
+    }
+
+    /// Without B075 the same action data still fails closed on the raw stock:
+    /// 1 wood cannot pay the 2-wood branch, and nothing is charged.
+    #[test]
+    fn b043_two_wood_branch_without_income_still_fails_closed() {
+        let mut game = b043_game();
+        game.public.players[0].supply.wood = 1;
+
+        let err =
+            play_b043_wood_branch(&mut game).expect_err("1 raw wood cannot pay the 2-wood branch");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            !game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B043"),
+            "a rejected play must not move B043 to the played area"
+        );
+        assert_eq!(game.public.players[0].supply.wood, 1);
     }
 }

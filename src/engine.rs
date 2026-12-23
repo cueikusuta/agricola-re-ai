@@ -3356,6 +3356,35 @@ impl Game {
         ) {
             return Err("this work action did not grant the Dwelling Plan renovation".into());
         }
+        let previous = &self.public.players[id];
+        let owner = &next.public.players[id];
+        let shelter_sites = next.card_set.definition("A001").and_then(|card| {
+            if crate::on_play_real_actions::shelter_work_space(action.space)
+                && !previous.played_cards.iter().any(|id| id == "A001")
+                && owner.played_cards.iter().any(|id| id == "A001")
+            {
+                crate::on_play_real_actions::shelter_work_offer(card, owner)
+            } else {
+                None
+            }
+        });
+        if let Some(sites) = shelter_sites {
+            let choice = match construction {
+                Some(crate::pending::PendingResolution::BuildStable { site_index }) => {
+                    construction = None;
+                    *site_index
+                }
+                // Only headless projections reach here without the person's
+                // choice. Their default matches the existing stable policy.
+                _ => Some(0),
+            };
+            crate::on_play_real_actions::finish_shelter(&mut next, id, &sites, choice)?;
+        } else if matches!(
+            construction,
+            Some(crate::pending::PendingResolution::BuildStable { .. })
+        ) {
+            return Err("this work action did not grant the Shelter stable".into());
+        }
         // A preview never chooses a field or seed. It can project a given
         // Furrows choice only when this action produced that exact grant.
         let has_furrows = |p: &Player| p.played_cards.iter().any(|card_id| card_id == "D003");
@@ -3594,6 +3623,67 @@ pub(super) fn selected_round_space_order_card_set(
     }
     if selections != 1 {
         return Err("card must have exactly one alternating round-space choice".into());
+    }
+    Ok(temporary)
+}
+
+/// B065 小麦貯蔵庫 (Grain Depot): materialize the paid-material-dependent
+/// placement for one `PlayMinorChoice` option. The paid good is read from the
+/// card's paired `OnPlayPayAlternativeCost` option, then the
+/// `OnPlayPlaceGrainByPaidMaterial` metadata becomes a concrete
+/// `OnPlayPlaceOnRoundSpaces` (`RoundSpaceTargets::NextN`) carrying 1 grain
+/// per target round. The caller re-dispatches the same `PlayMinorChoice`
+/// detail against the temporary set, so cost validation/payment and the
+/// round-start collection (`StartRoundCollectOwnRoundSpace`) run through the
+/// ordinary paths; the converted definition no longer carries the metadata,
+/// so the recursive entry does not re-materialize.
+pub(super) fn selected_paid_material_round_space_card_set(
+    card_set: &crate::cards::CardSet,
+    card_id: &str,
+    option: usize,
+) -> Result<crate::cards::CardSet> {
+    use crate::cards::CardEffect;
+
+    let mut temporary = card_set.clone();
+    let card = temporary
+        .definitions
+        .iter_mut()
+        .find(|card| card.id == card_id)
+        .ok_or("unknown selected card")?;
+    // The paid good is the first entry of the chosen alternative-cost
+    // branch (B065's branches are single-good: 2 wood / 2 clay / 2 stone).
+    let paid_good = card.effects.iter().find_map(|effect| match effect {
+        CardEffect::OnPlayPayAlternativeCost { options } => options
+            .get(option)
+            .and_then(|branch| branch.first().map(|&(good, _)| good)),
+        _ => None,
+    });
+    let paid_good = paid_good.ok_or("card does not offer a paid-material alternative cost")?;
+    let mut selections = 0;
+    for effect in &mut card.effects {
+        if let CardEffect::OnPlayPlaceGrainByPaidMaterial {
+            rounds_by_paid_good,
+        } = effect
+        {
+            let rounds = rounds_by_paid_good
+                .iter()
+                .find(|&&(good, _)| good == paid_good)
+                .map(|&(_, rounds)| rounds)
+                .ok_or("paid material has no round-space mapping")?;
+            *effect = CardEffect::OnPlayPlaceOnRoundSpaces {
+                targets: crate::cards::RoundSpaceTargets::NextN(rounds),
+                payloads: vec![RoundSpacePayload::Good {
+                    good: Good::Grain,
+                    amount: 1,
+                }],
+                action: None,
+                from_supply: false,
+            };
+            selections += 1;
+        }
+    }
+    if selections != 1 {
+        return Err("card must have exactly one paid-material round-space placement".into());
     }
     Ok(temporary)
 }

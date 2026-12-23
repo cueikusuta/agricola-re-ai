@@ -169,6 +169,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayScheduleNonWoodHouse { .. }
         | CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+        | CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
         | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
@@ -210,7 +211,8 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
-        CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+        CardEffect::AfterWorkerSpaceAddUnderCrop
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
         | CardEffect::AfterWorkerRoundGatedGain { .. }
         | CardEffect::AfterWorkerChoiceGain { .. }
@@ -811,7 +813,21 @@ fn resolve_on_play(
             amount,
             wood_cost,
             scope,
-        } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        } => {
+            if ctx
+                .card_set
+                .definition(card_id)
+                .is_some_and(crate::on_play_real_actions::is_shelter)
+                && trigger_data
+                    .space
+                    .is_some_and(crate::on_play_real_actions::shelter_work_space)
+            {
+                // The ordinary worker path offers the choice after the card is in play.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?
+            }
+        }
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
@@ -917,6 +933,12 @@ fn resolve_on_play(
         // B041's user choice is materialized by the action layer before
         // play dispatch; a raw metadata effect is intentionally inert.
         CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
+        // B065's paid-material choice is materialized by the action layer
+        // (`selected_paid_material_round_space_card_set`) before play
+        // dispatch, exactly like B041 above; a raw metadata effect is
+        // intentionally inert here. `PlayMinor` without a choice is rejected
+        // upstream, so the production path always materializes first.
+        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => EffectResult::Resolved,
         // E139's chosen future round is materialized by the action layer
         // (`selected_round_space_card_set`) before play dispatch, exactly
         // like B041 above. A raw metadata effect therefore only reaches
@@ -1163,6 +1185,12 @@ fn resolve_after_worker(
     let round_now = ctx.round;
 
     Ok(match effect {
+        CardEffect::AfterWorkerSpaceAddUnderCrop => {
+            ctx.player
+                .under_crop_overlay
+                .apply_a113_on_lesson(&ctx.player.farm);
+            EffectResult::Resolved
+        }
         CardEffect::AfterWorkerGainIfRevealedInRounds {
             rounds,
             good,

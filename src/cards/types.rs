@@ -378,6 +378,30 @@ pub enum AnytimeActionKind {
     },
     /// E013: ordinary clay-to-stone renovation, without placing a person.
     RenovateClayToStone,
+    /// Pay 1 animal from the farm (chosen from `animal_choices`) and place
+    /// `payload` onto future round spaces selected by `targets` (e.g., `B157`).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    PlaceOnFutureRoundSpacesAnimalCost {
+        /// Animals the player may choose to pay (e.g., Sheep, Boar, Cattle).
+        animal_choices: Vec<Animal>,
+        payload: RoundSpacePayload,
+        targets: RoundSpaceTargets,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
+    /// D013 こて (Trowel): anytime direct renovation to a stone house with
+    /// house-material-dependent per-room costs (`wood_per_room` when renovating
+    /// from a wooden house, `clay_per_room` when renovating from a clay/brick
+    /// house; each entry is multiplied by the player's room count). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    RenovateToStoneByMaterial {
+        #[serde(default)]
+        wood_per_room: Vec<(Good, u32)>,
+        #[serde(default)]
+        clay_per_room: Vec<(Good, u32)>,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -1586,6 +1610,13 @@ pub enum CardRequirement {
     ResourceAtLeast {
         good: Good,
         number: u32,
+    },
+    /// B031 製陶所の敷地: 前提「製陶所(またはその改良進歩)」 — the owner
+    /// must own at least one of the listed improvements (an OR over
+    /// `HasImprovement` branches). Appended at the enum tail so existing
+    /// variants' serialized representation is unaffected.
+    HasImprovementAnyOf {
+        improvements: Vec<Improvement>,
     },
 }
 

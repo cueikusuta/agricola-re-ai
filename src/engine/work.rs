@@ -236,7 +236,7 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        if card_id == "B113" {
+                        if matches!(card_id.as_str(), "B113" | "B141") {
                             return self.play_occupation_with_fee(
                                 player,
                                 card_id,
@@ -583,7 +583,7 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() && card_id != "B113" {
+            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141") {
                 return Err("card does not offer an occupation choice".into());
             }
         }
@@ -614,6 +614,19 @@ impl Game {
             if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
                 *entry = entry.saturating_sub(amount);
             }
+        }
+        if card_id == "B141" {
+            use crate::scoring_and_pair_ops::apply_b141_field_caretaker_on_play;
+
+            let tier = match chosen_option {
+                None => None,
+                Some(index) => Some(
+                    *crate::cards::B141_TIERS
+                        .get(index)
+                        .ok_or("occupation choice index out of range")?,
+                ),
+            };
+            apply_b141_field_caretaker_on_play(tier, &mut self.public.players[id].supply)?;
         }
         // Charge the optional purchase after Lessons, before any play triggers.
         if card_id == "B113" {
@@ -1030,6 +1043,41 @@ impl Game {
             self.card_set = original;
             return result;
         }
+        // B065 小麦貯蔵庫: the placement depends on which alternative-cost
+        // branch the PlayMinorChoice option pays, and play dispatch runs
+        // before that payment is applied, so materialize the concrete
+        // NextN placement from the chosen option first (B041 pattern) and
+        // re-dispatch the same choice detail. Only the Meeting Place /
+        // Major Improvement actions carry a PlayMinorChoice arm that pays
+        // the alternative cost through `apply_minor_choice`; other entry
+        // points (family growth, renovation bonus) keep failing closed for
+        // choice cards, as they do for the other alternative-cost cards.
+        if let Detail::PlayMinorChoice { card_id, option } = detail {
+            if matches!(space, Space::MeetingPlace | Space::MajorImprovement)
+                && self.card_set.definition(card_id).is_some_and(|card| {
+                    card.effects.iter().any(|effect| {
+                        matches!(
+                            effect,
+                            crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
+                        )
+                    })
+                })
+            {
+                let temporary =
+                    selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
+                let original =
+                    std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                let result = self.execute_work_with_substitution(
+                    id,
+                    space,
+                    detail,
+                    substitution_plan,
+                    major_or_minor_action,
+                );
+                self.card_set = original;
+                return result;
+            }
+        }
         if let Detail::PlayMinorRoundSpaceOrder {
             card_id,
             first_payload,
@@ -1320,12 +1368,22 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            // Pay the explicit alternative after the normal pre-cost
-                            // income has been credited, so that wood can fund the choice.
+                            // Validate the explicit alternative where the payment
+                            // applies it: after the normal pre-cost income has been
+                            // credited and the base cost paid, so that B075's wood
+                            // can fund B043's choice branch. The detail policies
+                            // pick the option against this same projection.
                             if !matches!(card_id.as_str(), "A064" | "C044") {
-                                crate::cards::validate_minor_choice(
+                                crate::cards::validate_minor_choice_in_context(
+                                    &self.card_set.definitions,
                                     card,
                                     &self.public.players[id],
+                                    crate::cards::CardPlayContext::with_worker_spaces(
+                                        self.public.round,
+                                        self.public.used_by_player.get(id),
+                                    )
+                                    .with_card_counters(self.public.card_accumulations.get(&id)),
+                                    substitution_plan,
                                     *option,
                                 )?;
                             }
@@ -2187,12 +2245,22 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        // Pay the explicit alternative after the normal pre-cost
-                        // income has been credited, so that wood can fund the choice.
+                        // Validate the explicit alternative where the payment
+                        // applies it: after the normal pre-cost income has been
+                        // credited and the base cost paid, so that B075's wood can
+                        // fund B043's choice branch. The detail policies pick the
+                        // option against this same projection.
                         if !matches!(card_id.as_str(), "A064" | "C044") {
-                            crate::cards::validate_minor_choice(
+                            crate::cards::validate_minor_choice_in_context(
+                                &self.card_set.definitions,
                                 card,
                                 &self.public.players[id],
+                                crate::cards::CardPlayContext::with_worker_spaces(
+                                    self.public.round,
+                                    self.public.used_by_player.get(id),
+                                )
+                                .with_card_counters(self.public.card_accumulations.get(&id)),
+                                substitution_plan,
                                 *option,
                             )?;
                         }

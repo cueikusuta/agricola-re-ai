@@ -1300,6 +1300,23 @@ pub fn dispatch_play_with_board_spaces<'a>(
         );
     }
 
+    // A096: the Before phase credited the wood. During Lessons there is
+    // no round-opening queue runner, so expose the same action immediately.
+    if new_card_id == "A096" {
+        if let Some(entry) = super::round::queue_task_artisan_minor(&mut ctx) {
+            *ctx.pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::RoundSpace {
+                    round,
+                    entries: vec![entry],
+                },
+                String::new(),
+                serde_json::json!({ "card": new_card_id }),
+            ));
+        }
+    }
+
     // Phase 3: Core action (card is moved to played zone — handled by caller via move_card)
 
     // Phase 4: After — card-play dependent triggers owned by EARLIER played
@@ -1768,7 +1785,9 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 card,
                 &players[player],
                 card_set,
-            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
+            ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player])
+                || crate::on_play_real_actions::shelter_work_offer(card, &players[player])
+                    .is_some());
         let paper_knife = card.id == "A003";
         if paper_knife
             && !placements.granted_paper_knife

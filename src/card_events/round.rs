@@ -287,11 +287,53 @@ pub(super) fn handle_start_round_gain_if_stone_stock(
     gain_good(ctx, gain, gain_amount)
 }
 
+/// Wood has already been credited. Queue only the action, so a hand minor
+/// can spend that wood and resolving the offer cannot credit it twice.
+pub(super) fn queue_task_artisan_minor(
+    ctx: &mut DispatchContext<'_>,
+) -> Option<crate::model::RoundSpaceDelivery> {
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+
+    // A hand play moves cards between zones. Do not open that transaction
+    // if the played source is also present in an unplayed zone (the move
+    // could never satisfy CardState::validate_location_invariant).
+    if ctx
+        .cards
+        .undealt
+        .iter()
+        .chain(ctx.cards.hands.iter().flatten())
+        .chain(ctx.cards.discarded.values().flatten())
+        .any(|id| id == "A096")
+    {
+        return None;
+    }
+    let playable = ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+        ctx.card_set.definition(id).is_some_and(|card| {
+            card.kind == crate::cards::CardKind::MinorImprovement
+                && crate::cards::can_play(ctx.card_set, card, ctx.player, ctx.round, 0)
+        })
+    });
+    if !playable {
+        return None;
+    }
+    let entry = RoundSpaceDelivery {
+        card_id: "A096".into(),
+        payload: RoundSpacePayload::Marker,
+        action: Some(RoundSpaceAction::ChooseAction {
+            options: vec![RoundSpaceGrantedAction::MinorImprovement],
+        }),
+    };
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(entry.clone());
+    Some(entry)
+}
+
 /// A096 受注生産職人 (Task Artisan): each preparation phase in which a NEW
 /// stone accumulation space (Western/Eastern Quarry round card) appears
-/// grants 1 wood (plus one Minor Improvement action on the printed card;
-/// this engine has no action-grant slot at a round-start dispatch, which is
-/// recorded as a limitation instead of being guessed). `revealed_round_cards`
+/// grants 1 wood and a Minor Improvement action. `revealed_round_cards`
 /// is the round deck in reveal order, so its LAST entry is the card this
 /// round revealed - the space that has just appeared.
 pub(super) fn handle_start_round_gain_if_stone_space_revealed(
@@ -312,7 +354,10 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
     if !revealed_now {
         return Ok(EffectResult::Resolved);
     }
-    gain_good(ctx, *good, amount)
+    gain_good(ctx, *good, amount)?;
+    // The round opening collects all seats' due actions in start-player order.
+    queue_task_artisan_minor(ctx);
+    Ok(EffectResult::Resolved)
 }
 
 /// B116 岸辺の林業者 (Shoreforester): each time the empty Reed Bank
@@ -1036,6 +1081,7 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
                 e,
                 CardEffect::OnPlayChoiceGain { .. }
                     | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                    | CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
                     | CardEffect::OnPlayReturnStablesForGood { .. }
             )
         });
