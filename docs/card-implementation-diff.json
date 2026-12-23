@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 569,
-    "default_registry_cards": 558,
-    "code_definitions": 571,
+    "code_cards": 570,
+    "default_registry_cards": 559,
+    "code_definitions": 572,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 538,
+    "cards_with_findings": 539,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 525,
+    "cards_with_informational_findings_only": 526,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 207,
+      "effect-hook-differs-from-spec": 208,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 3,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 517,
+      "preliminary-says-unimplemented": 518,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -543,6 +543,7 @@
       "E122",
       "E124",
       "E129",
+      "E132",
       "E135",
       "E136",
       "E137",
@@ -10741,14 +10742,14 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_b_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_b_cards"
+        "per_card_b035"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/B035.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -32651,6 +32652,58 @@
       }
     },
     {
+      "card_id": "E132",
+      "name_ja": "野菜愛好家",
+      "name_en": "Veggie Lover",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_feeding",
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring",
+        "harvest_start"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_e_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_e_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E135",
       "name_ja": "ピクルス作り",
       "name_en": "Pickler",
@@ -33559,6 +33612,7 @@
       "per_card_b018",
       "per_card_b026",
       "per_card_b032",
+      "per_card_b035",
       "per_card_b044",
       "per_card_b046",
       "per_card_c010",

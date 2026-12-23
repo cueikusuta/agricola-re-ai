@@ -2,8 +2,7 @@
 //! on the last worker before the manual feeding/breeding screens.
 use super::{finish_web_followups, HarvestWork, PendingHarvest, Session};
 use crate::engine::Action;
-use crate::harvest::FeedingPlan;
-use crate::model::{Game, Good, PublicState, Space};
+use crate::model::{Game, Good, Space};
 use crate::pending::{Continuation, PendingDecision, PendingKind, PendingResolution, Transition};
 use serde_json::{json, Value};
 
@@ -125,11 +124,7 @@ impl MushroomWork {
         Ok(step)
     }
 
-    pub(super) fn preview(
-        &self,
-        game: &Game,
-        feeding: Option<&[FeedingPlan]>,
-    ) -> Result<PublicState, String> {
+    pub(super) fn final_work_projection(&self, game: &Game) -> Result<Game, String> {
         let mut projected = game.search_clone();
         let first = projected.apply_with_decisions(self.action.clone())?;
         if !matches!(
@@ -138,7 +133,7 @@ impl MushroomWork {
         ) {
             return Err("先にキノコ探しの選択を確定してください。".into());
         }
-        projected.project_harvest_after_final_work(feeding)
+        Ok(projected)
     }
 }
 
