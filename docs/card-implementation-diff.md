@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 596 |
-| 同・定義の総数（人数別バリアントを含む） | 598 |
-| 既定レジストリに登録されたID | 585 |
+| `src/cards/*.rs` が定義するカードID | 597 |
+| 同・定義の総数（人数別バリアントを含む） | 599 |
+| 既定レジストリに登録されたID | 586 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 565 |
+| 差分が1件以上あるカード | 566 |
 | うち**重い差分**（下記3節） | 11 |
-| 情報提供の差分だけのカード | 553 |
+| 情報提供の差分だけのカード | 554 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 544 件
+- コードにあるが一次台帳が未実装と主張するID: 545 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 11 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 544 |
+| `preliminary-says-unimplemented` | 情報提供 | 545 |
 | `spec-cost-not-comparable` | 情報提供 | 13 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -359,6 +359,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B124 | 整地人 | Trimmer | occupation/occupation/occupation | 0/0 | 0/0 | other/after_fence_build | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B125 | 借地農夫 | Estate Worker | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B126 | 大工 | Carpenter | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | — |
+| B128 | 配管工 | Plumber | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 3, 4/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B129 | 隣り合わせた人 | Seatmate | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B132 | 地主 | Estate Master | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B133 | 村の農婦 | Village Peasant | occupation/occupation/occupation | 0/0 | 0/0 | other/end_scoring | 未記録/3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

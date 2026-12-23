@@ -471,6 +471,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
@@ -991,6 +992,9 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerSpacePlowFields { spaces, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced

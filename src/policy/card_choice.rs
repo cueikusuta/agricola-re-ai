@@ -106,6 +106,10 @@ fn card_priority(
                                 | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
                                 | CardEffect::AfterWorkerRoundGatedGain { .. }
                                 | CardEffect::AfterWorkerChoiceGain { .. }
+                                // B128 配管工: the granted discounted renovation
+                                // is a situational once-per-use window this
+                                // static projection cannot time — value 0.
+                                | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
                                 // A027: the granted build is an immediate Before
                                 // effect like its on-play siblings — value 0.
                                 | CardEffect::OnPlayBuildMajorImprovement { .. } => 0,
@@ -993,6 +997,13 @@ fn card_priority(
                                                                                                     crate::cards::RenovateCost::FreeBuildingResources => 18,
                                                                                                     crate::cards::RenovateCost::DiscountOneBuildingResource => 8,
                                                                                                     crate::cards::RenovateCost::Normal => 4,
+                                                                                                    // B128 配管工: the normal value plus ~5 per
+                                                                                                    // discounted building material; discount 2
+                                                                                                    // lands at 14, between the one-material (8)
+                                                                                                    // and free (18) rungs.
+                                                                                                    crate::cards::RenovateCost::MaterialDiscount { amount } => {
+                                                                                                        4 + 5 * i64::from(*amount)
+                                                                                                    }
                                                                                                 },
                                                                                                 // B-band ch01 remaining effects (B054/B117/B160)
                                                                                                 // B054 肥料運搬車: one food per stable after each Sow;

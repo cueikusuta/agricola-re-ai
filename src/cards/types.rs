@@ -1601,6 +1601,10 @@ pub enum RenovateCost {
     /// Normal renovation payment minus 1 building resource (1 clay/stone if
     /// affordable, otherwise 1 reed), e.g., E087 Master Renovator.
     DiscountOneBuildingResource,
+    /// Normal renovation payment minus `amount` of the building material
+    /// (clay for a wooden house, stone for a clay house), saturating at 0,
+    /// with the reed paid normally — e.g., B128 配管工 (Plumber).
+    MaterialDiscount { amount: u32 },
 }
 
 /// Named formulas keep card descriptions outside source and replay data.

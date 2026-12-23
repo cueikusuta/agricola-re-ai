@@ -39,6 +39,7 @@ LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
     {
+    "AfterWorkerSpaceGrantRenovation",
     # E085 is triggered by cooking boar or cattle and checks room capacity
     # against the live board; none of these happen when a card is played.
     "CheckCardBecomesRoom",

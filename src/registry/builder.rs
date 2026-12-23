@@ -221,6 +221,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
@@ -1436,6 +1437,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
+                        crate::cards::CardEffect::AfterWorkerSpaceGrantRenovation {
+                            discount,
+                            ..
+                        } => *discount,
                         | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth {
                             food_amount,
                             ..

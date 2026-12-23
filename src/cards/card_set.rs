@@ -286,6 +286,7 @@ impl CardSet {
                         // unit for the sanity check.
                         CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
                         CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
+                        CardEffect::AfterWorkerSpaceGrantRenovation { discount, .. } => *discount,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }

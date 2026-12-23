@@ -297,6 +297,11 @@ fn renovation_payment(
             .checked_sub(1)
             .and_then(|m| quote(m, reed))
             .or_else(|| reed.checked_sub(1).and_then(|r| quote(material, r))),
+        // B128 配管工: `amount` fewer building materials, saturating at 0
+        // (2 rooms − discount 2 = 0 material is the printed boundary); the
+        // reed is charged normally because the printed discount names clay
+        // and stone only — no DiscountOneBuildingResource reed fallback.
+        MaterialDiscount { amount } => quote(material.saturating_sub(amount), reed),
     }
 }
 

@@ -540,6 +540,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_family_growth")
         }
+        CardEffect::AfterWorkerSpaceGrantRenovation { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_renovation")
+        }
         CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_if_other_space_accumulation_gain",

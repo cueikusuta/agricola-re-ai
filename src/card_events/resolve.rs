@@ -230,6 +230,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
+        | CardEffect::AfterWorkerSpaceGrantRenovation { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
@@ -1366,6 +1367,10 @@ fn resolve_after_worker(
         // A021 家族向け住宅
         CardEffect::AfterWorkerSpaceFamilyGrowth { space, food_amount } => {
             handle_after_worker_space_family_growth(ctx, space, *food_amount, trigger_data)?
+        }
+        // B128 配管工: the after-worker discounted renovation grant.
+        CardEffect::AfterWorkerSpaceGrantRenovation { space, discount } => {
+            handle_after_worker_space_grant_renovation(ctx, *space, *discount, trigger_data)?
         }
         // A023 採石事業所
         CardEffect::AfterWorkerSpaceImprovementAction {

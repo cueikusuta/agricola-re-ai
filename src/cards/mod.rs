@@ -572,6 +572,13 @@ pub enum CardEffect {
         space: Space,
         food_amount: u32,
     },
+    /// B128 配管工 (Plumber): after the owner uses the printed action space
+    /// (Major Improvement), grant an optional Renovation with `discount` fewer
+    /// clay/stone (applied only to this renovation).
+    AfterWorkerSpaceGrantRenovation {
+        space: Space,
+        discount: u32,
+    },
     /// A023 採石事業所 (Stone Company): after the owner uses Western or Eastern
     /// Quarry, grant a Major or Minor Improvement action whose effective cost
     /// must spend at least 1 stone.
