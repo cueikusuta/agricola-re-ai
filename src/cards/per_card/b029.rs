@@ -337,11 +337,8 @@ mod tests {
         cookery_lesson_note_lessons_use(&mut other);
         cookery_lesson_note_pot_improvement_use(&mut other);
         assert_eq!(other.bonus_points, 0);
-        assert_eq!(cookery_lesson_turn_activity(&other).used_lessons, false);
-        assert_eq!(
-            cookery_lesson_turn_activity(&other).used_pot_improvement,
-            false
-        );
+        assert!(!cookery_lesson_turn_activity(&other).used_lessons);
+        assert!(!cookery_lesson_turn_activity(&other).used_pot_improvement);
     }
 
     /* -------------------------------------------------- engine scenarios */

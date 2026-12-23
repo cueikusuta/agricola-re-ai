@@ -127,6 +127,42 @@ pub fn can_build_workshop_via_toolbox(
     grant.eligible && grant.allowed_workshops.contains(&target)
 }
 
+/// Turn activity flags used by `B029` 料理教室 (Cooking School).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TurnActivityLog {
+    pub used_lesson_action: bool,
+    pub used_cooking_improvement: bool,
+}
+
+/// Computes the bonus points earned in a single turn for `B029` 料理教室 (Cooking School).
+pub fn cooking_school_bonus_points(log: TurnActivityLog) -> u32 {
+    if log.used_lesson_action && log.used_cooking_improvement {
+        1
+    } else {
+        0
+    }
+}
+
+/// Cumulative tracker for `B029` 料理教室 (Cooking School) bonus points across turns.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CookingSchoolTracker {
+    total_bonus_points: u32,
+}
+
+impl CookingSchoolTracker {
+    /// Records one completed turn and returns the bonus points gained on that turn.
+    pub fn record_turn(&mut self, log: TurnActivityLog) -> u32 {
+        let gained = cooking_school_bonus_points(log);
+        self.total_bonus_points += gained;
+        gained
+    }
+
+    /// Returns the total bonus points accumulated so far.
+    pub fn total_bonus_points(&self) -> u32 {
+        self.total_bonus_points
+    }
+}
+
 /// Returns `true` if `owner` has played `B029` 料理教室 (Cookery Lesson).
 fn owns_cookery_lesson(owner: &Player) -> bool {
     owner.played_cards.iter().any(|id| id == "B029")

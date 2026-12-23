@@ -443,7 +443,10 @@ pub struct Player {
     /// cooking-improvement pair (see [`CookeryLessonTurnActivity`]). Tracked
     /// only while B029 is in the played area and cleared at every turn
     /// boundary; an all-false value serializes as absent so games without
-    /// B029 activity keep their exact state hash.
+    /// B029 activity keep their exact state hash. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension
+    /// slot models per-turn action-pair tracking with the once-per-turn
+    /// award guard.
     #[serde(default, skip_serializing_if = "cookery_lesson_turn_is_default")]
     pub cookery_lesson_turn: CookeryLessonTurnActivity,
     #[serde(default)]
