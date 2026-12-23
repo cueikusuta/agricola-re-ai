@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 603,
-    "default_registry_cards": 592,
-    "code_definitions": 605,
+    "code_cards": 604,
+    "default_registry_cards": 593,
+    "code_definitions": 606,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 572,
+    "cards_with_findings": 573,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 559,
+    "cards_with_informational_findings_only": 560,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -18,14 +18,14 @@
       "effect-hook-differs-from-spec": 220,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 9,
+      "effect-wired-outside-definition": 10,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 551,
+      "preliminary-says-unimplemented": 552,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -192,6 +192,7 @@
       "B017",
       "B018",
       "B020",
+      "B024",
       "B025",
       "B026",
       "B029",
@@ -10715,6 +10716,68 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B024",
+      "name_ja": "投げ縄",
+      "name_en": "Lasso",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "your_turn_in_work_phase"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }

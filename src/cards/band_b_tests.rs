@@ -4085,7 +4085,7 @@ mod b092_little_stick_knitter_tests {
     };
     use crate::card_pool::Eligibility;
     use crate::engine::{Action, AnimalPlan, Detail};
-    use crate::model::{Animal, Game, Player, Space};
+    use crate::model::{Animal, Config, Game, Player, Space};
 
     fn b092_set() -> CardSet {
         CardSet {
@@ -4298,8 +4298,17 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
         assert_eq!(public.work_quota, vec![3, 2]);
     }
+}
 
-    /* ---------------------------------------------------------------- B024 */
+/// Tests for B024 投げ縄 (Lasso) (Issue #2678): the owner may place a second
+/// family member in the same work phase when at least one of the consecutive
+/// placements is the livestock market. The grant rides the engine-side
+/// consecutive-placement vocabulary (`consecutive_bonus_remaining`) instead of
+/// a card effect.
+#[cfg(test)]
+mod b024_lasso_tests {
+    use super::super::super::*;
+    use crate::model::{Config, Game};
 
     #[test]
     fn b024_definition_matches_spec() {
