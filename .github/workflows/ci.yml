@@ -236,6 +236,7 @@ jobs:
           set -euo pipefail
           # Expose extracted target/ at the workspace path so integration tests
           # using compile-time env!("CARGO_BIN_EXE_*") resolve their binaries.
+          mkdir -p "$RUNNER_TEMP/nextest-extract"
           rm -rf target
           ln -s "$RUNNER_TEMP/nextest-extract/target" target
           trap 'rm -f target' EXIT
