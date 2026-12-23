@@ -1229,6 +1229,13 @@ fn card_priority(
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
                                 CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => 0,
+                                // C081 資源拠点: the multiset load's trickle is
+                                // opponent-driven (one marker per threshold
+                                // take by ANY player). The heuristic cannot
+                                // count takes, so it stays neutral; the
+                                // sibling LIFO load keeps its harvest estimate.
+                                CardEffect::CardStackLoadMultiset { .. } => 0,
+                                CardEffect::AfterAnyTakeGainFromCardStack { .. } => 0,
                                 // D126 畑の耕作者: seven goods trickle in one per
                                 // field harvest. The heuristic cannot count
                                 // harvests, so value one building-resource good

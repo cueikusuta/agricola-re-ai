@@ -1329,6 +1329,95 @@ impl Game {
         Ok(())
     }
 
+    /// C125 夜間労働者 (Nightworker): accumulation spaces eligible for the
+    /// owner's optional before-work-phase placement — free-to-enter
+    /// accumulation spaces of a building material (wood/clay/reed/stone)
+    /// whose count in the owner's personal supply is 0. Food accumulations
+    /// are excluded (`card_effect_special_ops::is_building_material`), and
+    /// the same revealed/unused/mutual-exclusion filter
+    /// `available_spaces_for_resume` uses keeps unrevealed and occupied
+    /// spaces out. Returns an empty list when the owner has no free worker
+    /// left in this work phase.
+    pub(crate) fn before_work_phase_worker_options(&self, owner: usize) -> Vec<Space> {
+        if self.public.finished || self.pending.is_some() {
+            return vec![];
+        }
+        let placed = self.public.workers_placed.get(owner).copied().unwrap_or(0);
+        let quota = self.public.work_quota.get(owner).copied().unwrap_or(0);
+        if placed >= quota {
+            return vec![];
+        }
+        let players = self.config.players;
+        self.available_spaces_for_resume()
+            .into_iter()
+            .filter(|&space| {
+                let Some((good, _)) = space.accumulation_for(players) else {
+                    return false;
+                };
+                crate::card_effect_special_ops::is_building_material(good)
+                    && self.public.players[owner].supply.get(good) == 0
+            })
+            .collect()
+    }
+
+    /// C125 夜間労働者 (Nightworker): create the optional night-placement
+    /// offer at the start of a work phase, for the first eligible owner in
+    /// seat order. Does nothing when no owner qualifies (card not played,
+    /// no free worker, or every building material already counted in the
+    /// owner's personal supply) or when a decision is already stored.
+    pub(crate) fn offer_before_work_phase_placement(&mut self) -> Result<()> {
+        if self.public.finished || self.pending.is_some() || !self.card_set.enabled() {
+            return Ok(());
+        }
+        for owner in 0..self.public.players.len() {
+            if !self.player_has_passive(
+                owner,
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement,
+            ) {
+                continue;
+            }
+            let options = self.before_work_phase_worker_options(owner);
+            if options.is_empty() {
+                continue;
+            }
+            let decision_id = self.next_decision_id;
+            self.next_decision_id += 1;
+            self.pending = Some(crate::pending::PendingDecision::new(
+                decision_id,
+                owner,
+                crate::pending::PendingKind::BeforeWorkPhaseWorkerPlacement {
+                    source_card: "C125".to_string(),
+                    options,
+                },
+                self.state_hash(),
+                serde_json::json!({ "type": "before_work_phase_placement", "owner": owner }),
+            ));
+            return Ok(());
+        }
+        Ok(())
+    }
+
+    /// C125 夜間労働者: apply an accepted night placement — move the space's
+    /// whole accumulation into the owner's personal supply and place one
+    /// person there against the normal worker quota. The printed text has
+    /// the game continue from the start player afterwards, so
+    /// `active_player` is deliberately left untouched. (Level-1 scope: the
+    /// placement is a rules placement, not a regular worker action, so
+    /// after-worker card triggers do not fire on it.)
+    pub(crate) fn apply_before_work_phase_worker_placement(
+        &mut self,
+        owner: usize,
+        space: Space,
+    ) -> Result<()> {
+        let Some((good, _)) = space.accumulation_for(self.config.players) else {
+            return Err("night placement space is not an accumulation space".into());
+        };
+        let n = self.public.accumulations.remove(&space).unwrap_or(0);
+        self.public.players[owner].supply.gain(good, n);
+        self.commit_worker_placement(owner, space);
+        Ok(())
+    }
+
     fn c129_can_share_urgent_wish(&self, player: usize) -> bool {
         let space = Space::FamilyGrowthNoRoom;
         // Occupancy must be exactly one person by BOTH occupancy records: the
