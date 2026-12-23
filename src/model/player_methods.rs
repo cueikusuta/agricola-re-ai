@@ -110,6 +110,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            under_crop_overlay: Default::default(),
             e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }

@@ -387,6 +387,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerChoiceGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_choice_gain")
         }
+        CardEffect::AfterWorkerSpaceAddUnderCrop => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_add_under_crop")
+        }
         CardEffect::AfterWorkerGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_gain")
         }
