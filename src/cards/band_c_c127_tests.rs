@@ -80,6 +80,15 @@ fn game_in_round(players: usize, round: u32) -> Game {
     game
 }
 
+/// Take `id` out of the deck and every hand. The caller gives it a new place,
+/// because the engine rejects a position where a card is missing or duplicated.
+fn take_from_deal(game: &mut Game, id: &str) {
+    game.cards.undealt.retain(|card| card != id);
+    for hand in &mut game.cards.hands {
+        hand.retain(|card| card != id);
+    }
+}
+
 fn play_lover(space: Space) -> Action {
     Action {
         space,
@@ -204,6 +213,11 @@ fn c127_cannot_be_played_with_a_full_family() {
 fn c127_drawn_by_moonshine_is_passed_unless_it_can_be_paid() {
     for (food, played) in [(10, false), (11, true)] {
         let mut game = game_in_round(PLAYERS, 5);
+        // Seat 0 holds only B003 and C127, so the draw can only be C127.
+        take_from_deal(&mut game, "B003");
+        take_from_deal(&mut game, CARD);
+        let rest = std::mem::take(&mut game.cards.hands[0]);
+        game.cards.undealt.extend(rest);
         game.cards.hands[0] = vec!["B003".into(), CARD.into()];
         game.public.players[0].supply.food = food;
         let family = game.public.players[0].family;
@@ -229,6 +243,7 @@ fn c127_drawn_by_moonshine_is_passed_unless_it_can_be_paid() {
 /// round 5 of a four-player game, with its first or its second person.
 fn midwife_grain(midwife_seat: usize, first_person: bool) -> u32 {
     let mut game = game_in_round(4, 5);
+    take_from_deal(&mut game, MIDWIFE);
     game.public.players[midwife_seat]
         .played_cards
         .push(MIDWIFE.into());
