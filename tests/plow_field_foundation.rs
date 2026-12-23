@@ -450,11 +450,21 @@ fn b020_schedules_and_plows_fields_at_plus_7_8_9_rounds() {
     }
     assert_eq!(field_count(&g, 0), before, "no field plowed before round 9");
 
-    // Rounds 9, 10, 11 each plow 1 field at start_round.
-    for expected_delta in 1..=3 {
+    // Rounds 9, 10, 11 keep their action-bearing B020 reservation queued for
+    // the owner's RoundSpace choice at round_boundary (#2610).
+    for expected_round in [9u8, 10, 11] {
         g.start_round().expect("advance round");
         g_loaded.start_round().expect("advance loaded round");
-        assert_eq!(field_count(&g, 0), before + expected_delta);
+        assert_eq!(field_count(&g, 0), before);
+        assert!(
+            g.public.players[0]
+                .round_space_deliveries
+                .get(&expected_round)
+                .is_some_and(|entries| entries
+                    .iter()
+                    .any(|d| d.card_id == "B020" && d.payload == RoundSpacePayload::FieldTile)),
+            "round {expected_round} keeps B020 FieldTile reservation queued"
+        );
         assert_eq!(g.state_hash(), g_loaded.state_hash());
     }
 }
