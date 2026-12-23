@@ -8,10 +8,12 @@ use agricola_re_ai::cards::{
     verified_basic_card_set, CardDefinition, CardKind as DefKind, CardSet, PostPlayDestination,
 };
 use agricola_re_ai::draft::{
-    cpu_choice, cpu_pick, Direction, DraftMode, DraftPool, DraftRuleset, DraftSetup, DraftState,
+    cpu_choice, cpu_pick, CardKind, Direction, DraftMode, DraftPool, DraftRuleset, DraftSetup,
+    DraftState, DRAFT_10_7_CLOCKWISE_RULESET_ID,
 };
 use agricola_re_ai::draft_game::{
-    hands_from_completed_draft, pool_from_card_set, start_game_from_draft,
+    draft_setup_from_card_set, hands_from_completed_draft, pool_from_card_set,
+    start_game_from_draft,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, House, Space};
@@ -484,4 +486,62 @@ fn default_ruleset_10_7_completes_on_timeout_picks_and_seeds_a_game() {
         state.state_hash(),
         "timeout picks must be reproducible for a fixed seed"
     );
+}
+
+/// Issue #2173 (split 2/2 of #2063): the draft-game bridge starts a 7-7 draft
+/// from a card set with the decided defaults, without any explicit pass
+/// direction or phase-order input. Occupations are drafted first (the default
+/// phase order), the draft completes, and the result still seeds a real game.
+#[test]
+fn draft_setup_from_card_set_starts_7_7_with_defaults_without_explicit_input() {
+    let mode = DraftMode::Draft77;
+    let players = 3usize;
+    let n = mode.dealt_per_kind() * players;
+    let set = fixture_card_set(&DraftPool::new(
+        (0..n).map(|i| format!("FIX-OCC-{i:02}")).collect(),
+        (0..n).map(|i| format!("FIX-MIN-{i:02}")).collect(),
+    ));
+
+    let setup = draft_setup_from_card_set(&set, mode, players, 2173, "fixture-default").unwrap();
+    // The decided conventions are applied as defaults, not chosen here.
+    assert_eq!(setup.ruleset, DraftRuleset::default());
+    assert_eq!(setup.ruleset.id, DRAFT_10_7_CLOCKWISE_RULESET_ID);
+    assert_eq!(setup.ruleset.direction_occupation, Direction::Right);
+    assert_eq!(setup.ruleset.direction_minor, Direction::Right);
+    assert!(setup.ruleset.occupation_phase_first);
+
+    let mut state = setup.start().unwrap();
+    // (1) The 7-7 default phase order drafts occupations first.
+    assert_eq!(state.active_kind, Some(CardKind::Occupation));
+    play_to_end(&mut state);
+    assert!(state.is_complete());
+
+    let hands = hands_from_completed_draft(&state, &set).unwrap();
+    assert_eq!(hands.len(), 3);
+    for hand in &hands {
+        assert_eq!(hand.len(), 14, "each seat keeps 7 + 7 cards");
+    }
+    let game = start_game_from_draft(&state, set.clone(), game_config(players, 9)).unwrap();
+    game.validate().unwrap();
+    for (seat, hand) in hands.iter().enumerate() {
+        assert_hand_matches_set(&game, seat, hand);
+    }
+    assert_eq!(game.public.start_player, state.start_player);
+}
+
+/// The default-setup wiring fails fast: a card set too small for the requested
+/// mode and player count is rejected before any draft state exists.
+#[test]
+fn draft_setup_from_card_set_rejects_short_supply_before_a_draft_exists() {
+    // The verified 2-player set holds 14 + 14 cards; 10-7 with 4 seats needs 40.
+    let set = verified_basic_card_set(2).unwrap();
+    let error = draft_setup_from_card_set(
+        &set,
+        DraftMode::Draft10_7Simultaneous,
+        4,
+        2173,
+        "verified-basic-2p-v1",
+    )
+    .expect_err("a short supply must not start a draft");
+    assert!(error.contains("needs 40"), "unexpected error: {error}");
 }

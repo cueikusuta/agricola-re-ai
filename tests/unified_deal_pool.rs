@@ -89,7 +89,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
 }
 
 #[test]
-fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
+fn d127_is_dealt_only_with_three_or_more_players() {
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
     let card = registry
         .get_by_external("D127")
@@ -104,9 +104,12 @@ fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
                 Eligibility::No
             }),
         );
-        assert!(card_set_for_game(players, true)
-            .definition("D127")
-            .is_none());
+        assert_eq!(
+            card_set_for_game(players, true)
+                .definition("D127")
+                .is_some(),
+            players >= 3
+        );
     }
 }
 

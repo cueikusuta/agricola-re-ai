@@ -68,6 +68,16 @@ impl SpaceOccupancyLedger {
         self.occupants.clear();
     }
 
+    pub(crate) fn move_latest_worker(&mut self, from: Space, to: Space, player: usize) {
+        let tokens = self.occupants.get_mut(&from).expect("just placed");
+        let token = tokens.pop().expect("just placed");
+        debug_assert_eq!(token.player, player);
+        if tokens.is_empty() {
+            self.occupants.remove(&from);
+        }
+        self.record_validated_worker(to, player, token.kind);
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -93,6 +103,11 @@ impl SpaceOccupancyLedger {
             .count()
     }
 
+    /// Check occupancy only. The caller resolves card permissions for each placement.
+    pub fn can_place_worker(&self, space: Space, allow_co_occupancy: bool) -> bool {
+        allow_co_occupancy || !self.is_occupied(space)
+    }
+
     /// Places a worker on `space`. Rejects placement on an already-occupied space
     /// unless `allow_co_occupancy` is `true` (e.g. occupancy-ignoring card effect).
     pub fn place_worker(
@@ -102,21 +117,28 @@ impl SpaceOccupancyLedger {
         kind: WorkerTokenKind,
         allow_co_occupancy: bool,
     ) -> Result<(), String> {
-        let already_occupied = self.is_occupied(space);
-        if already_occupied && !allow_co_occupancy {
+        if !self.can_place_worker(space, allow_co_occupancy) {
             return Err(format!(
                 "action space {space:?} is already occupied and co-occupancy is not allowed"
             ));
         }
-        self.occupants
-            .entry(space)
-            .or_default()
-            .push(PlacedWorkerToken {
-                player,
-                kind,
-                ignored_occupancy: already_occupied,
-            });
+        self.record_validated_worker(space, player, kind);
         Ok(())
+    }
+
+    /// Append a placement already authorized by the engine's action legality checks.
+    pub(crate) fn record_validated_worker(
+        &mut self,
+        space: Space,
+        player: usize,
+        kind: WorkerTokenKind,
+    ) {
+        let occupants = self.occupants.entry(space).or_default();
+        occupants.push(PlacedWorkerToken {
+            player,
+            kind,
+            ignored_occupancy: !occupants.is_empty(),
+        });
     }
 
     /// Returns all workers home at the end of a round, partitioning temporary workers
@@ -437,6 +459,32 @@ pub fn e150_stone_room_cost(base_stone: u32, base_reed: u32) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sharing_permission_is_per_placement_and_return_home_clears_occupancy() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        let space = Space::Forest;
+        assert!(ledger.can_place_worker(space, false));
+        for player in [0, 1, 0] {
+            assert!(ledger.can_place_worker(space, true));
+            ledger
+                .place_worker(space, player, WorkerTokenKind::RegularFamily, true)
+                .unwrap();
+            assert!(!ledger.can_place_worker(space, false));
+            assert!(ledger
+                .place_worker(space, player, WorkerTokenKind::RegularFamily, false)
+                .is_err());
+        }
+        let placements: Vec<_> = ledger
+            .occupants_of(space)
+            .iter()
+            .map(|token| (token.player, token.ignored_occupancy))
+            .collect();
+        assert_eq!(placements, [(0, false), (1, true), (0, true)]);
+        let summary = ledger.return_all_workers_home();
+        assert_eq!(summary.regular_returned, BTreeMap::from([(0, 2), (1, 1)]));
+        assert!(ledger.can_place_worker(space, false));
+    }
 
     #[test]
     fn multi_occupant_ledger_blocks_normal_collision_and_allows_co_occupancy() {

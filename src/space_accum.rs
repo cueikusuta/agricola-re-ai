@@ -21,8 +21,9 @@
 //! (`accumulations`, `animal_accumulations`, `revealed`, `used`), it adds zero
 //! serialized state overhead and preserves `LOG_VERSION=5` `state_hash()`.
 
-use crate::model::{Animal, Good, PublicState, Space};
+use crate::model::{Animal, Good, PublicState, Space, Supply};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Canonical kind of item accumulated on an accumulation action space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -57,6 +58,7 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         Space::PigMarket => Some(SpaceAccumKind::Animal(Animal::Boar)),
         Space::CattleMarket => Some(SpaceAccumKind::Animal(Animal::Cattle)),
         Space::DayLaborer
+        | Space::HardworkingMan
         | Space::GrainSeeds
         | Space::Farmland
         | Space::FarmExpansion
@@ -74,7 +76,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::FarmRedevelopment
         | Space::ResourceMarket
         | Space::AnimalMarket
-        | Space::ModestFamilyGrowth => None,
+        | Space::ModestFamilyGrowth
+        | Space::ForestClayGap => None,
     }
 }
 
@@ -131,6 +134,8 @@ pub const fn canonical_space_id(space: Space) -> &'static str {
         Space::Grove => "grove",
         Space::Hollow => "hollow",
         Space::TravelingPlayers => "small_theater",
+        Space::ForestClayGap => "forest_clay_gap",
+        Space::HardworkingMan => "hardworking_man",
     }
 }
 
@@ -169,7 +174,9 @@ pub fn parse_canonical_space_id(id: &str) -> Option<Space> {
         "modest_family_growth" => Some(Space::ModestFamilyGrowth),
         "grove" => Some(Space::Grove),
         "hollow" => Some(Space::Hollow),
+        "hardworking_man" => Some(Space::HardworkingMan),
         "small_theater" | "traveling_players" => Some(Space::TravelingPlayers),
+        "forest_clay_gap" => Some(Space::ForestClayGap),
         _ => None,
     }
 }
@@ -208,6 +215,8 @@ pub const ALL_SPACES: &[Space] = &[
     Space::Grove,
     Space::Hollow,
     Space::TravelingPlayers,
+    Space::ForestClayGap,
+    Space::HardworkingMan,
 ];
 
 /// Current accumulated stock sitting on `space` (transparently handles both
@@ -592,4 +601,90 @@ pub fn move_between_accumulations(
     let to_entry = map.entry(to_space).or_insert(0);
     *to_entry = to_entry.saturating_add(amount);
     Ok((from_new, *to_entry))
+}
+
+/// B081 手引き車 (Handcart) deterministic space policy: among building-resource
+/// accumulation spaces whose own building resource (native accumulation plus
+/// same-good `space_extra_goods`) meets the per-good threshold, choose the
+/// highest resource priority (stone > reed > clay > wood), then the highest
+/// stock, then canonical [`ALL_SPACES`] order. Returns `(space, good, take)`
+/// or `None` when no space qualifies.
+pub fn select_threshold_building_resource_space(
+    accumulations: &BTreeMap<Space, u32>,
+    space_extra_goods: &BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    thresholds: &[(Good, u32)],
+    take_amount: u32,
+) -> Option<(Space, Good, u32)> {
+    if take_amount == 0 {
+        return None;
+    }
+    let mut best: Option<(u8, u32, Space, Good)> = None;
+    for &space in ALL_SPACES {
+        let Some(SpaceAccumKind::Good(good)) = space_accum_kind(space) else {
+            continue;
+        };
+        if !SpaceAccumKind::Good(good).is_building_resource() {
+            continue;
+        }
+        let Some(&(_, threshold)) = thresholds.iter().find(|(g, _)| *g == good) else {
+            continue;
+        };
+        let priority = match good {
+            Good::Stone => 4u8,
+            Good::Reed => 3,
+            Good::Clay => 2,
+            Good::Wood => 1,
+            _ => continue,
+        };
+        let count = crate::accum_hetero_ops::good_on_space_maps(
+            accumulations,
+            space_extra_goods,
+            players,
+            space,
+            good,
+        );
+        if count < threshold || count < take_amount {
+            continue;
+        }
+        let better = best.is_none_or(|(best_priority, best_count, _, _)| {
+            priority > best_priority || (priority == best_priority && count > best_count)
+        });
+        if better {
+            best = Some((priority, count, space, good));
+        }
+    }
+    best.map(|(_, _, space, good)| (space, good, take_amount))
+}
+
+/// Take `amount` of `good` from `space` into `owner_supply`, draining native
+/// accumulation first and then `space_extra_goods` (same contract as
+/// [`crate::accum_hetero_ops::take_good_from_space`], map-level for the
+/// work-phase-start dispatcher).
+pub fn take_building_resource_from_accumulation_maps(
+    accumulations: &mut BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    owner_supply: &mut Supply,
+    space: Space,
+    good: Good,
+    amount: u32,
+) -> Result<(), String> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let next_supply = owner_supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource counter overflow")?;
+    crate::accum_hetero_ops::drain_good_from_space_maps(
+        accumulations,
+        space_extra_goods,
+        players,
+        space,
+        good,
+        amount,
+    )?;
+    owner_supply.set(good, next_supply);
+    Ok(())
 }

@@ -90,6 +90,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
                     0
                 }
         }
+        Space::HardworkingMan => 20,
         Space::DayLaborer => {
             if p.supply.food < 4 {
                 15
@@ -148,6 +149,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
             }
         }
         Space::FarmRedevelopment => 35,
+        Space::ForestClayGap => 42,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -198,7 +200,7 @@ fn empty_field_target(p: &Player) -> Option<usize> {
                     .any(|&j| matches!(p.farm[j].tile, Tile::Field { .. })))
     })
 }
-fn small_pasture(p: &Player) -> Option<Vec<usize>> {
+pub(crate) fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
@@ -211,6 +213,12 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
         fields.push(i)
     }
     let mut result = vec![];
+    fields.extend(
+        p.pastures
+            .iter()
+            .filter(|pasture| p.can_sow_b072(pasture))
+            .map(|pasture| pasture.cells[0]),
+    );
     for cell in fields {
         if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
@@ -228,6 +236,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             ve -= 1
         }
     }
+    result.extend(
+        crate::engine::wood_sow_cells(p)
+            .take(p.supply.wood as usize)
+            .filter_map(Plant::wood),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
@@ -495,6 +508,14 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "B113" => {
+            let option = match supply.get(Good::Food) {
+                0 => 2,
+                1 | 2 => 0,
+                _ => 1,
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
@@ -592,6 +613,7 @@ impl DetailPolicy for SimpleDetails {
             | Space::ClayPit
             | Space::ReedBank
             | Space::Fishing
+            | Space::HardworkingMan
             | Space::DayLaborer
             | Space::GrainSeeds
             | Space::VegetableSeeds
@@ -603,7 +625,8 @@ impl DetailPolicy for SimpleDetails {
             | Space::TravelingPlayers
             | Space::FamilyGrowthWithRoom
             | Space::ModestFamilyGrowth
-            | Space::FamilyGrowthNoRoom => Detail::None,
+            | Space::FamilyGrowthNoRoom
+            | Space::ForestClayGap => Detail::None,
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,
@@ -683,10 +706,11 @@ impl DetailPolicy for SimpleDetails {
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.
-                let unplanted_grain = p
-                    .supply
-                    .grain
-                    .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
+                let grain_used = plant
+                    .iter()
+                    .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
+                    .count() as u32;
+                let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
                 let mut remaining = if plant.is_empty() {
                     // B067 can make baking legal even with no grain in hand.
                     // Count only the acting player's visible accumulation workers,
@@ -767,9 +791,19 @@ impl DetailPolicy for SimpleDetails {
                     }
                 } else {
                     let cell = empty_field_target(p);
+                    let sowings = plantings(p, cell);
+                    if cell.is_none() && sowings.is_empty() {
+                        // The engine's Cultivation legality also accepts
+                        // card-field sow targets (`can_sow`'s E072 branch)
+                        // that this farmyard-only generator cannot express.
+                        // Emitting the empty detail would only die on the
+                        // engine's "must cultivate" guard, so decline and let
+                        // the automatic decision drop the space instead.
+                        return None;
+                    }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: plantings(p, cell),
+                        plantings: sowings,
                     }
                 }
             }

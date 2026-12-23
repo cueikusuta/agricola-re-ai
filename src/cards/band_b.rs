@@ -1,8 +1,8 @@
 //! B-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
-    ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
+    CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination,
+    RenovateCost, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, House, Improvement, Space};
 
@@ -27,6 +27,81 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B113 苗床の管理人. The two gains cost 1/3 food respectively.
+        // Plain occupation play declines both. The zone move grants the field.
+        CardDefinition {
+            use_limit: None,
+            id: "B113".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChoiceGain {
+                options: vec![
+                    super::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                    super::ChoiceGainOption {
+                        good: Good::Vegetable,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                ],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
+        // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
+        // The decline half (declining a Minor/Major improvement action gives
+        // 1 food / 1 vegetable) is NOT an effect here: it is the owner-side
+        // `DeclineImprovementGrantRule::field_merchant_b103` registered on play
+        // (`register_played_card_special_ops`) and applied by the engine when
+        // the owner declines the Major Improvement / Meeting Place action.
+        // The engine gates that grant on the hash-visible `played_cards` fact
+        // (`engine::work::b103_owner`), because `special_ops` is excluded from
+        // the LOG_VERSION=5 state hash and cannot gate a supply gain without
+        // breaking replay determinism (#2691/#2715).
+        // Spec: data/bga-card-specs/B103.json; ledger row B103.
+        CardDefinition {
+            use_limit: None,
+            id: "B103".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+            ],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
+        // From round 5 on, each own use of the Sheep Market also grows the
+        // family by one, if there is room. A021's
+        // `AfterWorkerSpaceFamilyGrowth` has no round gate, so the definition
+        // carries the `ActionTimingRule` instead. The rule is not dispatched
+        // in real games yet: that wiring is split 2/2 of Issue #2197, and
+        // `registry.rs` keeps the card out of deals until then.
+        // Spec: data/bga-card-specs/B092.json; ledger row B092.
+        CardDefinition {
+            use_limit: None,
+            id: "B092".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: super::PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::b092_little_stick_knitter(),
+                ),
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "B094".into(),
@@ -136,6 +211,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
                 ),
             })],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
+        // included) takes 3+ stone from a quarry, the owner gains 1 stone
+        // from the general supply. Spec: data/bga-card-specs/B079.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyWorkerQuarryGain {
+                min_taken: 3,
+                good: Good::Stone,
+                amount: 1,
+            }],
             post_play: PostPlayDestination::PlayedArea,
         },
         // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
@@ -466,6 +557,16 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 other_amount: 2,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B072 農業愛: the first sow registers one card field per pasture.
+        CardDefinition {
+            use_limit: None,
+            id: "B072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
         // least 3 occupations played. On play, if the owner has exactly
@@ -879,6 +980,26 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B146 イリュージョニスト (Illusionist): occupation, no cost, 0 points.
+        // Each time the owner uses a building-resource accumulation space,
+        // they may discard one hand card to gain 1 more of the good that
+        // accumulates there (agricola.cloudfree.jp ?p=3111; spec
+        // data/bga-card-specs/B146.json). Only available at 3+ players (spec
+        // eligibility "2": "no" -> MinimumPlayers(3), as B142/B144/B147).
+        CardDefinition {
+            use_limit: None,
+            id: "B146".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount: 1 },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B147 緑衣の狩人 (Green Huntsman): occupation, no cost, 0 points.
         // Each time the owner uses a wood accumulation space (Forest / Copse /
         // Grove), they may pay 1 grain to gain 1 boar (agricola.cloudfree.jp
@@ -959,12 +1080,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
-        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
-        // and plow one field for each when those rounds start. Source:
+        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9);
+        // when each of those rounds starts the owner chooses a legal farm
+        // cell to plow for free or declines, and that round's reservation is
+        // consumed exactly once either way. Source:
         // agricola.cloudfree.jp ?p=3237 (referenced by
         // data/bga-card-specs/B020.json): 「現在のラウンドに7、8、9を足す。
         // それらのラウンドスペースに畑1ずつ置く。各ラウンドのはじめにその畑を
-        // 耕せる。」 The planning document's card table (wood 1 /
+        // 耕せる。」 The spec records the round-start half as `optional: true`
+        // / `decision_owner: owner`, so each tile carries the same free
+        // `RoundSpaceAction::Plow` reservation as A019 手押し鋤 (Issue #2610).
+        // The planning document's card table (wood 1 /
         // rounds=remaining) disagrees with the spec JSON; the spec JSON is the
         // source of truth (recorded human decision, 2026-11-30).
         CardDefinition {
@@ -976,12 +1102,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B024 投げ縄 (Lasso): minor improvement, cost 1 reed, 0 printed
+        // points. Permanent optional ability on the owner's own work turn:
+        // place 2 family members on two consecutive turns (not three), with
+        // at least 1 on Sheep/Boar/Cattle Market; needs 2 remaining family
+        // members and an available livestock market. Playing the card is one
+        // ordinary turn and does not start the ability. Stays in the played
+        // area (not a traveling card). Sources: ledger card_text row B024 and
+        // data/bga-card-specs/B024.json (Lookout official Appendix confirms
+        // only deck numbers 001-009 pass left). Turn-scoped state follows the
+        // same pattern as boardgame.io's turn-order docs
+        // (https://boardgame.io/documentation/turn-order.html): per-turn
+        // bookkeeping resets on the turn/round boundary rather than being
+        // hand-managed per move. The consecutive-placement mechanism is wired
+        // in `src/engine/work.rs` (`consecutive_bonus_remaining` and
+        // `grant_b024_consecutive_bonus`).
+        CardDefinition {
+            use_limit: None,
+            id: "B024".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
@@ -1253,6 +1403,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment {
+                    rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule::b155_art_teacher(),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
         // playable only when pasture space count >= completed rounds; on play gain food = current round.
         CardDefinition {
@@ -1398,14 +1572,12 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
         // (data/bga-card-specs/B082.json): after each harvest, the owner may
         // buy exactly one building resource (1 food -> 1 wood, 1 food ->
-        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone), at most one purchase
-        // per harvest. The printed purchase table is the 収穫後任意購入トリガー
-        // vocabulary ([`crate::harvest_and_trigger_ops::AssetValuePurchase`]);
-        // the harvest-tail dispatcher resolves
-        // [`CardEffect::AfterHarvestOptionalPurchase`] with the fixed engine
-        // policy (C113 冬場の管理人 / C103 青果商 / E102 獲得者 family), and the
-        // interactive owner decision stays in
-        // [`crate::harvest_and_trigger_ops::PostHarvestPurchaseTrigger`].
+        // 1 clay, 2 food -> 1 reed, 2 food -> 1 stone) or decline. The engine
+        // never buys automatically: the harvest's post-harvest purchase stage
+        // (src/harvest.rs) pauses for the owner's explicit choice, and the
+        // answer is applied on resume (src/model/pending_resume.rs). Headless
+        // and Web-CPU play default to declining (src/pending.rs). The price
+        // table is [`crate::harvest_and_trigger_ops::AssetValuePurchase`].
         CardDefinition {
             use_limit: None,
             id: "B082".to_owned(),
@@ -1413,6 +1585,100 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B123 屋根付け (Roofer): occupation, no cost, 0 points. On play, optionally
+        // pay 1 food to gain `rooms()` stone. Implemented in
+        // `on_play_immediate_batch_ops::apply_b123_roofer`.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B127 女たらし (Lothario): occupation, no cost, 0 points. On play, if
+        // round >= 5 and family < 5, pay 1 stone + 1 grain + 1 veg + 1 sheep
+        // to grow family without room. Implemented in
+        // `on_play_immediate_batch_ops::apply_b127_lothario`.
+        CardDefinition {
+            use_limit: None,
+            id: "B127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B167 厩舎長 (Stable Master): occupation, no cost, 0 points. On play,
+        // pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be
+        // housed simultaneously (strict all-or-nothing). Implemented in
+        // `on_play_immediate_batch_ops::apply_b167_stable_master`.
+        CardDefinition {
+            use_limit: None,
+            id: "B167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B136 執事 (House Steward): free occupation, 0 printed points, only
+        // available at 3+ players (ledger eligible_2=no; same MinimumPlayers(3)
+        // guard as the sibling A135 家畜官). On play, if the number of rounds
+        // that have not yet started exactly matches one printed table entry,
+        // the owner gains that much wood immediately: 1/3/6/9 rounds -> 1/2/3/4
+        // wood (modeled as four `OnPlayGainIfRemainingRounds` rows, exactly one
+        // of which can match — same shape as A135). At end scoring, every
+        // player tied for the most rooms gets a 3-point bonus, holder or not
+        // (`AllPlayerEndGameBonus` `MostRooms`, evaluated for all seats).
+        // Sources: data/bga-card-specs/B136.json, BGA wiki ?p=3121; the
+        // remaining-rounds convention (15 - current_round, counting the play
+        // round) and the shared all-tied/all-zero most policy are inherited
+        // from the merged A135 implementation and the bureaucrat family
+        // decision (docs/rule-decisions.md, Official Rules p.11).
+        CardDefinition {
+            use_limit: None,
+            id: "B136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 1,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostRooms(3),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
