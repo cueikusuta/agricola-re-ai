@@ -925,6 +925,7 @@ fn d077_normal_play_and_both_stone_renovations_replay_from_initial_hands() {
         [true, true],
         "both normal stone renovations must occur"
     );
+    let hands = Some(hands);
     let replay =
         Game::replay_with_setup_and_start_player(cfg, set, hands, Some(0), &game.log.events)
             .expect("replay from initial unedited hands and authentic actions");

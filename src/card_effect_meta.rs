@@ -503,6 +503,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerScheduleFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_schedule_food")
         }
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_add_crop_to_single_crop_type_fields",
+        ),
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
