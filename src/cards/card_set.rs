@@ -674,7 +674,12 @@ impl CardSet {
                         // no good by itself (the workshop's normal cost is
                         // paid by the canonical purchase), so the neutral
                         // unit applies.
-                        | CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        | CardEffect::AfterTurnBuildWorkshopGrant
+                        // D027 再教育: the post-renovation-turn swap grants
+                        // no good by itself (it exchanges an owned major
+                        // improvement against the market copy), so the
+                        // neutral unit applies.
+                        | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }

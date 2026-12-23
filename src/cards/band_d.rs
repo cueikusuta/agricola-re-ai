@@ -1585,21 +1585,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // D027 再教育 (Retraining): minor improvement costing 1 food, 1 printed
-        // point, prerequisite 1 occupation. At the end of a turn in which you
-        // renovate, you may exchange your Joinery for Pottery, or your Pottery
-        // for Basketry (via `anytime_free_action_ops::apply_retraining_major_swap`).
-        CardDefinition {
-            use_limit: None,
-            id: "D027".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 1)],
-            points: 1,
-            effects: vec![CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumOccupations(1),
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
         // Each time you renovate, place 1 food on each of the next 6 round
         // spaces and gain it at the start of those rounds.

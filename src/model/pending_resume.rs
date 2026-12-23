@@ -3692,6 +3692,32 @@ impl Game {
                 }
             }
             (
+                PendingKind::AfterTurnRetrainingSwapOffer { options, .. },
+                PendingResolution::AfterTurnRetrainingSwapOffer { option },
+            ) => {
+                // D027 再教育: `None` declines the printed 「〜できる」; a
+                // chosen position runs the pure exchange through the shared
+                // D027 ops helper — the owner's source improvement returns
+                // to the market and the target (家具製作所→製陶所 or
+                // 製陶所→カゴ製作所) leaves it. This is an exchange, not a
+                // build or purchase: no cost is paid and no build/purchase
+                // hook fires (`docs/rule-decisions.md` 2026-12-22 D080
+                // record: 「建設」ではなく交換).
+                let Some(swap_index) = option else {
+                    return Ok(());
+                };
+                let swap = *options
+                    .get(*swap_index)
+                    .ok_or("invalid retraining swap index")?;
+                let player = &mut self.public.players[pending.player];
+                crate::anytime_free_action_ops::apply_retraining_major_swap(
+                    &mut player.improvements,
+                    &mut self.public.improvement_market,
+                    swap,
+                )?;
+                Ok(())
+            }
+            (
                 PendingKind::AfterTurnBuildWorkshop { options, .. },
                 PendingResolution::AfterTurnBuildWorkshop { option },
             ) => {

@@ -273,6 +273,11 @@ impl CardRegistryBuilder {
                 // B027 工具箱: the post-turn workshop build offer follows the
                 // worker placement that built the room/stable/fence.
                 crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => EventKind::WorkerPlaced,
+                // D027 再教育: the post-renovation-turn swap offer follows
+                // the worker placement whose action renovated the house.
+                crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1538,7 +1543,12 @@ impl CardRegistryBuilder {
                         // good by itself (the workshop's normal cost is paid
                         // by the canonical purchase), so the neutral unit
                         // applies.
-                        | crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        | crate::cards::CardEffect::AfterTurnBuildWorkshopGrant
+                        // D027 再教育: the post-renovation-turn swap grants no
+                        // good by itself (it exchanges an owned major
+                        // improvement against the market copy), so the
+                        // neutral unit applies.
+                        | crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => 1,
 
                         // B028 林学教育: the printed return is exactly 2 wood.
                         crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,

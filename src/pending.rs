@@ -634,6 +634,22 @@ pub enum PendingKind {
         /// the returned wood is placed onto this space.
         trigger_space: crate::model::Space,
     },
+    /// D027 再教育 (Retraining): at the end of the owner's work-phase turn in
+    /// which their house material changed, the owner MAY exchange their
+    /// 家具製作所 (Joinery) for the market's 製陶所 (Pottery), or their
+    /// 製陶所 (Pottery) for the market's カゴ製作所 (Basketmaker's Workshop)
+    /// (`CardEffect::AfterTurnRetrainingSwapOffer`). The decision carries the
+    /// printed swaps whose source the owner held and whose target stood in
+    /// the improvement market when the offer opened (each is a single copy);
+    /// the owner answers with one position or declines. Appended at the enum
+    /// tail so pre-D027 saves keep loading.
+    AfterTurnRetrainingSwapOffer {
+        /// Source card ID (always "D027").
+        source_card: String,
+        /// Offered exchanges at decision creation, in the printed order
+        /// (Joinery→Pottery before Pottery→Basketry).
+        options: Vec<crate::anytime_free_action_ops::RetrainingSwap>,
+    },
 }
 
 /// A single gain option.
@@ -930,6 +946,14 @@ pub enum PendingResolution {
         /// `None` declines; a `Detail::PlayOccupation` /
         /// `Detail::PlayOccupationChoice` plays the chosen occupation.
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterTurnRetrainingSwapOffer`]: the
+    /// chosen position exchanges the offered source improvement for its
+    /// printed target against the market; `None` declines the printed
+    /// 「〜できる」.
+    AfterTurnRetrainingSwapOffer {
+        /// `None` declines; `Some(i)` addresses the offered swaps.
+        option: Option<usize>,
     },
 }
 
@@ -1368,6 +1392,14 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterTurnBuildWorkshop { .. } => {
                 Some(PendingResolution::AfterTurnBuildWorkshop { option: None })
+            }
+            // D027 再教育: the printed 「〜できる」 is DECLINED on the
+            // one-shot headless path (E115/E015/B026/B027 precedent), so
+            // simulations never move an improvement without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterTurnRetrainingSwapOffer { .. } => {
+                Some(PendingResolution::AfterTurnRetrainingSwapOffer { option: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -2107,6 +2139,20 @@ impl PendingDecision {
                     None => Ok(()),
                     Some(i) if *i < options.len() => Ok(()),
                     Some(_) => Err("invalid workshop index".into()),
+                }
+            }
+            (
+                PendingKind::AfterTurnRetrainingSwapOffer { options, .. },
+                PendingResolution::AfterTurnRetrainingSwapOffer { option },
+            ) => {
+                // A chosen position must be one the decision offered; the
+                // engine re-checks ownership/market membership at resolution
+                // time through `apply_retraining_major_swap`. Declining is
+                // always legal: the printed 「〜できる」 is optional.
+                match option {
+                    None => Ok(()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid retraining swap index".into()),
                 }
             }
             (

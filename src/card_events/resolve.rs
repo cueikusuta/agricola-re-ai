@@ -506,6 +506,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -3034,6 +3035,11 @@ fn resolve_misc_effects(
         // an optional decision (the B026/E015 decision-creation shape).
         CardEffect::AfterTurnBuildWorkshopGrant => {
             handle_after_turn_build_workshop_grant(ctx, card_id, trigger_data)?
+        }
+        // D027 再教育 (Retraining): the post-renovation-turn swap offer
+        // opens as an optional decision (the B027 decision-creation shape).
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            handle_after_turn_retraining_swap_offer(ctx, card_id, trigger_data)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,
