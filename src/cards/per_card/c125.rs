@@ -323,9 +323,11 @@ mod tests {
     #[test]
     fn c125_placement_counts_against_the_worker_quota() {
         let mut game = c125_game(1259);
+        game.public.start_player = 0;
         game.start_round().expect("round 1 start");
         take(&mut game, Some(Space::Forest)).expect("night placement");
         assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.active_player, 0);
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
