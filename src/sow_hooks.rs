@@ -279,12 +279,20 @@ impl SowPayload {
                 if !is_unconditional {
                     return None;
                 }
+                let mut newly_plowed = extra_newly_plowed.to_vec();
+                if let Detail::CultivateWithWood { plow, .. } = &action.detail {
+                    for cell in plow {
+                        if !newly_plowed.contains(cell) {
+                            newly_plowed.push(*cell);
+                        }
+                    }
+                }
                 let mut payload = Self::from_plantings(
                     player,
                     Some(action.space),
                     true,
                     plantings,
-                    extra_newly_plowed,
+                    &newly_plowed,
                 );
                 payload.sown_field_count += wood_slots.len();
                 payload.any_card_field_sown |= !wood_slots.is_empty();
@@ -501,9 +509,12 @@ pub fn evaluate_before_sow_hook(
                 Detail::Cultivate { plow, plantings } => {
                     Some((plow.as_slice(), plantings.as_slice()))
                 }
-                Detail::CultivateTwo { cells, plantings } => {
-                    Some((cells.as_slice(), plantings.as_slice()))
-                }
+                Detail::CultivateTwo { cells, plantings }
+                | Detail::CultivateWithWood {
+                    plow: cells,
+                    plantings,
+                    ..
+                } => Some((cells.as_slice(), plantings.as_slice())),
                 _ => None,
             };
             if let Some((cells, plantings)) = cultivation {
@@ -1049,6 +1060,65 @@ mod tests {
             panic!("expected plow selection")
         };
         assert_eq!(valid_sites, vec![8]);
+    }
+
+    #[test]
+    fn wood_cultivation_keeps_the_planned_cell_for_drill_harrow() {
+        let mut player = Player::new(0, 0);
+        for site in 0..player.farm.len() {
+            player.farm[site].stable = false;
+            make_field(&mut player, site);
+        }
+        player.farm[4].tile = Tile::Empty;
+        player.supply.grain = 1;
+        player.supply.wood = 1;
+        player.supply.food = 3;
+        crate::card_field::register_card_field(
+            &mut player,
+            crate::card_field::CardFieldSpec::wood_like_grain("D075", 1, 2),
+        )
+        .unwrap();
+        let hook = BeforeSowHook {
+            card_id: "D017".into(),
+            require_unconditional: true,
+            optional: true,
+            sub_action: BeforeSowSubAction::PlowField {
+                amount: 1,
+                cost: Some((Good::Food, 3)),
+                once_per_game: false,
+            },
+        };
+        let action = Action {
+            space: Space::Cultivation,
+            detail: Detail::CultivateWithWood {
+                plow: vec![4],
+                plantings: vec![Plant {
+                    cell: 4,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                wood_slots: vec![0],
+            },
+        };
+        let uses = BTreeMap::new();
+        assert_eq!(
+            evaluate_before_sow_hook(&hook, 0, &action, &mut player, &uses).unwrap(),
+            BeforeSowOutcome::NotApplicable
+        );
+        player.farm[8].tile = Tile::Empty;
+        let BeforeSowOutcome::Suspended(decision) =
+            evaluate_before_sow_hook(&hook, 0, &action, &mut player, &uses).unwrap()
+        else {
+            panic!("D017 should offer only the other site");
+        };
+        let PendingKind::PlowFields { valid_sites, .. } = decision.kind else {
+            panic!("expected plow selection");
+        };
+        assert_eq!(valid_sites, vec![8]);
+        let payload = SowPayload::from_action(&player, &action, &[]).unwrap();
+        assert_eq!(payload.sown_field_count, 2);
+        assert!(payload.any_card_field_sown);
+        assert!(payload.any_newly_plowed_sown);
     }
 
     #[test]
