@@ -767,9 +767,15 @@ impl DetailPolicy for SimpleDetails {
                     }
                 } else {
                     let cell = empty_field_target(p);
+                    let plantings = plantings(p, cell);
+                    // If neither plow nor sow is possible, this space is not actually
+                    // usable even if legal_spaces thought it was (defensive fallback).
+                    if cell.is_none() && plantings.is_empty() {
+                        return None;
+                    }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: plantings(p, cell),
+                        plantings,
                     }
                 }
             }
