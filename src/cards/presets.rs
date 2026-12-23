@@ -3388,9 +3388,8 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
         // A096 受注生産職人 (Task Artisan): when played, gain 1 wood and one
         // Minor Improvement action; and each time a NEW stone accumulation
         // space (Western/Eastern Quarry round card) appears in a preparation
-        // phase, gain 1 wood again. The action-grant half has no engine slot
-        // at this dispatch point (recorded limitation), so only the material
-        // gain is carried. Spec: data/bga-card-specs/A096.json.
+        // phase, repeat both. Each gain is followed by a minor-only
+        // reservation in the play or round dispatcher.
         CardDefinition {
             use_limit: None,
             id: "A096".into(),

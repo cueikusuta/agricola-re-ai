@@ -64,6 +64,11 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
             }
             (
+                "A096",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction { options },
+            )
+            | (
                 "B096",
                 RoundSpacePayload::Good {
                     good: Good::Wood,
