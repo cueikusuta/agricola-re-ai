@@ -9,7 +9,7 @@
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::Detail;
-use agricola_re_ai::model::{Good, Space};
+use agricola_re_ai::model::{Good, RoundCard, Space};
 
 /// Field tiles currently parked on `player`'s D020. `OnPlayPlaceFieldTilesOnCard`
 /// keeps them in the card-accumulation ledger as the card's `Good::Food` counter.
@@ -91,8 +91,10 @@ fn d020_owner_farmland_use_consumes_tiles_and_plows_extra_fields() {
     s.play_minor("D020").expect("D020 must be playable");
     assert_eq!(tiles_on_card(&s, 0), Some(2));
 
-    // P1 passes through Day Laborer, then the owner plows on Farmland.
+    // P1 passes through Day Laborer, then the owner (P0) plows on Farmland.
+    s.game.public.active_player = 1;
     s.must_apply(Space::DayLaborer, Detail::None);
+    s.game.public.active_player = 0;
     s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
 
     // The Farmland use consumes min(2 tiles, max 2) from the card.
@@ -118,15 +120,25 @@ fn d020_owner_farmland_use_consumes_tiles_and_plows_extra_fields() {
 #[test]
 fn d020_owner_cultivation_use_consumes_tiles_and_plows_extra_fields() {
     let mut s = Scenario::new(2);
+    // Reveal Cultivation round card so it's available.
+    s.reveal_round_card(RoundCard::Cultivation);
     s.add_played_occupations(0, 2, &["D020"]);
     s.give_hand_card(0, "D020");
     s.set_good(0, Good::Wood, 3);
     s.play_minor("D020").expect("D020 must be playable");
     assert_eq!(tiles_on_card(&s, 0), Some(2));
 
-    // P1 passes through Day Laborer, then the owner plows on Cultivation.
+    // P1 passes through Day Laborer, then the owner (P0) plows on Cultivation.
+    s.game.public.active_player = 1;
     s.must_apply(Space::DayLaborer, Detail::None);
-    s.must_apply(Space::Cultivation, Detail::Plow { cell: 1 });
+    s.game.public.active_player = 0;
+    s.must_apply(
+        Space::Cultivation,
+        Detail::Cultivate {
+            plow: Some(1),
+            plantings: vec![],
+        },
+    );
 
     assert_eq!(
         tiles_on_card(&s, 0),
@@ -145,12 +157,14 @@ fn d020_owner_cultivation_use_consumes_tiles_and_plows_extra_fields() {
 #[test]
 fn d020_tiles_stay_when_opponent_uses_farmland_or_cultivation() {
     let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::Cultivation);
     s.add_played_occupations(0, 2, &["D020"]);
     s.give_hand_card(0, "D020");
     s.set_good(0, Good::Wood, 3);
     s.play_minor("D020").expect("D020 must be playable");
 
     // Opponent (P1) uses Farmland - should not consume P0's tiles.
+    s.game.public.active_player = 1;
     s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
     assert_eq!(
         tiles_on_card(&s, 0),
@@ -165,8 +179,16 @@ fn d020_tiles_stay_when_opponent_uses_farmland_or_cultivation() {
     );
 
     // Opponent (P1) uses Cultivation - should not consume P0's tiles.
+    s.game.public.active_player = 0;
     s.must_apply(Space::DayLaborer, Detail::None); // P0 passes
-    s.must_apply(Space::Cultivation, Detail::Plow { cell: 2 });
+    s.game.public.active_player = 1;
+    s.must_apply(
+        Space::Cultivation,
+        Detail::Cultivate {
+            plow: Some(2),
+            plantings: vec![],
+        },
+    );
     assert_eq!(
         tiles_on_card(&s, 0),
         Some(2),
@@ -187,7 +209,7 @@ fn d020_tiles_stay_when_owner_uses_non_plow_space() {
 
     // Owner uses Fishing - should not consume tiles.
     s.must_apply(Space::DayLaborer, Detail::None); // P1 passes
-    s.must_apply(Space::Fishing, Detail::None);
+    s.must_apply(Space::Fishing, Detail::None); // P0 uses Fishing
     assert_eq!(
         tiles_on_card(&s, 0),
         Some(2),
@@ -200,6 +222,7 @@ fn d020_tiles_stay_when_owner_uses_non_plow_space() {
 #[test]
 fn d020_partial_consumption_when_only_one_tile_remains() {
     let mut s = Scenario::new(2);
+    s.reveal_round_card(RoundCard::Cultivation);
     s.add_played_occupations(0, 2, &["D020"]);
     s.give_hand_card(0, "D020");
     s.set_good(0, Good::Wood, 3);
@@ -207,18 +230,25 @@ fn d020_partial_consumption_when_only_one_tile_remains() {
     assert_eq!(tiles_on_card(&s, 0), Some(2));
 
     // First Farmland use: consume 2 tiles, plow 3 fields total (1 base + 2 extra).
+    s.game.public.active_player = 1;
     s.must_apply(Space::DayLaborer, Detail::None);
+    s.game.public.active_player = 0;
     s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
     assert_eq!(tiles_on_card(&s, 0), None);
     assert_eq!(s.player(0).fields(), 3);
 
     // Tiles are exhausted, so second Farmland use only plows base field.
-    s.must_apply(Space::DayLaborer, Detail::None); // P1 passes
-    s.must_apply(Space::DayLaborer, Detail::None); // P0 passes
-    s.must_apply(Space::DayLaborer, Detail::None); // P1 passes
-                                                   // Actually we need to advance to a new round for Farmland to be available again.
-                                                   // Let's just test that no more tiles can be consumed in this round.
-                                                   // The test above already verifies tiles are consumed in one use.
-                                                   // For a proper multi-round test, we'd need to finish rounds.
-                                                   // This test documents the single-use exhaustion behavior.
+    // Need to finish the round and start a new one for Farmland to be available again.
+    s.finish_round();
+    // Farmland is a base space, available every round.
+    s.game.public.active_player = 1;
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.game.public.active_player = 0;
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 4 });
+    assert_eq!(tiles_on_card(&s, 0), None);
+    assert_eq!(
+        s.player(0).fields(),
+        4,
+        "second Farmland use only plows base field (no tiles left)"
+    );
 }
