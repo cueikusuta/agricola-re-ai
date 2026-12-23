@@ -3409,7 +3409,7 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     // rejection.
     let play_context =
         crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
-            .with_card_counters(ctx.card_accumulations.get(ctx.card_owner));
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
     let player: &crate::model::Player = ctx.player;
     let card_set: &crate::cards::CardSet = ctx.card_set;
     let can_perform = ctx.player.supply.wood >= 2
