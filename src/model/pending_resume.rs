@@ -649,12 +649,15 @@ impl Game {
                         }
                         return Ok(Transition::Completed);
                     }
-                    if ale_benches && matches!(transition, Transition::Completed) {
+                    let copy = crate::returning_home::is_copy_offer(&pending);
+                    if (ale_benches || copy) && matches!(transition, Transition::Completed) {
                         if let Some(next) = self.pause_at_live_returning_home_offer()? {
                             transition = next;
                         }
                     }
-                    if ale_benches && manual_harvest && matches!(transition, Transition::Paused(_))
+                    if (ale_benches || copy)
+                        && manual_harvest
+                        && matches!(transition, Transition::Paused(_))
                     {
                         let next = self
                             .pending
@@ -663,7 +666,7 @@ impl Game {
                         next.context["night_school_manual"] = serde_json::Value::Bool(true);
                         transition = Transition::Paused(Box::new(next.clone()));
                     }
-                    if (night_school || paper_maker || follow_up || ale_benches)
+                    if (ale_benches || copy || night_school || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
@@ -672,7 +675,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || ale_benches)
+                            if !(night_school || ale_benches || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -784,7 +787,7 @@ impl Game {
             // paused-then-resumed placement cannot skip the Bassinet
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
-            next.commit_worker_placement(player, completion.action.space);
+            next.commit_work_action(player, &completion.action)?;
             next.record_work_phase_commit(
                 player,
                 completion.action.space,

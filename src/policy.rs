@@ -235,6 +235,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             ve -= 1
         }
     }
+    result.extend(
+        crate::engine::wood_sow_cells(p)
+            .take(p.supply.wood as usize)
+            .filter_map(Plant::wood),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
@@ -691,10 +696,11 @@ impl DetailPolicy for SimpleDetails {
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.
-                let unplanted_grain = p
-                    .supply
-                    .grain
-                    .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
+                let grain_used = plant
+                    .iter()
+                    .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
+                    .count() as u32;
+                let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
                 let mut remaining = if plant.is_empty() {
                     // B067 can make baking legal even with no grain in hand.
                     // Count only the acting player's visible accumulation workers,
