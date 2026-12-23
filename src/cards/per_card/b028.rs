@@ -310,6 +310,12 @@ mod tests {
     fn b028_only_the_forest_triggers() {
         let mut game = b028_game_with(7, true);
         play_b028(&mut game);
+        // play_b028 leaves seat 1 active; the Copse use below must come from
+        // the B028 owner (seat 0), or the payout lands in the wrong supply.
+        if game.public.active_player == 1 {
+            fill_one(&mut game);
+        }
+        assert_eq!(game.public.active_player, 0, "seat 0 uses the Copse");
 
         game.public.accumulations.insert(Space::Copse, 2);
         let wood_before = game.public.players[0].supply.get(Good::Wood);
