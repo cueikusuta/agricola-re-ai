@@ -201,6 +201,42 @@ fn empty_field_target(p: &Player) -> Option<usize> {
 fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
+/// Plantings for played cards that ARE fields (E072 アーティチョーク畑 and
+/// siblings). `can_sow` keeps Cultivation legal through their empty virtual
+/// slots, and the engine's `sow` accepts their `card_field_sow_cell` cells, so
+/// the detail policy must be able to name them too — otherwise a Cultivation
+/// decision whose board has neither a plowable cell nor an empty physical
+/// field produced the empty `Detail::Cultivate` the engine rejects with
+/// "must cultivate". Same supply precedence as `plantings`: grain first, one
+/// seed per plant, no B115 extra crop.
+fn card_field_plantings(p: &Player) -> Vec<Plant> {
+    let mut gr = p.supply.grain;
+    let mut ve = p.supply.vegetable;
+    let mut result = Vec::new();
+    for (field_index, cf) in p.card_fields.iter().enumerate() {
+        for (slot, planting) in cf.slots.iter().enumerate() {
+            if planting.is_some() {
+                continue;
+            }
+            if gr > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain) {
+                result.push(Plant {
+                    cell: crate::engine::card_field_sow_cell(field_index, slot),
+                    crop: Crop::Grain,
+                    extra: false,
+                });
+                gr -= 1;
+            } else if ve > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Vegetable) {
+                result.push(Plant {
+                    cell: crate::engine::card_field_sow_cell(field_index, slot),
+                    crop: Crop::Vegetable,
+                    extra: false,
+                });
+                ve -= 1;
+            }
+        }
+    }
+    result
+}
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     let mut gr = p.supply.grain;
     let mut ve = p.supply.vegetable;
@@ -767,9 +803,19 @@ impl DetailPolicy for SimpleDetails {
                     }
                 } else {
                     let cell = empty_field_target(p);
+                    let mut plant = plantings(p, cell);
+                    if cell.is_none() && plant.is_empty() {
+                        // The board has no plowable cell and no empty physical
+                        // field, so the only reason Cultivation is legal is a
+                        // played card that IS a field (`can_sow`); sow into its
+                        // virtual slot instead of emitting the empty
+                        // `Detail::Cultivate` the engine rejects with
+                        // "must cultivate".
+                        plant = card_field_plantings(p);
+                    }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: plantings(p, cell),
+                        plantings: plant,
                     }
                 }
             }
