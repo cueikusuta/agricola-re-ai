@@ -621,6 +621,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -1406,6 +1407,7 @@ fn round_phase_condition_holds(
         // check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd

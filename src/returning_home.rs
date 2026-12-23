@@ -1577,9 +1577,7 @@ fn execute_sorted_queue(
                 already_applied_count += 1;
             }
             ReturningHomeOp::OptionalPayment {
-                cost,
-                extra_action,
-                ..
+                cost, extra_action, ..
             } => {
                 // Skip if player cannot afford the optional payment.
                 if !can_afford(&game.public.players[effect.owner], cost) {

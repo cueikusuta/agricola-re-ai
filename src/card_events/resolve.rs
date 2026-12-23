@@ -481,6 +481,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -2844,6 +2845,7 @@ fn resolve_misc_effects(
         // the returning-home RoundEnd machinery, never by the generic
         // dispatcher.
         | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
