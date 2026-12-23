@@ -24,7 +24,7 @@
         "wood": 1
       },
       "action": {
-        "gain_wood": 1
+        "gain_grain": 1
       },
       "expected": {
         "food_on_card": 3,
@@ -38,7 +38,7 @@
         "food_on_card": 0
       },
       "action": {
-        "gain_wood": 1
+        "gain_grain": 1
       },
       "expected": {
         "family_growth_granted": true

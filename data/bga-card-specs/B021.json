@@ -64,12 +64,12 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_good_gain",
       "conditions": [
         {
           "predicate": "resource_at_least",
           "params": {
-            "good": "wood",
+            "good": "grain",
             "n": 1
           }
         }
@@ -93,7 +93,7 @@
       "decision_owner": "none"
     },
     {
-      "trigger": "after_wood_gain",
+      "trigger": "after_good_gain",
       "conditions": [
         {
           "predicate": "card_food_empty",
@@ -132,6 +132,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "in_progress",
-    "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room."
+    "notes": "4 food on the card; gaining grain takes 1 card food and grants it to the owner; once the card is empty: Family Growth without room. Spec trigger corrected from after_wood_gain to after_good_gain (grain-storage trigger); engine wires it via the grain-action space trigger."
   }
 }
