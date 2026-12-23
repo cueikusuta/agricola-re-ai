@@ -207,6 +207,16 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
 };
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
+    // No current placement or resume transition opens or consumes V10 windows.
+    if post.turn_flow != pre.turn_flow {
+        return Verdict::Fail("unexpected turn flow change".into());
+    }
+    if !post.turn_flow.is_empty()
+        || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
+        || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
+    {
+        return Verdict::Unsure;
+    }
     // 1. Identity of the game itself.
     if post.config != pre.config {
         return Verdict::Fail("config mutated".into());
@@ -736,6 +746,15 @@ pub fn check_incremental_resume_completion_or_full(post: &Game, pre: &Game) -> R
 /// - Major improvement multiset
 /// - Accumulations can only decrease
 pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
+    if post.turn_flow != pre.turn_flow
+        || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
+        || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
+    {
+        return Verdict::Fail("free action changed turn flow".into());
+    }
+    if !post.turn_flow.is_empty() {
+        return Verdict::Unsure;
+    }
     // 1. Identity of the game itself.
     if post.config != pre.config {
         return Verdict::Fail("config mutated".into());
@@ -1101,6 +1120,47 @@ mod tests {
             seed,
             additional_action_space_enabled: false,
         })
+    }
+
+    #[test]
+    fn turn_flow_preserves_empty_v5_and_protects_open_windows() {
+        use crate::turn_flow_windows::{ActionWindowKind, TurnFlowState};
+
+        let game = cardless(2, 2635);
+        let mut post = game.clone();
+        post.turn_flow = TurnFlowState::new(game.public.round);
+        assert_eq!(post.state_hash(), game.state_hash());
+        assert_eq!(post.integrity_hash(), game.integrity_hash());
+        let json = serde_json::to_value(&post).unwrap();
+        assert!(json.get("turn_flow").is_none());
+        let restored: Game = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+
+        let actor = game.public.active_player;
+        post.turn_flow
+            .open_window(actor, "B024", ActionWindowKind::Anytime, true);
+        assert_ne!(post.state_hash(), game.state_hash());
+        assert_ne!(post.integrity_hash(), game.integrity_hash());
+        assert_eq!(post.search_clone().state_hash(), post.state_hash());
+        let mut tampered = post.clone();
+        tampered.turn_flow.open_windows[0].consumed = true;
+        assert_ne!(tampered.state_hash(), post.state_hash());
+        assert_ne!(tampered.integrity_hash(), post.integrity_hash());
+        assert!(matches!(
+            check_free_action(&tampered, &post, actor),
+            Verdict::Fail(_)
+        ));
+        assert_eq!(check_free_action(&post, &post, actor), Verdict::Unsure);
+    }
+
+    #[test]
+    fn turn_flow_injection_rejected_on_valid_placement() {
+        let (pre, mut post) = transitions(2, 2635, 8)
+            .into_iter()
+            .find(|(pre, post)| check_incremental(post, pre) == Verdict::Pass)
+            .unwrap();
+        post.turn_flow.next_window_id = 42;
+        assert!(matches!(check_incremental(&post, &pre), Verdict::Fail(_)));
     }
 
     /// Drive a cardless game with a fixed-seed random policy and produce
