@@ -6,14 +6,30 @@
       "id": "B021-normal",
       "scope": "effect_only",
       "setup": {
-        "food_on_card": 4,
-        "wood": 0
+        "occupations": 1,
+        "wood": 3
       },
       "action": {
         "play": "B021"
       },
       "expected": {
-        "food_on_card": 4
+        "food_on_card": 4,
+        "wood_delta": -3
+      }
+    },
+    {
+      "id": "B021-prerequisite",
+      "scope": "effect_only",
+      "setup": {
+        "occupations": 0,
+        "wood": 3
+      },
+      "action": {
+        "play": "B021"
+      },
+      "expected": {
+        "play_rejected": true,
+        "wood_delta": 0
       }
     },
     {
@@ -21,10 +37,11 @@
       "scope": "effect_only",
       "setup": {
         "food_on_card": 4,
-        "wood": 1
+        "grain": 0
       },
       "action": {
-        "gain_grain": 1
+        "gain_grain": 3,
+        "acquisitions": 1
       },
       "expected": {
         "food_on_card": 3,
@@ -35,13 +52,33 @@
       "id": "B021-family",
       "scope": "effect_only",
       "setup": {
-        "food_on_card": 0
+        "food_on_card": 1,
+        "family": 2
       },
       "action": {
-        "gain_grain": 1
+        "gain_grain": 1,
+        "acquisitions": 1
       },
       "expected": {
+        "food_on_card": 0,
+        "food_delta": 1,
         "family_growth_granted": true
+      }
+    },
+    {
+      "id": "B021-spend",
+      "scope": "effect_only",
+      "setup": {
+        "food_on_card": 4,
+        "grain": 1
+      },
+      "action": {
+        "sow_grain": 1
+      },
+      "expected": {
+        "food_on_card": 4,
+        "food_delta": 0,
+        "family_growth_granted": false
       }
     }
   ]

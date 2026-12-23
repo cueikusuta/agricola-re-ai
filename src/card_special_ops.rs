@@ -769,6 +769,18 @@ impl PostSpaceBuildingResourceExchangeRule {
 /// from `PlayerHashMaterialV5`, so registration never moves the
 /// `LOG_VERSION=5` state hash.
 pub fn register_played_card_special_ops(player: &mut Player, card_id: &str) {
+    if card_id == "B103"
+        && !player
+            .special_ops
+            .decline_improvement_grants
+            .iter()
+            .any(|rule| rule.card_id == "B103")
+    {
+        player
+            .special_ops
+            .decline_improvement_grants
+            .push(DeclineImprovementGrantRule::field_merchant_b103());
+    }
     if card_id == "E082"
         && !player
             .special_ops
