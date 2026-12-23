@@ -168,7 +168,7 @@ jobs:
       # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
       - name: Build Rust test binaries (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
-        run: cargo nextest run --no-run --timings=html --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
       - name: Summarize Cargo build timings
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: python3 scripts/ci_adaptive_shards.py timings
