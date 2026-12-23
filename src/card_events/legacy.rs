@@ -381,6 +381,11 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
+            // A113 異端教師: the under-crop placement belongs to the
+            // after-worker dispatch on Lesson use; playing the card never
+            // places anything. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddUnderCrop => {}
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.

@@ -5,6 +5,7 @@ use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
 pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
+use crate::turn_flow_windows::TurnFlowState;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -864,6 +865,14 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// Virtual field slots represent separate fields. They cannot store a
+    /// second crop under the top crop of a specific physical farm cell.
+    /// A113 vegetables waiting beneath grain.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::field_crop_batch2_ops::UnderCropFieldOverlay::is_empty"
+    )]
+    pub under_crop_overlay: crate::field_crop_batch2_ops::UnderCropFieldOverlay,
     /// E148 怠け者 (Lazybones): action spaces currently holding one of the
     /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
     /// stables are isolated from the owner's unbuilt stable supply
@@ -1103,11 +1112,8 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
-    /// Per-player remaining consecutive (extra) worker placements granted by
-    /// B024 投げ縄 (Lasso). When nonzero, the player who just placed may
-    /// place again immediately instead of yielding to the next player.
-    /// Empty unless a bonus is active: entries are created on grant (readers
-    /// treat a short or empty vector as 0) and cleared at each round
+    /// Per-seat B024 offer, declaration and pair progress (engine/work.rs).
+    /// Missing entries are inactive. Cleared at each round
     /// boundary. Skipped when empty so pre-existing saves, the
     /// `initial_public_state` snapshot and `LOG_VERSION=5` `state_hash`
     /// stay byte-identical.
@@ -1445,6 +1451,8 @@ pub struct RngStreams {
 pub struct Game {
     pub config: Config,
     pub public: PublicState,
+    #[serde(default, skip_serializing_if = "TurnFlowState::is_empty")]
+    pub turn_flow: TurnFlowState,
     /// Private: never expose these to policies.
     pub hidden_round_deck: Vec<RoundCard>,
     pub rng: RngStreams,
@@ -1766,6 +1774,7 @@ impl Game {
             config,
             public,
             hidden_round_deck: deck,
+            turn_flow: TurnFlowState::default(),
             rng,
             delayed_well: BTreeMap::new(),
             card_set,
@@ -1849,7 +1858,16 @@ impl Game {
             &self.cards,
         ))
         .expect("state serialization");
-        format!("{:x}", Sha256::digest(&data))
+        // Replay compares state_hash at event boundaries. Every integrity_hash
+        // tuple starts with it, so saves cover the same windows exactly once.
+        // Empty windows add no bytes to the original v5 input.
+        let mut hash = Sha256::new();
+        hash.update(data);
+        if !self.turn_flow.is_empty() {
+            hash.update(b"\0turn_flow\0");
+            hash.update(self.turn_flow.canonical_digest_json().expect("turn flow"));
+        }
+        format!("{:x}", hash.finalize())
     }
 
     /// Full integrity hash covering the whole `Game`, including the Step 3
@@ -2245,6 +2263,7 @@ impl Game {
             config: self.config.clone(),
             public: self.public.clone(),
             hidden_round_deck: self.hidden_round_deck.clone(),
+            turn_flow: self.turn_flow.clone(),
             rng: self.rng.clone(),
             delayed_well: self.delayed_well.clone(),
             card_set: self.card_set.clone(),
@@ -2302,6 +2321,7 @@ impl Game {
             config: config.clone(),
             public,
             hidden_round_deck,
+            turn_flow: TurnFlowState::default(),
             rng,
             delayed_well,
             card_set: card_set.clone(),

@@ -107,6 +107,7 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    AfterWorkerSpaceAddUnderCrop,
     AfterWorkerGain {
         space: Space,
         good: Good,
@@ -3436,6 +3437,22 @@ pub enum CardEffect {
     AfterWorkerSpacePlaceWoodPlayOccupation {
         spaces: Vec<Space>,
     },
+    /// B065 小麦貯蔵庫 (Grain Depot): on play, place 1 grain on
+    /// each of the next `rounds_by_paid_good` round spaces for the material
+    /// actually paid through the paired `OnPlayPayAlternativeCost` choice
+    /// (printed: wood 2 -> next 2 rounds, clay 2 -> next 3 rounds, stone 2
+    /// -> next 4 rounds; ledger card_text, spec data/bga-card-specs/B065.json).
+    /// Choice metadata only, mirroring `OnPlayPlaceAlternatingPayloads`: the
+    /// action layer materializes this into a concrete
+    /// `OnPlayPlaceOnRoundSpaces` (`RoundSpaceTargets::NextN`) for the chosen
+    /// `PlayMinorChoice` option before play dispatch, and the dispatcher's
+    /// generic `resolve_on_play` treats a raw (unmaterialized) occurrence as
+    /// inert. Collection rides `StartRoundCollectOwnRoundSpace`. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayPlaceGrainByPaidMaterial {
+        rounds_by_paid_good: Vec<(Good, u8)>,
+    },
 }
 
 impl CardEffect {
@@ -4129,8 +4146,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                // Without an explicit purchase B113 declines, even with food available.
-                if id == "B113" {
+                // Plain play declines the optional purchase or exchange.
+                if matches!(id, "B113" | "B141") {
                     continue;
                 }
                 if let Some(opt) = options.first() {
@@ -4163,6 +4180,14 @@ pub(crate) fn apply_on_play_with_receipts(
             // AfterCardPlay scan (the play executor cannot pause); this
             // hand-less projection has no round context and no-ops.
             CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {}
+            // B065 小麦貯蔵庫: the placement span depends on the
+            // PlayMinorChoice option the real play pays, which this
+            // hand-less projection never sees. The action layer
+            // materializes the concrete NextN placement before dispatch
+            // (engine::selected_paid_material_round_space_card_set),
+            // so the legacy projection intentionally applies nothing
+            // here, mirroring OnPlayPlaceAlternatingPayloads.
+            CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => {}
             CardEffect::OnPlayPayAlternativeCost { options } => {
                 let chosen = options
                     .iter()

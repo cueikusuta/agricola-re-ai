@@ -46,7 +46,7 @@
   },
   "effects": [
     {
-      "trigger": "on_other_player_action",
+      "trigger": "after_worker_space",
       "conditions": [
         {
           "predicate": "action_space_name",
@@ -66,15 +66,14 @@
         }
       ],
       "optional": true,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner",
-      "notes": "When another player uses the Quarry (stone accumulation), may gain 1 food."
+      "decision_owner": "owner"
     },
     {
-      "trigger": "on_other_player_action",
+      "trigger": "after_worker_space",
       "conditions": [
         {
           "predicate": "action_space_name",
@@ -88,37 +87,34 @@
           "operation": "build_stable",
           "target": "owner",
           "params": {
-            "cost_wood": 0,
-            "note": "Build 1 stable without paying wood cost"
+            "amount": 1,
+            "wood_cost": 0
           }
         }
       ],
       "optional": true,
-      "frequency": "per_use",
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 1,
-      "decision_owner": "owner",
-      "notes": "When another player uses the Quarry, may build 1 stable without paying wood cost. Choose either food OR stable, not both."
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの石切り場使用時トリガーでの排他選択（食料1 OR 無料厩建設）が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D149-other-player-quarry-choose-food",
       "D149-other-player-quarry-choose-stable",
       "D149-other-player-quarry-decline",
       "D149-other-player-other-action"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーが石切り場（石材累積スペース）を使用したとき、食料1獲得または無料での厩1つ建設のいずれか一方（排他選択）を選べる。残課題は語彙・基盤不足のみ。"
+    "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with Unofficial Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "実装確定（Issue #2679）: 「他のプレイヤーが累積スペース「石切り場」(Quarry)を使用するたび、食料1を得るか、木材を支払わずに厩1を建設できる。（排他選択）」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D149CasualWorker }`（`src/cards/band_d.rs`）＋ハンドラ `d149_casual_worker`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのWesternQuarry/EasternQuarryのみ。食料1を獲得するか、農場の空きセルに厩1を木材0で建設するかを排他的に選択。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2772 及び Compendium v4.1 の効果記述と一致。"
   }
 }

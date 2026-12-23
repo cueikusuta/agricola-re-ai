@@ -135,6 +135,11 @@ impl CardSet {
                             }
                             u32::from(*maximum)
                         }
+                        // A113 異端教師: the placed under-crop vegetable
+                        // grants no good by itself, so the resource-amount
+                        // sanity check has nothing to measure and reports
+                        // the neutral unit (same as A095/A115 above).
+                        CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
@@ -612,6 +617,8 @@ impl CardSet {
                         // offset, at most 13 (round 1 -> round 14).
                         CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B065: the materialized placement pays 1 grain per round.
+                        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         CardEffect::AfterRenovationInRounds { goods, points, .. }
                         | CardEffect::OnPlayGainInRounds { goods, points, .. }
                         | CardEffect::StartRoundGainInRounds { goods, points, .. }

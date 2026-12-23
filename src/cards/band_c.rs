@@ -1659,6 +1659,22 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C167 家畜買い取り人 (Cattle Buyer): occupation, no cost, 0 points. When another
+        // player uses Fencing, the owner may buy exactly 1 animal (sheep/boar/cattle) from the
+        // common stock for 1/2/2 food. Handler: `c167_buy_animal` in
+        // `src/other_player_interrupt_t3_ops.rs` (vocabulary: buy_animal-on-other-player-space,
+        // tracked as C167 in docs/bga-card-effect-vocabulary.md V04).
+        CardDefinition {
+            use_limit: None,
+            id: "C167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C167CattleBuyer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
 
         CardDefinition {
             use_limit: None,
