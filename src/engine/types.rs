@@ -402,6 +402,12 @@ pub enum FreeAction {
         #[serde(default)]
         payload: AnytimePayload,
     },
+    /// A card-granted extra "sow" action (D112 Young Farmer, PR #809).
+    /// Planted through `engine::sow` without placing a worker; one granted
+    /// `sow` is consumed from the actor's `granted_actions` store.
+    Sow {
+        plantings: Vec<Plant>,
+    },
 }
 
 /// Hard per-turn cap on free actions to prevent infinite replay/search loops

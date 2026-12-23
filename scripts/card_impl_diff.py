@@ -86,6 +86,7 @@ KIND_EXPRESSIONS = {
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
     ("AfterOtherPlayerRenovation", "after_renovation"),
+    ("AfterAnyPlayerRenovation", "after_renovation"),
     ("AfterOtherPlayerRoomBuildGain", "after_room_construction"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
@@ -181,10 +182,25 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "B029": (
+        "commit_worker_placement records the 授業 (Lessons) half and the "
+        "cooking-conversion sites record the pot-improvement half "
+        "(src/engine.rs commit_worker_placement; src/engine/anytime.rs "
+        "CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; "
+        "src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs "
+        "pay_animal_play_cost; src/special_rule_cards_ops.rs award; "
+        "src/cards/per_card/b029.rs)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "C070": (
+        "play_from_hand_in_round registers the vegetable-only card field "
+        "(src/card_zones.rs); each vegetable that field yields in a field "
+        "phase may be turned into 4 food via FeedingPlan::c070_cook "
+        "(src/harvest.rs; src/cards/band_c_tests.rs)"
     ),
     "E072": (
         "play_from_hand_in_round registers the standard card field "

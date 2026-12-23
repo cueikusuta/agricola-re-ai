@@ -244,6 +244,9 @@ pub fn apply_on_play_effects_legacy(
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
+                // C125 夜間労働者: the offer is created by the engine's
+                // round-start path and read live through played-card scans.
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
@@ -330,10 +333,15 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations`, not on play.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
             // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
             // — field-phase rewards and yields only (no market/hand here, so
@@ -376,6 +384,11 @@ pub fn apply_on_play_effects_legacy(
             // no-op arm here: the coverage guard treats any `CardEffect::`
             // reference in this file as handled and would flag the allowlist
             // entry as stale.
+            // B025: the bake grant belongs to dispatch_play's occupation-play
+            // scan (PendingKind::BakeBread); playing the card itself never
+            // bakes. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::AfterOccupationBakeBread => {}
             _ => {}
         }
     }
