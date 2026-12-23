@@ -509,27 +509,39 @@ pub fn apply_c001_overhaul_with_regions(
         }
     }
 
-    // Materialize new pastures and compute their capacities.
-    let mut new_pastures = Vec::with_capacity(new_regions.len());
-    let mut capacities = Vec::with_capacity(new_regions.len());
+    // Assign IDs, then bind sown B072 fields to the same physical regions
+    // before calculating where animals fit.
     for (idx, region) in new_regions.iter().enumerate() {
         let id = (idx + 1) as u8;
-        let mut stables = 0u32;
         for &cell_idx in region {
             working.farm[cell_idx].tile = Tile::Pasture { id };
-            if working.farm[cell_idx].stable {
-                stables += 1;
-            }
         }
-        let cap = (region.len() as u32) * 2 * (1u32 << stables);
-        capacities.push(cap);
-        new_pastures.push(Pasture {
+        working.pastures.push(Pasture {
             id,
             cells: region.clone(),
             animal: None,
             quantity: 0,
         });
     }
+    player.rebind_b072_fields(&mut working)?;
+    let capacities: Vec<_> = working
+        .pastures
+        .iter()
+        .map(|pasture| {
+            let stables = pasture
+                .cells
+                .iter()
+                .filter(|&&cell| working.farm[cell].stable)
+                .count();
+            let area = pasture.cells.len() as u32;
+            let b072_reduction = if working.b072_field(pasture).is_some() {
+                area
+            } else {
+                0
+            };
+            (area * 2 * (1u32 << stables)).saturating_sub(b072_reduction)
+        })
+        .collect();
 
     let mut species_counts: Vec<(Animal, u32)> = animal_totals
         .into_iter()
@@ -537,12 +549,11 @@ pub fn apply_c001_overhaul_with_regions(
         .collect();
     species_counts.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
 
-    if !assign_animals_to_pastures(&mut new_pastures, &capacities, &species_counts, 0) {
+    if !assign_animals_to_pastures(&mut working.pastures, &capacities, &species_counts, 0) {
         return Err("C001 rebuilt pastures cannot house existing animals".into());
     }
 
     working.fences = edges;
-    working.pastures = new_pastures;
     let final_fences = working.fences.len();
     *player = working;
     Ok(final_fences)
