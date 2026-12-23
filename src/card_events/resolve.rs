@@ -72,6 +72,9 @@ pub(super) fn resolve_effect(
     // Dispatch exhaustively by effect category (no wildcard arm so new
     // `CardEffect` variants are caught at compile time).
     match effect {
+        // E148: the engine's dedicated post-work scans own both halves
+        // (on-play reservation pause and other-player trigger pause).
+        CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
         #[cfg(test)]
         CardEffect::PendingProbe { options } => Ok(handle_pending_probe(
             ctx,
@@ -175,6 +178,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::AfterWorkerGainAnimal { .. }
         | CardEffect::AfterWorkerSpendPlowField { .. }
@@ -214,6 +218,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        // C081: resolved by the engine's dedicated after-worker scan, not by
+        // `resolve_after_worker` (which only no-ops it below).
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }
         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
@@ -331,7 +338,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
+        | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
         | CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. }
         | CardEffect::Prerequisite { .. }
@@ -360,10 +369,13 @@ pub(super) fn resolve_effect(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
         | CardEffect::WorkPhaseStartOptionalExchange { .. }
         | CardEffect::WorkPhaseStartGain { .. }
@@ -401,6 +413,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+        | CardEffect::AfterImprovementGainPrintedCost
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -447,6 +460,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+        | CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. }
         | CardEffect::WorkPhaseEndOfferSow { .. } => resolve_misc_effects(
             ctx,
             player,
@@ -1042,6 +1056,16 @@ fn resolve_after_worker(
             reed_bank,
             trigger_data,
         )?,
+        // A082 労働証明書: after any action-space use, optionally take one
+        // building resource from a 4+ building-resource accumulation space.
+        CardEffect::AfterWorkerOptionalTakeBuildingResource {
+            min_building_resources,
+        } => handle_after_worker_optional_take_building_resource(
+            ctx,
+            card_id,
+            *min_building_resources,
+            trigger_data,
+        )?,
         CardEffect::AfterWorkerOptionalBundleGain {
             space,
             owner_goods,
@@ -1375,7 +1399,11 @@ fn resolve_after_worker(
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
         // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
+        // C081 資源拠点: resolved by the engine's dedicated after-worker scan
+        // (`dispatch_after_any_take_card_stacks`); the generic after-worker
+        // resolver only no-ops it.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -2070,10 +2098,16 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
+        // Never fires via the generic phase scan; dispatch_play's
+        // occupation-play scan owns the B025 bake grant (PendingKind::BakeBread).
+        CardEffect::AfterOccupationBakeBread => EffectResult::Resolved,
         // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
         // created by the engine's play executor, so the dispatcher resolves it
-        // as a no-op (never a double creation).
-        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
+        // as a no-op (never a double creation). C081 資源拠点's multiset
+        // sibling behaves identically.
+        CardEffect::CardStackLoad { .. } | CardEffect::CardStackLoadMultiset { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::Prerequisite { rule } => {
@@ -2223,6 +2257,8 @@ fn resolve_build_and_card_hooks(
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -2423,6 +2459,10 @@ fn resolve_misc_effects(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
             EffectResult::Resolved
         }
+        // B081 手引き車: applied by the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` (needs
+        // `space_extra_goods`); the generic handler is intentionally a no-op.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectResult::Resolved,
         CardEffect::Passive {
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => {
@@ -2455,6 +2495,9 @@ fn resolve_misc_effects(
         } => handle_after_animal_acquisition_bonus_points(
             ctx, card_id, *animal, *threshold, *points, *food,
         )?,
+        CardEffect::AfterImprovementGainPrintedCost => {
+            handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -2665,29 +2708,19 @@ fn resolve_misc_effects(
             amount,
             rounds,
         } => {
-            if trigger_data.site == EventKind::WorkerPlaced
-                && trigger_data
-                    .previous_player
-                    .as_ref()
-                    .is_some_and(|previous| {
-                        previous.played_cards.iter().any(|id| id == card_id)
-                            && ctx.player.occupied_stables() > previous.occupied_stables()
-                    })
+            if let (EventKind::WorkerPlaced, Some(previous)) =
+                (trigger_data.site, trigger_data.previous_player.as_ref())
             {
-                for offset in 1..=*rounds {
-                    let target_round = ctx.round + offset;
-                    if target_round > 14 {
-                        break;
-                    }
-                    ctx.player.schedule_round_space_delivery(
-                        target_round,
-                        card_id,
-                        crate::model::RoundSpacePayload::Good {
-                            good: *good,
-                            amount: *amount,
-                        },
-                    );
-                }
+                ctx.player.award_stable_build_round_good(
+                    previous,
+                    ctx.round,
+                    card_id,
+                    crate::model::RoundSpacePayload::Good {
+                        good: *good,
+                        amount: *amount,
+                    },
+                    *rounds,
+                );
             }
             EffectResult::Resolved
         }

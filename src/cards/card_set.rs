@@ -106,6 +106,7 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::LazybonesReserveStables { spaces } => spaces.len() as u32,
                         CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;
@@ -220,6 +221,12 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
+                        // C081: the dedicated after-worker scan grants at most
+                        // one token per good per action, so the per-kind
+                        // threshold list bounds the ceiling.
+                        CardEffect::AfterAnyTakeGainFromCardStack { thresholds } => {
+                            thresholds.len() as u32
+                        }
                         CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
                             .iter()
                             .map(|tier| tier.reward_amount)
@@ -267,6 +274,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
@@ -320,6 +328,9 @@ impl CardSet {
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
                         }
+                        // B025: the bake grant carries no good amount; the
+                        // sanity bound reports the neutral unit.
+                        CardEffect::AfterOccupationBakeBread => 1,
                         CardEffect::OnPlayBuildMajorImprovement { .. }
                         | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
@@ -409,6 +420,8 @@ impl CardSet {
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. }
                         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
@@ -492,9 +505,11 @@ impl CardSet {
                         // accumulations at resolution time, not fixed here.
                         // A137: one item moves from the paired space, so the
                         // per-effect ceiling is the single unit.
+                        // A082: one building resource per qualifying use.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+                        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
@@ -661,6 +676,10 @@ impl CardSet {
                         }
                         CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                            take_amount,
+                            ..
+                        } => *take_amount,
                         // E099: bonus points are not a supply resource; the
                         // printed 1 point still bounds the value used here.
                         CardEffect::AfterHarvestGainPointsIfHouse { points, .. } => *points,
@@ -767,7 +786,17 @@ impl CardSet {
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
-                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
+                        // E146 転売人: gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other non-resource effects
+                        // (0 would fail the sanity range below).
+                        CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // check the same way a grant amount would. The
+                        // multiset sibling (C081) behaves identically.
+                        CardEffect::CardStackLoad { tokens }
+                        | CardEffect::CardStackLoadMultiset { tokens } => {
+                            tokens.len().max(1) as u32
+                        }
                         CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {

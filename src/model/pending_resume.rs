@@ -915,6 +915,30 @@ impl Game {
                             dec.id.checked_add(1).ok_or("decision ID overflow")?;
                         return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
+                    if let Some(mut dec) =
+                        crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                            &completion.action.detail,
+                            &mut players,
+                            player,
+                            &card_set,
+                            &mut card_uses_game,
+                            &mut event_budget,
+                            round,
+                        )?
+                    {
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
+                    }
                 }
                 crate::pending::ChainStep::AfterHarvestBake
                 | crate::pending::ChainStep::AfterBakeBread => {
@@ -1090,13 +1114,11 @@ impl Game {
                             &card_use_limits,
                         )?;
                     }
-                    let bought = if completion.previous_player.improvements.len()
-                        < players[player].improvements.len()
-                    {
-                        players[player].improvements.last().copied()
-                    } else {
-                        None
-                    };
+                    let bought = players[player]
+                        .improvements
+                        .iter()
+                        .copied()
+                        .find(|i| !completion.previous_player.improvements.contains(i));
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -1855,6 +1877,23 @@ impl Game {
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(chosen.good, next);
+                Ok(())
+            }
+            // E146 転売人 (Reseller): accepting gains every offered printed-
+            // cost component from the general supply; declining changes
+            // nothing (the once-per-game use was consumed when the offer was
+            // created). The goods come from the general supply, so a
+            // confirmed gain can never fail for lack of payment.
+            (
+                PendingKind::AfterImprovementPrintedCostGain { gains, .. },
+                PendingResolution::AfterImprovementPrintedCostGain { confirmed },
+            ) => {
+                if *confirmed {
+                    let player = &mut self.public.players[pending.player];
+                    for (good, amount) in gains {
+                        player.supply.gain(*good, *amount);
+                    }
+                }
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {
@@ -2803,6 +2842,89 @@ impl Game {
                         player.supply.set(Good::Reed, next);
                     }
                     Ok(())
+                } else if pending.context.get("type").and_then(|v| v.as_str())
+                    == Some("after_worker_optional_take_building_resource")
+                {
+                    // A082 労働証明書 (Work Certificate): the owner confirmed
+                    // the optional take of 1 building resource from one
+                    // qualifying accumulation space. The choice comes from the
+                    // resolution payload ({space, good}); without one the
+                    // deterministic default recorded at offer time applies
+                    // (fullest pile, canonical-order tie-break). The state
+                    // hash keeps the state pinned to the paused position, so
+                    // the re-checked count is the offered one; the state-hash
+                    // check on resolve_pending/replay keeps this from moving
+                    // twice. A decline changes nothing.
+                    let confirmed = payload
+                        .get("confirmed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    if !confirmed {
+                        return Ok(());
+                    }
+                    let space: Space = payload
+                        .get("space")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .or_else(|| {
+                            pending
+                                .context
+                                .get("default_space")
+                                .cloned()
+                                .and_then(|v| serde_json::from_value(v).ok())
+                        })
+                        .ok_or("A082 decision missing take space")?;
+                    let good: Good = payload
+                        .get("good")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .or_else(|| {
+                            pending
+                                .context
+                                .get("default_good")
+                                .cloned()
+                                .and_then(|v| serde_json::from_value(v).ok())
+                        })
+                        .ok_or("A082 decision missing take good")?;
+                    if !crate::cards::building_resource_accumulation_spaces().contains(&space)
+                        || space
+                            .accumulation()
+                            .is_none_or(|(native, _)| native != good)
+                    {
+                        // The space's accumulated building resource is what
+                        // counts; a non-native good is not a legal A082 take.
+                        return Err(
+                            "A082 can only take a building resource from its accumulation space"
+                                .into(),
+                        );
+                    }
+                    let min = pending
+                        .context
+                        .get("min_building_resources")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(4) as u32;
+                    let standing = self.public.accumulations.get(&space).copied().unwrap_or(0);
+                    if standing < min || standing == 0 {
+                        return Err(format!(
+                            "A082 requires at least {min} building resources on {space:?} (has {standing})"
+                        ));
+                    }
+                    match standing {
+                        1 => {
+                            let _ = self.public.accumulations.remove(&space);
+                        }
+                        _ => {
+                            self.public.accumulations.insert(space, standing - 1);
+                        }
+                    }
+                    let player = &mut self.public.players[pending.player];
+                    let next = player
+                        .supply
+                        .get(good)
+                        .checked_add(1)
+                        .ok_or("resource overflow")?;
+                    player.supply.set(good, next);
+                    Ok(())
                 } else {
                     if pending.context.get("type").and_then(|v| v.as_str())
                         == Some(crate::round_boundary::ROUND_BOUNDARY_OFFER_CONTEXT_TYPE)
@@ -2835,6 +2957,7 @@ impl Game {
             }
             (
                 PendingKind::BuildStable {
+                    source_card,
                     valid_sites,
                     wood_cost,
                     ..
@@ -2851,13 +2974,56 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
+                // Re-check supply at commit time (E148 reservations isolate
+                // their stables from this build path).
+                if player.available_stables() == 0 {
+                    return Err("no unbuilt stables available".into());
+                }
                 if !matches!(
                     player.farm[site].tile,
                     crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
                 ) {
                     return Err("site not empty for stable".into());
                 }
-                crate::engine::build_free_stable(player, site, *wood_cost)
+                crate::engine::build_free_stable(player, site, *wood_cost)?;
+                // A015 can build the stable after the WorkerPlaced scan
+                // passed A074. The continuation resumes strictly after
+                // its cursor, so settle the newly earned delivery here;
+                // the same ledger guard prevents a repeat if A074 follows.
+                if let crate::pending::Continuation::PostWork {
+                    player: actor,
+                    completion,
+                    ..
+                } = &pending.continuation
+                {
+                    if source_card == "A015" && *actor == pending.player {
+                        for card_id in &completion.previous_player.played_cards {
+                            let Some(card) = self.card_set.definition(card_id) else {
+                                continue;
+                            };
+                            for effect in &card.effects {
+                                if let crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                                    good,
+                                    amount,
+                                    rounds,
+                                } = effect
+                                {
+                                    player.award_stable_build_round_good(
+                                        &completion.previous_player,
+                                        self.public.round,
+                                        card_id,
+                                        crate::model::RoundSpacePayload::Good {
+                                            good: *good,
+                                            amount: *amount,
+                                        },
+                                        *rounds,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(())
             }
             (
                 PendingKind::PlowFields {
@@ -3610,6 +3776,61 @@ impl Game {
                 )?;
                 self.public = next_public;
                 Ok(())
+            }
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                let allowed = (*max_stables).min(player.available_stables());
+                if spaces.len() > allowed {
+                    return Err("not enough available stables for E148 reservation".into());
+                }
+                let mut chosen = BTreeSet::new();
+                for &space in spaces {
+                    if !candidate_spaces.contains(&space) {
+                        return Err("E148 reserved space not in candidate_spaces".into());
+                    }
+                    if !chosen.insert(space) || player.e148_reserved_spaces.contains(&space) {
+                        return Err("duplicate E148 reserved space".into());
+                    }
+                }
+                player.e148_reserved_spaces.extend(chosen);
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                let site = *valid_sites
+                    .get(*site_index)
+                    .ok_or("E148 site_index out of range")?;
+                let player = &mut self.public.players[pending.player];
+                crate::engine::build_free_stable(player, site, 0)
+                    .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // C125 夜間労働者 (Nightworker): `None` declines the optional
+                // (printed "may") placement and changes nothing. An accepted
+                // placement re-checks the offered option here and applies the
+                // take-and-place in the engine helper.
+                match space {
+                    None => Ok(()),
+                    Some(space) => {
+                        if !options.contains(space) {
+                            Err("space is not an offered night placement".into())
+                        } else {
+                            self.apply_before_work_phase_worker_placement(pending.player, *space)
+                        }
+                    }
+                }
             }
             (
                 PendingKind::AfterWorkerBuildFencesReplacement {

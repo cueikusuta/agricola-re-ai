@@ -429,6 +429,85 @@ pub(super) fn handle_after_worker_optional_take_other_accumulation(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// A082 労働証明書 (Work Certificate): after the owner uses ANY action
+/// space, the owner MAY take 1 building resource from one building-resource
+/// accumulation space that still holds at least `min_building_resources`
+/// (printed: 4) building resources (data/bga-card-specs/A082.json,
+/// agricola.cloudfree.jp ?p=3343).
+///
+/// The printed specification is `optional: true` / `decision_owner: owner`,
+/// and the threshold is evaluated AFTER the ordinary action resolved
+/// (「その後で」), so a just-used accumulation space — emptied by its own
+/// action — never qualifies (contract A082-boundary,
+/// A082-normal-action-drains-space). The handler offers the pause only when
+/// at least one space still meets the threshold, reading the public native
+/// accumulations the dispatcher threads (the A137/A140 precedent;
+/// heterogeneous `space_extra_goods` piles are not counted). The decision
+/// context records the qualifying candidates in canonical space order plus
+/// the deterministic default choice (the fullest pile, canonical-order
+/// tie-break — the A003 substitution family); the take itself moves at
+/// resolution (`apply_pending_resolution`), never twice across
+/// replay/resume, and a decline changes nothing.
+pub(super) fn handle_after_worker_optional_take_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_building_resources: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let candidates: Vec<(Space, Good, u32)> = crate::cards::building_resource_accumulation_spaces()
+        .into_iter()
+        .filter_map(|space| {
+            let (good, _) = space.accumulation()?;
+            let count = ctx
+                .accumulations
+                .as_deref()?
+                .get(&space)
+                .copied()
+                .unwrap_or(0);
+            (count >= min_building_resources).then_some((space, good, count))
+        })
+        .collect();
+    if candidates.is_empty() {
+        // No accumulation space still holds the printed 4+ building
+        // resources: an empty offer is no decision at all.
+        return Ok(EffectResult::Resolved);
+    }
+    // Deterministic default: the fullest qualifying pile, canonical-order
+    // tie-break (the same substitution family as A003's ID-sorted-first
+    // policy), taking that space's native accumulated resource.
+    let (default_space, default_good) = candidates
+        .iter()
+        .enumerate()
+        .max_by_key(|(idx, (_, _, count))| (*count, std::cmp::Reverse(*idx)))
+        .map(|(_, (space, good, _))| (*space, *good))
+        .expect("candidates checked non-empty");
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_take_building_resource",
+        "min_building_resources": min_building_resources,
+        "candidates": candidates
+            .iter()
+            .map(|(space, good, count)| serde_json::json!({
+                "space": space, "good": good, "count": count,
+            }))
+            .collect::<Vec<_>>(),
+        "default_space": default_space,
+        "default_good": default_good,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "type": "after_worker_optional_take_building_resource",
+        }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
 // owner's all-or-nothing bundle decision. Yes grants `owner_goods` to the
 // owner and `others_amount` of `others_good` to every other player; no
