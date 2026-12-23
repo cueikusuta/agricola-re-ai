@@ -49,7 +49,10 @@ pub(crate) fn settle_smuggler_exchanges(
     for choice in choices {
         let (give, receive) = choice.pair();
         after.pay(give, 1)?;
-        let next = after.get(receive).checked_add(1).ok_or("resource overflow")?;
+        let next = after
+            .get(receive)
+            .checked_add(1)
+            .ok_or("resource overflow")?;
         after.set_uncounted(receive, next);
     }
     *stock = after;
@@ -63,7 +66,10 @@ mod smuggler_tests {
     #[test]
     fn e142_order_limit_and_full_rollback() {
         use SmugglerExchange::{GrainForStone, WoodForGrain};
-        let initial = Supply { wood: 1, ..Default::default() };
+        let initial = Supply {
+            wood: 1,
+            ..Default::default()
+        };
         for invalid in [
             vec![GrainForStone, WoodForGrain],
             vec![WoodForGrain, WoodForGrain],
@@ -76,7 +82,11 @@ mod smuggler_tests {
         let mut stock = initial;
         settle_smuggler_exchanges(&mut stock, &[WoodForGrain, GrainForStone]).unwrap();
         assert_eq!((stock.wood, stock.grain, stock.stone), (0, 0, 1));
-        let mut overflow = Supply { grain: 1, stone: u32::MAX, ..Default::default() };
+        let mut overflow = Supply {
+            grain: 1,
+            stone: u32::MAX,
+            ..Default::default()
+        };
         let before = overflow.clone();
         assert!(settle_smuggler_exchanges(&mut overflow, &[GrainForStone]).is_err());
         assert_eq!(overflow, before);

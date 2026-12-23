@@ -1084,9 +1084,16 @@ impl Game {
             self.public.players[seat].supply = settled;
             // Each WoodForGrain is a distinct receipt even when a later
             // exchange in this plan spends that same grain.
-            for _ in plan.e142_exchanges.iter().filter(|&&step| step == SmugglerExchange::WoodForGrain) {
+            for _ in plan
+                .e142_exchanges
+                .iter()
+                .filter(|&&step| step == SmugglerExchange::WoodForGrain)
+            {
                 crate::card_events::settle_game_grain_receipt(
-                    self, seat, 1, crate::trigger_phase::GainSource::CardEffect,
+                    self,
+                    seat,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
                 )?;
             }
         }
@@ -2575,8 +2582,6 @@ fn execute_harvest_feeding_exchanges(
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
         }
-
-
     }
     Ok(())
 }
@@ -3797,9 +3802,8 @@ mod harvest_feeding_tests {
     }
 
     fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
-        let mut game = Game::with_cards(
-            Config::default(), crate::cards::card_set_for_game(2, true),
-        ).unwrap();
+        let mut game =
+            Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
         game.public.round = 4;
         let player = &mut game.public.players[0];
         if owner {
@@ -3819,9 +3823,14 @@ mod harvest_feeding_tests {
             (vec![GrainForStone], (2, 0, 1)),
         ] {
             let mut game = e142_game(true, 2, 1);
-            game.apply_e142_feeding_choices(&[FeedingPlan {
-                e142_exchanges: choices, ..Default::default()
-            }, FeedingPlan::default()]).unwrap();
+            game.apply_e142_feeding_choices(&[
+                FeedingPlan {
+                    e142_exchanges: choices,
+                    ..Default::default()
+                },
+                FeedingPlan::default(),
+            ])
+            .unwrap();
             let stock = &game.public.players[0].supply;
             assert_eq!((stock.wood, stock.grain, stock.stone), expect);
         }
@@ -3833,11 +3842,16 @@ mod harvest_feeding_tests {
         ] {
             let mut game = e142_game(owner, 1, 0);
             let stock = game.public.players[0].supply.clone();
-            let plan = FeedingPlan { e142_exchanges: choices, ..Default::default() };
+            let plan = FeedingPlan {
+                e142_exchanges: choices,
+                ..Default::default()
+            };
             if plan.e142_exchanges.len() == 3 {
                 assert!(plan.validate().is_err());
             }
-            assert!(game.apply_e142_feeding_choices(&[plan, FeedingPlan::default()]).is_err());
+            assert!(game
+                .apply_e142_feeding_choices(&[plan, FeedingPlan::default()])
+                .is_err());
             assert_eq!(game.public.players[0].supply, stock);
         }
     }
