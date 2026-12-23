@@ -552,10 +552,13 @@ mod tests {
         play_b028(&mut game);
         remove_seat0_occupations(&mut game, Some("E129"));
 
-        // Seat 1 fills, seat 0 takes Day Laborer (E129's prerequisite),
-        // then seat 0 uses Forest on its next turn.
-        fill_one(&mut game);
-        assert_eq!(game.public.active_player, 0);
+        // Round 1 gives seat 0 only the Meeting Place turn plus one more,
+        // so finish it first: in round 2 the start player (seat 0) takes
+        // Day Laborer (E129's prerequisite) and uses Forest later in the
+        // same round (WorkerOnSpace reads the current round's used
+        // spaces, so both placements must share the round).
+        advance(&mut game, 2);
+        assert_eq!(game.public.active_player, 0, "the round reset seat 0");
         fill_one(&mut game);
         let food_before = game.public.players[0].supply.get(Good::Food);
         assert_eq!(owner_uses_forest(&mut game, 3), 3, "Forest pays out 3 wood");
