@@ -378,6 +378,11 @@ fn card_priority(
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
                 }
+                CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood => {
+                    // The simulated food cost is already scored above. Value
+                    // only an actual newborn and its capped future work.
+                    i64::from(after.family.saturating_sub(player.family)) * (6 + 4 * horizon)
+                }
                 CardEffect::OnPlayPayAnimal { .. } => 0,
                 CardEffect::OnPlayGainPerCompletedRoundDiv { amount, .. } => {
                     i64::from(*amount) * 8
