@@ -33,13 +33,16 @@ fn d127_game() -> Game {
     let occupations: Vec<String> = set
         .definitions
         .iter()
-        .filter(|card| card.kind == CardKind::Occupation && card.id != "D127")
+        .filter(|card| {
+            card.kind == CardKind::Occupation
+                && !matches!(card.id.as_str(), "D127" | "C128" | "E144")
+        })
         .map(|card| card.id.clone())
         .collect();
     let minors: Vec<String> = set
         .definitions
         .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B067")
         .map(|card| card.id.clone())
         .collect();
     assert!(
@@ -89,6 +92,15 @@ fn gain_third_room(game: &mut Game, player: usize) {
     game.public.players[player].farm[1].tile = Tile::Room;
 }
 
+/// Move a card from `undealt` into `seat`'s `played_cards` so the global card
+/// location invariant remains valid across subsequent `game.apply` calls.
+fn grant_played_card(game: &mut Game, seat: usize, card_id: &str) {
+    game.cards.undealt.retain(|id| id != card_id);
+    game.public.players[seat]
+        .played_cards
+        .push(card_id.to_owned());
+}
+
 /// C128 木の家増築士 replaces the ordinary wooden-room cost with the printed
 /// round staircase (5 wood in rounds 1-5, 4 wood in rounds 6-7, 3 wood from
 /// round 8). D127's Build Room sub-action must pay the same round price as
@@ -98,7 +110,7 @@ fn d127_room_build_pays_the_c128_round_price() {
     for (round, wood_cost) in [(6u8, 4u32), (8, 3)] {
         let mut game = d127_game();
         play_d127(&mut game);
-        game.public.players[0].played_cards.push("C128".to_owned());
+        grant_played_card(&mut game, 0, "C128");
         gain_third_room(&mut game, 1);
         gain_third_room(&mut game, 2);
         while game.public.round < round {
@@ -106,6 +118,7 @@ fn d127_room_build_pays_the_c128_round_price() {
         }
         game.public.players[0].supply.wood = wood_cost;
         game.public.players[0].supply.reed = 2;
+        let food_before = game.public.players[0].supply.food;
         game.apply(Action {
             space: Space::HardworkingMan,
             detail: Detail::HardworkingMan {
@@ -123,7 +136,11 @@ fn d127_room_build_pays_the_c128_round_price() {
             "round {round}: the C128 round price applies"
         );
         assert_eq!(p0.supply.reed, 0);
-        assert_eq!(p0.supply.food, 2, "the Day Laborer grant stays");
+        assert_eq!(
+            p0.supply.food,
+            food_before + 2,
+            "the Day Laborer grant stays"
+        );
     }
 }
 
@@ -138,6 +155,7 @@ fn d127_room_build_without_c128_pays_the_ordinary_price() {
     next_round(&mut game);
     game.public.players[0].supply.wood = 4;
     game.public.players[0].supply.reed = 2;
+    let food_before = game.public.players[0].supply.food;
     assert!(
         game.apply(Action {
             space: Space::HardworkingMan,
@@ -153,7 +171,7 @@ fn d127_room_build_without_c128_pays_the_ordinary_price() {
     );
     assert_eq!(game.public.players[0].rooms(), 2);
     assert_eq!(
-        game.public.players[0].supply.food, 0,
+        game.public.players[0].supply.food, food_before,
         "the rejected action rolls back"
     );
 }
@@ -167,12 +185,13 @@ fn d127_major_purchase_fires_the_wares_salesman() {
     play_d127(&mut game);
     gain_third_room(&mut game, 1);
     gain_third_room(&mut game, 2);
-    game.public.players[1].played_cards.push("E144".to_owned());
+    grant_played_card(&mut game, 1, "E144");
     next_round(&mut game);
     let p1_wood_before = game.public.players[1].supply.wood;
     let p1_reed_before = game.public.players[1].supply.reed;
     game.public.players[0].supply.wood = 2;
     game.public.players[0].supply.stone = 2;
+    let food_before = game.public.players[0].supply.food;
     game.apply(Action {
         space: Space::HardworkingMan,
         detail: Detail::HardworkingMan {
@@ -191,7 +210,11 @@ fn d127_major_purchase_fires_the_wares_salesman() {
         .contains(&Improvement::Joinery));
     assert_eq!(p0.supply.wood, 0);
     assert_eq!(p0.supply.stone, 0);
-    assert_eq!(p0.supply.food, 2, "the Day Laborer grant stays");
+    assert_eq!(
+        p0.supply.food,
+        food_before + 2,
+        "the Day Laborer grant stays"
+    );
     let p1 = &game.public.players[1];
     assert_eq!(
         p1.supply.wood,
@@ -210,7 +233,7 @@ fn d127_instant_bake_gains_before_bake_grain_first() {
     play_d127(&mut game);
     gain_third_room(&mut game, 1);
     gain_third_room(&mut game, 2);
-    game.public.players[0].played_cards.push("B067".to_owned());
+    grant_played_card(&mut game, 0, "B067");
     next_round(&mut game);
     // One of seat 0's workers occupies Forest (an extra-worker placement),
     // so B067's before-bake gain is 1 grain.
