@@ -7948,9 +7948,9 @@ mod tests {
             branch.import_save(&settled).unwrap();
             let replay = Game::replay_with_setup_and_start_player(
                 branch.game.config.clone(),
-                cards.clone(),
-                Some(hands.clone()),
-                Some(0),
+                (*branch.game.card_set).clone(),
+                branch.game.log.initial_hands.clone(),
+                branch.game.log.initial_start_player_override,
                 &branch.game.log.events,
             )
             .unwrap();
