@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈・語彙とも確定（BGA wiki ?p=2757・Compendium v4.1 完全一致、Lookout Appendix 準拠）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用し、取得家畜の収容・調理・破棄を解決した後（after_event）に自宅内に家畜が0頭（no_animals_in_home）であれば羊1を得る。既存語彙（after_worker_space + worker_space_used + no_animals_in_home + gain_resource）で近似なく表現可能かつ src/cards/band_d.rs にも実装あり（台帳 implementation_status 同期は別PR扱い）。"
   }
 }

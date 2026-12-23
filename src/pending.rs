@@ -12,7 +12,7 @@ use crate::harvest::FeedingPlan;
 use crate::model::{Good, Player, Space};
 use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Unique ID for a pending decision (monotonically increasing).
 pub type DecisionId = u64;
@@ -117,6 +117,13 @@ where
     serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
 }
 
+fn deserialize_boxed_previous_player<'de, D>(deserializer: D) -> Result<Box<Player>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    deserialize_previous_player(deserializer).map(Box::new)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -187,12 +194,37 @@ pub enum Continuation {
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
     /// The field phase is settled; obtain new inputs before resuming the harvest.
     HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
+    /// Complete the ordinary renovation effect phases without consuming a worker.
+    FreeRenovation {
+        player: usize,
+        #[serde(deserialize_with = "deserialize_boxed_previous_player")]
+        previous: Box<Player>,
+        resume_interrupt: bool,
+    },
 }
 
 /// The kind of decision pending.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PendingKind {
+    /// E148 怠け者 (Lazybones): on play, choose up to `max_stables` distinct
+    /// spaces from `candidate_spaces` (`GrainSeeds`, `Farmland`, `DayLaborer`,
+    /// `FarmExpansion`) on which to place unbuilt stables from personal supply.
+    /// Appended at the enum tail so existing saves keep their variant bytes.
+    ReserveStablesOnActionSpaces {
+        source_card: String,
+        candidate_spaces: Vec<Space>,
+        max_stables: usize,
+    },
+    /// E148 怠け者 (Lazybones): when another player uses one of the reserved
+    /// action spaces while the owner has at least one legal stable site
+    /// (`Empty` or unstabled `Pasture`), place that stable onto a chosen site
+    /// in `valid_sites` at 0 wood cost (mandatory).
+    PlaceTriggeredReservedStable {
+        source_card: String,
+        trigger_space: Space,
+        valid_sites: Vec<usize>,
+    },
     /// Choose which good to gain and how much (e.g., "gain 1 food or 1 wood").
     ChooseGain {
         /// Source card ID that triggered this decision.
@@ -418,7 +450,7 @@ pub enum PendingKind {
     /// without pausing (A023 precedent). Appended at the enum tail so
     /// pre-A095 saves keep loading.
     MajorOrMinorImprovementAction {
-        /// Source card ID (always `"A095"`).
+        /// Source card ID (`"A095"`, or `"C072"` for its play-time grant).
         source_card: String,
         /// Majors from the market and minors from the owner's hand, in offer
         /// order. The chosen position addresses this list; the entry itself
@@ -469,6 +501,123 @@ pub enum PendingKind {
         source_card: String,
         options: Vec<crate::cards::ResolvedSpendOption>,
         optional: bool,
+    },
+    /// E115 種の下僕 (Seed Servant): an additional Bake Bread / Sow action
+    /// granted after the owner uses a matching action space
+    /// (`CardEffect::GrantActionAfterSpace`). The handler only opens this
+    /// decision when the granted action is currently performable; the
+    /// owner accepts it with a matching `Detail` or declines it when
+    /// `optional`. Appended at the enum tail so pre-E115 saves keep loading.
+    GrantedAction {
+        /// Source card ID that granted the action (e.g. `"E115"`).
+        source_card: String,
+        /// The granted action kind.
+        action: crate::turn_flow_ops::GrantedActionKind,
+        /// The action space whose use triggered this decision.
+        trigger_space: crate::model::Space,
+        /// Whether the owner may decline the granted action.
+        optional: bool,
+    },
+    /// E015 釘入れかご (Nail Basket): after the owner uses one of the
+    /// printed wood accumulation spaces, the owner may pay 1 stone from
+    /// supply onto that space and take a Build Fences action
+    /// (`CardEffect::AfterWorkerSpacePlaceStoneBuildFences`). The handler
+    /// only opens this decision when the stone is payable and the farm is
+    /// fenceable; the owner answers with a Build Fences `Detail` or
+    /// declines (`detail: None` — the printed "may"). Appended at the
+    /// enum tail so pre-E015 saves keep loading.
+    AfterWorkerPlaceStoneBuildFences {
+        /// Source card ID that opened this decision (always `"E015"`).
+        source_card: String,
+        /// The wood accumulation space whose use triggered the decision;
+        /// the stone is placed onto this space.
+        trigger_space: crate::model::Space,
+    },
+    /// B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain
+    /// Utilization, they may take a Build Fences action at the normal cost
+    /// in place of one of the space's two printed actions
+    /// (`CardEffect::AfterWorkerSpaceBuildFencesReplacement`). The handler
+    /// only opens this decision when the use still had an action to
+    /// replace (it did not sow AND bake) and the farm is fenceable; the
+    /// owner answers with a Build Fences `Detail` or declines (`detail:
+    /// None` — the printed "may"). No stone is paid; the fences cost their
+    /// normal wood. Appended at the enum tail so pre-B026 saves keep
+    /// loading.
+    AfterWorkerBuildFencesReplacement {
+        /// Source card ID that opened this decision (always `"B026"`).
+        source_card: String,
+        /// The action space whose use triggered the decision (always
+        /// `Space::GrainUtilization` for the printed card).
+        trigger_space: crate::model::Space,
+    },
+    /// E146 転売人 (Reseller): the once-per-game offer to gain the printed
+    /// cost of the improvement that was just played or built, from the
+    /// general supply. `gains` lists the confirmed printable components
+    /// (building resources and food) at offer time.
+    AfterImprovementPrintedCostGain {
+        /// Source card ID that triggered this decision (always "E146").
+        source_card: String,
+        /// Identifier of the triggering improvement: a major improvement id
+        /// (e.g. "Hearth5") or the minor improvement card id (e.g. "A015").
+        improvement: String,
+        /// Confirmed printable cost components offered from the general
+        /// supply. Empty never occurs (offers with nothing to gain are not
+        /// created).
+        gains: Vec<(Good, u32)>,
+    },
+    /// C125 夜間労働者 (Nightworker): offered at the start of each work phase
+    /// to the first owner (in seat order) of
+    /// `PassiveRule::BeforeWorkPhaseWorkerPlacement` who has a free worker
+    /// and at least one eligible accumulation space. `options` lists the
+    /// spaces eligible at creation time: accumulation spaces of a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, that are free to enter. Resolving with `Some(space)`
+    /// takes that space's whole accumulation into the owner's supply and
+    /// places one person there against the normal worker quota; `None`
+    /// declines and changes nothing. Appended at the enum tail so saves
+    /// written before C125 keep loading.
+    BeforeWorkPhaseWorkerPlacement {
+        /// Source card ID (always "C125").
+        source_card: String,
+        /// Eligible accumulation spaces when the offer was created.
+        options: Vec<crate::model::Space>,
+    },
+    /// B015 工作台 (Carpenter's Bench): after the owner uses one of the
+    /// printed wood accumulation spaces, they may build exactly one NEW
+    /// pasture paying only with the wood that use paid out, one fence
+    /// segment free
+    /// (`CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood`). The
+    /// handler only opens this decision when at least one legal new
+    /// single-cell pasture fits the gained-wood budget; the owner answers
+    /// with a one-region Build Fences `Detail` or declines (`detail: None`
+    /// — the printed "may"). Appended at the enum tail so pre-B015 saves
+    /// keep loading.
+    AfterWorkerBuildPastureFromGainedWood {
+        /// Source card ID that opened this decision (always `"B015"`).
+        source_card: String,
+        /// The wood accumulation space whose use triggered the decision.
+        trigger_space: crate::model::Space,
+        /// Wood the trigger use paid out to the owner (pre-placement
+        /// snapshot delta); the accepted build may not spend more.
+        wood_budget: u32,
+        /// Free fence segments the printed text grants (1).
+        free_fence_segments: u32,
+    },
+    /// B028 林学教育 (Forestry Studies): after the owner uses the printed
+    /// Forest accumulation space, the owner may return 2 wood from supply
+    /// onto that space and play 1 occupation from hand without paying its
+    /// occupation cost (`CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation`).
+    /// The handler only opens this decision when the wood is payable and an
+    /// occupation from hand is playable; the owner answers with an
+    /// occupation-play `Detail` or declines (`detail: None` — the printed
+    /// 「木材2をそのスペースに戻せば…出せる」 "may"). Appended at the enum
+    /// tail so pre-B028 saves keep loading.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// Source card ID that opened this decision (always `"B028"`).
+        source_card: String,
+        /// The Forest accumulation space whose use triggered the decision;
+        /// the returned wood is placed onto this space.
+        trigger_space: crate::model::Space,
     },
 }
 
@@ -560,6 +709,16 @@ pub struct PendingDecision {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PendingResolution {
+    /// Resolution for `ReserveStablesOnActionSpaces` (E148): subset of distinct
+    /// spaces from `candidate_spaces` (size `0..=max_stables`).
+    ReserveStablesOnActionSpaces {
+        spaces: Vec<Space>,
+    },
+    /// Resolution for `PlaceTriggeredReservedStable` (E148): position into
+    /// `valid_sites` where the free stable is placed (mandatory).
+    PlaceTriggeredReservedStable {
+        site_index: usize,
+    },
     ChooseGain {
         chosen: GainOption,
     },
@@ -691,6 +850,65 @@ pub enum PendingResolution {
     SpendResource {
         option_index: Option<usize>,
     },
+    /// Resolution for [`PendingKind::GrantedAction`]: `None` declines the
+    /// optional granted action, `Some(detail)` executes it through the
+    /// canonical engine baking / sow helpers.
+    GrantedAction {
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceStoneBuildFences`]:
+    /// `None` declines the optional effect (nothing is paid or built);
+    /// `Some(detail)` pays 1 stone onto the trigger space and executes the
+    /// Build Fences construction through the canonical fencing helpers.
+    AfterWorkerPlaceStoneBuildFences {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerBuildFencesReplacement`]:
+    /// `None` declines the optional replacement (nothing is built);
+    /// `Some(detail)` executes the Build Fences construction at the normal
+    /// cost through the canonical fencing helpers (no stone payment).
+    AfterWorkerBuildFencesReplacement {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterImprovementPrintedCostGain`]:
+    /// `confirmed: true` gains every offered component from the general
+    /// supply; `confirmed: false` declines. The once-per-game use is
+    /// consumed when the offer is created, so declining gains nothing.
+    AfterImprovementPrintedCostGain {
+        confirmed: bool,
+    },
+    /// Resolution for [`PendingKind::BeforeWorkPhaseWorkerPlacement`]
+    /// (C125 夜間労働者): `Some(space)` takes the offered placement,
+    /// `None` declines.
+    BeforeWorkPhaseWorkerPlacement {
+        /// The offered space to place on, or `None` to decline.
+        space: Option<crate::model::Space>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerBuildPastureFromGainedWood`]:
+    /// `None` declines the optional effect (nothing is built or paid);
+    /// `Some(detail)` builds exactly one new pasture from empty cells
+    /// through the canonical fencing builder, with the printed free
+    /// segment applied and the wood spend capped at the trigger use's
+    /// payout.
+    AfterWorkerBuildPastureFromGainedWood {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// carrying exactly one all-empty region builds.
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
+    /// `None` declines the optional effect (nothing is returned or played);
+    /// `Some(detail)` returns 2 wood onto the trigger space and plays the
+    /// chosen occupation through the canonical occupation-play helper at
+    /// fee 0.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// `None` declines; a `Detail::PlayOccupation` /
+        /// `Detail::PlayOccupationChoice` plays the chosen occupation.
+        detail: Option<crate::engine::Detail>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -700,6 +918,7 @@ pub(crate) enum OwnerPlowSource {
     SeedAlmanac,
     MolePlow,
     ReclamationPlow,
+    MoldboardPlow,
 }
 
 impl OwnerPlowSource {
@@ -723,6 +942,7 @@ impl OwnerPlowSource {
                 Self::SeedAlmanac
             }
             ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("B019", None, Space::Farmland, false) => Self::MoldboardPlow,
             ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
                 Self::ReclamationPlow
             }
@@ -771,9 +991,101 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn wares_salesman_options(&self) -> Option<&[GainOption]> {
+        match &self.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "E144" && self.context.get("converter").is_some() => Some(options),
+            _ => None,
+        }
+    }
+
+    /// E167 酪農家 (Dairy Crier): one affected player's independent
+    /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
+    /// The decision belongs to the affected player (`pending.player`),
+    /// never to the card owner acting for the table.
+    pub(crate) fn is_e167_dairy_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("e167_dairy_crier")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
-        if crate::returning_home::is_night_school_offer(self) {
+        if let Some(payload) = crate::paper_knife::default_answer(self) {
+            return Some(PendingResolution::Custom { payload });
+        }
+        if self.context["paper_knife_gain"] == true {
+            if let PendingKind::ChooseGain {
+                source_card,
+                options,
+            } = &self.kind
+            {
+                if source_card == "E122" {
+                    return options
+                        .first()
+                        .cloned()
+                        .map(|chosen| PendingResolution::ChooseGain { chosen });
+                }
+            }
+        }
+        if crate::returning_home::is_night_school_offer(self)
+            || crate::returning_home::is_copy_offer(self)
+        {
             return Some(crate::returning_home::night_school_decline());
+        }
+        if crate::returning_home::is_returning_home_optional_payment_offer(self) {
+            // A029 ビールベンチ family: the printed 「may」 payment is DECLINED
+            // on the one-shot headless path (the B017 "never spend without a
+            // decision" precedent), so simulations never spend the grain
+            // without a decision. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact. Interactive
+            // callers still receive the Accept/Decline choice.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "action": "decline" }),
+            });
+        }
+        // E144 is mandatory. CPU/headless play can pick a real offered
+        // resource; interactive callers still get the original decision.
+        if let Some(options) = self.wares_salesman_options() {
+            return options
+                .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen });
+        }
+        // E167: each affected player's sheep/food choice is mandatory, so
+        // the one-shot headless path takes the first offered option for
+        // every queued player in turn order (the E144 precedent);
+        // interactive callers still receive each player's own decision.
+        if self.is_e167_dairy_offer() {
+            if let PendingKind::Custom { payload, .. } = &self.kind {
+                // First offered option, matching the legacy projection:
+                // the animal option when present (printed order), else
+                // the first good option.
+                if let Some(animal) = payload
+                    .get("animal_option")
+                    .filter(|value| !value.is_null())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "animal": animal["animal"].clone(),
+                            "amount": animal["amount"].clone(),
+                        }),
+                    });
+                }
+                if let Some(first) = payload
+                    .get("good_options")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|options| options.first())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "good": first["good"].clone(),
+                            "amount": first["amount"].clone(),
+                        }),
+                    });
+                }
+            }
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
@@ -853,6 +1165,16 @@ impl PendingDecision {
             }
         }
         self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_d132_exemption_offer(&self) -> bool {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        matches!(&self.continuation, Continuation::HarvestWindow(window)
+            if window.round == 14 && window.paused_stage == HarvestSubStage::EndOfHarvest)
+            && matches!(&self.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "D132" && payload.offer.player == self.player
+                    && matches!(&payload.offer.follow_up, Some(HarvestFollowUpAction::Custom(action))
+                        if action == "d132_unused_space_exemption"))
     }
 
     pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {
@@ -960,6 +1282,54 @@ impl PendingKind {
             }
             // A024: the granted action is baking; take it.
             Self::BakeBread { .. } => Some(PendingResolution::BakeBread { confirmed: true }),
+            // E115: the granted Bake Bread / Sow action is optional
+            // (spec `optional: true`), so the one-shot headless path
+            // declines it and headless runs never stall — or spend grain /
+            // a field — on a granted action. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::GrantedAction { optional: true, .. } => {
+                Some(PendingResolution::GrantedAction { detail: None })
+            }
+            // E015 釘入れかご: the printed "may" is DECLINED on the
+            // one-shot headless path (E115/B016 precedent), so simulations
+            // never pay stone or build fences without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceStoneBuildFences { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail: None })
+            }
+            // B026 耕地の垣根: the printed "may" is DECLINED on the
+            // one-shot headless path (E115/E015 precedent), so simulations
+            // never build fences without a decision. When a decision was
+            // opened interactively, the decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerBuildFencesReplacement { .. } => {
+                Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
+            }
+            // B028 林学教育: the printed "may" is DECLINED on the one-shot
+            // headless path (E115/B016/E015 precedent), so simulations never
+            // return wood or play an occupation without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
+            }
+            // C125 夜間労働者: the optional (printed "may") night placement is
+            // DECLINED on the one-shot headless path, matching the B016
+            // convention: an AI that wants the placement resolves the offer
+            // explicitly (the decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact).
+            Self::BeforeWorkPhaseWorkerPlacement { .. } => {
+                Some(PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
+            }
+            // B015 工作台: the printed "may" is DECLINED on the one-shot
+            // headless path (E115/E015/B016 precedent), so simulations
+            // never build a pasture without a decision. When a decision
+            // was opened interactively, the decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerBuildPastureFromGainedWood { .. } => {
+                Some(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -1008,10 +1378,11 @@ impl PendingKind {
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
-                    // A164 柴刈り: the optional wood-for-sheep exchange is
-                    // DECLINED on the one-shot headless path, matching the
-                    // B017/B060 "may pay" family above.
+                    // A164 柴刈り and E166 肉焼き名人: optional resource-for-animal
+                    // exchanges are DECLINED on the one-shot headless path,
+                    // matching the B017/B060 "may pay" family above.
                     | ("A164", Some("after_worker_optional_animal_exchange"))
+                    | ("E166", Some("e166_roastmaster"))
                     | ("D125", Some("buy_building_resource"))
                     | ("A168" | "A147", Some("optional_buy_animal"))
             ) =>
@@ -1031,6 +1402,23 @@ impl PendingKind {
             } if source_card == "A137"
                 && payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("after_worker_optional_take_other_accumulation") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // A082 労働証明書 (Work Certificate): the take also costs nothing,
+            // so the one-shot headless path confirms it; the resolver falls
+            // back to the deterministic default choice recorded in the
+            // decision context (fullest pile, canonical-order tie-break).
+            // Interactive and search policies still receive the optional
+            // decision and may decline or name another qualifying space.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A082"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional_take_building_resource") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
@@ -1063,6 +1451,24 @@ impl PendingKind {
             }),
             // Optional card renovation (e.g., A013): confirm on the one-shot
             // headless path so the AI/simulations take the free renovation.
+            // E148: on the headless one-shot path, reserve up to `max_stables`
+            // candidate spaces in canonical order.
+            Self::ReserveStablesOnActionSpaces {
+                candidate_spaces,
+                max_stables,
+                ..
+            } => Some(PendingResolution::ReserveStablesOnActionSpaces {
+                spaces: candidate_spaces
+                    .iter()
+                    .copied()
+                    .take(*max_stables)
+                    .collect(),
+            }),
+            // E148: mandatory free stable placement when legal sites exist;
+            // default to the first legal site.
+            Self::PlaceTriggeredReservedStable { .. } => {
+                Some(PendingResolution::PlaceTriggeredReservedStable { site_index: 0 })
+            }
             Self::Renovate { .. } => Some(PendingResolution::Renovate { confirmed: true }),
             Self::RenovationPayment { ordinary, .. } => Some(PendingResolution::Renovate {
                 confirmed: *ordinary,
@@ -1144,6 +1550,14 @@ impl PendingKind {
                 Some(PendingResolution::ChooseTriggerOrder {
                     chosen_order: (0..triggers.len()).collect(),
                 })
+            }
+            // E146 転売人: take the offered printed cost. The once-per-game
+            // use is consumed when the offer is created (declining would
+            // waste it), and the goods come from the general supply, so the
+            // headless default accepts — the same "take the offer"
+            // convention as A015/A023.
+            Self::AfterImprovementPrintedCostGain { .. } => {
+                Some(PendingResolution::AfterImprovementPrintedCostGain { confirmed: true })
             }
             _ => None,
         }
@@ -1329,6 +1743,16 @@ impl PendingDecision {
                 PendingResolution::SiteManagerPurchase { option_index, .. },
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
+            (
+                PendingKind::GrantedAction { optional, .. },
+                PendingResolution::GrantedAction { detail },
+            ) => {
+                if detail.is_none() && !*optional {
+                    Err("mandatory granted action cannot be declined".into())
+                } else {
+                    Ok(())
+                }
+            }
             (PendingKind::Renovate { .. }, PendingResolution::Renovate { .. }) => Ok(()),
             (
                 PendingKind::RenovationPayment { .. },
@@ -1561,6 +1985,162 @@ impl PendingDecision {
                 Some(i) if *i < options.len() => Ok(()),
                 Some(_) => Err("invalid spend_resource option index".into()),
             },
+            (
+                PendingKind::AfterWorkerPlaceStoneBuildFences { .. },
+                PendingResolution::AfterWorkerPlaceStoneBuildFences { detail },
+            ) => {
+                fn is_fencing(detail: &crate::engine::Detail) -> bool {
+                    match detail {
+                        crate::engine::Detail::Fence { .. }
+                        | crate::engine::Detail::FenceDetailed { .. } => true,
+                        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+                            is_fencing(detail)
+                        }
+                        _ => false,
+                    }
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be a Build Fences
+                    // construction; the exact regions/occupancy/cost are
+                    // re-checked by the canonical fencing builder at
+                    // resolution time.
+                    Some(detail) if is_fencing(detail) => Ok(()),
+                    Some(_) => Err("E015 resolution must be a Build Fences detail".into()),
+                }
+            }
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                if spaces.len() > *max_stables {
+                    return Err(format!(
+                        "reserve_stables_on_action_spaces selected {} spaces, max is {}",
+                        spaces.len(),
+                        max_stables
+                    ));
+                }
+                let mut seen = BTreeSet::new();
+                for space in spaces {
+                    if !candidate_spaces.contains(space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces space {space:?} not in candidate_spaces"
+                        ));
+                    }
+                    if !seen.insert(*space) {
+                        return Err(format!(
+                            "reserve_stables_on_action_spaces duplicate space {space:?}"
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                if *site_index >= valid_sites.len() {
+                    return Err("place_triggered_reserved_stable site_index out of range".into());
+                }
+                Ok(())
+            }
+            (
+                PendingKind::AfterWorkerBuildFencesReplacement { .. },
+                PendingResolution::AfterWorkerBuildFencesReplacement { detail },
+            ) => {
+                fn is_fencing(detail: &crate::engine::Detail) -> bool {
+                    match detail {
+                        crate::engine::Detail::Fence { .. }
+                        | crate::engine::Detail::FenceDetailed { .. } => true,
+                        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+                            is_fencing(detail)
+                        }
+                        _ => false,
+                    }
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be a Build Fences
+                    // construction; the exact regions/occupancy/cost are
+                    // re-checked by the canonical fencing builder at
+                    // resolution time.
+                    Some(detail) if is_fencing(detail) => Ok(()),
+                    Some(_) => Err("B026 resolution must be a Build Fences detail".into()),
+                }
+            }
+            // E146 転売人: either confirmation is structurally valid; the
+            // decision carries no selectable options to range-check.
+            (
+                PendingKind::AfterImprovementPrintedCostGain { .. },
+                PendingResolution::AfterImprovementPrintedCostGain { .. },
+            ) => Ok(()),
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) => {
+                fn is_occupation_play(detail: &crate::engine::Detail) -> bool {
+                    matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    )
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be an occupation play; the
+                    // exact hand membership is re-checked by the canonical
+                    // occupation-play helper at resolution time.
+                    Some(detail) if is_occupation_play(detail) => Ok(()),
+                    Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
+                }
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // `None` declines the optional (printed "may") placement; a
+                // chosen space must be one of the offered options.
+                match space {
+                    None => Ok(()),
+                    Some(space) if options.contains(space) => Ok(()),
+                    Some(_) => Err("space is not an offered night placement".into()),
+                }
+            }
+            (
+                PendingKind::AfterWorkerBuildPastureFromGainedWood { .. },
+                PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail },
+            ) => {
+                // The printed build is 建設 (construction of exactly one new
+                // pasture), so the answer must be a single-region Build
+                // Fences detail; cost substitutions are refused outright
+                // (the payment may only be the wood the space use paid
+                // out). Cell emptiness, legality, the free segment and the
+                // wood cap are re-checked by the resolution arm in
+                // `model::pending_resume` against live state.
+                fn is_single_region_fencing(detail: &crate::engine::Detail) -> bool {
+                    let regions = match detail {
+                        crate::engine::Detail::Fence { pastures } => Some(pastures),
+                        crate::engine::Detail::FenceDetailed { pastures, .. } => Some(pastures),
+                        _ => None,
+                    };
+                    regions.is_some_and(|pastures| pastures.len() == 1)
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    Some(detail) if is_single_region_fencing(detail) => Ok(()),
+                    Some(_) => {
+                        Err("B015 resolution must be a one-region Build Fences detail".into())
+                    }
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

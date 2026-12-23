@@ -7,6 +7,82 @@ mod verified_band_d_tests {
     use crate::model::Config;
     use crate::Game;
 
+    #[test]
+    fn d075_normal_sow_and_harvest() {
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::engine::{can_sow, card_field_sow_cell, sow, Plant};
+        use crate::model::Crop;
+
+        let card = crate::cards::card_definition("D075").unwrap();
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1)
+            }]
+        ));
+        for count in [1, 2] {
+            let mut game = Game::new(Config::default());
+            game.card_set = std::sync::Arc::new(set());
+            game.cards.hands[0] = vec!["D075".into()];
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut Vec::new(),
+            };
+            play_from_hand_in_round(&mut ctx, 0, "D075", 1).unwrap();
+            let p = &mut game.public.players[0];
+            assert_eq!(p.fields(), 1);
+            assert_eq!(p.card_fields[0].empty_slots(), 2);
+            p.supply.grain = 1;
+            let grain = Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            };
+            assert!(sow(p, &[grain]).is_err());
+            assert_eq!(p.supply.grain, 1);
+            assert!(!can_sow(p));
+            p.supply.wood = 2;
+            assert!(Plant::wood(0).is_none());
+            let first = card_field_sow_cell(0, 0);
+            let wood = Plant::wood(first).unwrap();
+            let json = serde_json::to_value(&wood).unwrap();
+            assert_eq!(json["crop"], "wood");
+            assert_eq!(json["cell"], first);
+            assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), wood);
+            let mut preview = p.clone();
+            assert!(sow(&mut preview, &[wood.clone(), wood]).is_err());
+            p.supply.wood = count;
+            assert!(can_sow(p));
+            let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
+            assert_eq!(
+                cells,
+                vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
+            );
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant::wood(cell).unwrap())
+                .collect();
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow { plantings, bake: 0 },
+            };
+            game.execute_work(0, &action).unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            for turn in 1..=3 {
+                game.harvest_fields().unwrap();
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.wood, turn * count);
+                assert_eq!(p.total_card_field_goods(), (3 - turn) * count);
+                assert_eq!(p.supply.grain, 1);
+            }
+            assert!(can_sow(&game.public.players[0]));
+        }
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
@@ -803,6 +879,219 @@ mod verified_band_d_tests {
         assert_eq!(
             p.card_points, 1,
             "bonus never joins the card-points counter"
+        );
+    }
+
+    // ---------------- D031 貯蔵部屋 (Storeroom): grain+vegetable pairs ----------------
+
+    #[test]
+    fn d031_definition_matches_bga_spec() {
+        let set = set();
+        let card = set.definition("D031").expect("D031 implemented");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Wood, 1), (Good::Stone, 2)]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
+            }]
+        );
+
+        // Spec contract: cost wood 1 + stone 2, printed points 1, no
+        // prerequisite; the end-game bonus is a separate scoring-time rule.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("D031.json");
+        let spec: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).expect("read D031 spec"))
+                .expect("D031 spec is valid JSON");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["play"]["printed_points"], 1);
+
+        // No prerequisite: cost alone gates the play.
+        let mut p = Player::new(0, 0);
+        p.supply.wood = 1;
+        p.supply.stone = 2;
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.supply.stone = 1;
+        assert!(!can_play(&set, card, &p, 1, 0));
+    }
+
+    #[test]
+    fn d031_scores_half_point_per_pair_rounded_up() {
+        let set = set();
+        // (grain, vegetable, expected bonus): a pair needs one of each, the
+        // surplus of either good is worthless, and the total half-point bonus
+        // is rounded up once (pairs 1/2 -> 1pt, pairs 3/4 -> 2pt, ...).
+        for (grain, vegetable, expected) in [
+            (0u32, 0u32, 0i32),
+            (1, 0, 0),
+            (0, 1, 0),
+            (2, 0, 0),
+            (1, 1, 1),
+            (2, 1, 1),
+            (1, 2, 1),
+            (2, 2, 1),
+            (3, 2, 1),
+            (3, 3, 2),
+            (4, 4, 2), // BGA wiki ?p=2890 commentary: 4 grain + 4 vegetable -> +2.
+            (5, 4, 2),
+            (5, 5, 3),
+            (8, 6, 3),
+        ] {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D031".into());
+            p.supply.grain = grain;
+            p.supply.vegetable = vegetable;
+            assert_eq!(
+                end_game_bonus(&set, &p),
+                expected,
+                "grain {grain} + vegetable {vegetable}"
+            );
+        }
+    }
+
+    #[test]
+    fn d031_counts_stock_and_field_crops_alike() {
+        let set = set();
+        // All crops in the stock only (spec contract D031-pairs).
+        let mut stock_only = Player::new(0, 0);
+        stock_only.played_cards.push("D031".into());
+        stock_only.supply.grain = 4;
+        stock_only.supply.vegetable = 4;
+        assert_eq!(end_game_bonus(&set, &stock_only), 2);
+
+        // The same totals split between stock and planted fields score the
+        // same: 「ストックと畑の上にある全ての農作物を数える」.
+        let mut split = Player::new(0, 0);
+        split.played_cards.push("D031".into());
+        split.supply.grain = 2;
+        split.supply.vegetable = 1;
+        split.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        split.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 3,
+        };
+        assert_eq!(end_game_bonus(&set, &split), 2);
+
+        // Field crops alone can form the pairs (spec contract D031-no-crops
+        // stays the all-zero case).
+        let mut fields_only = Player::new(0, 0);
+        fields_only.played_cards.push("D031".into());
+        fields_only.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        fields_only.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 2,
+        };
+        assert_eq!(end_game_bonus(&set, &fields_only), 1);
+    }
+
+    #[test]
+    fn d031_without_the_card_scores_no_pair_bonus() {
+        let set = set();
+        let mut p = Player::new(0, 0);
+        p.supply.grain = 5;
+        p.supply.vegetable = 5;
+        assert_eq!(end_game_bonus(&set, &p), 0);
+    }
+
+    #[test]
+    fn d031_pair_helper_lives_on_the_player_targeting_foundation() {
+        use crate::player_targeting::{
+            grain_vegetable_pairs, storeroom_grain_vegetable_pair_bonus,
+        };
+
+        let mut p = Player::new(0, 0);
+        // No crops -> no pairs, no bonus (spec contract D031-no-crops).
+        assert_eq!(grain_vegetable_pairs(&p), 0);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 0);
+
+        // Stock + field crops both count (「ストックと畑の上にある全ての農作物」).
+        p.supply.grain = 3;
+        p.supply.vegetable = 1;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 3,
+        };
+        assert_eq!(grain_vegetable_pairs(&p), 4);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
+
+        // A surplus of one good never forms pairs on its own. With the field
+        // crops still standing (grain 8+1, vegetable 3+3) only the smaller
+        // total pairs, and the total half-point bonus rounds up once.
+        p.supply.grain = 8;
+        p.supply.vegetable = 3;
+        assert_eq!(grain_vegetable_pairs(&p), 6);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 3);
+
+        // Odd pair counts profit from the rounding: 3 pairs -> 2 points.
+        p.supply.grain = 3;
+        p.supply.vegetable = 0;
+        assert_eq!(grain_vegetable_pairs(&p), 3);
+        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
+    }
+
+    #[test]
+    fn d031_pair_bonus_reaches_the_final_score_total() {
+        let set = set();
+        // Same crops with and without the played card: playing D031 through
+        // the real play path pays 1 wood + 2 stone, records the printed point
+        // on `card_points`, and `score_with_cards` adds the pair bonus (4
+        // grain + 4 vegetable -> +2) on top.
+        let mut hand = vec!["D031".to_string()];
+        let mut with = Player::new(0, 0);
+        with.supply.wood = 1;
+        with.supply.stone = 2;
+        with.supply.grain = 4;
+        with.supply.vegetable = 4;
+        play(
+            &set,
+            &mut hand,
+            &mut with,
+            "D031",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("D031 plays with 1 wood + 2 stone");
+        assert_eq!(with.card_points, 1, "printed point recorded on play");
+        assert_eq!(with.supply.wood, 0);
+        assert_eq!(with.supply.stone, 0);
+
+        let mut without = Player::new(0, 0);
+        without.supply.grain = 4;
+        without.supply.vegetable = 4;
+        let plain = crate::score::score(&without);
+        let scored = crate::score::score_with_cards(&with, &set);
+        assert_eq!(scored.total, plain.total + 1 + 2);
+        assert_eq!(
+            scored.categories.get("card_bonus"),
+            Some(&2),
+            "the pair bonus lands in card_bonus, never in a base category"
+        );
+        // The base grain/vegetable categories keep scoring their own points.
+        assert_eq!(
+            scored.categories.get("grain"),
+            plain.categories.get("grain")
+        );
+        assert_eq!(
+            scored.categories.get("vegetables"),
+            plain.categories.get("vegetables")
         );
     }
 
@@ -4760,5 +5049,282 @@ mod verified_band_d_tests {
         )
         .unwrap();
         assert_eq!(players[0].supply.stone, 0);
+    }
+
+    // ---- D132 隠れ農夫 (Hide Farmer): scoring-time unused-space exemption ----
+
+    use crate::player_targeting::commit_unused_space_food_exemption;
+
+    /// A D132 owner on a fresh farm whose starting rooms at cells 0 and 5
+    /// are cleared: all 15 farm cells are unused scoring spaces, so `unused`
+    /// starts at -15 before any exemption.
+    fn d132_owner(id: usize, food: u32) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.supply.set(Good::Food, food);
+        player.played_cards.push("D132".to_owned());
+        player
+    }
+
+    /// A finished farm whose only negative component is the two unused farm
+    /// spaces left at cells 0 and 5: the starting rooms there are cleared
+    /// while the two planted fields and three occupied pastures keep the
+    /// band-C C135 村長 fixture shape.
+    fn d132_zero_negative_farmer(id: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        let pasture_cells = [vec![3, 4, 8, 9], vec![6, 7, 11, 12], vec![10, 13, 14]];
+        for (pasture_id, cells) in (0_u8..).zip(&pasture_cells) {
+            for &cell in cells {
+                player.farm[cell].tile = Tile::Pasture { id: pasture_id };
+            }
+        }
+        player.pastures = vec![
+            crate::model::Pasture {
+                id: 0,
+                cells: pasture_cells[0].clone(),
+                animal: Some(Animal::Sheep),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 1,
+                cells: pasture_cells[1].clone(),
+                animal: Some(Animal::Boar),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 2,
+                cells: pasture_cells[2].clone(),
+                animal: Some(Animal::Cattle),
+                quantity: 1,
+            },
+        ];
+        player
+    }
+
+    #[test]
+    fn d132_definition_declares_the_printed_scoring_exemption() {
+        let card = verified_band_d_three_plus_player_cards()
+            .into_iter()
+            .find(|card| card.id == "D132")
+            .expect("D132 must be defined in verified_band_d_three_plus_player_cards");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UnusedSpaceExemption
+            }
+        )));
+    }
+
+    #[test]
+    fn d132_pays_one_food_per_unused_space_and_negates_the_penalty() {
+        let mut owner = d132_owner(0, 3);
+        let before = crate::score::score(&owner);
+        assert_eq!(before.categories["unused"], -15);
+
+        // Any number of spaces may be chosen: three of the fifteen.
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 4])
+            .expect("three affordable spaces commit");
+        assert_eq!(exempted, 3);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 3);
+        let after = crate::score::score(&owner);
+        assert_eq!(after.categories["unused"], -12);
+        assert_eq!(after.total, before.total + 3);
+
+        // A second owner pays for a subset only: one space out of fifteen.
+        let mut partial = d132_owner(1, 5);
+        let exempted = commit_unused_space_food_exemption(&mut partial, &[7])
+            .expect("one affordable space commits");
+        assert_eq!(exempted, 1);
+        assert_eq!(partial.supply.get(Good::Food), 4);
+        assert_eq!(crate::score::score(&partial).categories["unused"], -14);
+    }
+
+    #[test]
+    fn d132_declining_keeps_the_penalty_and_the_food() {
+        let mut owner = d132_owner(0, 2);
+        let before = crate::score::score(&owner).total;
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[])
+            .expect("an empty selection declines the payment");
+        assert_eq!(exempted, 0);
+        assert_eq!(owner.supply.get(Good::Food), 2);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+        assert_eq!(crate::score::score(&owner).total, before);
+    }
+
+    #[test]
+    fn d132_insufficient_food_limits_the_exemption_to_the_affordable_prefix() {
+        let mut owner = d132_owner(0, 2);
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3, 4])
+            .expect("the affordable prefix commits instead of failing");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+        assert_eq!(crate::score::score(&owner).categories["unused"], -13);
+    }
+
+    #[test]
+    fn d132_only_the_owners_unused_scoring_spaces_can_be_exempted() {
+        let mut owner = d132_owner(0, 5);
+        // A room and a stable both count as used spaces (「未使用の農場スペース」).
+        owner.farm[2].tile = Tile::Room;
+        owner.farm[3].stable = true;
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[2]).is_err(),
+            "a used space can never be bought off"
+        );
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[3]).is_err(),
+            "a stable counts as used"
+        );
+        assert_eq!(owner.supply.get(Good::Food), 5);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+
+        // Without the printed card there is no exemption at all, and another
+        // player's farm is out of scope by construction: sites address the
+        // owner's own farm cells. Duplicate selections collapse.
+        let mut without_card = Player::new(1, 0);
+        without_card.supply.set(Good::Food, 5);
+        assert!(
+            commit_unused_space_food_exemption(&mut without_card, &[0]).is_err(),
+            "the exemption requires the played D132"
+        );
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[5, 5, 6])
+            .expect("duplicate selections collapse to one payment each");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+    }
+
+    #[test]
+    fn d132_reaggregated_scores_never_charge_the_exemption_again() {
+        let mut owner = d132_owner(0, 4);
+        commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3]).expect("commit exactly once");
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        let first = crate::score::score(&owner);
+        for _ in 0..3 {
+            assert_eq!(crate::score::score(&owner), first);
+        }
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 4);
+    }
+
+    #[test]
+    fn d132_full_exemption_qualifies_for_the_village_chief_bonus() {
+        let mut definitions = verified_band_c_cards();
+        definitions.extend(verified_band_d_three_plus_player_cards());
+        let set = CardSet { definitions };
+
+        let mut farmer = d132_zero_negative_farmer(0);
+        farmer.played_cards.push("D132".to_owned());
+        farmer.supply.set(Good::Food, 2);
+        assert_eq!(
+            crate::score::score(&farmer).categories["unused"],
+            -2,
+            "cells 0 and 5 are the farmer's only negative component"
+        );
+
+        let mut constable = Player::new(1, 0);
+        constable.played_cards.push("C135".to_owned());
+
+        // Without the payment the -1s stay and 村長 grants nothing.
+        let before = crate::score::standings_with_cards(&[farmer.clone(), constable.clone()], &set);
+        assert_eq!(
+            before.scores[0].categories.get("cross_player_card_bonus"),
+            None
+        );
+
+        // Paying 1 food per space negates the penalty (never a positive
+        // score), so every category is >= 0 and the C135 bonus lands.
+        let exempted = commit_unused_space_food_exemption(&mut farmer, &[0, 5])
+            .expect("both unused spaces are affordable");
+        assert_eq!(exempted, 2);
+        let after = crate::score::standings_with_cards(&[farmer, constable], &set);
+        assert_eq!(after.scores[0].categories["unused"], 0);
+        assert_eq!(after.scores[0].categories["cross_player_card_bonus"], 3);
+    }
+
+    /// D025 魔女の踊り場: CardKind::MultiType keeps role counting fail-closed.
+    /// BGG #2555413 (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0): the
+    /// card counts as at most ONE of its three roles per single condition
+    /// check, and the per-check role-choice foundation is not implemented yet,
+    /// so no counting helper may count the card toward a role automatically —
+    /// neither the occupation side nor the improvement side.
+    #[test]
+    fn d025_multi_type_counts_no_role_until_role_choice_exists() {
+        let set = set();
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D025".to_string());
+        assert_eq!(
+            occupation_count(&set, &player),
+            0,
+            "the occupation side of D025 must not be counted yet"
+        );
+        assert_eq!(
+            improvement_count_in_front(&set, &player),
+            0,
+            "the improvement (fireplace) side of D025 must not be counted yet"
+        );
+    }
+
+    /// D025 is registered with the printed cost/points and — per the Lookout
+    /// dev errata (BGG #2592254) and the printed text — with no effects at all
+    /// (no Fireplace conversion and no on-play plow).
+    #[test]
+    fn d025_is_a_costless_zero_point_effectless_multi_type_card() {
+        let set = set();
+        let card = set.definition("D025").expect("D025 in the band D pool");
+        assert_eq!(card.kind, CardKind::MultiType);
+        assert!(card.cost.is_empty(), "D025 has no printed cost");
+        assert_eq!(card.points, 0, "D025 prints 0 VP");
+        assert!(
+            card.effects.is_empty(),
+            "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
+        );
+    }
+
+    /// Dealing must keep every implemented card in exactly one zone. MultiType
+    /// cards never sit in a starting hand, so `CardState::deal` has to park
+    /// them in `undealt` — otherwise the first production-path play fails
+    /// `validate_location_invariant` with "card partition is missing an
+    /// implemented card" (PR #2763 CI regression).
+    #[test]
+    fn d025_deal_keeps_the_multi_type_card_in_exactly_one_zone() {
+        let set = set();
+        let cards = CardState::deal(&set, 7, 2);
+        for hand in &cards.hands {
+            assert!(
+                !hand.iter().any(|id| id == "D025"),
+                "MultiType cards never sit in a starting hand"
+            );
+        }
+        assert_eq!(
+            cards.undealt.iter().filter(|id| *id == "D025").count(),
+            1,
+            "D025 must occupy exactly the undealt zone after the deal"
+        );
+        let players = vec![Player::new(0, 0), Player::new(1, 0)];
+        cards
+            .validate_location_invariant(&set, &players)
+            .expect("dealt card state must satisfy the location partition invariant");
     }
 }

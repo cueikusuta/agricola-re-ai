@@ -170,7 +170,8 @@ pub fn apply_on_play_effects_legacy(
                     player.feeding_discount_per_person =
                         player.feeding_discount_per_person.saturating_add(*n)
                 }
-                crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                crate::cards::PassiveRule::Swagman
+                | crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -215,6 +216,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ScopedMajorDiscount { .. }
                 | crate::cards::PassiveRule::OtherFieldGain(_)
                 | crate::cards::PassiveRule::OwnFieldGain(_)
+                | crate::cards::PassiveRule::ActionTiming(_)
                 | crate::cards::PassiveRule::BeforeOccupationCost(_)
                 | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }
@@ -243,6 +245,9 @@ pub fn apply_on_play_effects_legacy(
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
+                // C125 夜間労働者: the offer is created by the engine's
+                // round-start path and read live through played-card scans.
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
@@ -277,6 +282,13 @@ pub fn apply_on_play_effects_legacy(
                     }),
                 crate::cards::PassiveRule::ForbidRenovation => {
                     player.renovation_forbidden = true;
+                    crate::persistent_effects::register_action_prohibition(
+                        player,
+                        crate::persistent_effects::ActionProhibition::new(
+                            id,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                        ),
+                    );
                 }
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
@@ -312,17 +324,79 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::WoodenHutExtender
                 | crate::cards::PassiveRule::ClayPlasterer
                 | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+                | crate::cards::PassiveRule::BunkBeds
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
             // A043: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // A074: post-worker scheduling effect like A043, just with a
+            // good parameter; the legacy play projection does nothing too.
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
+            // B026 耕地の垣根: the optional Build Fences replacement is an
+            // after-worker decision
+            // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
+            // legacy play projection intentionally does nothing here (the
+            // legacy `cards::play` helper never re-scans after-worker
+            // effects).
+            CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations`, not on play.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
+            // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
+            // — field-phase rewards and yields only (no market/hand here, so
+            // the granted improvement action belongs to the production
+            // `dispatch_play` scan).
+            CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => {
+                harvest_field_rewards_legacy(set, player)?;
+                crate::harvest::yield_field_phase_for_player(player, 0, set, None)?;
+            }
+            // C024 小麦畑のベッド: arm the one-shot next-harvest growth,
+            // mirroring the dispatcher handler and
+            // `apply_on_play_effects_at_round` so the legacy play
+            // projection agrees; the harvest route consumes the flag.
+            CardEffect::NextHarvestFamilyGrowthWithRoom => {
+                player.c024_next_harvest_family_growth = true;
+            }
+            // D079: this scaled gain belongs to RoundEnd; playing the card
+            // never grants it. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // A072 石灰肥料: the field growth fires after the owner's own
+            // Quarry use, never while playing the card; the legacy on-play
+            // projection intentionally does nothing. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
+            // A070: this lift belongs to RoundEnd; playing the card never
+            // moves anything. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A082: the optional take belongs to the after-worker dispatch;
+            // playing the card never moves anything. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {}
+            // A058 (NonHarvestRoundEndTakeVegetableFromFieldExchange) stays in
+            // tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST: the
+            // take-and-exchange belongs to the non-harvest round-end
+            // dispatcher (`field_crop_ops` A058 helper); playing the card
+            // never exchanges anything, so the legacy on-play projection
+            // ignores it via the catch-all below. Do NOT add an explicit
+            // no-op arm here: the coverage guard treats any `CardEffect::`
+            // reference in this file as handled and would flag the allowlist
+            // entry as stale.
+            // B025: the bake grant belongs to dispatch_play's occupation-play
+            // scan (PendingKind::BakeBread); playing the card itself never
+            // bakes. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::AfterOccupationBakeBread => {}
             _ => {}
         }
     }
