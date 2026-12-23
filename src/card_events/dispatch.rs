@@ -361,6 +361,10 @@ pub fn dispatch_work_phase_start_with_accumulations(
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut std::collections::BTreeMap<
+        Space,
+        std::collections::BTreeMap<Good, u32>,
+    >,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -372,6 +376,67 @@ pub fn dispatch_work_phase_start_with_accumulations(
     // cardless hot path keeps its cost.
     if !card_set.enabled() {
         return Ok(Transition::Completed);
+    }
+    // B081 手引き車 (Handcart): before each work phase, take 1 building
+    // resource from at most 1 building-resource accumulation space whose own
+    // resource count meets 6 wood / 5 clay / 4 reed / 4 stone. This dedicated
+    // pass needs both `accumulations` and `space_extra_goods`, which the
+    // generic `DispatchContext` cannot borrow; `effect_condition_holds`
+    // returns false for the variant so the generic scan does not double-run
+    // it. Seat order is deterministic, and the optional choice follows the
+    // fixed policy documented on the variant.
+    let player_count = players.len();
+    for p in players.iter_mut() {
+        let played = p.played_cards.clone();
+        for card_id in played {
+            let Some(def) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &def.effects {
+                let CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                    wood_min,
+                    clay_min,
+                    reed_min,
+                    stone_min,
+                    take_amount,
+                } = effect
+                else {
+                    continue;
+                };
+                let thresholds = [
+                    (Good::Wood, *wood_min),
+                    (Good::Clay, *clay_min),
+                    (Good::Reed, *reed_min),
+                    (Good::Stone, *stone_min),
+                ];
+                let Some((space, good, amount)) =
+                    crate::space_accum::select_threshold_building_resource_space(
+                        accumulations,
+                        space_extra_goods,
+                        player_count,
+                        &thresholds,
+                        *take_amount,
+                    )
+                else {
+                    continue;
+                };
+                consume_budget(event_budget)?;
+                let limit = card_use_limits
+                    .get(card_id.as_str())
+                    .copied()
+                    .unwrap_or(u32::MAX);
+                check_card_use(card_uses, &card_id, EventKind::WorkPhaseStart, limit)?;
+                crate::space_accum::take_building_resource_from_accumulation_maps(
+                    accumulations,
+                    space_extra_goods,
+                    player_count,
+                    &mut p.supply,
+                    space,
+                    good,
+                    amount,
+                )?;
+            }
+        }
     }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
@@ -2414,7 +2479,9 @@ pub(crate) fn dispatch_room_construction_reactions(
 ///   the post-action player to both live in that house, so rooms are never
 ///   attributed across a same-action material change.
 ///
-/// The actor's own seat never fires, and effects resolve in printed card
+/// The actor's own seat fires only for all-seat effects held before the
+/// renovation; existing other-seat effects never fire for the actor.
+/// Effects resolve in printed card
 /// order per owner. This scan is reached both from
 /// `dispatch_after_clay_construction` and from the paused post-work chain
 /// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
@@ -2442,17 +2509,41 @@ pub(crate) fn dispatch_other_player_renovation(
         return Ok(());
     }
     for (seat, owner) in players.iter_mut().enumerate() {
-        if seat == actor {
-            continue;
-        }
+        let other_seat = seat != actor;
         for id in &owner.played_cards {
             let Some(card) = card_set.definition(id) else {
                 continue;
             };
             for effect in &card.effects {
                 match *effect {
+                    CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                        house,
+                        good,
+                        amount,
+                    } if house_changed
+                        && actor_house == house
+                        && (other_seat || previous.played_cards.contains(id)) =>
+                    {
+                        let rooms = u32::try_from(previous.rooms())
+                            .map_err(|_| "renovated room count overflow")?;
+                        if rooms == 0 {
+                            continue;
+                        }
+                        let total = amount
+                            .checked_mul(rooms)
+                            .ok_or("renovation reward overflow")?;
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            total,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
                     CardEffect::AfterOtherPlayerRenovationGain { good, amount }
-                        if house_changed =>
+                        if other_seat && house_changed =>
                     {
                         award_other_player_gain(
                             &mut owner.supply,
@@ -2468,7 +2559,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } if house_changed && actor_house == house => {
+                    } if other_seat && house_changed && actor_house == house => {
                         award_other_player_gain(
                             &mut owner.supply,
                             id,
@@ -2483,7 +2574,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } => {
+                    } if other_seat => {
                         let rooms = rooms_by_house
                             .iter()
                             .find(|(watched, _)| *watched == house)

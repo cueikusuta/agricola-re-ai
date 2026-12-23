@@ -3059,6 +3059,42 @@ pub enum CardEffect {
     AfterWorkerSpaceBuildFencesReplacement {
         space: Space,
     },
+    /// After an already-played card's owner or any other player renovates to
+    /// the selected house, gain the specified resource for each room that
+    /// was actually renovated, not rooms added later in the same action.
+    AfterAnyPlayerRenovationToHouseGainPerRoom {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
+    /// B081 手引き車 (Handcart): at the start of each work phase (the work
+    /// phase opens after preparation and before the first worker placement),
+    /// the owner MAY take `take_amount` building resources from at most one
+    /// wood/clay/reed/stone accumulation space that holds at least
+    /// `wood_min`/`clay_min`/`reed_min`/`stone_min` of its own building
+    /// resource (data/bga-card-specs/B081.json `trigger: work_phase_start`,
+    /// thresholds 6/5/4/4, max_spaces 1, take_amount 1, optional,
+    /// once_per_round). "Placed" counts the space's native accumulation plus
+    /// any same-good entries in `PublicState::space_extra_goods`; the take
+    /// drains native stock first and then the extra goods, matching
+    /// `accum_hetero_ops::take_good_from_space`.
+    ///
+    /// The work-phase-start dispatcher cannot carry a player decision (no
+    /// resolution window spans into the work phase), so the optional choice
+    /// is a fixed deterministic engine policy: among qualifying spaces pick
+    /// the highest resource priority (stone > reed > clay > wood), then the
+    /// highest stock, then canonical `ALL_SPACES` order. The dedicated pass
+    /// lives in `dispatch_work_phase_start_with_accumulations` because it
+    /// needs both `accumulations` and `space_extra_goods`, which the generic
+    /// `DispatchContext` does not borrow. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay unchanged.
+    WorkPhaseStartTakeFromAccumulationThreshold {
+        wood_min: u32,
+        clay_min: u32,
+        reed_min: u32,
+        stone_min: u32,
+        take_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3279,7 +3315,8 @@ pub(crate) fn apply_on_play_effects_at_round(
             // rewards resolve in the clay-construction dispatch scan, never
             // as on-play effects; listed explicitly so the legacy projection
             // drops them deliberately rather than by catch-all.
-            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+            CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+            | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
@@ -3820,6 +3857,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations` (it needs both
+            // `accumulations` and `space_extra_goods`), so the legacy on-play
+            // projection intentionally does nothing here.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

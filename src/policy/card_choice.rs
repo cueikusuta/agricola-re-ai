@@ -495,6 +495,12 @@ fn card_priority(
                 CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => {
                     i64::from(*points) * 6 * horizon / 2
                 }
+                // B081 手引き車: one threshold-gated building resource per
+                // work phase; value it like the other half-weighted optional
+                // work-phase-start gains.
+                CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => {
+                    card_good_value(Good::Stone) * i64::from(*take_amount) * horizon / 2
+                }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
@@ -706,7 +712,8 @@ fn card_priority(
                                 // player's construction; value them with the same
                                 // conservative horizon share as the generic
                                 // other-player renovation reward below.
-                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
+                                CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }

@@ -108,6 +108,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_improvement_place_on_card")
         }
+        CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_player_renovation_to_house_gain_per_room",
+        ),
         CardEffect::AfterAnyWoodRoomBuildGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_wood_room_build_gain")
         }
@@ -1147,6 +1151,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "work_phase_start_take_from_accumulation_threshold",
+        ),
         // E026 日時計: end-of-work-phase sow offer, After phase of
         // `EventKind::WorkPhaseEnd`. Tag kept from PR #919's
         // end-of-work-phase trigger chapter.
