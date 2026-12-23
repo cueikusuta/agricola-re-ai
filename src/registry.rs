@@ -576,12 +576,7 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
     if let Some(cached) = DEFAULT_REGISTRY.get() {
         return Ok(Arc::clone(cached));
     }
-    let built = build_default_registry_uncached()?;
-    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
-    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
-}
 
-fn build_default_registry_uncached() -> Result<Arc<CardRegistry>, RegistryBuildError> {
     use std::collections::BTreeMap;
 
     // Collect all cards from all player counts, grouped by external_id
@@ -739,7 +734,9 @@ fn build_default_registry_uncached() -> Result<Arc<CardRegistry>, RegistryBuildE
             review,
         )?;
     }
-    builder.freeze()
+    let built = builder.freeze()?;
+    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
+    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
 }
 
 /// Merge multiple player-count variants of a card into a single definition.
