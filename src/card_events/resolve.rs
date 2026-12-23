@@ -72,6 +72,9 @@ pub(super) fn resolve_effect(
     // Dispatch exhaustively by effect category (no wildcard arm so new
     // `CardEffect` variants are caught at compile time).
     match effect {
+        // E148: the engine's dedicated post-work scans own both halves
+        // (on-play reservation pause and other-player trigger pause).
+        CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
         #[cfg(test)]
         CardEffect::PendingProbe { options } => Ok(handle_pending_probe(
             ctx,
@@ -333,6 +336,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
+        | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
         | CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. }
@@ -367,6 +371,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
         | CardEffect::WorkPhaseStartOptionalExchange { .. }
         | CardEffect::WorkPhaseStartGain { .. }
@@ -450,6 +456,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+        | CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. }
         | CardEffect::WorkPhaseEndOfferSow { .. } => resolve_misc_effects(
             ctx,
             player,
@@ -2102,6 +2109,9 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
+        // Never fires via the generic phase scan; dispatch_play's
+        // occupation-play scan owns the B025 bake grant (PendingKind::BakeBread).
+        CardEffect::AfterOccupationBakeBread => EffectResult::Resolved,
         // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
         // created by the engine's play executor, so the dispatcher resolves it
         // as a no-op (never a double creation).
@@ -2255,6 +2265,8 @@ fn resolve_build_and_card_hooks(
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -2455,6 +2467,10 @@ fn resolve_misc_effects(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
             EffectResult::Resolved
         }
+        // B081 手引き車: applied by the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` (needs
+        // `space_extra_goods`); the generic handler is intentionally a no-op.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectResult::Resolved,
         CardEffect::Passive {
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => {

@@ -81,6 +81,19 @@ pub enum CardKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardEffect {
+    /// E148 怠け者 (Lazybones): when played, place up to one unbuilt stable
+    /// from the owner's personal supply onto any subset of `spaces`
+    /// (`GrainSeeds`, `Farmland`, `DayLaborer`, `FarmExpansion`). While a
+    /// stable sits on a space it is isolated from the owner's unbuilt stable
+    /// supply; when another player uses that space, the owner immediately
+    /// builds that stable onto a legal farm site for free (or returns it to
+    /// their unbuilt supply if no legal site exists).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    LazybonesReserveStables {
+        spaces: Vec<Space>,
+    },
     /// Test-only probe: an effect whose resolution requires a player decision.
     /// Compiled only in the crate's own test build, so the production card pool
     /// and `CardSet::content_hash` are unaffected. It exists so the dispatcher's
@@ -3067,6 +3080,65 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// B081 手引き車 (Handcart): at the start of each work phase (the work
+    /// phase opens after preparation and before the first worker placement),
+    /// the owner MAY take `take_amount` building resources from at most one
+    /// wood/clay/reed/stone accumulation space that holds at least
+    /// `wood_min`/`clay_min`/`reed_min`/`stone_min` of its own building
+    /// resource (data/bga-card-specs/B081.json `trigger: work_phase_start`,
+    /// thresholds 6/5/4/4, max_spaces 1, take_amount 1, optional,
+    /// once_per_round). "Placed" counts the space's native accumulation plus
+    /// any same-good entries in `PublicState::space_extra_goods`; the take
+    /// drains native stock first and then the extra goods, matching
+    /// `accum_hetero_ops::take_good_from_space`.
+    ///
+    /// The work-phase-start dispatcher cannot carry a player decision (no
+    /// resolution window spans into the work phase), so the optional choice
+    /// is a fixed deterministic engine policy: among qualifying spaces pick
+    /// the highest resource priority (stone > reed > clay > wood), then the
+    /// highest stock, then canonical `ALL_SPACES` order. The dedicated pass
+    /// lives in `dispatch_work_phase_start_with_accumulations` because it
+    /// needs both `accumulations` and `space_extra_goods`, which the generic
+    /// `DispatchContext` does not borrow. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay unchanged.
+    WorkPhaseStartTakeFromAccumulationThreshold {
+        wood_min: u32,
+        clay_min: u32,
+        reed_min: u32,
+        stone_min: u32,
+        take_amount: u32,
+    },
+    /// B079 荷揚げかご (Corf): each time any player (the owner included) takes
+    /// at least `min_taken` stone from a quarry accumulation space, the card
+    /// owner gains `amount` of `good` from the general supply. The taken
+    /// amount is the pre-placement pile of the used space. Appended at the
+    /// enum tail so existing serde bytes stay unchanged.
+    AfterAnyWorkerQuarryGain {
+        min_taken: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// C164 黒羊飼い (German Heath Keeper): each time any player (the owner
+    /// included) uses the Pig Market, the card owner receives `amount` of
+    /// `animal`, accommodated by the shared deterministic placement plan
+    /// (overflow is discarded).
+    AfterAnyWorkerPigMarketGainAnimal {
+        animal: Animal,
+        amount: u32,
+    },
+    /// B025 パン焼き棒 (Baking Peel): each time the owner plays an
+    /// occupation card, the owner may immediately take 1 Bake Bread action
+    /// (printed 「職業カードを出すたびに、続けて「パンを焼く」のアクションが1回できる」,
+    /// ledger `data/bga-card-base-ledger.csv` row B025). The grant rides the
+    /// shared bake machinery (`PendingKind::BakeBread`, the A024 decision
+    /// kind) and is only offered while the shared `engine::can_bake_bread`
+    /// gate holds (grain in stock AND a baking improvement); declining is
+    /// the printed "may" (`PendingResolution::BakeBread { confirmed: false }`).
+    /// Fired from `dispatch_play`'s occupation-play scan like the sibling
+    /// `AfterOccupation*` effects. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterOccupationBakeBread,
     /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (ported from PR #809):
     /// each time the owner uses one of `spaces`, they may pay `cost` (when
     /// present) to plow `amount` additional fields. Unlike A018's
@@ -3859,6 +3931,15 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // E148 needs the owner's reservation choice in the post-work chain.
+            // The immediate projection must leave the supply unchanged.
+            CardEffect::LazybonesReserveStables { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations` (it needs both
+            // `accumulations` and `space_extra_goods`), so the legacy on-play
+            // projection intentionally does nothing here.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

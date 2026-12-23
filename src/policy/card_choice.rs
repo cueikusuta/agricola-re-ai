@@ -495,6 +495,12 @@ fn card_priority(
                 CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => {
                     i64::from(*points) * 6 * horizon / 2
                 }
+                // B081 手引き車: one threshold-gated building resource per
+                // work phase; value it like the other half-weighted optional
+                // work-phase-start gains.
+                CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => {
+                    card_good_value(Good::Stone) * i64::from(*take_amount) * horizon / 2
+                }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
                 // doubles one pasture's capacity; halved like the other
@@ -717,9 +723,15 @@ fn card_priority(
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount, .. }
-                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
+                                | CardEffect::AfterAnyWorkerQuarryGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                }
+                                CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. } => {
+                                    // C164: same per-round expectation, valued
+                                    // like the other animal grants.
+                                    3 * i64::from(*amount) * horizon / 4
                                 }
                                 CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                                     base_good,
@@ -812,6 +824,10 @@ fn card_priority(
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
                                 }
+                                // B025 パン焼き棒: an extra Bake Bread action
+                                // after each occupation play; valued like the
+                                // sibling granted bake actions.
+                                CardEffect::AfterOccupationBakeBread => horizon * 6,
                                 // A072 石灰肥料: one extra crop token per planted
                                 // field per Quarry use; the heuristic cannot
                                 // count quarry uses or farm growth, so value one
@@ -1371,6 +1387,7 @@ fn card_priority(
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                CardEffect::LazybonesReserveStables { .. } => 6,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..

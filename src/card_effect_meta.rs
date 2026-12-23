@@ -128,6 +128,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_pig_market_gain")
         }
+        CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_worker_pig_market_gain_animal",
+        ),
+        CardEffect::AfterAnyWorkerQuarryGain { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_worker_quarry_gain")
+        }
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_worker_place_on_card")
         }
@@ -226,6 +233,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
         ),
+        CardEffect::AfterOccupationBakeBread => {
+            EffectMeta::new(TriggerPhase::After, "after_occupation_bake_bread")
+        }
         CardEffect::AfterOccupationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_occupation_gain")
         }
@@ -703,6 +713,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFinalBonusExchange { .. } => {
             EffectMeta::new(TriggerPhase::Before, "harvest_final_bonus_exchange")
         }
+        CardEffect::LazybonesReserveStables { .. } => {
+            EffectMeta::new(TriggerPhase::After, "lazybones_reserve_stables")
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_buy_animal_per_pasture")
         }
@@ -1157,6 +1170,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::WorkPhaseStartOptionalExchange { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
         }
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "work_phase_start_take_from_accumulation_threshold",
+        ),
         // E026 日時計: end-of-work-phase sow offer, After phase of
         // `EventKind::WorkPhaseEnd`. Tag kept from PR #919's
         // end-of-work-phase trigger chapter.
