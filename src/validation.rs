@@ -267,6 +267,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),
             Some(crate::pending::Continuation::HarvestWindow(_))
+                // A029 ビールベンチ: a card-declared optional payment at the
+                // RoundEnd returning-home stage pauses the round flow with
+                // every worker placed and the round not yet advanced. Like
+                // the harvest-window pause above the cheap checks cannot
+                // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
         }
@@ -892,6 +898,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.players[actor].e148_reserved_spaces
+        != pre.public.players[actor].e148_reserved_spaces
+    {
+        return Verdict::Fail("e148_reserved_spaces changed in free action".into());
     }
     if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;

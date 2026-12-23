@@ -429,6 +429,85 @@ pub(super) fn handle_after_worker_optional_take_other_accumulation(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// A082 労働証明書 (Work Certificate): after the owner uses ANY action
+/// space, the owner MAY take 1 building resource from one building-resource
+/// accumulation space that still holds at least `min_building_resources`
+/// (printed: 4) building resources (data/bga-card-specs/A082.json,
+/// agricola.cloudfree.jp ?p=3343).
+///
+/// The printed specification is `optional: true` / `decision_owner: owner`,
+/// and the threshold is evaluated AFTER the ordinary action resolved
+/// (「その後で」), so a just-used accumulation space — emptied by its own
+/// action — never qualifies (contract A082-boundary,
+/// A082-normal-action-drains-space). The handler offers the pause only when
+/// at least one space still meets the threshold, reading the public native
+/// accumulations the dispatcher threads (the A137/A140 precedent;
+/// heterogeneous `space_extra_goods` piles are not counted). The decision
+/// context records the qualifying candidates in canonical space order plus
+/// the deterministic default choice (the fullest pile, canonical-order
+/// tie-break — the A003 substitution family); the take itself moves at
+/// resolution (`apply_pending_resolution`), never twice across
+/// replay/resume, and a decline changes nothing.
+pub(super) fn handle_after_worker_optional_take_building_resource(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    min_building_resources: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let candidates: Vec<(Space, Good, u32)> = crate::cards::building_resource_accumulation_spaces()
+        .into_iter()
+        .filter_map(|space| {
+            let (good, _) = space.accumulation()?;
+            let count = ctx
+                .accumulations
+                .as_deref()?
+                .get(&space)
+                .copied()
+                .unwrap_or(0);
+            (count >= min_building_resources).then_some((space, good, count))
+        })
+        .collect();
+    if candidates.is_empty() {
+        // No accumulation space still holds the printed 4+ building
+        // resources: an empty offer is no decision at all.
+        return Ok(EffectResult::Resolved);
+    }
+    // Deterministic default: the fullest qualifying pile, canonical-order
+    // tie-break (the same substitution family as A003's ID-sorted-first
+    // policy), taking that space's native accumulated resource.
+    let (default_space, default_good) = candidates
+        .iter()
+        .enumerate()
+        .max_by_key(|(idx, (_, _, count))| (*count, std::cmp::Reverse(*idx)))
+        .map(|(_, (space, good, _))| (*space, *good))
+        .expect("candidates checked non-empty");
+    let context = serde_json::json!({
+        "card": card_id,
+        "type": "after_worker_optional_take_building_resource",
+        "min_building_resources": min_building_resources,
+        "candidates": candidates
+            .iter()
+            .map(|(space, good, count)| serde_json::json!({
+                "space": space, "good": good, "count": count,
+            }))
+            .collect::<Vec<_>>(),
+        "default_space": default_space,
+        "default_good": default_good,
+        "owner": ctx.card_owner,
+    });
+    let kind = crate::pending::PendingKind::Custom {
+        source_card: card_id.to_string(),
+        payload: serde_json::json!({
+            "type": "after_worker_optional_take_building_resource",
+        }),
+    };
+    let decision = PendingDecision::new(0, ctx.card_owner, kind, String::new(), context);
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // C142 てき屋 (Market Crier): after the owner uses `space`, pause for the
 // owner's all-or-nothing bundle decision. Yes grants `owner_goods` to the
 // owner and `others_amount` of `others_good` to every other player; no
@@ -2076,6 +2155,84 @@ pub(super) fn handle_after_worker_space_plow_fields(
         serde_json::json!({ "card": "A018", "space": space, "amount": amount }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (PR #809): every time the owner
+/// uses one of `spaces`, optionally pay `cost` and plow `amount` extra
+/// fields. The payment is deferred into the plow decision
+/// (`PendingKind::PlowFields::cost`, charged in `model.rs` only on accept),
+/// so declining costs nothing. C091's first-person gate reads
+/// `worker_ordinal` (1 = owner's first person this round; 0 = unknown
+/// dispatch path, which fails closed).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_space_optional_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    amount: u32,
+    cost: Option<(Good, u32)>,
+    first_person_only: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if first_person_only && ctx.worker_ordinal != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if cost.is_some_and(|(good, price)| ctx.player.supply.get(good) < price) {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites = valid_plow_sites_for_player(ctx.player);
+    if valid_sites.len() < amount as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::PlowFields {
+        source_card: card_id.to_string(),
+        valid_sites,
+        amount,
+        trigger_space: space,
+        once_per_game: false,
+        cost,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// D112 若い農夫 (PR #809): grant a "sow" action (stored in the player's
+/// granted-action store and later executed as `FreeAction::Sow`, exactly
+/// like A073's grant in the original PR branch) when the owner uses the
+/// Major Improvement space. Only granted when `can_sow` holds.
+pub(super) fn handle_after_worker_space_grant_sow_on_space(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if !crate::engine::can_sow(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".to_string(),
+            source_card: "D112".to_string(),
+        });
+    Ok(EffectResult::Resolved)
 }
 
 /// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
