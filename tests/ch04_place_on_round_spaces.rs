@@ -194,6 +194,13 @@ fn fixture_b018_target_uses_stock_snapshot_and_b014_uses_absolute_round() {
     owner.supply.reed = 1;
     owner.supply.stone = 1;
     owner.supply.food = 20;
+    // Production pays the printed cost (`pay_for_card_play`) BEFORE it calls
+    // `dispatch_play`, and the stock-counting target handler adds the printed
+    // building materials back to recover the play-time stock (the presets.rs
+    // harness reproduces the same order). This fixture bypasses
+    // `pay_for_card_play`, so deduct A019's printed wood 1 here to keep the
+    // pre-payment snapshot at 5 materials -> round 3 + 5 = 8.
+    owner.supply.wood -= 1;
     let mut scheduled = play_card_with_set(&owner, "A019", 3, &set);
     assert_eq!(scheduled_rounds(&scheduled, "A019"), vec![8]);
     scheduled.supply.wood = 0;

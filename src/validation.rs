@@ -31,7 +31,7 @@
 //! `check_full` (if at all) — documented here per review P1-A.
 
 use crate::engine::expected_active_player;
-use crate::model::{Game, Tile};
+use crate::model::{Game, Space, Tile};
 
 /// Result of incremental validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,6 +267,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),
             Some(crate::pending::Continuation::HarvestWindow(_))
+                // A029 ビールベンチ: a card-declared optional payment at the
+                // RoundEnd returning-home stage pauses the round flow with
+                // every worker placed and the round not yet advanced. Like
+                // the harvest-window pause above the cheap checks cannot
+                // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
         }
@@ -334,6 +340,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
+        if *added_space == Space::ForestClayGap
+            && !crate::card_action_space_ops::a162_gap_open(&pre.public, actor)
+        {
+            return Verdict::Fail("invalid Forest Tallyman placement".into());
+        }
         // 6b-iii. Space not in available set.
         let available = pre
             .public
@@ -341,6 +352,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if !available.contains(added_space) {
             return Verdict::Fail("a non-revealed action space was used".into());
         }
+    }
+    if !crate::card_action_space_ops::a162_gap_history_is_valid(&post.public) {
+        return Verdict::Fail("invalid Forest Tallyman placement history".into());
     }
     // 7. Major improvements: the union across market + player tables must keep
     //    every physical major improvement in exactly one location (the same
@@ -884,6 +898,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.players[actor].e148_reserved_spaces
+        != pre.public.players[actor].e148_reserved_spaces
+    {
+        return Verdict::Fail("e148_reserved_spaces changed in free action".into());
     }
     if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;

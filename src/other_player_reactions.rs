@@ -122,6 +122,12 @@ pub struct ActionSpaceReactionContext {
     pub adjacent_occupied_spaces: BTreeSet<Space>,
 }
 
+// Renovation reactions deliberately do NOT live in this module: reacting to a
+// completed house renovation is the V01 trigger vocabulary
+// (`crate::renovation_reaction_ops`, kind `AfterRenovation` with actor scope
+// and target filters), wired at the live cross-player renovation dispatch
+// point. See the module docs there (Issue #2586).
+
 /// Single resolved grant produced by evaluating reaction rules.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReactionGrant {
@@ -158,6 +164,11 @@ impl ReactionExecutionGuard {
 
     pub fn clear_round(&mut self) {
         self.executed_action_uids.clear();
+    }
+
+    /// Returns `true` if no action UIDs have been recorded (used for serde skip_serializing_if).
+    pub fn is_empty(&self) -> bool {
+        self.executed_action_uids.is_empty()
     }
 }
 
@@ -349,6 +360,35 @@ pub fn d160_midwife_rule(owner: usize) -> OtherPlayerReactionRule {
             amount: 1,
         }],
     }
+}
+
+/// Collects all `OtherPlayerReactionRule`s from players' played cards that have
+/// `OtherPlayerReactionCard` effects. This converts the declarative card kinds
+/// (E160KelpGatherer, D160Midwife, etc.) into concrete reaction rules.
+pub fn collect_other_player_reaction_rules(
+    card_set: &crate::cards::CardSet,
+    players: &[Player],
+) -> Vec<OtherPlayerReactionRule> {
+    let mut rules = Vec::new();
+    for (owner, player) in players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            if let Some(card) = card_set.definition(card_id) {
+                for effect in &card.effects {
+                    if let crate::cards::CardEffect::OtherPlayerReactionCard { kind } = effect {
+                        match kind {
+                            crate::other_player_reactions::OtherPlayerReactionCardKind::E160KelpGatherer => {
+                                rules.extend(e160_kelp_gatherer_rules(owner));
+                            }
+                            crate::other_player_reactions::OtherPlayerReactionCardKind::D160Midwife => {
+                                rules.push(d160_midwife_rule(owner));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rules
 }
 
 #[cfg(test)]

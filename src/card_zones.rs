@@ -378,6 +378,36 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
+    // E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
+    // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
+    // Every engine play path — the action-space arms and the granted-action
+    // resolvers alike — funnels through this zone move, so the virtual field
+    // is registered exactly once per play, before any later sow or harvest
+    // can address it. Duplicate registration fails closed (a deck holds one
+    // copy), and the spec is the shared `CardFieldSpec::standard` shape
+    // (counts/plants as 1, any crop, normal sow/harvest stacks).
+    if id == "E072" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::standard("E072"),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // C070 レタス畑 (Lettuce Patch): the played card itself is one vegetable-
+    // only field (`card_as_field`, `data/bga-card-specs/C070.json`), not a
+    // farmyard grid cell. Same shape as the E072 registration above: every
+    // engine play path funnels through this zone move, so the virtual field
+    // is registered exactly once per play, before any later sow or harvest
+    // can address it. Duplicate registration fails closed (a deck holds one
+    // copy), and the spec is the shared `CardFieldSpec::vegetable_only`
+    // shape (counts/plants as 1, vegetables only, vegetable stack sizes).
+    if id == "C070" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::vegetable_only("C070"),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
     if crate::cards::card_definition(id).is_some_and(|card| {

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn can_fence(p: &Player) -> bool {
+pub(crate) fn can_fence(p: &Player) -> bool {
     single_cell_pasture(p).is_some()
         || split_candidate(p).is_some()
         || split_occupied_candidate(p).is_some()

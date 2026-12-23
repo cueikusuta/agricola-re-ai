@@ -90,16 +90,16 @@
           "operation": "gain_points",
           "target": "other",
           "params": {
-            "source": "highest_animal_capacity",
             "points": 3,
-            "tie_break": "shared",
-            "applies_to": "all_players"
+            "condition": "highest_single_pasture_capacity",
+            "applies_to": "all_players",
+            "tie_policy": "all_tied_winners"
           }
         }
       ],
       "optional": false,
-      "frequency": "once_at_scoring",
-      "duration": "instant",
+      "frequency": "end_of_game",
+      "duration": "permanent",
       "snapshot": "live_state",
       "order": 1,
       "decision_owner": "none",

@@ -23,7 +23,7 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Player, Supply};
+use crate::model::{Game, Good, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
 /// A reservation with a typed Web form. Do not generalize this to all
@@ -40,6 +40,7 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             // A019 手押し鋤: the free plow choice keeps the boundary paused so
             // the owner can pick the cell or decline (Issue #2723). The web
             // CPU path resolves this shape separately — a free placement is
@@ -180,22 +181,18 @@ impl ResourceBundle {
 
     /// Grants this bundle to `supply` with overflow checking.
     pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
-        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
-        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
-        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
-        supply.stone = supply
-            .stone
-            .checked_add(self.stone)
-            .ok_or("stone overflow")?;
-        supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
-        supply.grain = supply
-            .grain
-            .checked_add(self.grain)
-            .ok_or("grain overflow")?;
-        supply.vegetable = supply
-            .vegetable
-            .checked_add(self.vegetable)
-            .ok_or("vegetable overflow")?;
+        for (good, amount, overflow) in [
+            (Good::Wood, self.wood, "wood overflow"),
+            (Good::Clay, self.clay, "clay overflow"),
+            (Good::Reed, self.reed, "reed overflow"),
+            (Good::Stone, self.stone, "stone overflow"),
+            (Good::Food, self.food, "food overflow"),
+            (Good::Grain, self.grain, "grain overflow"),
+            (Good::Vegetable, self.vegetable, "vegetable overflow"),
+        ] {
+            let next = supply.get(good).checked_add(amount).ok_or(overflow)?;
+            supply.set(good, next);
+        }
         Ok(())
     }
 }
@@ -471,7 +468,21 @@ pub(crate) fn resolve_acquirer(
         RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
             if options.contains(&purchase) =>
         {
-            acquirer::buy(player, purchase, &game.card_set)
+            let grain = purchase == AcquirerPurchase::Grain;
+            let before = player.family;
+            acquirer::buy(player, purchase, &game.card_set)?;
+            if grain {
+                crate::card_events::settle_grain_receipt(
+                    player,
+                    &mut game.public.card_accumulations,
+                    &mut game.public.card_uses_game,
+                    game.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+                crate::card_events::settle_family_growth(game, offer.player, before)?;
+            }
+            Ok(())
         }
         _ => Err("invalid E102 purchase choice".into()),
     }
