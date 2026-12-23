@@ -118,6 +118,24 @@ impl Game {
         )
     }
 
+    /// Stop a disposable E144 projection before manual feeding.
+    pub(crate) fn preview_resume_wares_salesman(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self
+            .pending()
+            .is_some_and(|pending| pending.wares_salesman_options().is_some())
+        {
+            return Err("expected a Wares Salesman choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Stop a disposable projection after A108's wood-space work, before the
     /// human submits feeding or breeding. The committed path uses live resume.
     pub(crate) fn preview_resume_mushroom_exchange(
@@ -131,6 +149,17 @@ impl Game {
         self.resume_pending_with_room_event(
             resolution,
             RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
+    /// Leave staged Farmland work at the real pre-harvest boundary.
+    pub(crate) fn preview_resume_farmland_plows(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(Space::Farmland),
         )
     }
 
@@ -206,6 +235,11 @@ impl Game {
                         crate::registry::EventKind::CardPlayed
                     }
                 }
+            } else if matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ) {
+                crate::registry::EventKind::ClayConstruction
             } else {
                 // Non-post-work continuations: try to get from context phase
                 pending
@@ -298,6 +332,7 @@ impl Game {
                         || !matches!(
                             pending.continuation,
                             crate::pending::Continuation::PostWork { .. }
+                                | crate::pending::Continuation::FreeRenovation { .. }
                         )
                     {
                         return Err("cannot resume an ordered suffix over another decision".into());
@@ -373,6 +408,30 @@ impl Game {
                         return Err(err);
                     }
                     Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::FreeRenovation {
+                player,
+                previous,
+                resume_interrupt,
+            } => {
+                let next = if let Some(child) = self.pending() {
+                    Ok(Transition::Paused(Box::new(child.clone())))
+                } else if resume_interrupt {
+                    self.advance_free_renovation(
+                        player,
+                        &previous,
+                        crate::card_effect_meta::TriggerPhase::Interrupt,
+                    )
+                } else {
+                    Ok(Transition::Completed)
+                };
+                match next {
+                    Ok(transition) => transition,
+                    Err(error) => {
+                        *self = state_snapshot;
+                        return Err(error);
+                    }
                 }
             }
             crate::pending::Continuation::HarvestReplan(state) => {
@@ -546,8 +605,24 @@ impl Game {
                             return Ok(Transition::Paused(Box::new(child)));
                         }
                     }
+                    // A029 ビールベンチ: a RoundEnd-stage returning-home pause
+                    // was raised inside the round flow (next_worker_or_round /
+                    // finish_harvest_resume), so a completed queue must finish
+                    // that same round tail (round-end dispatch, A165 extra
+                    // breeds, round advance) before the decision counts as
+                    // resolved. A second pause in the remaining queue returns
+                    // Paused here and re-enters this arm on its own resolution.
+                    let round_end_resume =
+                        cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
                     let transition =
                         crate::returning_home::resume_returning_home_continuation(self, *cont)?;
+                    if round_end_resume && matches!(transition, Transition::Completed) {
+                        self.finish_round_end_after_pause()?;
+                        if let Some(pending) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(pending.clone())));
+                        }
+                        return Ok(Transition::Completed);
+                    }
                     if (night_school || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
@@ -923,6 +998,30 @@ impl Game {
                             dec.id.checked_add(1).ok_or("decision ID overflow")?;
                         return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
+                    if let Some(mut dec) =
+                        crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                            &completion.action.detail,
+                            &mut players,
+                            player,
+                            &card_set,
+                            &mut card_uses_game,
+                            &mut event_budget,
+                            round,
+                        )?
+                    {
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
+                    }
                 }
                 crate::pending::ChainStep::AfterHarvestBake
                 | crate::pending::ChainStep::AfterBakeBread => {
@@ -1098,13 +1197,11 @@ impl Game {
                             &card_use_limits,
                         )?;
                     }
-                    let bought = if completion.previous_player.improvements.len()
-                        < players[player].improvements.len()
-                    {
-                        players[player].improvements.last().copied()
-                    } else {
-                        None
-                    };
+                    let bought = players[player]
+                        .improvements
+                        .iter()
+                        .copied()
+                        .find(|i| !completion.previous_player.improvements.contains(i));
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -1398,6 +1495,26 @@ impl Game {
             self.public.players[player].family,
         )?;
 
+        if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &next.card_set,
+                &next.public.players,
+                player,
+                &completion.previous_player,
+                &completion.action,
+            ) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         if let Some(expected_space) = stop_before_harvest {
             if !will_harvest || space != expected_space {
                 return Err("expected the specified final worker before harvest".into());
@@ -1578,7 +1695,13 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            player,
+            // The salesman's choice can belong to another seat. The worker
+            // stays in Continuation::PostWork and still finishes this action.
+            player: if p.wares_salesman_options().is_some() {
+                p.player
+            } else {
+                player
+            },
             kind: p.kind.clone(),
             state_hash_before: logged_before,
             context: p.context.clone(),
@@ -1647,6 +1770,7 @@ impl Game {
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
+            | crate::pending::Continuation::FreeRenovation { .. }
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
@@ -1679,7 +1803,10 @@ impl Game {
             actor: pending.player,
             card_owner,
             beneficiary: card_owner,
-            pause_permitted: false,
+            pause_permitted: matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ),
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
@@ -1701,8 +1828,13 @@ impl Game {
         if !matches!(
             pending.continuation,
             crate::pending::Continuation::PostWork { .. }
+                | crate::pending::Continuation::FreeRenovation { .. }
         ) || !matches!(child.continuation, crate::pending::Continuation::None)
             || child.player != pending.player
+            || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ) && !matches!(&child.kind, PendingKind::AfterRenovationBuildStable { .. }))
         {
             return Err("unexpected ordered effect continuation".into());
         }
@@ -1763,10 +1895,8 @@ impl Game {
             _ => return Ok(()),
         };
         settle_field_gains(
-            &self.card_set,
-            &mut self.public.players,
+            self,
             &previous.public.players[pending.player],
-            self.public.round,
             source,
             &chosen,
         )
@@ -1799,6 +1929,14 @@ impl Game {
                     .checked_add(*gain_amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(*gain_good, next_val);
+                if *gain_good == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        *gain_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
                 Ok(())
             }
             (
@@ -1853,23 +1991,79 @@ impl Game {
                     ..
                 },
                 PendingResolution::AfterBakeBreadOptionalExchange { confirmed },
-            ) => Self::apply_bake_bread_optional_exchange(
-                &mut self.public.players[pending.player],
-                *give,
-                *give_amount,
-                *receive,
-                *receive_amount,
-                *bonus_points,
-                *confirmed,
-            ),
+            ) => {
+                let recipient = &mut self.public.players[pending.player];
+                Self::apply_bake_bread_optional_exchange(
+                    recipient,
+                    *give,
+                    *give_amount,
+                    *receive,
+                    *receive_amount,
+                    *bonus_points,
+                    *confirmed,
+                )?;
+                if *confirmed && *receive == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
                 let player = &mut self.public.players[pending.player];
+                if pending.wares_salesman_options().is_some() {
+                    let mut supply = player.supply.clone();
+                    for good in [chosen.good, Good::Reed] {
+                        let next = supply.get(good).checked_add(1).ok_or("resource overflow")?;
+                        supply.set(good, next);
+                    }
+                    player.supply = supply;
+                    return Ok(());
+                }
                 let next = player
                     .supply
                     .get(chosen.good)
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(chosen.good, next);
+                if chosen.good == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        chosen.amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            }
+            // E146 転売人 (Reseller): accepting gains every offered printed-
+            // cost component from the general supply; declining changes
+            // nothing (the once-per-game use was consumed when the offer was
+            // created). The goods come from the general supply, so a
+            // confirmed gain can never fail for lack of payment.
+            (
+                PendingKind::AfterImprovementPrintedCostGain { gains, .. },
+                PendingResolution::AfterImprovementPrintedCostGain { confirmed },
+            ) => {
+                if *confirmed {
+                    let player = &mut self.public.players[pending.player];
+                    let mut grain = 0;
+                    for (good, amount) in gains {
+                        player.supply.gain(*good, *amount);
+                        if *good == Good::Grain {
+                            grain += *amount;
+                        }
+                    }
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        grain,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
                 Ok(())
             }
             (PendingKind::ChoosePayment { .. }, PendingResolution::ChoosePayment { chosen }) => {
@@ -2163,14 +2357,34 @@ impl Game {
                             .and_then(|v| v.as_u64())
                             .unwrap_or(0) as u32;
                         let owner_player = &mut self.public.players[owner];
+                        let mut owner_grain = 0;
                         for (good, amount) in &owner_goods {
                             owner_player.supply.gain(*good, *amount);
+                            if *good == Good::Grain {
+                                owner_grain += *amount;
+                            }
                         }
-                        for (idx, p) in self.public.players.iter_mut().enumerate() {
+                        crate::card_events::settle_game_grain_receipt(
+                            self,
+                            owner,
+                            owner_grain,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
+                        for idx in 0..self.public.players.len() {
                             if idx == owner {
                                 continue;
                             }
-                            p.supply.gain(others_good, others_amount);
+                            self.public.players[idx]
+                                .supply
+                                .gain(others_good, others_amount);
+                            if others_good == Good::Grain {
+                                crate::card_events::settle_game_grain_receipt(
+                                    self,
+                                    idx,
+                                    others_amount,
+                                    crate::trigger_phase::GainSource::CardEffect,
+                                )?;
+                            }
                         }
                     }
                     Ok(())
@@ -2216,6 +2430,14 @@ impl Game {
                                 .checked_add(gain_amount)
                                 .ok_or("resource overflow")?;
                             player.supply.set(gain_good, next);
+                            if gain_good == Good::Grain {
+                                crate::card_events::settle_game_grain_receipt(
+                                    self,
+                                    pending.player,
+                                    gain_amount,
+                                    crate::trigger_phase::GainSource::HarvestField,
+                                )?;
+                            }
                         }
                     }
                     Ok(())
@@ -2272,6 +2494,14 @@ impl Game {
                             .bonus_points
                             .checked_add(pts_i32)
                             .ok_or("bonus points overflow")?;
+                        if gain_good == Good::Grain {
+                            crate::card_events::settle_game_grain_receipt(
+                                self,
+                                pending.player,
+                                gain_amount,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
                     }
                     Ok(())
                 } else if matches!(
@@ -2922,11 +3152,31 @@ impl Game {
                                 self, &offer, resolution,
                             );
                         }
+                        use crate::round_boundary::{
+                            RoundBoundaryOfferKind, RoundBoundaryResolution,
+                        };
+                        let grain = match (&offer.kind, &resolution) {
+                            (
+                                RoundBoundaryOfferKind::OptionalPayForGain { gain, .. },
+                                RoundBoundaryResolution::AcceptPayForGain,
+                            ) => gain.grain,
+                            (
+                                RoundBoundaryOfferKind::OptionalExchange { receive, .. },
+                                RoundBoundaryResolution::AcceptExchange,
+                            ) => receive.grain,
+                            _ => 0,
+                        };
                         let beneficiary = pending.player;
-                        let _ = crate::round_boundary::apply_offer_resolution(
+                        crate::round_boundary::apply_offer_resolution(
                             &mut self.public.players[beneficiary],
                             &offer,
                             &resolution,
+                        )?;
+                        crate::card_events::settle_game_grain_receipt(
+                            self,
+                            beneficiary,
+                            grain,
+                            crate::trigger_phase::GainSource::CardEffect,
                         )?;
                         return Ok(());
                     }
@@ -2953,6 +3203,11 @@ impl Game {
                 // built from (same convention as the A023 candidate list).
                 let site = valid_sites[position];
                 let player = &mut self.public.players[pending.player];
+                // Re-check supply at commit time (E148 reservations isolate
+                // their stables from this build path).
+                if player.available_stables() == 0 {
+                    return Err("no unbuilt stables available".into());
+                }
                 if !matches!(
                     player.farm[site].tile,
                     crate::model::Tile::Empty | crate::model::Tile::Pasture { .. }
@@ -3001,7 +3256,11 @@ impl Game {
             }
             (
                 PendingKind::PlowFields {
-                    valid_sites, cost, ..
+                    source_card,
+                    valid_sites,
+                    trigger_space,
+                    cost,
+                    ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
@@ -3020,6 +3279,21 @@ impl Game {
                     if player.farm[site].stable {
                         return Err("cannot plow where stable exists".into());
                     }
+                }
+                if source_card == "B019" {
+                    let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
+                    if *trigger_space != Space::Farmland
+                        || site_indices.len() != 1
+                        || cost.is_some()
+                        || !player.played_cards.iter().any(|id| id == "B019")
+                        || !legal.contains(&valid_sites[site_indices[0]])
+                    {
+                        return Err("invalid B019 extra field".into());
+                    }
+                    crate::card_events::consume_b019_field_tile(
+                        &mut self.public.card_accumulations,
+                        pending.player,
+                    )?;
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
@@ -3122,6 +3396,7 @@ impl Game {
                         None,
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     let num_players = self.public.players.len();
                     let card_set = self.card_set.clone();
@@ -3264,6 +3539,7 @@ impl Game {
                             None, // no played_on_space: granted action from pause
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
@@ -3756,6 +4032,61 @@ impl Game {
                 )?;
                 self.public = next_public;
                 Ok(())
+            }
+            (
+                PendingKind::ReserveStablesOnActionSpaces {
+                    candidate_spaces,
+                    max_stables,
+                    ..
+                },
+                PendingResolution::ReserveStablesOnActionSpaces { spaces },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                let allowed = (*max_stables).min(player.available_stables());
+                if spaces.len() > allowed {
+                    return Err("not enough available stables for E148 reservation".into());
+                }
+                let mut chosen = BTreeSet::new();
+                for &space in spaces {
+                    if !candidate_spaces.contains(&space) {
+                        return Err("E148 reserved space not in candidate_spaces".into());
+                    }
+                    if !chosen.insert(space) || player.e148_reserved_spaces.contains(&space) {
+                        return Err("duplicate E148 reserved space".into());
+                    }
+                }
+                player.e148_reserved_spaces.extend(chosen);
+                Ok(())
+            }
+            (
+                PendingKind::PlaceTriggeredReservedStable { valid_sites, .. },
+                PendingResolution::PlaceTriggeredReservedStable { site_index },
+            ) => {
+                let site = *valid_sites
+                    .get(*site_index)
+                    .ok_or("E148 site_index out of range")?;
+                let player = &mut self.public.players[pending.player];
+                crate::engine::build_free_stable(player, site, 0)
+                    .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // C125 夜間労働者 (Nightworker): `None` declines the optional
+                // (printed "may") placement and changes nothing. An accepted
+                // placement re-checks the offered option here and applies the
+                // take-and-place in the engine helper.
+                match space {
+                    None => Ok(()),
+                    Some(space) => {
+                        if !options.contains(space) {
+                            Err("space is not an offered night placement".into())
+                        } else {
+                            self.apply_before_work_phase_worker_placement(pending.player, *space)
+                        }
+                    }
+                }
             }
             (
                 PendingKind::AfterWorkerBuildFencesReplacement {

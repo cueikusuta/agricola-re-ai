@@ -1,8 +1,8 @@
 //! B-deck band card definitions.
 use super::{
-    AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination, RenovateCost,
-    ScoreBonusRule,
+    AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
+    CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination,
+    RenovateCost, ScoreBonusRule,
 };
 use crate::model::{Animal, Good, House, Improvement, Space};
 
@@ -187,6 +187,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                     crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
                 ),
             })],
+            post_play: PostPlayDestination::PlayedArea,
+        },
+        // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
+        // included) takes 3+ stone from a quarry, the owner gains 1 stone
+        // from the general supply. Spec: data/bga-card-specs/B079.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyWorkerQuarryGain {
+                min_taken: 3,
+                good: Good::Stone,
+                amount: 1,
+            }],
             post_play: PostPlayDestination::PlayedArea,
         },
         // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
@@ -1479,6 +1495,56 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B136 執事 (House Steward): free occupation, 0 printed points, only
+        // available at 3+ players (ledger eligible_2=no; same MinimumPlayers(3)
+        // guard as the sibling A135 家畜官). On play, if the number of rounds
+        // that have not yet started exactly matches one printed table entry,
+        // the owner gains that much wood immediately: 1/3/6/9 rounds -> 1/2/3/4
+        // wood (modeled as four `OnPlayGainIfRemainingRounds` rows, exactly one
+        // of which can match — same shape as A135). At end scoring, every
+        // player tied for the most rooms gets a 3-point bonus, holder or not
+        // (`AllPlayerEndGameBonus` `MostRooms`, evaluated for all seats).
+        // Sources: data/bga-card-specs/B136.json, BGA wiki ?p=3121; the
+        // remaining-rounds convention (15 - current_round, counting the play
+        // round) and the shared all-tied/all-zero most policy are inherited
+        // from the merged A135 implementation and the bureaucrat family
+        // decision (docs/rule-decisions.md, Official Rules p.11).
+        CardDefinition {
+            use_limit: None,
+            id: "B136".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 1,
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 3,
+                    good: Good::Wood,
+                    amount: 2,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 6,
+                    good: Good::Wood,
+                    amount: 3,
+                },
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds: 9,
+                    good: Good::Wood,
+                    amount: 4,
+                },
+                CardEffect::AllPlayerEndGameBonus {
+                    rule: AllPlayerScoreBonusRule::MostRooms(3),
+                },
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

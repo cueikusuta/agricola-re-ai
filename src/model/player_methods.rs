@@ -56,6 +56,7 @@ impl Player {
             has_discarded_from_hand: false,
             sheep_gained_excluding_breeding: 0,
             sheep_converted_to_food: false,
+            e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
             hand_size: 0,
@@ -75,6 +76,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            granted_actions: Vec::new(),
             card_play_rounds: BTreeMap::new(),
             renovation_forbidden: false,
             card_housing_latches: BTreeSet::new(),
@@ -106,6 +108,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }
     }
@@ -663,7 +666,8 @@ impl Player {
         Ok(())
     }
 
-    /// Built stables and pieces reserved on round spaces both consume supply.
+    /// Built stables, pieces reserved on round spaces, and E148 stables
+    /// reserved on action spaces all consume the four-piece supply.
     pub fn stables_committed(&self) -> usize {
         self.occupied_stables()
             + self
@@ -672,6 +676,13 @@ impl Player {
                 .flatten()
                 .filter(|entry| entry.payload == RoundSpacePayload::Stable)
                 .count()
+            + self.e148_reserved_spaces.len()
+    }
+    /// Unbuilt stables currently available in the player's personal supply
+    /// (`4 - stables_budget_used()`; E148 reservations isolate their stables
+    /// from every other build path through this count).
+    pub fn available_stables(&self) -> usize {
+        self.stables_remaining_in_stock()
     }
 
     /// Total stables accounted for against the personal 4-stable limit:
@@ -1045,6 +1056,19 @@ impl Player {
             + usize::from(self.extra_housing)
             + usize::from(self.homekeeper_extra_capacity())
             + self.card_housing_latches.len()
+            + usize::from(self.e085_counts_as_room())
+    }
+
+    /// E085 皮なめし職人 (Master Tanner): live 「食料＝部屋数で1人用の部屋」 check.
+    /// The printed text is a present-tense condition (「…部屋の数と同じになり次第、
+    /// このカードは人物1人が住める部屋になる」), so the card counts as a room only
+    /// while the food on it equals the physical room count; the threshold is
+    /// re-reached after building more rooms (the BGA wiki reading). Compares
+    /// against `rooms()` (physical Room tiles), not the card's own room.
+    pub fn e085_counts_as_room(&self) -> bool {
+        self.e085_food_on_card > 0
+            && self.e085_food_on_card == self.rooms() as u32
+            && self.played_cards.iter().any(|id| id == "E085")
     }
 
     /// D-4: latch `card_id` as an active card-housing slot (idempotent).

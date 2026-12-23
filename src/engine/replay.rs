@@ -121,12 +121,24 @@ impl Game {
             Some(serde_json::Value::Bool(true)) => true,
             Some(_) => return Err("invalid recorded automatic post-work mode".into()),
         };
-        let stamp = match (headless_b060, headless_post_work) {
-            (true, false) => PostWorkStamp::B060,
-            (false, true) if next.is_some_and(|event| event.kind == "pending_resolution") => {
+        let web_wares_salesman = match event
+            .payload
+            .get("Work")
+            .and_then(|work| work.get("web_wares_salesman"))
+        {
+            None => false,
+            Some(serde_json::Value::Bool(true)) => true,
+            Some(_) => return Err("invalid recorded Web Wares Salesman mode".into()),
+        };
+        let stamp = match (headless_b060, headless_post_work, web_wares_salesman) {
+            (true, false, false) => PostWorkStamp::B060,
+            (false, true, false)
+                if next.is_some_and(|event| event.kind == "pending_resolution") =>
+            {
                 PostWorkStamp::Default
             }
-            (false, false) => PostWorkStamp::None,
+            (false, false, true) if paused => PostWorkStamp::WebWaresSalesman,
+            (false, false, false) => PostWorkStamp::None,
             _ => return Err("invalid recorded automatic post-work continuation".into()),
         };
         if paused {
@@ -384,8 +396,12 @@ impl Game {
                     harvest_plans.clone(),
                     breeding_plans.clone(),
                     harvest_policy,
-                    WorkResolution::ReplayPaused {
-                        offer_trigger_order: stamp == PostWorkStamp::None,
+                    if stamp == PostWorkStamp::WebWaresSalesman {
+                        WorkResolution::ReplayWebWaresSalesman
+                    } else {
+                        WorkResolution::ReplayPaused {
+                            offer_trigger_order: stamp == PostWorkStamp::None,
+                        }
                     },
                 )?;
                 if stamp != PostWorkStamp::None {
@@ -410,6 +426,18 @@ impl Game {
                         },
                     )?;
                 }
+                if stamp == PostWorkStamp::WebWaresSalesman
+                    && !matches!(
+                        &transition,
+                        Transition::Paused(pending)
+                            if pending.player == 0
+                                && pending.wares_salesman_options().is_some()
+                                && matches!(pending.continuation,
+                                    crate::pending::Continuation::PostWork { .. })
+                    )
+                {
+                    return Err("recorded Web Wares Salesman choice did not recur".into());
+                }
                 if stamp == PostWorkStamp::B060
                     && !matches!(&transition, Transition::Paused(pending) if pending.is_b060_fishing_offer())
                 {
@@ -427,6 +455,7 @@ impl Game {
                     }
                     let expected = pending
                         .headless_default_resolution()
+                        .or_else(|| self.wares_salesman_cpu_prefix_default(pending))
                         .filter(|_| !pending.is_b060_fishing_offer())
                         .ok_or("recorded post-work choice has no supported default")?;
                     let following =
