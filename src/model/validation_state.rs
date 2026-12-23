@@ -168,6 +168,16 @@ pub fn validate_player_state(
     if player.stables_budget_used() > 4 || player.fence_budget_used() > 15 {
         return Err("stable/fence limit".into());
     }
+    // E148 怠け者 (Lazybones): reserved stables may only sit on the four
+    // printed action spaces.
+    if player.e148_reserved_spaces.iter().any(|s| {
+        !matches!(
+            s,
+            Space::GrainSeeds | Space::Farmland | Space::DayLaborer | Space::FarmExpansion
+        )
+    }) {
+        return Err("invalid E148 reserved space".into());
+    }
     for (round, entries) in &player.round_space_deliveries {
         if !(1..=14).contains(round) || entries.is_empty() {
             return Err("invalid round-space schedule".into());
