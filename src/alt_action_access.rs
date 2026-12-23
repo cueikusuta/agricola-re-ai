@@ -44,8 +44,6 @@ pub enum ActionSourceKind {
     Plow,
     /// A "Renovate" action.
     Renovate,
-    /// A "Grain Utilization" action (Sow and/or Bake at GrainUtilization space).
-    GrainUtilization,
     /// A non-action card effect that says "play a minor improvement" without granting
     /// a "Minor Improvement" action (e.g. Equipper B131, per BGA #73640).
     PlayMinorEffect,
