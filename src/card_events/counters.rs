@@ -568,6 +568,41 @@ pub(super) fn handle_start_round_gain_from_card(
     Ok(EffectResult::Resolved)
 }
 
+/// A081 一時保管庫 (Interim Storage): at the start of each round matching
+/// `rounds` (the printed 7, 11, 14), move the ENTIRE counters of `goods`
+/// from this card into the owner's supply. The condition scan already gated
+/// the site to `EventKind::RoundStart` and the printed round set; re-checked
+/// here for defense in depth (chosen-order executor parity).
+pub(super) fn handle_start_round_move_all_from_card_in_rounds(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    rounds: &crate::cards::RoundFilter,
+    goods: &[Good],
+) -> Result<EffectResult, String> {
+    if !rounds.matches(ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    for good in goods {
+        let moved = remove_card_counter(
+            ctx.card_accumulations,
+            ctx.card_owner,
+            card_id,
+            *good,
+            u32::MAX,
+        );
+        if moved > 0 {
+            let p = &mut ctx.player;
+            let next = p
+                .supply
+                .get(*good)
+                .checked_add(moved)
+                .ok_or("resource overflow")?;
+            p.supply.set(*good, next);
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// Gain a counter from this card at each feeding phase. The printed E052 reads
 /// 「このカードに置かれたものと同じ数の食料を得る」 — a gain of an EQUAL amount,
 /// not a move, so the card's counter itself stays put.

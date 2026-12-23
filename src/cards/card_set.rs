@@ -530,7 +530,10 @@ impl CardSet {
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
-                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => 1,
+                        | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                        // A081: the moved amount is the card counter read at
+                        // resolution time, not fixed here.
+                        | CardEffect::StartRoundMoveAllFromCardInRounds { .. } => 1,
                         CardEffect::AfterSowGain { amount, .. }
                         | CardEffect::AfterSowGainPerDistinctCrop { amount }
                         | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
@@ -837,6 +840,10 @@ impl CardSet {
                             | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
                             | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
                             | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
+                            | CardEffect::StartRoundMoveAllFromCardInRounds {
+                                rounds: filter,
+                                ..
+                            }
                             | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. }
                             | CardEffect::RoundEndGainFromVegetables { rounds: filter } => {
                                 filter.validate().is_err()

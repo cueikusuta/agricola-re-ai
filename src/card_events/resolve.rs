@@ -294,6 +294,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         | CardEffect::StartRoundGainFromCard { .. }
+        | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
         | CardEffect::StartRoundCardChoice { .. } => resolve_start_round(
             ctx,
             player,
@@ -1861,6 +1862,9 @@ fn resolve_start_round(
             amount,
             condition,
         } => handle_start_round_gain_from_card(ctx, player, card_id, good, *amount, *condition)?,
+        CardEffect::StartRoundMoveAllFromCardInRounds { rounds, goods } => {
+            handle_start_round_move_all_from_card_in_rounds(ctx, card_id, rounds, goods)?
+        }
         CardEffect::StartRoundCardChoice {
             food_move_amount,
             food_discard_amount,

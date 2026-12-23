@@ -450,3 +450,105 @@ mod card_choice_tests {
         assert!(max_ns > 0, "whole-decision timing must be recorded");
     }
 }
+
+#[cfg(test)]
+mod cultivation_card_field_tests {
+    use super::super::*;
+    use crate::card_field::{CardFieldCrop, CardFieldSpec};
+
+    /// A game whose active player has played E072 アーティチョーク畑 and whose
+    /// farmyard blocks both halves of the physical Cultivation decision: one
+    /// growing field at cell 0 (not an empty sow target) and empty cells only
+    /// at 13/14 (3x5 grid), neither orthogonally adjacent to that field, so
+    /// neither `empty_field_target` nor `available_field` finds a target.
+    /// Cultivation stays legal only through E072's empty virtual slot.
+    fn game_with_e072_and_blocked_farm(grain: u32, vegetable: u32) -> Game {
+        let set = crate::cards::card_set_for_game(2, true);
+        // 耕作 (Cultivation) is a stage-5 round card, first revealed for the
+        // stage-5 rounds, so the fixture advances to that stage before shaping
+        // the decision.
+        let mut game = (0..300)
+            .find_map(|seed| {
+                let mut game = Game::with_cards(
+                    Config {
+                        players: 2,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    set.clone(),
+                )
+                .unwrap();
+                for hand in game.cards.hands.iter_mut() {
+                    hand.retain(|id| id != "E072");
+                }
+                game.cards.undealt.retain(|id| id != "E072");
+                while game.public.round < 12 {
+                    game.start_round().expect("round start");
+                }
+                game.public
+                    .revealed
+                    .contains(&crate::model::RoundCard::Cultivation)
+                    .then_some(game)
+            })
+            .expect("a seed whose stage-5 deck reveals Cultivation");
+        let seat = game.public.active_player;
+        let player = &mut game.public.players[seat];
+        player.played_cards.push("E072".into());
+        // The same registration the real play path performs
+        // (card_zones::play_from_hand_in_round).
+        crate::card_field::register_card_field(player, CardFieldSpec::standard("E072")).unwrap();
+        player.farm[0].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        for cell in player.farm.iter_mut().skip(1) {
+            cell.tile = Tile::Room;
+        }
+        player.farm[13].tile = Tile::Empty;
+        player.farm[14].tile = Tile::Empty;
+        player.supply.grain = grain;
+        player.supply.vegetable = vegetable;
+        game
+    }
+
+    /// Regression for the seed-778 paired-eval CI failure (PR #2936): a
+    /// Cultivation decision that is legal only through a played card field
+    /// must sow into that card field instead of emitting the empty
+    /// `Detail::Cultivate` the engine rejects with "must cultivate".
+    #[test]
+    fn cultivation_sows_into_a_card_field_when_the_board_has_no_plow_or_sow_target() {
+        let mut game = game_with_e072_and_blocked_farm(0, 1);
+        let seat = game.public.active_player;
+        assert!(
+            game.legal_spaces().contains(&Space::Cultivation),
+            "E072's empty slot keeps Cultivation legal"
+        );
+        let observation = game.observation(seat).unwrap();
+        let action = SimpleDetails
+            .produce(&observation, Space::Cultivation)
+            .expect("a legal Cultivation decision must have a detail");
+        game.apply(action).expect("the card-field sow must apply");
+        let player = &game.public.players[seat];
+        let slot = player.card_fields[0].slots[0];
+        assert!(slot.is_some(), "the vegetable is sown into the E072 slot");
+        assert_eq!(slot.unwrap().crop, CardFieldCrop::Vegetable);
+        assert_eq!(player.supply.vegetable, 0, "one seed is paid");
+    }
+
+    /// Same supply precedence as physical plantings: grain before vegetable.
+    #[test]
+    fn cultivation_card_field_sow_prefers_grain_like_physical_fields() {
+        let mut game = game_with_e072_and_blocked_farm(1, 1);
+        let seat = game.public.active_player;
+        let observation = game.observation(seat).unwrap();
+        let action = SimpleDetails
+            .produce(&observation, Space::Cultivation)
+            .expect("a legal Cultivation decision must have a detail");
+        game.apply(action).expect("the card-field sow must apply");
+        let player = &game.public.players[seat];
+        let slot = player.card_fields[0].slots[0].expect("the slot is sown");
+        assert_eq!(slot.crop, CardFieldCrop::Grain);
+        assert_eq!(player.supply.grain, 0);
+        assert_eq!(player.supply.vegetable, 1);
+    }
+}

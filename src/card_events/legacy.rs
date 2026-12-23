@@ -371,6 +371,11 @@ pub fn apply_on_play_effects_legacy(
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A081: this collect belongs to the round-start dispatcher
+            // (src/card_events/counters.rs); playing the card never moves
+            // anything. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {}
             // A082: the optional take belongs to the after-worker dispatch;
             // playing the card never moves anything. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.

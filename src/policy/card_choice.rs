@@ -1212,6 +1212,10 @@ fn card_priority(
                                 | CardEffect::EndGameScoreFromCard { .. }
                                 | CardEffect::OnPlayOccupationGainAllFromCard { .. }
                                 | CardEffect::StartRoundGainFromCard { .. }
+                                // A081: the amount is the card counter, not a
+                                // fixed grant; valued like the sibling
+                                // card-counter round-start variant.
+                                | CardEffect::StartRoundMoveAllFromCardInRounds { .. }
                                 | CardEffect::FeedingPhaseGainFromCard { .. }
                                 | CardEffect::AfterHarvestPlaceOnCard { .. }
                                 | CardEffect::OnPlayPlaceFieldTilesOnCard { .. }
