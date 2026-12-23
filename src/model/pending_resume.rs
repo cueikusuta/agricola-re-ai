@@ -3830,6 +3830,25 @@ impl Game {
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
             }
             (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // C125 夜間労働者 (Nightworker): `None` declines the optional
+                // (printed "may") placement and changes nothing. An accepted
+                // placement re-checks the offered option here and applies the
+                // take-and-place in the engine helper.
+                match space {
+                    None => Ok(()),
+                    Some(space) => {
+                        if !options.contains(space) {
+                            Err("space is not an offered night placement".into())
+                        } else {
+                            self.apply_before_work_phase_worker_placement(pending.player, *space)
+                        }
+                    }
+                }
+            }
+            (
                 PendingKind::AfterWorkerBuildFencesReplacement {
                     source_card,
                     trigger_space,
