@@ -1477,6 +1477,11 @@
       "tag": "returning_home_gain_points_per_newborn_from_space"
     },
     {
+      "variant": "ReturningHomeOptionalFamilyGrowth",
+      "phase": "after",
+      "tag": "returning_home_optional_family_growth"
+    },
+    {
       "variant": "ReturningHomePlayOccupationIfLessonsEmpty",
       "phase": "after",
       "tag": "returning_home_play_occupation_if_lessons_empty"
