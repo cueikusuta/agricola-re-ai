@@ -444,7 +444,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // expressible with current engine vocabulary and remains tracked in
         // data/bga-card-specs/D138.json `review.unresolved_fields`.
         // Spec: data/bga-card-specs/D138.json (BGA wiki ?p=2783; Compendium
-        // v4.1 p.41; BGA #75103 optional choice).
+        // v4.1 p.41; BGA #75103 optional choice). Spec eligibility is 2:no, so
+        // — like D141/D145/D147 — the TRAILING player-count prerequisite
+        // restricts the whole card instead of hiding the gain: a leading run
+        // over the effect would strip every effect at 2 players and make the
+        // base band-D pool unprojectable (`CardSet::projected_for_players`
+        // rejects a card left with no active effects), while the trailing
+        // whole-card requirement survives projection and lets
+        // `CardSet::validate` reject a raw 2-player set.
         CardDefinition {
             use_limit: None,
             id: "D138".to_owned(),
@@ -452,14 +459,14 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
                 CardEffect::AfterWorkerAnimalSpaceLeaveOne {
                     card_id: "D138".to_owned(),
                     spaces: vec![Space::SheepMarket, Space::PigMarket, Space::CattleMarket],
                     gain_food: 3,
                     gain_grain: 1,
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
