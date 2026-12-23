@@ -27,10 +27,29 @@ mod verified_band_b_tests {
     fn b113_game(food: u32) -> crate::model::Game {
         use crate::model::{Config, Game};
 
-        let definitions = verified_band_b_cards()
+        let b113 = verified_band_b_cards()
             .into_iter()
-            .filter(|card| card.id == "B113")
-            .collect();
+            .find(|card| card.id == "B113")
+            .unwrap();
+        let mut definitions = vec![b113];
+        let mut hands = vec![vec!["B113".to_owned()], vec![]];
+        for index in 1..28 {
+            let id = format!("Filler{index}");
+            hands[index % 2].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 14 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -38,7 +57,7 @@ mod verified_band_b_tests {
                 additional_action_space_enabled: false,
             },
             CardSet { definitions },
-            vec![vec!["B113".into()], vec![]],
+            hands,
             0,
         )
         .unwrap();
