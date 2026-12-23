@@ -366,6 +366,12 @@ pub struct Pasture {
     pub quantity: u32,
 }
 
+impl Pasture {
+    pub(crate) fn has_same_cells(&self, cells: &[usize]) -> bool {
+        self.cells.len() == cells.len() && self.cells.iter().all(|cell| cells.contains(cell))
+    }
+}
+
 /// C013 木製スライドハンマー (Wood Slide Hammer): on the owner's first
 /// renovation from a wooden house with at least `min_wooden_rooms` rooms,
 /// renovate directly to a stone house paying `discount` less stone.
@@ -1381,6 +1387,7 @@ impl PublicState {
             available.insert(Space::Lessons);
             if players >= 3 {
                 available.insert(Space::ExtraLessons);
+                available.insert(Space::HardworkingMan);
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
@@ -2548,6 +2555,31 @@ impl Game {
                 .any(|(saved, replay)| saved.played_card_rounds != replay.played_card_rounds)
         {
             return Err("saved play rounds differ from logged action replay".into());
+        }
+        let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
+            pending
+                .as_ref()
+                .is_some_and(|p| crate::paper_knife::web_offer(p).is_some())
+        };
+        if (paper_knife(&result.pending) || paper_knife(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
+        let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.continuation,
+                    crate::pending::Continuation::FreeRenovation { .. }
+                )
+            })
+        };
+        if (free_renovation(&result.pending) || free_renovation(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err(
+                "saved non-worker renovation decision differs from logged action replay".into(),
+            );
         }
         let replay_bonus = field_bonus_enabled
             || final_bonus_enabled

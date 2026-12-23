@@ -24,6 +24,100 @@ mod verified_band_b_tests {
         player
     }
 
+    fn b113_game(food: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let b113 = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B113")
+            .unwrap();
+        let mut definitions = vec![b113];
+        let mut hands = vec![vec!["B113".to_owned()], vec![]];
+        for index in 1..28 {
+            let id = format!("Filler{index}");
+            hands[index % 2].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 14 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Food, food);
+        game
+    }
+
+    fn b113_action(option: Option<usize>) -> crate::engine::Action {
+        use crate::engine::{Action, Detail};
+
+        let card_id = "B113".to_owned();
+        Action {
+            space: Space::Lessons,
+            detail: match option {
+                Some(option) => Detail::PlayOccupationChoice { card_id, option },
+                None => Detail::PlayOccupation { card_id },
+            },
+        }
+    }
+
+    #[test]
+    fn b113_purchase_or_decline_always_registers_one_standard_field() {
+        use crate::card_field::CardFieldSpec;
+
+        for (choice, food, remaining, grain, vegetable) in [
+            (Some(0), 4, 3, 1, 0),
+            (Some(1), 4, 1, 0, 1),
+            (Some(2), 4, 4, 0, 0),
+            (None, 0, 0, 0, 0),
+        ] {
+            let mut game = b113_game(food);
+            game.apply(b113_action(choice)).unwrap();
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.get(Good::Food), remaining);
+            assert_eq!(player.supply.get(Good::Grain), grain);
+            assert_eq!(player.supply.get(Good::Vegetable), vegetable);
+            assert_eq!(player.card_fields.len(), 1);
+            assert_eq!(player.card_fields[0].spec, CardFieldSpec::standard("B113"));
+            assert!(game.public.players[1].card_fields.is_empty());
+        }
+    }
+
+    #[test]
+    fn b113_rejects_unaffordable_or_unknown_purchase() {
+        for (food, option) in [(0, 0), (2, 1), (4, 3)] {
+            let mut game = b113_game(food);
+            assert!(game.apply(b113_action(Some(option))).is_err());
+            assert!(game.public.players[0].card_fields.is_empty());
+            assert_eq!(game.public.players[0].supply.get(Good::Food), food);
+        }
+    }
+
+    #[test]
+    fn b113_lessons_fee_is_unavailable_for_purchase() {
+        let mut game = b113_game(3);
+        let result = game.play_occupation_with_fee(0, "B113", Some(1), 1, None, None);
+        assert!(result.is_err());
+        assert!(game.public.players[0].card_fields.is_empty());
+    }
+
     #[test]
     fn b122_stone_from_clay_spaces_clay_from_stone_spaces() {
         // B122: clay_pit/hollow -> stone; western/eastern_quarry -> clay
