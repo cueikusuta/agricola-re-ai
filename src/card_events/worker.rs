@@ -2521,6 +2521,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(
     ctx: &mut DispatchContext<'_>,
+    source_card: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
@@ -2552,7 +2553,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
     // `Game::apply_pending_resolution`, which uses the same shared
     // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
-        source_card: "A024".to_string(),
+        source_card: source_card.to_owned(),
         trigger_space: space,
     };
     let decision = PendingDecision::new(
@@ -2560,7 +2561,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A024", "space": space }),
+        serde_json::json!({ "card": source_card, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
@@ -3082,10 +3083,7 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     if trigger.space != Some(space) {
         return Ok(EffectResult::Resolved);
     }
-    // A replaced action must be one that stayed unused: a Grain
-    // Utilization use that performed both sow and bake bread offers
-    // nothing.
-    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+    if !grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref()) {
         return Ok(EffectResult::Resolved);
     }
     let can_perform = crate::engine::can_fence(ctx.player);
@@ -3113,25 +3111,27 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// Whether a Grain Utilization action detail performed BOTH printed
-/// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
-/// because they carry the same sow/bake payload underneath. Details that
-/// are not sow details (or a missing detail on legacy save paths) never
-/// count as "both performed".
-fn grain_utilization_performed_both_actions(detail: Option<&crate::engine::Detail>) -> bool {
+/// Whether Grain Utilization still has one printed action to replace.
+/// Running this in the trigger predicate prevents offering an order choice
+/// for a replacement already performed as part of the worker placement.
+pub(super) fn grain_utilization_has_fence_replacement(
+    detail: Option<&crate::engine::Detail>,
+) -> bool {
     let Some(detail) = detail else {
-        return false;
+        return true;
     };
+    use crate::engine::Detail;
     let detail = match detail {
-        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
         other => other,
     };
     match detail {
-        crate::engine::Detail::Sow { plantings, bake } => !plantings.is_empty() && *bake > 0,
-        crate::engine::Detail::SowDetailed {
+        Detail::AgrarianFences { .. } => false,
+        Detail::Sow { plantings, bake } => plantings.is_empty() || *bake == 0,
+        Detail::SowDetailed {
             plantings, baking, ..
-        } => !plantings.is_empty() && !baking.is_empty(),
-        _ => false,
+        } => plantings.is_empty() || baking.is_empty(),
+        _ => true,
     }
 }
 

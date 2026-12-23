@@ -1035,12 +1035,12 @@ fn worker_condition_holds(
         }
         // B026 耕地の垣根: only the owner's OWN use of Grain Utilization
         // opens the offer (E015's explicit actor guard). Whether the use
-        // still has a replaceable action is checked by the handler against
-        // the trigger's sow detail.
+        // still has a replaceable action is checked before the trigger-order scan.
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
                 && trigger.space == Some(*space)
+                && grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref())
         }
         // B028 林学教育: only the owner's OWN use of the printed Forest
         // accumulation space opens the offer (E015's owner guard). The
@@ -1072,7 +1072,14 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
         CardEffect::AfterWorkerPlowExtraFromCard { space, .. } => {
-            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space == Some(*space)
+                && (card_id != "B019"
+                    || (super::counters::b019_field_tiles(
+                        &*ctx.card_accumulations,
+                        ctx.card_owner,
+                    ) > 0
+                        && !crate::sow_hooks::valid_plow_sites_for_player(ctx.player).is_empty()))
         }
         CardEffect::AfterAnyWorkerPlaceOnCard { until_round, .. } => {
             trigger.site == EventKind::WorkerPlaced
