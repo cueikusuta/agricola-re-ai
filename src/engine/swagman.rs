@@ -110,9 +110,9 @@ mod tests {
     use crate::model::Config;
 
     fn setup() -> Game {
-        let set = crate::cards::card_set_for_game(2, true);
+        let set = crate::cards::card_set_for_game(3, true);
         assert!(set.definition("A129").is_some());
-        let mut hands = vec![vec!["A129".to_owned()], vec![]];
+        let mut hands = vec![vec!["A129".to_owned()], vec![], vec![]];
         use crate::cards::CardKind;
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut ids = set
@@ -122,10 +122,14 @@ mod tests {
                 .map(|c| c.id.clone());
             let count = if kind == CardKind::Occupation { 6 } else { 7 };
             hands[0].extend(ids.by_ref().take(count));
-            hands[1].extend(ids.take(7));
+            hands[1].extend(ids.by_ref().take(7));
+            hands[2].extend(ids.take(7));
         }
-        let mut game =
-            Game::with_cards_and_hands_with_start_player(Config::default(), set, hands, 0).unwrap();
+        let config = Config {
+            players: 3,
+            ..Config::default()
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -154,6 +158,11 @@ mod tests {
             game.public.players[1].supply.wood = 2;
             assert!(game.apply(action.clone()).is_err());
             game.apply(action.swagman_step(to).unwrap()).unwrap();
+            game.apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .unwrap();
             let before = game.public.clone();
             assert!(game.apply(action.clone()).is_err());
             assert_eq!(game.public, before);
