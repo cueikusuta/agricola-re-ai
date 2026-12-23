@@ -116,14 +116,20 @@ fn a136_craft_allocation(
 }
 pub fn score(p: &Player) -> Score {
     let mut c = BTreeMap::new();
-    // D075 explicitly counts its card as one field for scoring; other
-    // virtual fields keep the existing farmyard-only scoring behavior.
-    let field_tiles = p.farm_fields()
-        + p.card_fields
-            .iter()
-            .filter(|field| field.spec.card_id == "D075")
-            .map(crate::card_field::CardField::counts_as_fields)
-            .sum::<usize>();
+    // Wood Field explicitly counts as one field for scoring, not one
+    // field per sowing slot. Ordinary virtual fields are still not scored.
+    let wood_field = p
+        .played_cards
+        .iter()
+        .any(|id| id == "D075")
+        .then(|| {
+            p.card_fields
+                .iter()
+                .find(|field| field.spec.card_id == "D075")
+        })
+        .flatten()
+        .map_or(0, crate::card_field::CardField::counts_as_fields);
+    let field_tiles = p.farm_fields() + wood_field;
     c.insert(
         "fields".into(),
         if field_tiles <= 1 {

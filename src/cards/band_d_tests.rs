@@ -7,6 +7,254 @@ mod verified_band_d_tests {
     use crate::model::Config;
     use crate::Game;
 
+    #[test]
+    fn d075_normal_sow_and_harvest() {
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::engine::{can_sow, card_field_sow_cell, sow, Plant};
+        use crate::model::Crop;
+
+        let card = crate::cards::card_definition("D075").unwrap();
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1)
+            }]
+        ));
+        for count in [1, 2] {
+            let mut game = Game::new(Config::default());
+            game.card_set = std::sync::Arc::new(set());
+            game.cards.hands[0] = vec!["D075".into()];
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut Vec::new(),
+            };
+            play_from_hand_in_round(&mut ctx, 0, "D075", 1).unwrap();
+            let p = &mut game.public.players[0];
+            assert_eq!(p.fields(), 1);
+            assert_eq!(p.card_fields[0].empty_slots(), 2);
+            p.supply.grain = 1;
+            let grain = Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            };
+            assert!(sow(p, &[grain]).is_err());
+            assert_eq!(p.supply.grain, 1);
+            assert!(!can_sow(p));
+            p.supply.wood = 2;
+            assert!(Plant::wood(0).is_none());
+            let first = card_field_sow_cell(0, 0);
+            let wood = Plant::wood(first).unwrap();
+            let json = serde_json::to_value(&wood).unwrap();
+            assert_eq!(json["crop"], "wood");
+            assert_eq!(json["cell"], first);
+            assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), wood);
+            let mut preview = p.clone();
+            assert!(sow(&mut preview, &[wood.clone(), wood]).is_err());
+            p.supply.wood = count;
+            assert!(can_sow(p));
+            let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
+            assert_eq!(
+                cells,
+                vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
+            );
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant::wood(cell).unwrap())
+                .collect();
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow { plantings, bake: 0 },
+            };
+            game.execute_work(0, &action).unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            for turn in 1..=3 {
+                game.harvest_fields().unwrap();
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.wood, turn * count);
+                assert_eq!(p.total_card_field_goods(), (3 - turn) * count);
+                assert_eq!(p.supply.grain, 1);
+            }
+            assert!(can_sow(&game.public.players[0]));
+        }
+    }
+
+    #[test]
+    fn d075_real_play_scores_one_field_and_replays_mixed_sowing() {
+        use crate::engine::{card_field_sow_cell, Plant};
+        use crate::model::{Crop, Tile};
+        use crate::pending::{PendingResolution, Transition};
+
+        let cards = crate::cards::card_set_for_game(2, true);
+        let named = ["D075", "B026", "C112"];
+        let mut hands = vec![named.map(str::to_owned).to_vec(), vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = match (seat, kind) {
+                    (0, CardKind::MinorImprovement) => 5,
+                    (0, CardKind::Occupation) => 6,
+                    _ => 7,
+                };
+                hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            cards.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        for round in 1..=3 {
+            assert_eq!(game.public.round, round);
+            work(&mut game, 0, Space::Forest, Detail::None);
+            work(&mut game, 1, Space::ClayPit, Detail::None);
+            let (space, detail) = match round {
+                1 => (
+                    Space::Lessons,
+                    Detail::PlayOccupation {
+                        card_id: "C112".into(),
+                    },
+                ),
+                2 => (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "D075".into(),
+                    },
+                ),
+                _ => (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B026".into(),
+                    },
+                ),
+            };
+            work(&mut game, 0, space, detail);
+            work(&mut game, 1, Space::Fishing, Detail::None);
+        }
+        assert_eq!(game.public.round, 4);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let owner = &game.public.players[0];
+        let initial_wood = owner.supply.wood;
+        let initial_food = owner.supply.food;
+        assert!(initial_food >= 1, "the Thresher purchase is affordable");
+        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.farm_fields(), 0);
+        let slot = card_field_sow_cell(0, 0);
+        let wood: Plant = serde_json::from_value(serde_json::json!({
+            "cell": slot, "crop": "wood"
+        }))
+        .unwrap();
+        let sow = |plantings| Detail::SowDetailed {
+            plantings,
+            baking: vec![],
+        };
+
+        let mut wood_only = game.clone();
+        work(
+            &mut wood_only,
+            0,
+            Space::GrainUtilization,
+            sow(vec![wood.clone()]),
+        );
+        let owner = &wood_only.public.players[0];
+        assert_eq!(owner.supply.food, initial_food);
+        assert_eq!(owner.supply.wood, initial_wood - 1);
+        assert_eq!(owner.supply.grain, 0);
+
+        for fence_first in [false, true] {
+            let mut fenced = game.clone();
+            work(
+                &mut fenced,
+                0,
+                Space::GrainUtilization,
+                Detail::AgrarianFences {
+                    pastures: vec![vec![6]],
+                    occupancy: None,
+                    plantings: vec![wood.clone()],
+                    baking: vec![],
+                    fence_first,
+                },
+            );
+            let owner = &fenced.public.players[0];
+            assert_eq!(owner.fences.len(), 4);
+            assert_eq!(owner.supply.wood, initial_wood - 5);
+            assert_eq!(owner.supply.food, initial_food);
+            assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
+        }
+
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 2 },
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(_)));
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
+            .unwrap();
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::GrainUtilization,
+            sow(vec![
+                wood,
+                Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                },
+            ]),
+        );
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, initial_food - 1);
+        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.supply.wood, initial_wood - 1);
+        assert_eq!(owner.farm_fields(), 1);
+        assert_eq!(crate::score::score(owner).categories["fields"], 1);
+        assert_eq!(
+            owner.farm[2].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            }
+        );
+        assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
+        assert!(owner.card_fields[0].slots[1].is_none());
+
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        assert_eq!(game.public.round, 5);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.wood, initial_wood);
+        assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 2);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            cards,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),

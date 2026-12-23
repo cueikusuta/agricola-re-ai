@@ -1454,17 +1454,8 @@ case "grain_utilization":
   select("耕地の垣根（B026）","agrarianFences",[["normal","種まき・パン焼き"],["fence_first","柵 → 種まきかパン焼き（任意）"],["fence_last","種まきかパン焼き（任意） → 柵"]],"normal");
   fencePaymentField(state.b026_fence_hints);fenceFields(state.b026_fence_hints);
  }
- for(const slot of hints.d075_slots??[]){
-  add("樹木畑の"+(slot+1)+"枠目に木材を植える","d075Wood"+slot,"checkbox",false);
- }
  plantFields();bakeFields();break;
-case "cultivation":
- add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");
- skimmerFields("plow",hints.skimmer_plow_pairs);
- for(const slot of hints.d075_slots??[]){
-  add("樹木畑の"+(slot+1)+"枠目に木材を植える","d075Wood"+slot,"checkbox",false);
- }
- plantFields();break;
+case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;
 case "farm_redevelopment":fencePaymentField(state.farm_redevelopment_fence_hints);fenceFields(state.farm_redevelopment_fence_hints);break;
@@ -1519,7 +1510,7 @@ case "meeting_place":{
 case "family_growth_with_room":case "modest_family_growth":minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)));break;
 default:throw Error("未対応アクション: "+space);
 }}
-function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop}));}
+function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop==="木材"?"wood":crop}));}
 function parseBaking(id="baking"){return pairs(id).map(([improvement,grain])=>({improvement:Object.entries(improvements).find(([,ja])=>ja===improvement)?.[0]||improvement,grain:Number(grain)}));}
 function parseOccupancy(){return val("fenceAnimals").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [animal,quantity]=x.split(":").map(y=>y.trim());return {animal:animal==="none"||animal==="なし"?null:animalId(animal),quantity:Number(quantity)};});}
 function purchaseMode(id="mode"){const m=val(id);return m.startsWith("exchange_")?{"Exchange":m.slice(9)}:m;}
@@ -1647,31 +1638,13 @@ case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stabl
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
 case "grain_utilization":
  const plantings=parsePlant(),baking=parseBaking(),choice=$("agrarianFences")?.value;
- const wood_slots=[0,1].filter(slot=>$("d075Wood"+slot)?.checked);
- if(wood_slots.length){
-  if(choice&&choice!=="normal"){
-   if(baking.length)throw Error("柵と木材の種まきを選んだ場合はパンを焼けません。");
-   const occupancy=parseOccupancy();
-   return {AgrarianFencesWithWood:{pastures:pastures("pastures"),occupancy:occupancy.length?occupancy:null,
-    plantings,wood_slots,fence_first:choice==="fence_first"}};
-  }
-  return {"SowWithWood":{plantings,wood_slots,baking}};
- }
  if(choice&&choice!=="normal"){
   if(plantings.length&&baking.length)throw Error("柵を建てる場合は、種まきかパン焼きの片方だけを選んでください。");
   const occupancy=parseOccupancy();
   return {"AgrarianFences":{pastures:pastures("pastures"),occupancy:occupancy.length?occupancy:null,plantings,baking,fence_first:choice==="fence_first"}};
  }
  return {"SowDetailed":{plantings,baking}};
-case "cultivation":{
- const wood_slots=[0,1].filter(slot=>$("d075Wood"+slot)?.checked);
- if(wood_slots.length){
-  const plow=val("plow").trim()===""?[]:[num("plow")];
-  if($("skimmerSecond")?.value)plow.push(num("skimmerSecond"));
-  return {CultivateWithWood:{plow,plantings:parsePlant(),wood_slots}};
- }
- return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
-}
+case "cultivation":return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
 case "major_improvement":return val("buyKind")==="minor"?ordinaryMinorDetail(space):{"BuyWithMode":{improvement:val("buy"),instant_baking:parseBaking(),mode:purchaseMode()}};
 case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("buy")||null,instant_baking:parseBaking(),purchase_mode:purchaseMode(),pastures:[],occupancy:null}};
 case "farm_redevelopment":{const p=pastures("pastures"),o=parseOccupancy();return {"RenovateDetailed":{bonus_improvement:null,instant_baking:[],purchase_mode:"Auto",pastures:p,occupancy:o.length?o:null}};}
@@ -1865,7 +1838,7 @@ const parts=[];if(!(state.legal||[]).includes(space))parts.push("このスペー
 if(hints.plow_cells&&hints.plow_cells.length)parts.push("耕せるマス: "+hints.plow_cells.join(","));
 if(hints.room_cells&&hints.room_cells.length)parts.push("部屋を建てられるマス: "+hints.room_cells.join(","));
 if(hints.stable_cells&&hints.stable_cells.length)parts.push("厩を建てられるマス: "+hints.stable_cells.join(","));
-if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.join(","));
+if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.map(cell=>cell>=15?cell+":木材":cell).join(","));
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
 function openWork(space){const hints=(state.detail_hints&&state.detail_hints[space])||{};openEditor(names[space]||space,"各選択は任意ではなく、エンジンにそのまま渡されます。","work",space);appendHint(space,hints);workFields(space,hints);

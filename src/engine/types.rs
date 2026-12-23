@@ -4,6 +4,7 @@
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "PlantInput", into = "PlantInput")]
 pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
@@ -11,6 +12,83 @@ pub struct Plant {
     /// Defaults to false for backward compatibility with older saves/replays.
     #[serde(default)]
     pub extra: bool,
+}
+
+// Preserve the two-crop board API. Internally the upper half of each card
+// field's slot range denotes wood; the crop then describes the stack rule.
+// Web requests and replays always use the actual good and untagged cell.
+pub(super) const WOOD_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 2;
+
+#[derive(Serialize, Deserialize)]
+struct PlantInput {
+    cell: usize,
+    crop: crate::card_field::CardFieldCrop,
+    #[serde(default)]
+    extra: bool,
+}
+
+impl Plant {
+    pub(crate) fn wood(cell: usize) -> Option<Self> {
+        let (_, slot) = parse_card_field_sow_cell(cell)?;
+        if slot >= WOOD_SLOT {
+            return None;
+        }
+        Some(Self {
+            cell: cell.checked_add(WOOD_SLOT)?,
+            crop: Crop::Grain,
+            extra: false,
+        })
+    }
+
+    pub(crate) fn is_wood(&self) -> bool {
+        parse_card_field_sow_cell(self.cell).is_some_and(|(_, slot)| slot >= WOOD_SLOT)
+    }
+}
+
+impl TryFrom<PlantInput> for Plant {
+    type Error = &'static str;
+
+    fn try_from(input: PlantInput) -> std::result::Result<Self, Self::Error> {
+        use crate::card_field::CardFieldCrop;
+
+        let mut plant = match input.crop {
+            CardFieldCrop::Wood => Self::wood(input.cell).ok_or("invalid wood slot")?,
+            crop => {
+                let plant = Self {
+                    cell: input.cell,
+                    crop: crop.as_crop().ok_or("unsupported crop")?,
+                    extra: false,
+                };
+                if plant.is_wood() {
+                    return Err("reserved card field slot");
+                }
+                plant
+            }
+        };
+        plant.extra = input.extra;
+        Ok(plant)
+    }
+}
+
+impl From<Plant> for PlantInput {
+    fn from(plant: Plant) -> Self {
+        use crate::card_field::CardFieldCrop;
+
+        let (cell, crop) = if plant.is_wood() {
+            (plant.cell - WOOD_SLOT, CardFieldCrop::Wood)
+        } else {
+            let crop = match plant.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
+            (plant.cell, crop)
+        };
+        Self {
+            cell,
+            crop,
+            extra: plant.extra,
+        }
+    }
 }
 
 /// `Plant::cell` addressing for virtual card fields (`crate::card_field`):
@@ -171,12 +249,6 @@ pub enum Detail {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
     },
-    /// One ordinary sow/bake action with optional wood in D075 card-field slots.
-    SowWithWood {
-        plantings: Vec<Plant>,
-        wood_slots: Vec<usize>,
-        baking: Vec<BakeAllocation>,
-    },
     /// B026 replaces one printed Grain Utilization action with paid fencing.
     AgrarianFences {
         pastures: Vec<Vec<usize>>,
@@ -184,19 +256,6 @@ pub enum Detail {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
         fence_first: bool,
-    },
-    /// B026 uses the sow half, with optional D075 card-field planting.
-    AgrarianFencesWithWood {
-        pastures: Vec<Vec<usize>>,
-        occupancy: Option<Vec<PastureOccupancy>>,
-        plantings: Vec<Plant>,
-        wood_slots: Vec<usize>,
-        fence_first: bool,
-    },
-    CultivateWithWood {
-        plow: Vec<usize>,
-        plantings: Vec<Plant>,
-        wood_slots: Vec<usize>,
     },
     Cultivate {
         plow: Option<usize>,
@@ -274,6 +333,8 @@ pub enum Detail {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConstructionPayment {
+    /// A129: pay the normal Farm Expansion cost as part of a two-space turn.
+    SwagmanBuild,
     /// Nonempty subset of the actual room sites. All other rooms pay normally.
     Rooms {
         wood_sites: Vec<usize>,
@@ -312,7 +373,6 @@ impl Detail {
         match detail {
             Self::PlayMinorWithPlow { cells, .. } => Some(cells),
             Self::PlowTwo { cells } | Self::CultivateTwo { cells, .. } => Some(cells),
-            Self::CultivateWithWood { plow, .. } => Some(plow),
             _ => None,
         }
     }

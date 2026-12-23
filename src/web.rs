@@ -2377,18 +2377,6 @@ impl Session {
                             value["renovation_payments"] =
                                 json!(self.game.worker_renovation_quotes(space));
                         }
-                        if matches!(space, Space::GrainUtilization | Space::Cultivation) {
-                            if let Some(field) =
-                                player.card_fields.iter().find(|f| f.spec.card_id == "D075")
-                            {
-                                value["d075_slots"] = json!(field
-                                    .slots
-                                    .iter()
-                                    .enumerate()
-                                    .filter_map(|(slot, crop)| crop.is_none().then_some(slot))
-                                    .collect::<Vec<_>>());
-                            }
-                        }
                         if let Some(wood) = self.wood_expert_hints(space) {
                             value["wood_expert"] = wood;
                         }
@@ -3184,6 +3172,14 @@ impl Session {
         ))
     }
 
+    fn work_revision_matches(&self, input: &Value) -> bool {
+        let supplied = input.get("work_revision");
+        match self.timed_work_revision() {
+            Some(current) => supplied.and_then(Value::as_str) == Some(current.as_str()),
+            None => supplied.is_none(),
+        }
+    }
+
     fn play_with_match_clock_at(&mut self, input: &Value, now: u64) -> Result<(), String> {
         self.play_with_match_clock_using(input, now, Self::auto_play_timed_out_turn)
     }
@@ -3194,12 +3190,7 @@ impl Session {
         now: u64,
         auto_play: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
-        let supplied = input.get("work_revision");
-        let valid = match self.timed_work_revision() {
-            Some(current) => supplied.and_then(Value::as_str) == Some(current.as_str()),
-            None => supplied.is_none(),
-        };
-        if !valid {
+        if !self.work_revision_matches(input) {
             return Err(STALE_TIMED_WORK.into());
         }
         let Some(charged_at) = self.expired_work_charge_at(now) else {
@@ -3786,13 +3777,24 @@ impl Session {
     }
 
     fn preview_action(&self, input: &Value) -> Result<Value, String> {
+        self.preview_action_at(input, now_millis())
+    }
+
+    fn preview_action_at(&self, input: &Value, now: u64) -> Result<Value, String> {
         // No candidate sets, projected supplies, errors from the engine, or
         // resulting game state cross this boundary. The probe is discarded
         // even on success; it never runs a following CPU turn.
+        let timed_out_to_autoplay = self.clock.timeout_policy
+            == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove
+            && self.expired_work_charge_at(now).is_some();
         let mut probe = self.clone();
         let legal = match input.get("kind").and_then(Value::as_str) {
-            Some("work") => probe.stage_human_work(input).is_ok(),
-            Some("free") => probe.stage_human_free(input).is_ok(),
+            Some("work") => {
+                self.work_revision_matches(input)
+                    && !timed_out_to_autoplay
+                    && probe.stage_human_work(input).is_ok()
+            }
+            Some("free") => !timed_out_to_autoplay && probe.stage_human_free(input).is_ok(),
             _ => return Err("invalid preview request".into()),
         };
         Ok(json!({ "legal": legal }))
@@ -5120,10 +5122,10 @@ fn handle(
     if method == "GET" && path == "/" {
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
-    // Every request first applies a turn whose time has run out, so an
-    // overdue human turn is auto-played even when no move is sent. The clock is
-    // settled again after the request, which starts the next human turn.
-    if (method, path) != ("POST", "/api/play") {
+    // State polling and actions advance the clock. A preview is strictly
+    // read-only, even if it arrives just after the deadline.
+    let read_only_preview = (method, path) == ("POST", "/api/preview");
+    if !read_only_preview && (method, path) != ("POST", "/api/play") {
         if let Err(error) = session.enforce_match_clock() {
             eprintln!("match clock timeout: {error}");
         }
@@ -5205,8 +5207,10 @@ fn handle(
         }
         _ => Err("endpoint not found".into()),
     })();
-    if let Err(error) = session.settle_match_clock() {
-        eprintln!("match clock settle: {error}");
+    if !read_only_preview {
+        if let Err(error) = session.settle_match_clock() {
+            eprintln!("match clock settle: {error}");
+        }
     }
     match result {
         Ok(value) => response(
@@ -5764,6 +5768,111 @@ mod tests {
             assert_eq!(session.export_save().unwrap(), before);
             assert_eq!(committing.export_save().unwrap() != before, legal);
         }
+    }
+
+    #[test]
+    fn timed_action_preview_uses_current_revision_and_timeout_policy() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1).unwrap();
+        let action = json!({
+            "kind": "work",
+            "space": Space::Farmland,
+            "detail": Detail::Plow { cell: 2 },
+            "work_revision": session.timed_work_revision().unwrap(),
+        });
+        let mut stale = action.clone();
+        stale["work_revision"] = json!("old");
+        assert_eq!(
+            session.preview_action_at(&action, 501).unwrap(),
+            json!({"legal": true})
+        );
+        assert_eq!(
+            session.preview_action_at(&stale, 501).unwrap(),
+            json!({"legal": false})
+        );
+        assert_eq!(
+            session.preview_action_at(&action, 1_002).unwrap(),
+            json!({"legal": false})
+        );
+        let before = session.game.save_json().unwrap();
+        session.clock.timeout_policy = TimeoutPolicy::RecordOnly;
+        let clock = session.clock.clone();
+        assert_eq!(
+            session.preview_action_at(&action, 1_002).unwrap(),
+            json!({"legal": true})
+        );
+        assert_eq!(session.game.save_json().unwrap(), before);
+        assert_eq!(session.clock, clock);
+    }
+
+    #[test]
+    fn expired_http_action_preview_keeps_clock_and_game_unchanged() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1).unwrap();
+        assert!(session.expired_work_charge_at(now_millis()).is_some());
+        let before_game = session.game.save_json().unwrap();
+        let before_clock = serde_json::to_value(&session.clock).unwrap();
+        let body = json!({
+            "kind": "work",
+            "space": Space::Farmland,
+            "detail": Detail::Plow { cell: 2 },
+            "work_revision": session.timed_work_revision().unwrap(),
+        })
+        .to_string();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            handle(stream, &mut session, port, None).unwrap();
+            session
+        });
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        write!(
+            client,
+            "POST /api/preview HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"));
+        let (_, body) = response.split_once("\r\n\r\n").unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(body).unwrap(),
+            json!({"legal": false})
+        );
+        let session = server.join().unwrap();
+        assert_eq!(session.game.save_json().unwrap(), before_game);
+        assert_eq!(serde_json::to_value(&session.clock).unwrap(), before_clock);
     }
 
     #[test]
@@ -8398,328 +8507,6 @@ mod tests {
             session.game.resolve_pending_and_resume(default).unwrap();
             session.advance_cpu().unwrap();
         }
-    }
-
-    fn d075_combo_setup() -> (Game, crate::cards::CardSet, Vec<Vec<String>>) {
-        use crate::cards::{card_set_for_game, CardKind};
-        let cards = card_set_for_game(2, true);
-        let named = ["D075", "B026", "A121"];
-        let mut hands: Vec<Vec<String>> = vec![named.map(str::to_owned).to_vec(), vec![]];
-        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-            let mut pool = cards
-                .definitions
-                .iter()
-                .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let count = match (seat, kind) {
-                    (0, CardKind::MinorImprovement) => 5,
-                    (0, CardKind::Occupation) => 6,
-                    _ => 7,
-                };
-                hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
-            }
-        }
-        let config = Config {
-            players: 2,
-            seed: 1,
-            additional_action_space_enabled: false,
-        };
-        let mut game =
-            Game::with_cards_and_hands_with_start_player(config, cards.clone(), hands.clone(), 0)
-                .unwrap();
-        for round in 1..=3 {
-            assert_eq!(game.public.round, round);
-            game.apply(Action {
-                space: Space::Forest,
-                detail: Detail::None,
-            })
-            .unwrap();
-            game.apply(Action {
-                space: Space::ClayPit,
-                detail: Detail::None,
-            })
-            .unwrap();
-            let (space, detail) = match round {
-                1 => (
-                    Space::Lessons,
-                    Detail::PlayOccupation {
-                        card_id: "A121".into(),
-                    },
-                ),
-                2 => (
-                    Space::MeetingPlace,
-                    Detail::PlayMinor {
-                        card_id: "D075".into(),
-                    },
-                ),
-                _ => (
-                    Space::MeetingPlace,
-                    Detail::PlayMinor {
-                        card_id: "B026".into(),
-                    },
-                ),
-            };
-            game.apply(Action { space, detail }).unwrap();
-            game.apply(Action {
-                space: Space::Fishing,
-                detail: Detail::None,
-            })
-            .unwrap();
-        }
-        assert_eq!(game.public.round, 4);
-        assert_eq!(game.public.active_player, 0);
-        assert_eq!(game.public.players[0].supply.grain, 0);
-        assert_eq!(game.public.players[0].supply.vegetable, 0);
-        (game, cards, hands)
-    }
-
-    fn assert_d075_normal_combo_replay(
-        session: &mut Session,
-        cards: &crate::cards::CardSet,
-        hands: &[Vec<String>],
-    ) {
-        let saved = session.export_save().unwrap();
-        session.import_save(&saved).unwrap();
-        let replay = Game::replay_with_setup_and_start_player(
-            session.game.config.clone(),
-            cards.clone(),
-            Some(hands.to_vec()),
-            Some(0),
-            &session.game.log.events,
-        )
-        .unwrap();
-        assert_eq!(replay.public, session.game.public);
-        assert_eq!(replay.cards.hands, session.game.cards.hands);
-    }
-
-    #[test]
-    fn d075_b026_actual_r4_fence_before_or_after_wood_sow() {
-        let (game, cards, hands) = d075_combo_setup();
-        let before = &game.public.players[0];
-        assert!(before.supply.wood >= 5);
-        assert!(before.played_cards.iter().any(|id| id == "B026"));
-        let owner_count = game.public.workers_placed[0];
-        for fence_first in [true, false] {
-            let mut session = Session::new(game.config.clone()).unwrap();
-            session.game = game.clone();
-            let work = |wood_slots| {
-                json!({"space":Space::GrainUtilization, "detail":
-                Detail::AgrarianFencesWithWood {
-                    pastures: vec![vec![6]], occupancy: None, plantings: vec![],
-                    wood_slots, fence_first,
-                }})
-            };
-            let saved = session.export_save().unwrap();
-            assert!(session.play(&work(vec![0, 0])).is_err());
-            assert_eq!(session.export_save().unwrap(), saved);
-            session.play(&work(vec![0])).unwrap();
-            let owner = &session.game.public.players[0];
-            assert_eq!(owner.supply.wood, before.supply.wood - 5);
-            assert_eq!(owner.fences.len(), 4);
-            assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
-            assert!(owner.card_fields[0].slots[1].is_none());
-            assert_eq!(session.game.public.workers_placed[0], owner_count + 1);
-            assert_d075_normal_combo_replay(&mut session, &cards, &hands);
-        }
-    }
-
-    #[test]
-    fn d075_cultivation_normal_tile_wood_only_and_with_real_plow() {
-        let (mut game, cards, hands) = d075_combo_setup();
-        while !game
-            .public
-            .revealed
-            .contains(&crate::model::RoundCard::Cultivation)
-        {
-            for space in [
-                Space::Forest,
-                Space::ClayPit,
-                Space::DayLaborer,
-                Space::Fishing,
-            ] {
-                game.apply(Action {
-                    space,
-                    detail: Detail::None,
-                })
-                .unwrap();
-            }
-        }
-        assert_eq!(game.public.active_player, 0);
-        let owner = &game.public.players[0];
-        assert_eq!(owner.farm_fields(), 0);
-        assert_eq!(owner.supply.grain, 0);
-        assert!(game.legal_spaces().contains(&Space::Cultivation));
-        let wood = owner.supply.wood;
-        let cpu = crate::policy::DetailPolicy::produce(
-            &crate::policy::SimpleDetails,
-            &game.observation(0).unwrap(),
-            Space::Cultivation,
-        )
-        .expect("normal CPU Cultivation can include wood");
-        assert!(
-            matches!(&cpu.detail, Detail::CultivateWithWood { wood_slots, .. } if wood_slots.as_slice() == [0,1])
-        );
-        let mut cpu_game = game.clone();
-        cpu_game.apply(cpu).unwrap();
-
-        for plow in [vec![], vec![1]] {
-            let mut session = Session::new(game.config.clone()).unwrap();
-            session.game = game.clone();
-            let count = plow.len();
-            session
-                .play(&json!({"space":Space::Cultivation,"detail":
-                Detail::CultivateWithWood { plow, plantings: vec![], wood_slots: vec![1] }}))
-                .unwrap();
-            let owner = &session.game.public.players[0];
-            assert_eq!(owner.supply.wood, wood - 1);
-            assert_eq!(owner.farm_fields(), count);
-            assert!(owner.card_fields[0].slots[0].is_none());
-            assert_eq!(owner.card_fields[0].slots[1].as_ref().unwrap().remaining, 3);
-            assert_d075_normal_combo_replay(&mut session, &cards, &hands);
-        }
-    }
-
-    #[test]
-    fn d075_normal_meeting_place_r4_wood_sow_and_replay() {
-        use crate::cards::{card_set_for_game, CardKind};
-        use crate::model::RoundCard;
-
-        let cards = card_set_for_game(2, true);
-        let mut hands: Vec<Vec<String>> = vec![vec!["D075".into(), "A121".into()], vec![]];
-        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-            let mut pool = cards
-                .definitions
-                .iter()
-                .filter(|card| card.kind == kind && !matches!(card.id.as_str(), "D075" | "A121"));
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                hand.extend(
-                    pool.by_ref()
-                        .take(if seat == 0 { 6 } else { 7 })
-                        .map(|card| card.id.clone()),
-                );
-            }
-        }
-        let config = Config {
-            players: 2,
-            seed: 1,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards_and_hands_with_start_player(
-            config.clone(),
-            cards.clone(),
-            hands.clone(),
-            0,
-        )
-        .unwrap();
-        let act = |g: &mut Game, player, space, detail| {
-            assert_eq!(g.public.active_player, player);
-            g.apply(Action { space, detail }).unwrap();
-        };
-        for round in 1..=3 {
-            assert_eq!(game.public.round, round);
-            act(&mut game, 0, Space::Forest, Detail::None);
-            act(&mut game, 1, Space::ClayPit, Detail::None);
-            let (space, detail) = match round {
-                1 => (
-                    Space::Lessons,
-                    Detail::PlayOccupation {
-                        card_id: "A121".into(),
-                    },
-                ),
-                2 => (
-                    Space::MeetingPlace,
-                    Detail::PlayMinor {
-                        card_id: "D075".into(),
-                    },
-                ),
-                _ => (Space::Farmland, Detail::Plow { cell: 1 }),
-            };
-            act(&mut game, 0, space, detail);
-            act(
-                &mut game,
-                1,
-                if round == 3 {
-                    Space::MeetingPlace
-                } else {
-                    Space::Fishing
-                },
-                Detail::None,
-            );
-        }
-        assert!(game.public.revealed.contains(&RoundCard::GrainUtilization));
-        act(&mut game, 1, Space::Forest, Detail::None);
-        act(&mut game, 0, Space::DayLaborer, Detail::None);
-        act(&mut game, 1, Space::Fishing, Detail::None);
-        assert!(game.will_harvest_after_work());
-        let cpu = crate::policy::DetailPolicy::produce(
-            &crate::policy::SimpleDetails,
-            &game.observation(0).unwrap(),
-            Space::GrainUtilization,
-        )
-        .expect("wood-only sow is a normal CPU action");
-        assert!(
-            matches!(&cpu.detail, Detail::SowWithWood { wood_slots, .. } if wood_slots.as_slice() == [0, 1])
-        );
-        let mut headless = game.clone();
-        headless.apply(cpu).expect("CPU detail is executable");
-        assert_eq!(headless.public.round, 5);
-        let mut session = Session::new(config.clone()).unwrap();
-        session.game = game;
-        let wood = session.game.public.players[0].supply.wood;
-        let paid = |slots| {
-            json!({"space":Space::GrainUtilization,"detail":
-            Detail::SowWithWood { plantings:vec![], wood_slots:slots,baking:vec![] }})
-        };
-        assert_eq!(
-            session.view()["detail_hints"]["grain_utilization"]["d075_slots"],
-            json!([0, 1])
-        );
-        let saved = session.export_save().unwrap();
-        assert!(session.play(&paid(vec![0, 0])).is_err());
-        assert_eq!(session.export_save().unwrap(), saved);
-        session.play(&paid(vec![0, 1])).unwrap();
-        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
-            panic!("normal final-worker sow should lead to manual feeding");
-        };
-        let projection = work.final_work_projection(&session.game).unwrap();
-        assert_eq!(projection.public.players[0].supply.wood, wood - 2);
-        let field = &projection.public.players[0].card_fields[0];
-        assert_eq!(field.spec.counts_as_fields, 1);
-        assert!(field
-            .slots
-            .iter()
-            .all(|slot| slot.as_ref().unwrap().remaining == 3));
-        session
-            .harvest(&json!({"feeding":FeedingPlan::default()}))
-            .unwrap();
-        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
-            panic!("manual breeding should follow feeding");
-        };
-        let fed = work.preview(&session.game, Some(feeding)).unwrap();
-        session
-            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
-            .unwrap();
-        let player = &session.game.public.players[0];
-        assert_eq!(player.supply.wood, wood);
-        assert_eq!(player.farm_fields(), 1);
-        assert_eq!(player.fields(), 2);
-        assert_eq!(crate::score::score(player).categories["fields"], 1);
-        assert!(player.card_fields[0]
-            .slots
-            .iter()
-            .all(|slot| slot.as_ref().unwrap().remaining == 2));
-        let save = session.export_save().unwrap();
-        session.import_save(&save).unwrap();
-        let replay = Game::replay_with_setup_and_start_player(
-            config,
-            cards,
-            Some(hands),
-            Some(0),
-            &session.game.log.events,
-        )
-        .unwrap();
-        assert_eq!(replay.public, session.game.public);
-        assert_eq!(replay.cards.hands, session.game.cards.hands);
     }
 
     #[test]

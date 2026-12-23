@@ -217,12 +217,6 @@ ENGINE_WIRED_EFFECTS = {
         "phase may be turned into 4 food via FeedingPlan::c070_cook "
         "(src/harvest.rs; src/cards/band_c_tests.rs)"
     ),
-    "D075": (
-        "play_from_hand_in_round registers the two-slot wood-only card field "
-        "(src/card_zones.rs); standard Grain Utilization sows wood "
-        "(src/engine/work.rs) and harvest returns it via card-field yields "
-        "(src/harvest.rs); counts as one field (src/score.rs)"
-    ),
     "E072": (
         "play_from_hand_in_round registers the standard card field "
         "(src/card_zones.rs); the field phase awards one food only when that "

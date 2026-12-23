@@ -45,10 +45,8 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::FenceDetailed { .. } => "FenceDetailed",
         Detail::Sow { .. } => "Sow",
         Detail::SowDetailed { .. } => "SowDetailed",
-        Detail::SowWithWood { .. } => "SowWithWood",
         Detail::Cultivate { .. } => "Cultivate",
         Detail::AgrarianFences { .. } => "AgrarianFences",
-        Detail::AgrarianFencesWithWood { .. } => "AgrarianFencesWithWood",
         Detail::Buy { .. } => "Buy",
         Detail::BuyDetailed { .. } => "BuyDetailed",
         Detail::BuyWithMode { .. } => "BuyWithMode",
@@ -62,7 +60,6 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::PlayMinorWithPlow { .. } => "PlayMinorWithPlow",
         Detail::PlowTwo { .. } => "PlowTwo",
         Detail::CultivateTwo { .. } => "CultivateTwo",
-        Detail::CultivateWithWood { .. } => "CultivateWithWood",
         Detail::UseCardActionSpace { .. } => "UseCardActionSpace",
     }
 }

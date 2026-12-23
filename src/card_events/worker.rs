@@ -3077,7 +3077,7 @@ pub(super) fn grain_utilization_has_fence_replacement(
         other => other,
     };
     match detail {
-        Detail::AgrarianFences { .. } | Detail::AgrarianFencesWithWood { .. } => false,
+        Detail::AgrarianFences { .. } => false,
         Detail::Sow { plantings, bake } => plantings.is_empty() || *bake == 0,
         Detail::SowDetailed {
             plantings, baking, ..

@@ -202,23 +202,6 @@ fn empty_field_target(p: &Player) -> Option<usize> {
 fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
-fn d075_simple_wood_slots(player: &crate::model::Player) -> Vec<usize> {
-    let Some(field) = player
-        .card_fields
-        .iter()
-        .find(|field| field.spec.card_id == "D075")
-    else {
-        return Vec::new();
-    };
-    field
-        .slots
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, value)| value.is_none().then_some(slot))
-        .take(player.supply.wood as usize)
-        .collect()
-}
-
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     let mut gr = p.supply.grain;
     let mut ve = p.supply.vegetable;
@@ -229,6 +212,12 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
         fields.push(i)
     }
     let mut result = vec![];
+    fields.extend(
+        p.pastures
+            .iter()
+            .filter(|pasture| p.can_sow_b072(pasture))
+            .map(|pasture| pasture.cells[0]),
+    );
     for cell in fields {
         if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
@@ -246,6 +235,11 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             ve -= 1
         }
     }
+    result.extend(
+        crate::engine::wood_sow_cells(p)
+            .take(p.supply.wood as usize)
+            .filter_map(Plant::wood),
+    );
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
@@ -702,10 +696,11 @@ impl DetailPolicy for SimpleDetails {
                 // Baking is allocated by the replaceable detail policy, not
                 // chosen by rule application. A default policy may still use
                 // the oven(s) and then one cooking card.
-                let unplanted_grain = p
-                    .supply
-                    .grain
-                    .saturating_sub(plant.iter().filter(|x| x.crop == Crop::Grain).count() as u32);
+                let grain_used = plant
+                    .iter()
+                    .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
+                    .count() as u32;
+                let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
                 let mut remaining = if plant.is_empty() {
                     // B067 can make baking legal even with no grain in hand.
                     // Count only the acting player's visible accumulation workers,
@@ -763,17 +758,6 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
-                let wood_slots = d075_simple_wood_slots(p);
-                if !wood_slots.is_empty() {
-                    return Some(Action {
-                        space,
-                        detail: Detail::SowWithWood {
-                            plantings: plant,
-                            wood_slots,
-                            baking,
-                        },
-                    });
-                }
                 if plant.is_empty() && baking.is_empty() {
                     return None;
                 }
@@ -786,24 +770,6 @@ impl DetailPolicy for SimpleDetails {
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten();
-                let wood_slots = d075_simple_wood_slots(p);
-                if !wood_slots.is_empty() {
-                    let plow: Vec<_> = pair
-                        .map(|cells| cells.to_vec())
-                        .unwrap_or_else(|| empty_field_target(p).into_iter().collect());
-                    let mut projected = p.clone();
-                    for &cell in &plow {
-                        crate::engine::plow_at(&mut projected, cell, true).ok()?;
-                    }
-                    return Some(Action {
-                        space,
-                        detail: Detail::CultivateWithWood {
-                            plow,
-                            plantings: plantings(&projected, None),
-                            wood_slots,
-                        },
-                    });
-                }
                 if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {
