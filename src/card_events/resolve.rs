@@ -238,6 +238,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+        | CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -1431,6 +1432,15 @@ fn resolve_after_worker(
         // B026 耕地の垣根
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { space } => {
             handle_after_worker_space_build_fences_replacement(ctx, card_id, *space, trigger_data)?
+        }
+        // B028 林学教育
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces } => {
+            handle_after_worker_space_place_wood_play_occupation(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

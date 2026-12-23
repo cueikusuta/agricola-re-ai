@@ -582,6 +582,22 @@ pub enum PendingKind {
         /// Eligible accumulation spaces when the offer was created.
         options: Vec<crate::model::Space>,
     },
+    /// B028 林学教育 (Forestry Studies): after the owner uses the printed
+    /// Forest accumulation space, the owner may return 2 wood from supply
+    /// onto that space and play 1 occupation from hand without paying its
+    /// occupation cost (`CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation`).
+    /// The handler only opens this decision when the wood is payable and an
+    /// occupation from hand is playable; the owner answers with an
+    /// occupation-play `Detail` or declines (`detail: None` — the printed
+    /// 「木材2をそのスペースに戻せば…出せる」 "may"). Appended at the enum
+    /// tail so pre-B028 saves keep loading.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// Source card ID that opened this decision (always `"B028"`).
+        source_card: String,
+        /// The Forest accumulation space whose use triggered the decision;
+        /// the returned wood is placed onto this space.
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -850,6 +866,16 @@ pub enum PendingResolution {
     BeforeWorkPhaseWorkerPlacement {
         /// The offered space to place on, or `None` to decline.
         space: Option<crate::model::Space>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
+    /// `None` declines the optional effect (nothing is returned or played);
+    /// `Some(detail)` returns 2 wood onto the trigger space and plays the
+    /// chosen occupation through the canonical occupation-play helper at
+    /// fee 0.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// `None` declines; a `Detail::PlayOccupation` /
+        /// `Detail::PlayOccupationChoice` plays the chosen occupation.
+        detail: Option<crate::engine::Detail>,
     },
 }
 
@@ -1203,6 +1229,14 @@ impl PendingKind {
             // `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerBuildFencesReplacement { .. } => {
                 Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
+            }
+            // B028 林学教育: the printed "may" is DECLINED on the one-shot
+            // headless path (E115/B016/E015 precedent), so simulations never
+            // return wood or play an occupation without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
             }
             // C125 夜間労働者: the optional (printed "may") night placement is
             // DECLINED on the one-shot headless path, matching the B016
@@ -1962,6 +1996,27 @@ impl PendingDecision {
                 PendingKind::AfterImprovementPrintedCostGain { .. },
                 PendingResolution::AfterImprovementPrintedCostGain { .. },
             ) => Ok(()),
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) => {
+                fn is_occupation_play(detail: &crate::engine::Detail) -> bool {
+                    matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    )
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be an occupation play; the
+                    // exact hand membership is re-checked by the canonical
+                    // occupation-play helper at resolution time.
+                    Some(detail) if is_occupation_play(detail) => Ok(()),
+                    Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
+                }
+            }
             (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
                 PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
