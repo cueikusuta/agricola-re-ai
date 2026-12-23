@@ -1246,6 +1246,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty {
                             ..
                         }
+                        | crate::cards::CardEffect::ReturningHomeAleBenches
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }

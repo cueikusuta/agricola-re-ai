@@ -1287,7 +1287,9 @@ impl Game {
                 .collect();
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_live_choices && crate::returning_home::is_live_returning_home_offer(&pending) {
+                if allow_live_choices
+                    && crate::returning_home::is_live_returning_home_offer(&pending)
+                {
                     return Ok(());
                 }
                 return Err(format!(

@@ -499,6 +499,7 @@ impl CardSet {
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
                         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                        | CardEffect::ReturningHomeAleBenches
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }

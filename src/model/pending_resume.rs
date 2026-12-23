@@ -548,7 +548,8 @@ impl Game {
                             transition = next;
                         }
                     }
-                    if ale_benches && manual_harvest && matches!(transition, Transition::Paused(_)) {
+                    if ale_benches && manual_harvest && matches!(transition, Transition::Paused(_))
+                    {
                         let next = self.pending.as_mut().expect("returning-home decision");
                         next.context["night_school_manual"] = serde_json::Value::Bool(true);
                         transition = Transition::Paused(Box::new(next.clone()));

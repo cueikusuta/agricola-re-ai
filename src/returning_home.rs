@@ -810,7 +810,9 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                             amount: *amount,
                         }
                     }
-                    CardEffect::ReturningHomeAleBenches if stage == ReturningHomeStage::DuringReturningHome => {
+                    CardEffect::ReturningHomeAleBenches
+                        if stage == ReturningHomeStage::DuringReturningHome =>
+                    {
                         ReturningHomeOp::OptionalPayment {
                             cost: BTreeMap::from([(Good::Grain, 1)]),
                             gain_goods: BTreeMap::new(),
@@ -1016,7 +1018,9 @@ pub(crate) fn has_ale_benches(game: &Game) -> bool {
     game.public.players.iter().any(|player| {
         player.played_cards.iter().any(|id| id == "A029")
             && game.card_set.definition("A029").is_some_and(|card| {
-                card.effects.iter().any(|effect| matches!(effect, CardEffect::ReturningHomeAleBenches))
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::ReturningHomeAleBenches))
             })
     })
 }
@@ -1831,10 +1835,9 @@ mod tests {
             .returning_home
             .is_stage_completed(ReturningHomeStage::RoundEnd));
 
-        let invalid = accept
-            .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::ChooseOption {
-                index: 0,
-            }));
+        let invalid = accept.resolve_pending_and_resume(custom_resolution(
+            ReturningHomeResolution::ChooseOption { index: 0 },
+        ));
         assert!(invalid.is_err());
         assert_eq!(accept.public.players, original_players);
         assert_eq!(accept.pending.as_ref(), Some(decision.as_ref()));
