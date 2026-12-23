@@ -13,7 +13,7 @@ use crate::model::{Animal, Good};
 /// `player_targeting::PlayerSelector::AffectedPlayersTurnOrder`); the
 /// owner additionally gains 1 cattle. The queue is stamped by
 /// `dispatch_play`'s dedicated scan and resolved through per-player
-/// `PendingKind::ChooseGain` decisions (see
+/// `Custom` decisions carrying the offers (validated at resolution; see
 /// `model::pending_resume::apply_e167_dairy_choice`).
 ///
 /// Spec: data/bga-card-specs/E167.json, test contract:

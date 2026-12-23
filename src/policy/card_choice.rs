@@ -934,17 +934,24 @@ fn card_priority(
                                 // the other seats' choices are not the
                                 // owner's to value.
                                 CardEffect::OnPlayEachPlayerChooseGain {
-                                    options,
+                                    good_options,
+                                    animal_option,
                                     owner_extra_animal,
                                     owner_extra_amount,
                                 } => {
-                                    let chosen = options
+                                    let chosen = good_options
                                         .iter()
                                         .map(|&(good, amount)| {
                                             card_good_value(good) * i64::from(amount)
                                         })
                                         .max()
-                                        .unwrap_or(0);
+                                        .unwrap_or(0)
+                                        .max(match animal_option {
+                                            Some((animal, amount)) => {
+                                                card_animal_value(*animal) * i64::from(*amount)
+                                            }
+                                            None => 0,
+                                        });
                                     chosen
                                         + card_animal_value(*owner_extra_animal)
                                             * i64::from(*owner_extra_amount)

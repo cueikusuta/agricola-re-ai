@@ -917,7 +917,8 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
         if let Some(new_card) = card_set.definition(new_card_id) {
             for (effect_index, effect) in new_card.effects.iter().enumerate() {
                 let CardEffect::OnPlayEachPlayerChooseGain {
-                    options,
+                    good_options,
+                    animal_option,
                     owner_extra_animal,
                     owner_extra_amount,
                 } = effect
@@ -931,18 +932,29 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                         .iter()
                         .rposition(|id| id.as_str() == new_card_id)
                         .unwrap_or(0);
+                    // `Good` has no animal variants, so the sheep/food pick
+                    // cannot ride `PendingKind::ChooseGain`: the offers
+                    // travel as a typed `Custom` payload (the A003/C142
+                    // precedent) and the resolver validates the choice
+                    // against them before granting anything.
+                    let good_offers = good_options
+                        .iter()
+                        .map(|&(good, amount)| {
+                            serde_json::json!({ "good": good, "amount": amount })
+                        })
+                        .collect::<Vec<_>>();
+                    let animal_offer = animal_option.map(|(animal, amount)| {
+                        serde_json::json!({ "animal": animal, "amount": amount })
+                    });
                     *pending = Some(PendingDecision::new(
                         0,
                         first,
-                        crate::pending::PendingKind::ChooseGain {
+                        crate::pending::PendingKind::Custom {
                             source_card: new_card_id.to_owned(),
-                            options: options
-                                .iter()
-                                .map(|&(good, amount)| crate::pending::GainOption {
-                                    good,
-                                    amount,
-                                })
-                                .collect(),
+                            payload: serde_json::json!({
+                                "good_options": good_offers,
+                                "animal_option": animal_offer,
+                            }),
                         },
                         String::new(),
                         serde_json::json!({

@@ -3913,17 +3913,23 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayEachPlayerChooseGain {
-                options,
+                good_options,
+                animal_option,
                 owner_extra_animal,
                 owner_extra_amount,
             } => {
                 // Single-player projection: the owner takes the deterministic
-                // first option and the printed extra animal; the other
-                // seats' independent choices belong to the live
+                // first option (the animal option when present, matching
+                // the printed order) and the printed extra animal; the
+                // other seats' independent choices belong to the live
                 // `dispatch_play` queue and cannot be projected here
                 // (the `OnPlayGainEachOtherPlayer` precedent, but handled
                 // explicitly so the owner's share never silently drops).
-                if let Some((good, amount)) = options.first() {
+                if let Some((animal, amount)) = animal_option {
+                    for _ in 0..*amount {
+                        accommodate_one_animal(player, id, *animal, set);
+                    }
+                } else if let Some((good, amount)) = good_options.first() {
                     safe_gain(player, *good, *amount)?;
                 }
                 for _ in 0..*owner_extra_amount {
@@ -5092,4 +5098,6 @@ pub fn card_id_to_external(card_id: CardId) -> Option<String> {
     default_registry()
         .external_id(card_id)
         .map(|s| s.to_string())
+}
+
 }

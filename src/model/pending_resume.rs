@@ -2143,9 +2143,6 @@ impl Game {
                 Ok(())
             }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
-                if pending.is_e167_dairy_offer() {
-                    return self.apply_e167_dairy_choice(pending, chosen);
-                }
                 let player = &mut self.public.players[pending.player];
                 if pending.wares_salesman_options().is_some() {
                     let mut supply = player.supply.clone();

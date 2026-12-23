@@ -948,7 +948,7 @@ impl PendingDecision {
     /// The decision belongs to the affected player (`pending.player`),
     /// never to the card owner acting for the table.
     pub(crate) fn is_e167_dairy_offer(&self) -> bool {
-        matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E167")
+        matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("e167_dairy_crier")
     }
