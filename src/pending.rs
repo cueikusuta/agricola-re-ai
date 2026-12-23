@@ -117,6 +117,13 @@ where
     serde_json::from_value(snapshot).map_err(serde::de::Error::custom)
 }
 
+fn deserialize_boxed_previous_player<'de, D>(deserializer: D) -> Result<Box<Player>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    deserialize_previous_player(deserializer).map(Box::new)
+}
+
 /// The remainder of a work action interrupted by a pending decision
 /// (Issue #268). Everything the resumed execution needs is frozen here
 /// because the committed pause state no longer contains it.
@@ -187,6 +194,13 @@ pub enum Continuation {
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
     /// The field phase is settled; obtain new inputs before resuming the harvest.
     HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
+    /// Complete the ordinary renovation effect phases without consuming a worker.
+    FreeRenovation {
+        player: usize,
+        #[serde(deserialize_with = "deserialize_boxed_previous_player")]
+        previous: Box<Player>,
+        resume_interrupt: bool,
+    },
 }
 
 /// The kind of decision pending.
@@ -945,7 +959,34 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn wares_salesman_options(&self) -> Option<&[GainOption]> {
+        match &self.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "E144" && self.context.get("converter").is_some() => Some(options),
+            _ => None,
+        }
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if let Some(payload) = crate::paper_knife::default_answer(self) {
+            return Some(PendingResolution::Custom { payload });
+        }
+        if self.context["paper_knife_gain"] == true {
+            if let PendingKind::ChooseGain {
+                source_card,
+                options,
+            } = &self.kind
+            {
+                if source_card == "E122" {
+                    return options
+                        .first()
+                        .cloned()
+                        .map(|chosen| PendingResolution::ChooseGain { chosen });
+                }
+            }
+        }
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -959,6 +1000,14 @@ impl PendingDecision {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "action": "decline" }),
             });
+        }
+        // E144 is mandatory. CPU/headless play can pick a real offered
+        // resource; interactive callers still get the original decision.
+        if let Some(options) = self.wares_salesman_options() {
+            return options
+                .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen });
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {

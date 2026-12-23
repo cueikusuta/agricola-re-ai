@@ -101,6 +101,11 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
 }
 
 pub(crate) fn can_sow(p: &Player) -> bool {
+    if (p.supply.grain > 0 || p.supply.vegetable > 0)
+        && p.pastures.iter().any(|pasture| p.can_sow_b072(pasture))
+    {
+        return true;
+    }
     p.farm.iter().enumerate().any(|(i, cell)| {
         matches!(
             cell.tile,
@@ -407,6 +412,7 @@ pub(super) enum WorkResolution {
     Live { allow_pause: bool },
     LiveWebRoundBoundary,
     ReplayPaused { offer_trigger_order: bool },
+    ReplayWebWaresSalesman,
     ReplayComplete,
 }
 
@@ -415,17 +421,19 @@ pub(super) enum PostWorkStamp {
     None,
     B060,
     Default,
+    WebWaresSalesman,
 }
 
 impl PostWorkStamp {
     fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
-        } else if pending
-            .context
-            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
-            == Some(&serde_json::Value::Bool(true))
-            && pending.headless_default_resolution().is_some()
+        } else if crate::paper_knife::web_offer(pending).is_some()
+            || (pending
+                .context
+                .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+                == Some(&serde_json::Value::Bool(true))
+                && pending.headless_default_resolution().is_some())
         {
             Self::Default
         } else {
@@ -438,6 +446,7 @@ impl PostWorkStamp {
             Self::None => None,
             Self::B060 => Some("headless_b060_fishing"),
             Self::Default => Some("headless_post_work"),
+            Self::WebWaresSalesman => Some("web_wares_salesman"),
         }
     }
 }
@@ -543,12 +552,21 @@ impl Game {
             })
         };
         let round_space_payer = |space| {
-            placement_payer(
+            let mut payer = placement_payer(
                 &self.card_set.definitions,
                 &self.public.players[self.public.active_player],
                 &self.public,
                 Some(space),
-            )
+            );
+            // C112 can supply the first grain for the action being selected.
+            if matches!(space, Space::GrainUtilization | Space::Cultivation)
+                && me.supply.food > 0
+                && payer.supply.grain == 0
+                && me.played_cards.iter().any(|id| id == "C112")
+            {
+                payer.to_mut().supply.grain = 1;
+            }
+            payer
         };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -2249,6 +2267,7 @@ impl Game {
             WorkResolution::ReplayPaused {
                 offer_trigger_order,
             } => (true, offer_trigger_order),
+            WorkResolution::ReplayWebWaresSalesman => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
@@ -2366,7 +2385,12 @@ impl Game {
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         match card_transition {
             Transition::Completed => {}
-            Transition::Paused(pending) if !allow_pause => {
+            Transition::Paused(pending)
+                if !allow_pause
+                    && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.player == 0
+                        && pending.wares_salesman_options().is_some()) =>
+            {
                 // R2-P0-2 / PR #392 headless contract: `apply` /
                 // `apply_with_harvest_policy` cannot represent a paused state.
                 // A decision with a deterministic, legal default (the A-deck
@@ -2401,7 +2425,14 @@ impl Game {
             }
             Transition::Paused(pending) => {
                 // Preserve the original headless post-work entry in replayed saves.
-                let post_work_stamp = if offer_trigger_order {
+                let post_work_stamp = if matches!(
+                    resolution,
+                    WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayWebWaresSalesman
+                ) && pending.player == 0
+                    && pending.wares_salesman_options().is_some()
+                {
+                    PostWorkStamp::WebWaresSalesman
+                } else if offer_trigger_order {
                     PostWorkStamp::None
                 } else {
                     PostWorkStamp::from_headless(action.space, &pending)
@@ -2591,6 +2622,42 @@ impl Game {
         Ok(transition)
     }
 
+    /// Preserve the second E144 question when a CPU's same converter play
+    /// first opens E122. Only this actual worker/choice pair has an automatic
+    /// first answer here; a human's E122 and unrelated gain choices do not.
+    pub(crate) fn wares_salesman_cpu_prefix_default(
+        &self,
+        pending: &crate::pending::PendingDecision,
+    ) -> Option<crate::pending::PendingResolution> {
+        use crate::pending::{Continuation, PendingKind, PendingResolution};
+        let (
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            },
+            Continuation::PostWork {
+                player, completion, ..
+            },
+        ) = (&pending.kind, &pending.continuation)
+        else {
+            return None;
+        };
+        if pending.player == 0 || pending.player != *player || source_card != "E122" {
+            return None;
+        }
+        crate::card_events::wares_salesman_work_offer(
+            &self.card_set,
+            &self.public.players,
+            *player,
+            &completion.previous_player,
+            &completion.action,
+        )?;
+        options
+            .first()
+            .cloned()
+            .map(|chosen| PendingResolution::ChooseGain { chosen })
+    }
+
     /// Drain deterministic decisions as part of the staged work transaction.
     /// The caller commits the complete result, or restores the pre-work state.
     fn finish_automatic_work_choices(
@@ -2605,8 +2672,11 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
+                    || (pending.player == 0
+                        && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
-                    || pending.is_d132_exemption_offer())
+                    || pending.is_d132_exemption_offer()
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
             }
@@ -2615,7 +2685,13 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().ok_or(
+                pending.headless_default_resolution().or_else(|| {
+                    if matches!(mode, WorkResolution::LiveWebRoundBoundary) {
+                        self.wares_salesman_cpu_prefix_default(pending)
+                    } else {
+                        None
+                    }
+                }).ok_or(
                     "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
                 )?
             };
@@ -3309,7 +3385,10 @@ impl Game {
             } else {
                 None
             };
-            let Some(resolution) = choice.or_else(|| pending.kind.default_resolution()) else {
+            let Some(resolution) = choice.or_else(|| {
+                crate::paper_knife::cpu_child_default(pending)
+                    .or_else(|| pending.kind.default_resolution())
+            }) else {
                 return Err("preview cannot handle paused decision".into());
             };
             let hash = next.state_hash();
@@ -3640,6 +3719,34 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     let mut card_field_visited = BTreeSet::new();
     for a in assignments {
+        if a.cell < FARM_CELLS && matches!(p.farm[a.cell].tile, Tile::Pasture { .. }) {
+            use crate::card_field::{
+                register_card_field, sow_card_field, CardFieldCrop, CardFieldSpec,
+            };
+
+            let pasture = p
+                .pastures
+                .iter()
+                .find(|pasture| pasture.cells.contains(&a.cell))
+                .filter(|pasture| p.can_sow_b072(pasture))
+                .ok_or("invalid B072 pasture")?;
+            let key = format!("B072-pasture-{}", pasture.id);
+            let first = p.b072_field(pasture).is_none();
+            if first {
+                register_card_field(p, CardFieldSpec::standard(&key))?;
+            }
+            let crop = match a.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
+            if let Err(err) = sow_card_field(p, &key, 0, crop, a.extra) {
+                if first {
+                    p.card_fields.pop();
+                }
+                return Err(err);
+            }
+            continue;
+        }
         // E072 アーティチョーク畑: cells at or above `CARD_FIELD_CELL_BASE`
         // address a slot of a played card's virtual field (`card_as_field`,
         // `data/bga-card-specs/E072.json`). The card field sows exactly like a
@@ -3937,4 +4044,54 @@ pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bo
                     + u32::from(plan.pet))
                     > 0
     )
+}
+
+#[test]
+fn b072_pasture_sowing_capacity_and_harvest() {
+    let mut p = Player::new(0, 0);
+    for (id, cells) in [(0, vec![1usize]), (1, vec![2, 3]), (2, vec![6, 7, 8])] {
+        for &cell in &cells {
+            p.farm[cell].tile = Tile::Pasture { id };
+        }
+        p.pastures.push(Pasture {
+            id,
+            cells,
+            animal: None,
+            quantity: 0,
+        });
+    }
+    let grain = |cell| Plant {
+        cell,
+        crop: Crop::Grain,
+        extra: false,
+    };
+    p.supply.grain = 2;
+    assert!(!can_sow(&p));
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    p.played_cards.push("B072".into());
+    assert!(can_sow(&p));
+    assert_eq!(p.fields(), 0);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 4);
+    assert!(sow(&mut p, &[grain(6)]).is_err());
+    sow(&mut p, &[grain(3)]).unwrap();
+    assert!(sow(&mut p, &[grain(2)]).is_err());
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 2);
+    p.supply.grain = 0;
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    assert_eq!(p.fields(), 1);
+    p.supply.grain = 1;
+    sow(&mut p, &[grain(1)]).unwrap();
+    assert_eq!(p.supply.grain, 0);
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pastures.len(), 3);
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 1);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[2]), 6);
+    for _ in 0..3 {
+        crate::card_field::harvest_card_fields(&mut p);
+    }
+    assert_eq!(p.supply.grain, 6);
+    sow(&mut p, &[grain(2)]).unwrap();
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
 }

@@ -3138,7 +3138,7 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
-    /// B025 パン焼き棒 (Baking Peel): each time the owner plays an
+    /// B025 パン焼き棒 (Bread Paddle): each time the owner plays an
     /// occupation card, the owner may immediately take 1 Bake Bread action
     /// (printed 「職業カードを出すたびに、続けて「パンを焼く」のアクションが1回できる」,
     /// ledger `data/bga-card-base-ledger.csv` row B025). The grant rides the
@@ -3839,6 +3839,13 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
                 PassiveRule::ForbidRenovation => {
                     player.renovation_forbidden = true;
+                    crate::persistent_effects::register_action_prohibition(
+                        player,
+                        crate::persistent_effects::ActionProhibition::new(
+                            id,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                        ),
+                    );
                 }
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
