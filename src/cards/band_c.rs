@@ -1854,14 +1854,15 @@ mod c112_real_game {
     fn thresher_resolves_before_worker_and_sows_the_seed_it_buys() {
         let cards = crate::cards::card_set_for_game(2, true);
         assert!(cards.definition("C112").is_some());
-        let mut hands = vec![vec!["C112".to_owned()], vec![]];
+        let featured = ["C112", "B021"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
             let mut pool = cards
                 .definitions
                 .iter()
-                .filter(|card| card.kind == kind && card.id != "C112");
+                .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
             for (seat, hand) in hands.iter_mut().enumerate() {
-                let kept = usize::from(seat == 0 && kind == CardKind::Occupation);
+                let kept = usize::from(seat == 0);
                 hand.extend(pool.by_ref().take(7 - kept).map(|card| card.id.clone()));
             }
         }
@@ -1922,6 +1923,54 @@ mod c112_real_game {
         assert_eq!(game.public.round, 2);
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+
+        // The newly live B021 must see the real paid receipt exactly once,
+        // not the intended purchase or the plow which follows it.
+        let mut with_hayloft = game.clone();
+        work(&mut with_hayloft, 0, Space::Forest, Detail::None);
+        work(&mut with_hayloft, 1, Space::Fishing, Detail::None);
+        work(
+            &mut with_hayloft,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "B021".into(),
+            },
+        );
+        work(&mut with_hayloft, 1, Space::ClayPit, Detail::None);
+        assert_eq!(with_hayloft.public.round, 3);
+        for take in [true, false] {
+            let mut trial = with_hayloft.clone();
+            let food = trial.public.players[0].supply.food;
+            assert_eq!(trial.public.card_accumulations[&0]["B021"][&Good::Food], 4);
+            let action = Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 3 },
+            };
+            assert!(matches!(
+                trial.apply_with_decisions(action).unwrap(),
+                Transition::Paused(_)
+            ));
+            trial
+                .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take })
+                .unwrap();
+            assert_eq!(trial.public.players[0].supply.food, food);
+            assert_eq!(trial.public.players[0].supply.grain, u32::from(take));
+            assert_eq!(
+                trial.public.card_accumulations[&0]["B021"][&Good::Food],
+                4 - u32::from(take)
+            );
+            let replay = Game::replay_with_setup_and_start_player(
+                trial.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &trial.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, trial.public);
+        }
+
         let action = Action {
             space: Space::GrainUtilization,
             detail: Detail::SowDetailed {

@@ -656,6 +656,7 @@ mod verified_band_b_tests {
                 played_on_space,
                 &game.public.accumulations,
                 &mut game.public.card_stacks,
+                &mut game.public.card_uses_game,
             )
             .expect("B059 dispatch must succeed");
 
