@@ -2948,7 +2948,18 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     // A replaced action must be one that stayed unused: a Grain
     // Utilization use that performed both sow and bake bread offers
     // nothing.
-    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+    let detail = trigger.sow_detail.as_ref();
+    let already_fenced = detail.is_some_and(|detail| {
+        let action = match detail {
+            crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+            action => action,
+        };
+        matches!(
+            action,
+            crate::engine::Detail::AgrarianFences { .. }
+        )
+    });
+    if already_fenced || grain_utilization_performed_both_actions(detail) {
         return Ok(EffectResult::Resolved);
     }
     let can_perform = crate::engine::can_fence(ctx.player);

@@ -1305,7 +1305,12 @@ case "resource_market":if(state.public.players.length===3)select("選ぶ資源",
 case "farmland":add("耕すマス（0〜14）","cell","number",hints.plow_cells&&hints.plow_cells.length?hints.plow_cells[0]:2);skimmerFields("cell",hints.skimmer_plow_pairs);break;
 case "farm_expansion":add("建てる部屋のマス","rooms","text","",hints.room_cells&&hints.room_cells.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");add("建てる厩のマス","stables","text","",hints.stable_cells&&hints.stable_cells.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");break;
 case "fencing":fencePaymentField(state.fence_hints);fenceFields(state.fence_hints);break;
-case "grain_utilization":plantFields();bakeFields();break;
+case "grain_utilization":
+ if(state.b026_fence_only){
+  select("耕地の垣根（B026）","agrarianFences",[["normal","種まき・パン焼き"],["fence_first","柵 → 種まきかパン焼き（任意）"],["fence_last","種まきかパン焼き（任意） → 柵"]],"normal");
+  fencePaymentField(state.b026_fence_hints);fenceFields(state.b026_fence_hints);
+ }
+ plantFields();bakeFields();break;
 case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;
@@ -1444,7 +1449,7 @@ function workDetailWithPayments(space){
   const substitutions=amount?[{material_from:"wood",material_to:"food",amount}]:[];
   return {WithCostSubstitution:{detail,plan:{substitutions}}};
  }
- if(space!=="fencing"&&space!=="farm_redevelopment")return detail;
+ if(space!=="fencing"&&space!=="farm_redevelopment"&&!(space==="grain_utilization"&&$("agrarianFences")&&$("agrarianFences").value!=="normal"))return detail;
  const field=$("fenceTender");
  if(!field||field.value==="auto")return detail;
  if(space==="farm_redevelopment"&&!work.RenovateDetailed.pastures.length){
@@ -1475,7 +1480,14 @@ case "resource_market":return state.public.players.length===3?{"MarketChoice":va
 case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),num("skimmerSecond")]}}:{"Plow":{cell:num("cell")}};
 case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stables")}};
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
-case "grain_utilization":return {"SowDetailed":{plantings:parsePlant(),baking:parseBaking()}};
+case "grain_utilization":
+ const plantings=parsePlant(),baking=parseBaking(),choice=$("agrarianFences")?.value;
+ if(choice&&choice!=="normal"){
+  if(plantings.length&&baking.length)throw Error("柵を建てる場合は、種まきかパン焼きの片方だけを選んでください。");
+  const occupancy=parseOccupancy();
+  return {"AgrarianFences":{pastures:pastures("pastures"),occupancy:occupancy.length?occupancy:null,plantings,baking,fence_first:choice==="fence_first"}};
+ }
+ return {"SowDetailed":{plantings,baking}};
 case "cultivation":return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
 case "major_improvement":return val("buyKind")==="minor"?ordinaryMinorDetail(space):{"BuyWithMode":{improvement:val("buy"),instant_baking:parseBaking(),mode:purchaseMode()}};
 case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("buy")||null,instant_baking:parseBaking(),purchase_mode:purchaseMode(),pastures:[],occupancy:null}};
