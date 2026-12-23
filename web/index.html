@@ -1130,6 +1130,25 @@ if(decision.type==="a019_plow"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
    $("actions").append(b);
   }
+ }else if(decision.type==="d132_exemption"){
+  $("notice").textContent="隠れ農夫：食料1につき、未使用スペース1マスの減点を免除できます。";
+  const selected=new Set(),choices=[];
+  for(const site of decision.sites){
+   const label=document.createElement("label"),box=document.createElement("input");
+   box.type="checkbox";choices.push([site,box]);
+   box.onchange=()=>{
+    if(box.checked)selected.add(site);else selected.delete(site);
+    for(const [,item] of choices)item.disabled=!item.checked&&selected.size>=decision.maximum;
+    accept.disabled=selected.size===0;
+   };
+   label.append(box,` マス${site}`);$("actions").append(label);
+  }
+  const accept=document.createElement("button"),decline=document.createElement("button");
+  accept.type=decline.type="button";accept.textContent="選んだマスに食料を払う";accept.disabled=true;
+  decline.textContent="辞退する";
+  accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[...selected]});
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[]});
+  $("actions").append(accept,decline);
  }else if(decision.type==="final_harvest_bonus"){
   const veggieLover=decision.source_card==="E132";
   $("notice").textContent=veggieLover?"野菜愛好家：小麦と野菜を1組につき2点に交換できます。支払った作物は通常得点に含まれません。":"土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
