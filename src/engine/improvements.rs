@@ -185,7 +185,7 @@ pub(super) struct PurchaseArgs<'a> {
 }
 
 impl Game {
-    pub(super) fn payable_fireplace_options(
+    pub(crate) fn payable_fireplace_options(
         &self,
         player: usize,
     ) -> Result<Vec<crate::pending::ImprovementOption>> {
@@ -464,6 +464,7 @@ pub(super) fn buy_improvement_on_space(
     } else {
         bake_bread(p, instant_bake)?;
     }
+    grant_after_improvement_printed_cost_gain(p, card_defs, &item.cost())?;
     grant_animals_after_major_improvement(p, card_defs)?;
     schedule_after_major_improvement(p, card_defs, round);
     Ok(())
@@ -510,6 +511,56 @@ pub(crate) fn schedule_after_major_improvement(
             }
         }
     }
+}
+
+/// D080 レンガハンマー (Brick Hammer): after the owner resolves an improvement
+/// whose PRINTED cost contains at least `cost_min_amount` of `cost_good`, grant
+/// `amount` of `good` (printed: printed clay >= 2 -> 1 stone).
+///
+/// `printed_cost` is the built improvement's printed cost —
+/// `Improvement::cost()` for a major, `cards::printed_minor_improvement_cost`
+/// for a minor. Discounts, substitutions and the goods actually handed over
+/// never change the judgment, and only the OWNER's cards are scanned. Called
+/// from the `buy_improvement` funnel (every paid major build) and from the
+/// granted/free major builds that bypass it, so a build is counted exactly
+/// once per improvement added to a player.
+pub(crate) fn grant_after_improvement_printed_cost_gain(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    printed_cost: &[(Good, u32)],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainIfPrintedCost {
+                good,
+                amount,
+                cost_good,
+                cost_min_amount,
+            } = *effect
+            else {
+                continue;
+            };
+            let mut printed = 0;
+            for (printed_good, printed_amount) in printed_cost {
+                if *printed_good == cost_good {
+                    printed = printed.max(*printed_amount);
+                }
+            }
+            if printed < cost_min_amount {
+                continue;
+            }
+            let next = player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn grant_animals_after_major_improvement(

@@ -616,6 +616,11 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::grant_after_improvement_printed_cost_gain(
+        ctx.player,
+        &ctx.card_set.definitions,
+        &item.cost(),
+    )?;
     crate::engine::schedule_after_major_improvement(
         ctx.player,
         &ctx.card_set.definitions,
@@ -699,7 +704,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }

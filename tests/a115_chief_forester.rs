@@ -72,6 +72,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
         cost: match kind {
             CardKind::Occupation => vec![],
             CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            // Fillers are only built for the two deck kinds; MultiType (D025)
+            // prints no goods cost.
+            CardKind::MultiType => vec![],
         },
         points: 0,
         effects: vec![],

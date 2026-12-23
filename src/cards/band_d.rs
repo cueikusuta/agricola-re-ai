@@ -1,8 +1,8 @@
 //! D-deck band card definitions.
 use super::{
     AccumulationCountMode, AccumulationMatcher, CardDefinition, CardEffect, CardKind,
-    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
-    ScoreBonusRule,
+    CardRequirement, CountKind, FeedingExchangeOption, HarvestFieldRule, MajorCostOverrideMode,
+    MajorViaMinorScope, PassiveRule, PlayCostAtom, PlayCostExpr, RoundFilter, ScoreBonusRule,
 };
 use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Good, House, Space};
@@ -75,6 +75,26 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D079 Carrot Museum: minor improvement, cost 1 wood + 2 clay,
+        // 2 points. The play window ends at round 8; the scaled gain fires
+        // at the ends of rounds 8, 10 and 12 only (spec
+        // data/bga-card-specs/D079.json).
+        CardDefinition {
+            use_limit: None,
+            id: "D079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
+            points: 2,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(RoundFilter::range(1, 8)),
+                },
+                CardEffect::RoundEndGainFromVegetables {
+                    rounds: RoundFilter::new(vec![8, 10, 12]),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D057 卸売市場 (Wholesale Market): minor improvement, cost 1 wood + 2
         // vegetable, 3 pts, no prereq. Place 1 food on each remaining round
         // space; gain at those round starts. Source: agricola.cloudfree.jp ?p=2864.
@@ -118,6 +138,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D078 葦の池 (Reed Pond): place 1 reed on each of the next 3 round spaces.
+        card(
+            "D077",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                    house: House::Stone,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
+        ),
         // D078 葦の池 (Reed Pond): minor improvement, no cost, prereq 3
         // occupations, 0 pts. Place 1 reed on each of the next 3 round spaces;
         // gain at those round starts. Source: agricola.cloudfree.jp ?p=2843.
@@ -509,6 +544,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: ScoreBonusRule::MajorImprovementsBottomRowThresholds,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D031 貯蔵部屋 (Storeroom): cost 1 wood + 2 stone, 1 printed point;
+        // at scoring gain 0.5 bonus point (rounded up) per grain+vegetable
+        // pair, counting all crops in stock and on fields. The pair count and
+        // ceiling arithmetic come from the B6 scoring foundation
+        // (`player_targeting::storeroom_grain_vegetable_pair_bonus`).
+        // Spec: data/bga-card-specs/D031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // D038 搾乳台 (Milking Stool): cost 1 wood, prerequisites 2 occupations,
@@ -1316,6 +1368,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
+        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
+        // 0 points, no prerequisites. Each time a clay room is built the
+        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
+        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
+        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
+        // batch). The charge site (`engine::construction`) consults
+        // `played_cards`, like D121, so the passive handler is a no-op.
+        card(
+            "D015",
+            CardKind::MinorImprovement,
+            vec![(Good::Wood, 2)],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
+            }],
+        ),
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
@@ -1531,6 +1598,86 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D131 職人技術奨励者 (Craftsmanship Promoter): occupation, no cost, 0 VP.
+        // On play, gain 1 stone. The lower-row Major Improvements
+        // (ClayOven, StoneOven, Joinery, Pottery, Basketry) may be built via
+        // Minor Improvement action (Meeting Place). Spec: data/bga-card-specs/D131.json.
+        // Contract: data/bga-card-tests/D131.json.
+        // Source: 2016 Revised Lookout Official Rules p.169.
+        card(
+            "D131",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::AllowMajorViaMinorScoped {
+                        scope: MajorViaMinorScope::SupplyBoardBottomRow,
+                        cost_override: None,
+                        cost_mode: Some(MajorCostOverrideMode::Override),
+                    },
+                },
+            ],
+        ),
+        // D025 魔女の踊り場 (Witch's Dance Floor, Dulcinaria deck): the 3-role
+        // card — a sowable card-field, an occupation, and a no-effect Fireplace
+        // major improvement. Cost 0, 0 VP. CardKind::MultiType carries the
+        // identity; role counting stays fail-closed (BGG #2555413: at most one
+        // role per single condition check) and the card stays out of the deal
+        // pool until the multi-role foundation lands. The Lookout dev errata
+        // (BGG #2592254) confirms it grants no Fireplace conversion/baking and
+        // the printed text has no on-play plow, so the definition carries no
+        // effects. Playable only via the minor-improvement action (channel gate
+        // in play_cost.rs). Sources: docs/rule-decisions.md 2026-12-14
+        // Lane-C Batch C0, data/bga-card-specs/D025.json.
+        card("D025", CardKind::MultiType, vec![], vec![]),
+        // D080 レンガハンマー (Brick Hammer): minor improvement, 0 points. The
+        // printed play cost is a choice — 1 wood OR 1 food, with no separate
+        // base resource cost (ledger `cost_alternative` 「1 木/1 飯」, BGA wiki
+        // ?p=2841), so `cost` stays empty and `PlayCost` carries the whole
+        // printed cost, the same shape as E030 子供のおもちゃ in
+        // docs/rule-decisions.md. Every play path charges it: the first
+        // affordable option is taken when the owner does not name one
+        // (tests/d080_brick_hammer.rs, `D080-pay-food`). Effect: each time
+        // an improvement the OWNER plays (minor) or builds (major) has at least
+        // 2 clay in its PRINTED cost, the owner gains 1 stone afterwards
+        // (`AfterImprovementGainIfPrintedCost`; printed-cost judgment per
+        // Issue #2583, not what was paid per #2584). Sources:
+        // data/bga-card-specs/D080.json, docs/rule-decisions.md (D080).
+        card(
+            "D080",
+            CardKind::MinorImprovement,
+            vec![],
+            vec![
+                CardEffect::PlayCost {
+                    expr: PlayCostExpr::OneOf {
+                        options: vec![
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Wood,
+                                    amount: 1,
+                                },
+                            },
+                            PlayCostExpr::Item {
+                                item: PlayCostAtom::Good {
+                                    good: Good::Food,
+                                    amount: 1,
+                                },
+                            },
+                        ],
+                    },
+                },
+                CardEffect::AfterImprovementGainIfPrintedCost {
+                    good: Good::Stone,
+                    amount: 1,
+                    cost_good: Good::Clay,
+                    cost_min_amount: 2,
+                },
+            ],
+        ),
     ]
 }
 
@@ -1588,6 +1735,41 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::Passive {
                     rule: PassiveRule::HardworkingManPersonalSpace,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D132 隠れ農夫 (Hide Farmer): 3+ players occupation, no cost, 0 VP.
+        // At scoring the owner may pay 1 food per unused farm space, for any
+        // number of their own unused spaces, and those spaces stop counting
+        // as negative points (ledger card_text, agricola.cloudfree.jp ?p=2789;
+        // spec data/bga-card-specs/D132.json). The exemption is never a
+        // positive score: the committed payment record
+        // (`Player::unused_space_food_exemptions`) reduces the cardless
+        // `unused` category itself so C135 村長's zero-negative-points test
+        // sees the exempted spaces. The owner decision runs at the round-14
+        // EndOfHarvest window (`HarvestFollowUpAction::Custom(
+        // "d132_unused_space_exemption")`) and commits through
+        // `player_targeting::commit_unused_space_food_exemption`; declining
+        // (the headless default) pays nothing. The EndGameBonus marker below
+        // only declares the printed scoring hook — see the
+        // `ScoreBonusRule::UnusedSpaceExemption` arm in cards/scoring.rs.
+        // Contract: data/bga-card-tests/D132.json.
+        // Source: 2016 Revised Lookout Appendix, scoring in detail (unused
+        // farmyard spaces can only be negative; a card defining a space as
+        // used overrides the default).
+        CardDefinition {
+            use_limit: None,
+            id: "D132".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::UnusedSpaceExemption,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
@@ -1761,6 +1943,47 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 CardEffect::SpecialBreed {
                     grain: 0,
                     allow_field_grain: false,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D163 旅する壁職人 (Journeyman Bricklayer): 4-player-only occupation,
+        // no cost, 0 printed points. On play, immediately gain 2 stone. Each
+        // time ANOTHER player renovates to a stone house, or builds a stone
+        // room, the owner gains 1 stone (per room: the Revised edition wording
+        // "builds a stone room" — docs/rule-decisions.md 2026-12-14 D162-D166
+        // batch plan A, the same per-room unit AfterRoomBuildGain applies to
+        // D123 改築準備's identical wording family). The owner's own
+        // renovation/room build and clay renovations/wood rooms never fire.
+        // Kept in the player-count-restricted deck (like D152/D154/D157): a
+        // leading MinimumPlayers(4) run covers every effect, so a raw set that
+        // still contains this card would be unprojectable at 2-3 players
+        // (tests/d002_dwelling_plan.rs pushes verified_band_d_cards into
+        // 3-4 player games). Spec: data/bga-card-specs/D163.json; contract:
+        // data/bga-card-tests/D163.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D163".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2,
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1,
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,

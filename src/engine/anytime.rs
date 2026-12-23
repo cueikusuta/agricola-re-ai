@@ -15,8 +15,10 @@ impl Game {
 
     /// Current V10 action window for `player`.
     ///
-    /// Deterministic and observation-independent: depends only on public phase,
-    /// active player, and pending state.
+    /// An ordinary turn starts before work even when rotation skips players
+    /// who have no people left and returns to the same seat. Only an explicit
+    /// continuation of the just-committed placement opens the after-work window.
+    /// This does not add new placement stops or harvest windows (#2636).
     pub fn current_action_window(&self, player: usize) -> ActionWindow {
         if self.public.finished || player >= self.public.players.len() {
             return ActionWindow::Closed;
@@ -24,10 +26,13 @@ impl Game {
         if self.pending.is_some() {
             return ActionWindow::Closed;
         }
-        if self.public.active_player == player {
-            ActionWindow::OwnTurnBeforeWork
+        if self.public.active_player != player {
+            return ActionWindow::Closed;
+        }
+        if self.public.round_placement_history.retained_work_turn_for == Some(player) {
+            ActionWindow::OwnTurnAfterWork
         } else {
-            ActionWindow::Closed
+            ActionWindow::OwnTurnBeforeWork
         }
     }
 
@@ -103,6 +108,29 @@ impl Game {
                         }
                     }
                     crate::cards::AnytimeActionKind::Exchange { rates, .. } => {
+                        for (rate_idx, rate) in rates.iter().enumerate() {
+                            let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
+                                continue;
+                            };
+                            if rate
+                                .cost
+                                .iter()
+                                .all(|(good, amt)| p.supply.get(*good) >= *amt)
+                            {
+                                let payload = if rates.len() == 1 {
+                                    AnytimePayload::Quantity(1)
+                                } else {
+                                    AnytimePayload::RateMix(vec![(rate_idx_u8, 1)])
+                                };
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload,
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::ExchangeWithPoints { rates, .. } => {
                         for (rate_idx, rate) in rates.iter().enumerate() {
                             let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
                                 continue;
@@ -247,6 +275,63 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
+                        for (from_field, from_cell) in p.farm.iter().enumerate() {
+                            if !matches!(
+                                from_cell.tile,
+                                Tile::Field {
+                                    crop: Some(_),
+                                    remaining
+                                } if remaining >= *min_source_crops
+                            ) {
+                                continue;
+                            }
+                            for (to_field, to_cell) in p.farm.iter().enumerate() {
+                                if to_field == from_field {
+                                    continue;
+                                }
+                                if !matches!(
+                                    to_cell.tile,
+                                    Tile::Field {
+                                        crop: None,
+                                        remaining: 0
+                                    }
+                                ) {
+                                    continue;
+                                }
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::MoveCrop {
+                                        from_field,
+                                        to_field,
+                                    },
+                                });
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                        grain_cost,
+                        vegetable_gain,
+                    } => {
+                        if *grain_cost == 3 && *vegetable_gain == 1 {
+                            for (field, cell) in p.farm.iter().enumerate() {
+                                if matches!(
+                                    cell.tile,
+                                    Tile::Field {
+                                        crop: Some(Crop::Grain),
+                                        remaining
+                                    } if remaining == *grain_cost
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldGrainToVegetable { field },
+                                    });
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -356,7 +441,31 @@ impl Game {
         self.apply_free_with_transition(player, free).map(|_| ())
     }
 
+    /// The source of a restriction on discarding goods from personal supply.
+    ///
+    /// Use this only for voluntary discard, never for costs, exchanges or a
+    /// mandatory loss. Card-granted voluntary discard can share this guard
+    /// once that pathway is specified.
+    fn voluntary_discard_restriction(
+        player: &crate::model::Player,
+        good: Good,
+    ) -> Option<&'static str> {
+        const RESTRICTIONS: &[(&str, &[Good])] = &[("E124", &[Good::Wood, Good::Stone])];
+        RESTRICTIONS
+            .iter()
+            .find(|(card, goods)| {
+                goods.contains(&good) && player.played_cards.iter().any(|id| id.as_str() == *card)
+            })
+            .map(|&(card, _)| card)
+    }
+
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        // B029 料理教室: computed before the `p` borrow so the arm below can
+        // scope the pot-improvement record to the owner's own work turn.
+        let own_work_turn_window = matches!(
+            self.current_action_window(id),
+            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+        );
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -387,10 +496,25 @@ impl Game {
                     Good::Food,
                     quantity.checked_mul(food_per_good).ok_or("food overflow")?,
                 );
+                // B029 料理教室: converting vegetables at a rate above 1 is a
+                // cooking conversion THROUGH the fireplace/hearth (raw
+                // vegetables convert 1:1 without one), so it is the
+                // pot-improvement half of the printed same-turn pair (the
+                // printed 「…家畜を食料にする、パンを焼くなど」 lists cooking
+                // conversions; C053 調理上手's recorded reading treats goods
+                // conversions on cooking improvements the same way). Grain
+                // always converts 1:1, so it can never count. Same own-turn
+                // scoping as the animal cook above.
+                if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
                     return Err("discard zero".into());
+                }
+                if let Some(card) = Self::voluntary_discard_restriction(p, *good) {
+                    return Err(format!("{card} forbids voluntarily discarding this good"));
                 }
                 p.supply.pay(*good, *quantity)?;
             }
@@ -420,6 +544,14 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // B029 料理教室: cooking an animal with a cooking improvement
+                // is the pot-improvement half of the printed same-turn pair.
+                // Scoped to the owner's own work-turn window so an
+                // out-of-turn cook (validation permits actor != active_player)
+                // can never complete the pair outside 「同じ手番中に」.
+                if own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,
@@ -604,6 +736,99 @@ impl Game {
                     p.supply.gain(good, amt);
                 }
             }
+            crate::cards::AnytimeActionKind::ExchangeWithPoints {
+                rates,
+                allow_batch_quantity,
+            } => {
+                if rates.is_empty() {
+                    return Err("anytime exchange with points has no configured rates".into());
+                }
+                let selections: Vec<(usize, u32)> = match payload {
+                    AnytimePayload::Simple => vec![(0, 1)],
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("anytime exchange quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch quantity not allowed for this anytime exchange".into()
+                            );
+                        }
+                        vec![(0, *q)]
+                    }
+                    AnytimePayload::RateMix(entries) => {
+                        if entries.is_empty() {
+                            return Err("anytime exchange rate_mix must not be empty".into());
+                        }
+                        let mut seen = BTreeSet::new();
+                        let mut total_count: u32 = 0;
+                        let mut parsed = Vec::with_capacity(entries.len());
+                        for &(rate_idx, count) in entries {
+                            if count == 0 {
+                                return Err("anytime exchange rate count must be positive".into());
+                            }
+                            if !seen.insert(rate_idx) {
+                                return Err("duplicate rate index in anytime rate_mix".into());
+                            }
+                            let idx = usize::from(rate_idx);
+                            if idx >= rates.len() {
+                                return Err("rate index out of range for anytime exchange".into());
+                            }
+                            total_count = total_count
+                                .checked_add(count)
+                                .ok_or("anytime exchange count overflow")?;
+                            parsed.push((idx, count));
+                        }
+                        if total_count > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch rate_mix not allowed for this anytime exchange".into()
+                            );
+                        }
+                        parsed
+                    }
+                    _ => return Err("unsupported payload for anytime exchange".into()),
+                };
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_points: u32 = 0;
+                for (rate_idx, count) in selections {
+                    let rate = &rates[rate_idx];
+                    for &(good, amt) in &rate.cost {
+                        let scaled = amt.checked_mul(count).ok_or("cost overflow")?;
+                        let entry = total_cost.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                    }
+                    for &(good, amt) in &rate.gain {
+                        let scaled = amt.checked_mul(count).ok_or("gain overflow")?;
+                        let entry = total_gain.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("gain overflow")?;
+                    }
+                    let scaled_points = rate
+                        .points
+                        .checked_mul(count)
+                        .ok_or("bonus points overflow")?;
+                    total_points = total_points
+                        .checked_add(scaled_points)
+                        .ok_or("bonus points overflow")?;
+                }
+                let p = &mut self.public.players[id];
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime exchange"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                for (good, amt) in total_gain {
+                    p.supply.gain(good, amt);
+                }
+                let points = i32::try_from(total_points).map_err(|_| "bonus points overflow")?;
+                p.bonus_points = p
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("bonus points overflow")?;
+            }
             crate::cards::AnytimeActionKind::DepositToCard {
                 good,
                 allow_batch_quantity,
@@ -682,6 +907,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_after_improvement_printed_cost_gain(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    &imp.cost(),
+                )?;
                 schedule_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
@@ -831,6 +1061,47 @@ impl Game {
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
                 take_clay_from_cells(p, &[*plow_cell]);
+            }
+            crate::cards::AnytimeActionKind::MoveCropBetweenFields { min_source_crops } => {
+                let AnytimePayload::MoveCrop {
+                    from_field,
+                    to_field,
+                } = payload
+                else {
+                    return Err("expected move crop payload".into());
+                };
+                if *from_field >= FARM_CELLS || *to_field >= FARM_CELLS {
+                    return Err("field index out of range for crop move".into());
+                }
+                let p = &mut self.public.players[id];
+                crate::field_crop_ops::move_crop(
+                    &mut p.farm,
+                    *from_field,
+                    *to_field,
+                    *min_source_crops,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::ReplaceFieldGrainWithVegetable {
+                grain_cost,
+                vegetable_gain,
+            } => {
+                let AnytimePayload::FieldGrainToVegetable { field } = payload else {
+                    return Err("expected field grain to vegetable payload".into());
+                };
+                if *grain_cost != 3 || *vegetable_gain != 1 {
+                    return Err("unsupported grain-to-vegetable replacement parameters".into());
+                }
+                if *field >= FARM_CELLS {
+                    return Err("field index out of range for grain replacement".into());
+                }
+                let is_own_turn = self.public.active_player == id;
+                let p = &mut self.public.players[id];
+                crate::field_crop_batch2_ops::apply_c069_land_consolidation(
+                    &mut p.farm,
+                    *field,
+                    is_own_turn,
+                    crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                 if !matches!(payload, AnytimePayload::Simple) {

@@ -92,6 +92,8 @@ pub mod on_play_immediate_ops;
 pub mod on_play_real_actions;
 #[cfg(test)]
 mod other_player_interrupt_a128_scenario_tests;
+#[cfg(test)]
+mod other_player_interrupt_a150_scenario_tests;
 pub mod other_player_interrupt_ops;
 pub mod other_player_interrupt_t3_ops;
 pub mod other_player_reactions;
@@ -117,6 +119,8 @@ pub mod repeat_plow_policy_ops;
 pub mod return_home_and_round_end_ops;
 pub mod returning_home;
 pub mod room_and_renovation_triggers;
+#[cfg(test)]
+mod room_construction_reactions_tests;
 pub mod room_renovation_events;
 pub mod round_boundary;
 pub mod round_boundary_action_channel;
