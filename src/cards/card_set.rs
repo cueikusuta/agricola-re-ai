@@ -325,6 +325,10 @@ impl CardSet {
                         // B025: the bake grant carries no good amount; the
                         // sanity bound reports the neutral unit.
                         CardEffect::AfterOccupationBakeBread => 1,
+                        CardEffect::ConvertAnimalToFoodBoar
+                        | CardEffect::ConvertAnimalToFoodCattle
+                        | CardEffect::CheckCardBecomesRoom
+                        | CardEffect::HarvestFeedingExchange => 1,
                         CardEffect::OnPlayBuildMajorImprovement { .. }
                         | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase

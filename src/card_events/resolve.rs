@@ -406,6 +406,10 @@ pub(super) fn resolve_effect(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. }
         | CardEffect::Passive { .. }
         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
+        | CardEffect::ConvertAnimalToFoodBoar
+        | CardEffect::ConvertAnimalToFoodCattle
+        | CardEffect::CheckCardBecomesRoom
+        | CardEffect::HarvestFeedingExchange
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
         | CardEffect::AfterClayConstructionGain { .. }
