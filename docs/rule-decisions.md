@@ -2950,3 +2950,10 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **曖昧な点**: C059 を名指しした公式裁定は見つかっていない。上の決定は一般の採点規定の適用である。非公式の OSS 実装は割れており、`titanxxh/open-agricola`（`C059_SchnappsDistillery.ts`、`e0e69a3`）は供給と畑の合計、`dennishorte/battlestar`（`SchnappsDistillery.js`、`ca86146`）は供給だけを数える。BGA の実機ログでの確認は未取得。
 - **影響**: C059 を出したプレイヤーで、供給の野菜が6個未満、かつ畑・カード畑・B133 の野菜を足した合計が5個以上になる場合に、終了時得点が1〜2点増えることがある。点が減る場合は無い。給餌フェイズの交換は供給の野菜だけを払い、変更しない。
 - **残る制約**: Web の給餌画面には C059 の交換を選ぶ項目が無い（エンジンと給餌の入力 `c059_cook` は対応済み）。このため仕様・台帳の `implementation_status` は `in_progress` のままにする。
+
+## 2026-12-23 C010 二段ベッド（Bunk Beds）— 「ちょうど4部屋」裁定（Issue #2014、住居語彙 U-1）
+
+- **印刷本文（台帳転記）**: 「部屋が4つあれば、あなたの家は5人まで住むことができる。」コスト木1、前提は大きい進歩2、得点0。台帳（`data/bga-card-base-ledger.csv` C010行）と BGA カード情報 wiki（`https://agricola.cloudfree.jp/?p=3079`、2026-12-23 確認）で同一文を確認した。英訳集 Agricola Revised Edition Unofficial Compendium v4.1 は「Once you have 4 rooms, your house can hold 5 people.」と転記する（いずれも二次資料。公式印刷カード画像の直接確認は主張しない）。
+- **裁定（U-1）**: 効果は「部屋ちょうど4で定員5」。本文は定員+1ではなく結果の定員値5を述べており、部屋5では家自体が既に5人を収めるため6人目を与えない。仕様述語 `room_count {n: 4}` はプロジェクト内の exact-count 表記（A013「木の家ちょうど2部屋」・C123「ちょうど2部屋」と同形）であり、「4以上」は `{min}` 表記（D087）で別に書く。家族数上限5（通常ルール）のため増員合法性への実戦差は生じないが、定員値自体は本文どおり5とする。
+- **実装状況**: 本番経路は PR #2879 でこの裁定どおり実装済み（`Player::housing_capacity` の派生判定と `PassiveRule::BunkBeds`。部屋3→3・部屋4→5・部屋5→5 は `src/cards/per_card/c010.rs` が固定）。本追随変更では、基盤プリセット `ConditionalHousingRule::c010_bunk_beds()` の `MinRooms(4)`（部屋5で定員6になる矛盾形）を `ExactRooms(4)` へ寄せ、部屋5の契約ケース `C010-five-rooms` を仕様・テスト契約に追加した。
+- **状態**: 仕様 `data/bga-card-specs/C010.json` は `bga_checked` / `tested` を維持（未解決項目なし）。台帳側の `review=inventory_only` は全カード共通の棚卸し表記（生成器の仕様）であり、本裁定では変更しない。

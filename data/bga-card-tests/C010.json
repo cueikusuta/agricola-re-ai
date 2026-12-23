@@ -29,6 +29,20 @@
       "expected": {
         "housing_capacity": 3
       }
+    },
+    {
+      "id": "C010-five-rooms",
+      "scope": "effect_only",
+      "setup": {
+        "rooms": 5,
+        "major_improvements": 2
+      },
+      "action": {
+        "play": "C010"
+      },
+      "expected": {
+        "housing_capacity": 5
+      }
     }
   ]
 }
