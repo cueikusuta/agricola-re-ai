@@ -2,7 +2,9 @@
 //! - `A039` 礼拝所 (Chapel)
 //! - `A089` 厩設計士 (Stable Planner)
 //! - `A100` 後見人 (Curator)
-//! - `A127` 間借り人 (Lodger)
+//! - `A127` 間借り人 (Lodger; canonical definition now lives in
+//!   `src/cards/per_card/a127.rs`, the legacy `on_play` arm and helper
+//!   functions remain for serde/replay compatibility)
 //! - `B085` 作手 (Farm Hand)
 //! - `B093` 腹心の友 (Confidant)
 //! - `B096` 養樹園の指物師 (Tree Farm Joiner)
@@ -280,7 +282,7 @@ pub fn e090_breeding_plow(
 
 /// Experimental definitions for explicit card sets, not the verified pool.
 pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
-    use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement};
+    use crate::cards::{CardDefinition, CardEffect, CardKind};
     vec![
         CardDefinition {
             use_limit: None,
@@ -320,22 +322,6 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             effects: vec![CardEffect::HardCluster2Card {
                 kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A100Curator,
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "A127".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::HardCluster2Card {
-                    kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A127Lodger,
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         CardDefinition {
