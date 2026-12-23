@@ -18,8 +18,13 @@
 //! No opponent hand, future round card or internal seed is read: every
 //! simulation samples hidden information from [`Observation`] only, through the
 //! same `sample_game` helper the baseline uses.
-use crate::evaluation::{action_value_with_details, evaluate_player, WeightedEvaluationPolicy};
-use crate::mcts::{rollout, sample_game, MctsOutcome, SearchLimit, SearchMode};
+use crate::evaluation::{
+    action_value_with_baseline, evaluate_player, evaluate_player_with, EvaluationVariant,
+    WeightedEvaluationPolicy,
+};
+use crate::mcts::{
+    rollout, sample_game_with_template, MctsOutcome, SearchCardTemplate, SearchLimit, SearchMode,
+};
 use crate::model::{Game, Observation, Space};
 use crate::policy::{weight, DetailPolicy, SimpleDetails, SpacePolicy};
 use crate::score::standings_with_cards;
@@ -183,21 +188,36 @@ fn fallback(obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<
     .select_with_details(obs, legal, rng, &details)
 }
 
-/// The same value the M2 evaluation policy maximises: projected state change
-/// plus the M1 tactical prior. Using it as the PUCT prior keeps the search
-/// anchored to the baseline policy at one step while still allowing lookahead.
-fn tactical_value(obs: &Observation, space: Space) -> Option<f64> {
-    let delta = action_value_with_details(obs, space, &SimpleDetails)?;
-    Some(2.0 * delta + 0.5 * f64::from(weight(obs, space)))
+/// Compute tactical values for every move in `moves`, evaluating the state-only
+/// baseline terms once per observation instead of once per move.
+fn action_tactical_values(obs: &Observation, moves: &[Space]) -> Vec<Option<f64>> {
+    let Some(current) = obs.public.players.get(obs.player_id) else {
+        return vec![None; moves.len()];
+    };
+    let variant = EvaluationVariant::Baseline;
+    let before = evaluate_player_with(current, obs.public.round, variant).total();
+    let card_bonus_before =
+        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, current);
+    moves
+        .iter()
+        .map(|&space| {
+            let delta = action_value_with_baseline(
+                obs,
+                space,
+                &SimpleDetails,
+                before,
+                card_bonus_before,
+                variant,
+            )?;
+            Some(2.0 * delta + 0.5 * f64::from(weight(obs, space)))
+        })
+        .collect()
 }
 
 /// Prior probability for each move, derived from the current actor's own
 /// observation only. Missing scores are handled by `softmax_prior`.
 fn action_priors(obs: &Observation, moves: &[Space], temperature: f64) -> Vec<f64> {
-    let values: Vec<Option<f64>> = moves
-        .iter()
-        .map(|space| tactical_value(obs, *space))
-        .collect();
+    let values = action_tactical_values(obs, moves);
     softmax_prior(&values, temperature)
 }
 
@@ -336,26 +356,34 @@ impl PuctPolicy {
         let details = SimpleDetails;
 
         // Root priors use the real observation, so they are computed once.
-        let root_priors = action_priors(obs, legal, self.config.prior_temperature);
+        let root_values = action_tactical_values(obs, legal);
+        let root_priors = softmax_prior(&root_values, self.config.prior_temperature);
         let mut root_moves: Vec<Space> = legal.to_vec();
-        if self.config.root_candidate_limit > 0
+        let root_expand_priors = if self.config.root_candidate_limit > 0
             && self.config.root_candidate_limit < root_moves.len()
         {
             let mut ranked = root_moves
                 .iter()
                 .copied()
                 .zip(root_priors.iter().copied())
+                .zip(root_values.iter().copied())
                 .collect::<Vec<_>>();
-            ranked.sort_by(|(space_a, prior_a), (space_b, prior_b)| {
+            ranked.sort_by(|((space_a, prior_a), _), ((space_b, prior_b), _)| {
                 prior_b
                     .total_cmp(prior_a)
                     .then_with(|| space_a.cmp(space_b))
             });
             ranked.truncate(self.config.root_candidate_limit);
-            root_moves = ranked.into_iter().map(|(space, _)| space).collect();
-        }
+            root_moves = ranked.iter().map(|((space, _), _)| *space).collect();
+            let filtered_values: Vec<Option<f64>> =
+                ranked.iter().map(|(_, value)| *value).collect();
+            softmax_prior(&filtered_values, self.config.prior_temperature)
+        } else {
+            root_priors
+        };
 
         let mut nodes = vec![Node::new(players, 1.0)];
+        let card_template = SearchCardTemplate::from_observation(obs);
         let mut simulations_completed = 0usize;
         let mut timed_out = false;
 
@@ -366,7 +394,7 @@ impl PuctPolicy {
                     break;
                 }
             }
-            let Some(mut game) = sample_game(obs, rng) else {
+            let Some(mut game) = sample_game_with_template(obs, rng, &card_template) else {
                 continue;
             };
             let mut path = vec![0usize];
@@ -393,16 +421,23 @@ impl PuctPolicy {
                     valid = false;
                     break;
                 }
+                let mut cached_observation: Option<Observation> = None;
                 if nodes[node_id].children.is_empty() {
-                    let observation = match game.observation(actor) {
-                        Ok(observation) => observation,
-                        Err(_) => {
-                            valid = false;
-                            break;
-                        }
-                    };
-                    let priors = action_priors(&observation, &moves, self.config.prior_temperature);
-                    expand(&mut nodes, node_id, &moves, &priors, players);
+                    if node_id == 0 && actor == obs.player_id {
+                        expand(&mut nodes, node_id, &moves, &root_expand_priors, players);
+                    } else {
+                        let observation = match game.observation(actor) {
+                            Ok(observation) => observation,
+                            Err(_) => {
+                                valid = false;
+                                break;
+                            }
+                        };
+                        let priors =
+                            action_priors(&observation, &moves, self.config.prior_temperature);
+                        expand(&mut nodes, node_id, &moves, &priors, players);
+                        cached_observation = Some(observation);
+                    }
                 }
                 let Some(choice) =
                     select_puct_child(&nodes, node_id, &moves, actor, self.config.c_puct)
@@ -410,12 +445,15 @@ impl PuctPolicy {
                     valid = false;
                     break;
                 };
-                let observation = match game.observation(actor) {
-                    Ok(observation) => observation,
-                    Err(_) => {
-                        valid = false;
-                        break;
-                    }
+                let observation = match cached_observation {
+                    Some(observation) => observation,
+                    None => match game.observation(actor) {
+                        Ok(observation) => observation,
+                        Err(_) => {
+                            valid = false;
+                            break;
+                        }
+                    },
                 };
                 let Some(action) = details.produce(&observation, choice) else {
                     valid = false;
