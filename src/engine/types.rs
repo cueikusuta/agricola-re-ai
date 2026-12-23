@@ -171,6 +171,14 @@ pub enum Detail {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
     },
+    /// B026 replaces one printed Grain Utilization action with paid fencing.
+    AgrarianFences {
+        pastures: Vec<Vec<usize>>,
+        occupancy: Option<Vec<PastureOccupancy>>,
+        plantings: Vec<Plant>,
+        baking: Vec<BakeAllocation>,
+        fence_first: bool,
+    },
     Cultivate {
         plow: Option<usize>,
         plantings: Vec<Plant>,
@@ -393,6 +401,12 @@ pub enum FreeAction {
         effect_index: u8,
         #[serde(default)]
         payload: AnytimePayload,
+    },
+    /// A card-granted extra "sow" action (D112 Young Farmer, PR #809).
+    /// Planted through `engine::sow` without placing a worker; one granted
+    /// `sow` is consumed from the actor's `granted_actions` store.
+    Sow {
+        plantings: Vec<Plant>,
     },
 }
 

@@ -51,7 +51,10 @@ fn game_with_chapter_card_modifier(
     definitions.extend(chapter_cards());
     modify(&mut definitions);
     let card_set = CardSet { definitions };
-    let is_occupation = card_set.definition(card_id).expect("fixture card must exist").kind
+    let is_occupation = card_set
+        .definition(card_id)
+        .expect("fixture card must exist")
+        .kind
         == CardKind::Occupation;
     let occupations = card_set
         .definitions
@@ -73,7 +76,11 @@ fn game_with_chapter_card_modifier(
     ];
     hands[0].push(card_id.to_owned());
     hands[0].extend(minors[..minors_for_owner].iter().cloned());
-    hands[1].extend(minors[minors_for_owner..minors_for_owner + 7].iter().cloned());
+    hands[1].extend(
+        minors[minors_for_owner..minors_for_owner + 7]
+            .iter()
+            .cloned(),
+    );
     let config = Config {
         players: 2,
         seed,
@@ -163,7 +170,11 @@ fn fixture_a089_owner_selects_stables_and_replay_recreates_selection() {
     use agricola_re_ai::pending::{PendingResolution, Transition};
 
     let (mut game, hands) = game_with_chapter_card_modifier("A089", 0, |definitions| {
-        definitions.extend(cluster_two_cards().into_iter().filter(|card| card.id == "A089"));
+        definitions.extend(
+            cluster_two_cards()
+                .into_iter()
+                .filter(|card| card.id == "A089"),
+        );
     });
     let before = game.state_hash();
     let selection = |rounds| Action {

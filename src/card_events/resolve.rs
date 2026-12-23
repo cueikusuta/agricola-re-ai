@@ -72,6 +72,9 @@ pub(super) fn resolve_effect(
     // Dispatch exhaustively by effect category (no wildcard arm so new
     // `CardEffect` variants are caught at compile time).
     match effect {
+        // E148: the engine's dedicated post-work scans own both halves
+        // (on-play reservation pause and other-player trigger pause).
+        CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
         #[cfg(test)]
         CardEffect::PendingProbe { options } => Ok(handle_pending_probe(
             ctx,
@@ -195,6 +198,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
+        | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+        | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
@@ -215,6 +220,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        // C081: resolved by the engine's dedicated after-worker scan, not by
+        // `resolve_after_worker` (which only no-ops it below).
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }
         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
@@ -331,7 +339,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
+        | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
         | CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. }
         | CardEffect::Prerequisite { .. }
@@ -360,10 +370,13 @@ pub(super) fn resolve_effect(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
         | CardEffect::WorkPhaseStartOptionalExchange { .. }
         | CardEffect::WorkPhaseStartGain { .. }
@@ -401,6 +414,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+        | CardEffect::AfterImprovementGainPrintedCost
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -414,6 +428,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -447,6 +462,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterReedBankExchangeReedForVegetable
         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint
+        | CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. }
         | CardEffect::WorkPhaseEndOfferSow { .. } => resolve_misc_effects(
             ctx,
             player,
@@ -1255,6 +1271,25 @@ fn resolve_after_worker(
             *wood_cost,
             trigger_data,
         )?,
+        // C090/C091/D090 (PR #809): optional extra plow on repeated use.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            amount,
+            cost,
+            first_person_only,
+        } => handle_after_worker_space_optional_plow(
+            ctx,
+            card_id,
+            spaces,
+            *amount,
+            *cost,
+            *first_person_only,
+            trigger_data,
+        )?,
+        // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
@@ -1275,7 +1310,7 @@ fn resolve_after_worker(
         )?,
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
-            handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
         }
         // A072 石灰肥料: one extra of each planted field's own crop per
         // Quarry accumulation-space use.
@@ -1385,7 +1420,11 @@ fn resolve_after_worker(
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
         // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
+        // C081 資源拠点: resolved by the engine's dedicated after-worker scan
+        // (`dispatch_after_any_take_card_stacks`); the generic after-worker
+        // resolver only no-ops it.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -2080,10 +2119,16 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
+        // Never fires via the generic phase scan; dispatch_play's
+        // occupation-play scan owns the B025 bake grant (PendingKind::BakeBread).
+        CardEffect::AfterOccupationBakeBread => EffectResult::Resolved,
         // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
         // created by the engine's play executor, so the dispatcher resolves it
-        // as a no-op (never a double creation).
-        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
+        // as a no-op (never a double creation). C081 資源拠点's multiset
+        // sibling behaves identically.
+        CardEffect::CardStackLoad { .. } | CardEffect::CardStackLoadMultiset { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::Prerequisite { rule } => {
@@ -2233,6 +2278,8 @@ fn resolve_build_and_card_hooks(
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
@@ -2433,6 +2480,10 @@ fn resolve_misc_effects(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
             EffectResult::Resolved
         }
+        // B081 手引き車: applied by the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` (needs
+        // `space_extra_goods`); the generic handler is intentionally a no-op.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => EffectResult::Resolved,
         CardEffect::Passive {
             rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
         } => {
@@ -2465,6 +2516,9 @@ fn resolve_misc_effects(
         } => handle_after_animal_acquisition_bonus_points(
             ctx, card_id, *animal, *threshold, *points, *food,
         )?,
+        CardEffect::AfterImprovementGainPrintedCost => {
+            handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -2512,6 +2566,10 @@ fn resolve_misc_effects(
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        // A029 ビールベンチ: the optional payment is scheduled and resolved by
+        // the returning-home RoundEnd machinery, never by the generic
+        // dispatcher.
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,

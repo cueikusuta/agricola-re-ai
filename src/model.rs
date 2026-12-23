@@ -3,6 +3,7 @@ use crate::card_stack::{CardStackMode, CardStackRegistry};
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
+pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -386,6 +387,34 @@ fn animal_bonus_points_is_zero(points: &i32) -> bool {
     *points == 0
 }
 
+/// B029 料理教室 (Cookery Lesson): what the owner did during their CURRENT
+/// work turn. Using both a 授業 (Lessons) action space and a cooking
+/// (pot-symbol) improvement — converting animals to food or baking bread
+/// (printed definition 「家畜を食料にする、パンを焼くなど」) — in the same
+/// turn grants 1 bonus point, so the engine records both halves and awards
+/// once when the pair completes. `awarded` keeps the grant to one point per
+/// turn even when several conversions happen after the Lessons use. Flags are
+/// cleared at every turn boundary (`next_worker_or_round`, `start_round`) and
+/// when the work phase ends (`prepare_pre_harvest`), so harvest feeding /
+/// round-end cooking can never combine with a stale Lessons flag.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CookeryLessonTurnActivity {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub used_lessons: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub used_pot_improvement: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub awarded: bool,
+}
+
+/// serde skip helper for `Player::cookery_lesson_turn`: an all-false activity
+/// (every game that is not mid-B029 turn) serializes as absent, so pre-B029
+/// saves and the LOG_VERSION=5 state hash stay byte-identical (the
+/// `animal_acquisition_bonus_points` pattern).
+fn cookery_lesson_turn_is_default(activity: &CookeryLessonTurnActivity) -> bool {
+    *activity == CookeryLessonTurnActivity::default()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Player {
     pub id: usize,
@@ -411,6 +440,16 @@ pub struct Player {
     /// and hashes unchanged for games that do not use such effects.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub work_phase_used_spaces: BTreeSet<Space>,
+    /// B029 料理教室 (Cookery Lesson): the owner's same-turn Lessons /
+    /// cooking-improvement pair (see [`CookeryLessonTurnActivity`]). Tracked
+    /// only while B029 is in the played area and cleared at every turn
+    /// boundary; an all-false value serializes as absent so games without
+    /// B029 activity keep their exact state hash. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension
+    /// slot models per-turn action-pair tracking with the once-per-turn
+    /// award guard.
+    #[serde(default, skip_serializing_if = "cookery_lesson_turn_is_default")]
+    pub cookery_lesson_turn: CookeryLessonTurnActivity,
     #[serde(default)]
     pub card_points: i32,
     /// Bonus points awarded during play (e.g. B132's harvest bonus or E098's
@@ -787,12 +826,42 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// E148 怠け者 (Lazybones): action spaces currently holding one of the
+    /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
+    /// stables are isolated from the owner's unbuilt stable supply
+    /// (`stables_committed() + k <= 4`, see [`Player::stables_committed`]) and
+    /// cannot be built onto the farm until another player uses the
+    /// corresponding action space. Kept outside `PlayerHashMaterialV5` with
+    /// `skip_serializing_if` so pre-E148 saves and v5 `state_hash` fixtures
+    /// stay byte-identical when unused.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub e148_reserved_spaces: BTreeSet<Space>,
     /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
     /// or renovating to clay/stone (once per action), may replace 2 clay or 2 stone
     /// with 1 wood. Excluded from `PlayerHashMaterialV5` and skipped when false so
     /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay byte-identical.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub frame_builder_substitution: bool,
+    /// Granted extra actions (e.g. D112 Young Farmer's "sow", ported from
+    /// PR #809) the owner may execute without placing a worker. A card
+    /// grants an action when its trigger resolves; one entry is consumed
+    /// per granted action at execution. Serialization follows the
+    /// `round_space_deliveries` pattern: skipped when empty so existing
+    /// saves keep byte-identical JSON, and the field is deliberately NOT
+    /// part of `PlayerHashMaterialV5` so LOG_VERSION=5 `state_hash`
+    /// values stay stable for games that never grant an action. The
+    /// granted action's *effect* (supply/farm changes at execution) is
+    /// captured by `state_hash`, keeping save/load/replay reproducible.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub granted_actions: Vec<GrantedAction>,
+}
+
+/// One card-granted extra action waiting in a player's store (PR #809:
+/// D112's granted "sow"). `kind` is the free-action kind name ("sow").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrantedAction {
+    pub kind: String,
+    pub source_card: String,
 }
 /// What a card places on a future round space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1057,6 +1126,11 @@ pub struct PublicState {
         skip_serializing_if = "crate::worker_placement_ops::SpaceOccupancyLedger::is_empty"
     )]
     pub space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger,
+    /// Idempotency guard for other-player action-space reactions (Issue #2586).
+    /// Tracks which action UIDs have already triggered reactions to prevent
+    /// double-firing on resume paths. Cleared at each round boundary.
+    #[serde(default, skip_serializing_if = "ReactionExecutionGuard::is_empty")]
+    pub reaction_execution_guard: ReactionExecutionGuard,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -1293,6 +1367,11 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // This is the structural board used by validation, not the active
+        // player's placement menu (Game::available_spaces).
+        if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
+            available.insert(Space::ForestClayGap);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
@@ -1602,6 +1681,7 @@ impl Game {
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
+            reaction_execution_guard: ReactionExecutionGuard::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2330,6 +2410,27 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D132 offer differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.unused_space_food_exemptions != actual.unused_space_food_exemptions
+            })
+        {
+            return Err("saved D132 exemption differs from logged action replay".into());
+        }
         // Virtual card fields are not in the state hash. Restore only the
         // per-seat fields, including their rules and crops, that normal play
         // reproduced from the recorded actions.
@@ -2352,7 +2453,10 @@ impl Game {
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
         // or return. All-empty positions may be omitted from the saved JSON.
-        if result.card_set.requires_worker_positions() {
+        let a162_played = [&result.public, &replayed.public]
+            .into_iter()
+            .any(crate::card_action_space_ops::a162_is_in_play);
+        if result.card_set.requires_worker_positions() || a162_played {
             let saved = &result.public.used_by_player;
             let rebuilt = &replayed.public.used_by_player;
             let positions_match = saved == rebuilt
@@ -2362,6 +2466,14 @@ impl Game {
             {
                 return Err("saved worker placements differ from logged action replay".into());
             }
+        }
+        if a162_played
+            && !crate::card_action_space_ops::a162_replay_state_matches(
+                &result.public,
+                &replayed.public,
+            )
+        {
+            return Err("saved Forest Tallyman state differs from logged action replay".into());
         }
         use crate::cards::CardEffect;
         let effects = || {
@@ -2438,6 +2550,25 @@ impl Game {
                 .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // Animal acquisition scores live outside bonus_points and the legacy
+        // v5 hash. Compare the score and the once-only ledger, as either can
+        // diverge independently of the ordinary scored farm and hand.
+        if effects()
+            .any(|effect| matches!(effect, CardEffect::AfterAnimalAcquisitionBonusPoints { .. }))
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| {
+                    saved.animal_acquisition_bonus_points
+                        != replayed.animal_acquisition_bonus_points
+                        || saved.animal_acquisition_bonus_fired
+                            != replayed.animal_acquisition_bonus_fired
+                })
+        {
+            return Err("saved animal acquisition bonus differs from logged action replay".into());
         }
         // The legacy v5 state hash omits per-game use counters. A paid
         // fifth-person reward must remain spent on restore, and vice versa.
@@ -2647,6 +2778,9 @@ impl Game {
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
             p.work_phase_used_spaces.clear();
+            // B029 料理教室: the round's first work turn begins here, so no
+            // Lessons/cooking pair from the previous round can leak in.
+            p.cookery_lesson_turn = CookeryLessonTurnActivity::default();
             p.supply.work_phase_building_gains = WorkPhaseBuildingGains::default();
         }
         // Reset per-round space occupancy tracker for A025/A026 (counts and
@@ -2656,6 +2790,8 @@ impl Game {
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
         self.public.space_occupancy_ledger.clear();
+        // Clear the other-player reaction execution guard for the new round.
+        self.public.reaction_execution_guard.clear_round();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -2832,6 +2968,7 @@ impl Game {
                 self.public.round,
                 &self.public.used,
                 &mut self.public.accumulations,
+                &mut self.public.space_extra_goods,
                 &mut self.event_budget,
                 &mut self.public.card_uses,
                 &mut self.public.card_uses_game,
@@ -2861,7 +2998,21 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        self.queue_due_round_space()
+        if let Transition::Paused(pending) = self.queue_due_round_space()? {
+            return Ok(Transition::Paused(pending));
+        }
+        // C125 夜間労働者 (Nightworker): at the start of each work phase the
+        // owner may place one person on a building-material accumulation
+        // space before the phase's regular placements. The offer is created
+        // at the tail of the work-phase opening so it is surfaced by the
+        // action tails as the round's first pause (both tails convert a
+        // stored pending into `Transition::Paused`, and the one-shot path
+        // resolves the offer's deterministic decline default).
+        self.offer_before_work_phase_placement()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
+        Ok(Transition::Completed)
     }
 
     /// A granted minor is a hand play, not a worker placement. If the owner
@@ -3048,6 +3199,9 @@ impl Game {
         );
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
+        }
+        if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
+            return Err("invalid Forest Tallyman placement history".into());
         }
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());
