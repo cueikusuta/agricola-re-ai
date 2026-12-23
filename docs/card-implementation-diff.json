@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 641,
-    "default_registry_cards": 630,
-    "code_definitions": 643,
+    "code_cards": 643,
+    "default_registry_cards": 632,
+    "code_definitions": 645,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 610,
+    "cards_with_findings": 612,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 597,
+    "cards_with_informational_findings_only": 599,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 236,
+      "effect-hook-differs-from-spec": 238,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 589,
+      "preliminary-says-unimplemented": 591,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -142,6 +142,7 @@
       "A123",
       "A124",
       "A126",
+      "A127",
       "A128",
       "A129",
       "A132",
@@ -442,6 +443,7 @@
       "D036",
       "D037",
       "D038",
+      "D039",
       "D040",
       "D041",
       "D042",
@@ -7486,6 +7488,66 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A127",
+      "name_ja": "間借り人",
+      "name_en": "Lodger",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive",
+        "round_end"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a127"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a127.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -26644,6 +26706,73 @@
       }
     },
     {
+      "card_id": "D039",
+      "name_ja": "トリュフスライサー",
+      "name_en": "Truffle Slicer",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumRound"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d039"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d039.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D040",
       "name_ja": "汚水溜め",
       "name_en": "Cesspit",
@@ -37650,6 +37779,7 @@
       "per_card_a074",
       "per_card_a082",
       "per_card_a099",
+      "per_card_a127",
       "per_card_b014",
       "per_card_b015",
       "per_card_b018",
@@ -37677,6 +37807,7 @@
       "per_card_d027",
       "per_card_d031",
       "per_card_d036",
+      "per_card_d039",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
