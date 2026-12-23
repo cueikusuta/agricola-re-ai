@@ -1704,6 +1704,21 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E167 酪農家 (Dairy Crier): occupation, no cost, 0 points. On play, each player
+        // (including the owner) chooses 2 sheep or 2 food; the owner also gains 1 cattle.
+        // Handler: `e167_on_play` in `src/other_player_interrupt_t3_ops.rs` (vocabulary:
+        // decision_owner: affected_player / all-players choice on play, tracked as E167 in V12).
+        CardDefinition {
+            use_limit: None,
+            id: "E167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::E167DairyCrier,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

@@ -1678,6 +1678,54 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // D128 建設の獅子 (Building Tycoon): occupation, no cost, 0 points. When another
+        // player builds 1+ rooms, the owner may pay that player 1 food to immediately build
+        // exactly 1 room at the normal cost. Handler: `d128_build_room` in
+        // `src/other_player_interrupt_t3_ops.rs` (vocabulary: transfer_resource + room build on
+        // other-player room construction, tracked as D128 in V12).
+        CardDefinition {
+            use_limit: None,
+            id: "D128".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::D128BuildingTycoon,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D149 臨時労働者 (Casual Worker): occupation, no cost, 0 points. When another player
+        // uses Quarry, the owner may gain 1 food or build 1 stable without paying wood
+        // (exclusive choice). Handler: `d149_casual_worker` in
+        // `src/other_player_interrupt_t3_ops.rs` (vocabulary: gain-or-free-stable on other
+        // player's quarry use).
+        CardDefinition {
+            use_limit: None,
+            id: "D149".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::D149CasualWorker,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D161 キャベツ買い (Cabbage Buyer): occupation, no cost, 0 points. When any player
+        // (including the owner) renovates and then builds an improvement, the owner may buy 1
+        // vegetable for 3/2/1 food (none/small/major improvement). Handler:
+        // `d161_buy_vegetable` in `src/other_player_interrupt_t3_ops.rs` (vocabulary:
+        // buy_good_or_animal on renovate+improve, tracked as D161 in V04).
+        CardDefinition {
+            use_limit: None,
+            id: "D161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OtherPlayerInterruptCard {
+                kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::D161CabbageBuyer,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

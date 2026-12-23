@@ -1315,6 +1315,19 @@ mod a154_paymaster_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
+// C167 家畜買い取り人 / D128 建設の獅子 / D149 臨時労働者 / D161 キャベツ買い /
+// E167 酪農家: PR1670 Batch B tier-3 vocabulary scenario tests.
+#[cfg(test)]
+mod c167_cattle_buyer_scenario_tests;
+#[cfg(test)]
+mod d128_building_tycoon_scenario_tests;
+#[cfg(test)]
+mod d149_casual_worker_scenario_tests;
+#[cfg(test)]
+mod d161_cabbage_buyer_scenario_tests;
+#[cfg(test)]
+mod e167_dairy_crier_scenario_tests;
+
 // B082 printed prices, owner choice and ordinary harvest replay.
 #[cfg(test)]
 pub(crate) mod b082_asset_value_scenario_tests;
