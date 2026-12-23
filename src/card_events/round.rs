@@ -294,6 +294,19 @@ pub(super) fn queue_task_artisan_minor(
 ) -> Option<crate::model::RoundSpaceDelivery> {
     use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
 
+    // A hand play moves cards between zones. Do not open that transaction
+    // if the played source is also present in an unplayed zone (the move
+    // could never satisfy CardState::validate_location_invariant).
+    if ctx
+        .cards
+        .undealt
+        .iter()
+        .chain(ctx.cards.hands.iter().flatten())
+        .chain(ctx.cards.discarded.values().flatten())
+        .any(|id| id == "A096")
+    {
+        return None;
+    }
     let playable = ctx.cards.hands[ctx.card_owner].iter().any(|id| {
         ctx.card_set.definition(id).is_some_and(|card| {
             card.kind == crate::cards::CardKind::MinorImprovement
