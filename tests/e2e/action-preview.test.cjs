@@ -17,11 +17,12 @@ async function savedGame(page) {
   return (await response.json()).save_text;
 }
 
-async function setup(browser, viewport = {width: 1280, height: 800}) {
+async function setup(browser, viewport = {width: 1280, height: 800}, clockPreset = "unlimited") {
   const page = await browser.newPage({viewport, locale: "ja-JP"});
   await page.goto(baseUrl);
   await page.locator("#players").selectOption("2");
   await page.locator("#cards").selectOption("none");
+  await page.locator("#clockPreset").selectOption(clockPreset);
   await page.locator("#seed").fill("42");
   const changed = responseFor(page, "/api/new");
   await page.locator("#new").click();
@@ -78,6 +79,61 @@ test("Issue #109: optional action previews do not commit work or free actions", 
       assert.ok(after.log.events.length > old.log.events.length);
       assert.match(JSON.stringify(after.public.players[0].farm[2].tile), /field/i);
       assert.equal(after.log.events[old.log.events.length].kind, "work");
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("a clock refresh keeps the preview until the work revision actually changes", async () => {
+    const page = await setup(browser, undefined, "fast");
+    try {
+      // Only open the periodic gate on demand. Each poll is still the real
+      // browser clock path against the same Rust server, not a mocked reply.
+      await page.evaluate(() => {
+        clockSyncAt = Number.POSITIVE_INFINITY;
+        clockRefreshAt = Number.POSITIVE_INFINITY;
+      });
+      const opened = page.locator('#actions button[data-space="farmland"]');
+      await opened.click();
+      await page.locator("#cell").fill("2");
+      await preview(page, true);
+
+      const revision = await page.evaluate(() => state.clock.work_revision);
+      assert.ok(revision);
+      const hint = page.locator("#actionPreviewStatus");
+      const checked = await hint.textContent();
+      await page.evaluate(() => showAlert("前の操作を確認してください。"));
+      const alert = page.locator("#alert");
+
+      async function sync() {
+        const received = page.waitForResponse(r =>
+          new URL(r.url()).pathname === "/api/state" && r.request().method() === "GET");
+        await page.evaluate(() => {
+          clockSyncAt = Number.NEGATIVE_INFINITY;
+          renderClock();
+          clockSyncAt = Number.POSITIVE_INFINITY;
+        });
+        assert.equal((await received).ok(), true);
+        await page.waitForFunction(() => !busy);
+      }
+
+      await sync();
+      assert.equal(await page.evaluate(() => state.clock.work_revision), revision);
+      assert.equal(await hint.textContent(), checked);
+      assert.equal(await alert.isVisible(), true);
+      assert.equal(await page.locator("#editor").isVisible(), true);
+      assert.equal(await page.locator("#cell").inputValue(), "2");
+
+      // An already submitted move from another browser view changes the
+      // authoritative work revision even though this editor has not submitted.
+      const progressed = await page.request.post(new URL("api/play", baseUrl).href, {
+        data: {space: "day_laborer", detail: "None", work_revision: revision},
+      });
+      assert.equal(progressed.ok(), true, await progressed.text());
+      await sync();
+      assert.notEqual(await page.evaluate(() => state.clock.work_revision), revision);
+      assert.equal(await hint.textContent(), "");
+      assert.equal(await alert.isVisible(), false);
     } finally {
       await page.close();
     }

@@ -28,6 +28,61 @@
       "expected": {
         "field_tile_taken": true
       }
+    },
+    {
+      "id": "A019-round-choice",
+      "scope": "integration",
+      "setup": {
+        "current_round": 6,
+        "marker": true
+      },
+      "action": {
+        "start_round": 6,
+        "choose": "plow_reserved_field",
+        "cell": 2
+      },
+      "expected": {
+        "plowed_cell": 2,
+        "marker_consumed": true,
+        "retrigger": false
+      },
+      "notes": "Issue #2723: the owner picks a legal farm cell (free); the reservation is consumed once."
+    },
+    {
+      "id": "A019-round-decline",
+      "scope": "integration",
+      "setup": {
+        "current_round": 6,
+        "marker": true
+      },
+      "action": {
+        "start_round": 6,
+        "choose": "decline"
+      },
+      "expected": {
+        "plowed_cells": 0,
+        "marker_consumed": true,
+        "retrigger": false
+      },
+      "notes": "Issue #2723: declining places nothing and still consumes the reservation once."
+    },
+    {
+      "id": "A019-round-no-legal",
+      "scope": "integration",
+      "setup": {
+        "current_round": 6,
+        "marker": true,
+        "farm": "full"
+      },
+      "action": {
+        "start_round": 6
+      },
+      "expected": {
+        "plowed_cells": 0,
+        "marker_consumed": true,
+        "retrigger": false
+      },
+      "notes": "Issue #2723: with no legal cell the reservation is consumed without an error and never re-asked."
     }
   ]
 }

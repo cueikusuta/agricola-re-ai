@@ -468,6 +468,15 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+        )?;
+        // Issue #2694: fire generic room-construction reaction rules (e.g. E049-like
+        // "any player builds a wood room -> owner gains goods") once per action.
+        let round = self.public.round;
+        crate::card_events::dispatch_room_construction_reactions(
+            actor,
+            previous,
+            &mut self.public.players,
+            round,
         )
     }
 
@@ -736,6 +745,44 @@ impl Game {
                                 ));
                             }
                         }
+                        // E148 怠け者: on play, reserve unbuilt stables on the
+                        // printed action spaces. Pauses like OnPlayRenovate above
+                        // (ChainStep::AfterCardPlay); with no available stable it
+                        // completes immediately without pausing.
+                        if let crate::cards::CardEffect::LazybonesReserveStables { spaces } = effect
+                        {
+                            let owner = &self.public.players[player];
+                            let max_stables = owner.available_stables().min(spaces.len());
+                            if max_stables > 0 {
+                                let candidate_spaces: Vec<Space> = spaces
+                                    .iter()
+                                    .copied()
+                                    .filter(|s| !owner.e148_reserved_spaces.contains(s))
+                                    .collect();
+                                if !candidate_spaces.is_empty() {
+                                    let max_stables = max_stables.min(candidate_spaces.len());
+                                    let decision = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::ReserveStablesOnActionSpaces {
+                                            source_card: card_id.clone(),
+                                            candidate_spaces,
+                                            max_stables,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    return Ok((
+                                        Transition::Paused(Box::new(decision)),
+                                        Some(crate::pending::ChainStep::AfterCardPlay),
+                                    ));
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -796,6 +843,22 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterCardPlay),
             ));
         }
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                &mut self.public.card_uses_game,
+                &mut self.event_budget,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -837,14 +900,18 @@ impl Game {
                 return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
             }
         }
-        // Clay-construction trigger: `previous` is the pre-action player, so a
-        // longer improvements list means this action bought one.
-        let bought = if previous.improvements.len() < self.public.players[player].improvements.len()
-        {
-            self.public.players[player].improvements.last().copied()
-        } else {
-            None
-        };
+        // Clay-construction trigger: the improvement this action added,
+        // found by set difference against the pre-action snapshot. A plain
+        // purchase appends one card, but the Fireplace exchange swaps one
+        // card for another (list length unchanged) and a renovation can add
+        // its bonus improvement, so compare membership instead of lengths.
+        // `None` still dispatches (so the budget/limits apply), but
+        // improvement-gated effects cannot fire.
+        let bought = self.public.players[player]
+            .improvements
+            .iter()
+            .copied()
+            .find(|&i| !previous.improvements.contains(&i));
         let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
             &self.card_set,
             player,
@@ -885,7 +952,7 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
-        let previous_family = self.public.players[player].family;
+        let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         let result =
             crate::card_events::dispatch_after_worker_with_board_context_and_accumulations(
                 &self.card_set,
@@ -925,8 +992,15 @@ impl Game {
                 self.public.workers_placed[player] + 1,
                 action_accommodated_all_accumulated_animals(action),
                 self.public.revealed.clone(),
+                // C081 資源拠点: the on-card multiset registry, so the
+                // dedicated after-worker scan can move a marker from the
+                // played card to its owner.
+                &mut self.public.card_stacks,
             )?;
-        crate::card_events::settle_family_growth(self, player, previous_family)?;
+        // An actual receipt can grow a seat other than the worker's owner.
+        for (seat, before) in previous_family.into_iter().enumerate() {
+            crate::card_events::settle_family_growth(self, seat, before)?;
+        }
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
@@ -1013,6 +1087,62 @@ impl Game {
                     Transition::Paused(Box::new(offer)),
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
+            }
+        }
+        // Other-player action-space reactions (Issue #553): after all card
+        // effects for this worker placement have resolved, evaluate reactions
+        // from other players' cards that respond to this action space use.
+        // Renovation reactions are NOT handled here — they are the V01
+        // trigger vocabulary (`crate::renovation_reaction_ops`), dispatched
+        // from `dispatch_other_player_renovation` when the house material
+        // actually changed (Issue #2586).
+        if self.card_set.enabled() {
+            let performed_family_growth = matches!(
+                (action.space, &action.detail),
+                (
+                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
+                    Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
+                )
+            );
+            // Compute adjacent occupied spaces for C145-style adjacency conditions.
+            let adjacent_occupied_spaces = {
+                let mut adj = BTreeSet::new();
+                let neighbors = crate::model::action_board_orthogonal_neighbors(
+                    action.space,
+                    self.config.players,
+                    self.config.additional_action_space_enabled,
+                );
+                for neighbor in neighbors {
+                    if self.public.space_occupancy_ledger.is_occupied(neighbor) {
+                        adj.insert(neighbor);
+                    }
+                }
+                adj
+            };
+            let action_uid = format!(
+                "r{}-t{}-p{}",
+                self.public.round, self.public.workers_placed[player], player
+            );
+            let ctx = crate::other_player_reactions::ActionSpaceReactionContext {
+                action_uid,
+                round: self.public.round,
+                turn_index_in_round: self.public.workers_placed[player] as usize,
+                acting_player: player,
+                used_space: action.space,
+                performed_family_growth,
+                adjacent_occupied_spaces,
+            };
+            let rules = crate::other_player_reactions::collect_other_player_reaction_rules(
+                &self.card_set,
+                &self.public.players,
+            );
+            if !rules.is_empty() {
+                let _ = crate::other_player_reactions::apply_action_space_reactions(
+                    &mut self.public.players,
+                    &rules,
+                    &ctx,
+                    &mut self.public.reaction_execution_guard,
+                );
             }
         }
         Ok((Transition::Completed, None))

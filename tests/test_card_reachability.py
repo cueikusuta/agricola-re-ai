@@ -136,6 +136,61 @@ class ReachabilityFixtureTest(unittest.TestCase):
         self.assertEqual(ids["A005"]["state"], "orphan_definition")
         self.assertNotIn("A099", ids)  # #[cfg(test)] definition is not production
 
+    def test_per_card_registration_follows_the_live_chain(self):
+        registry = REGISTRY.replace("verified_band_x_cards", "verified_band_a_cards")
+        chain = ".chain(crate::cards::all_per_card_definitions())"
+        band_a = "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n" + (
+            f"    vec![].into_iter(){chain}.collect()\n}}\n"
+        )
+        one_card = 'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+        sources = {
+            "src/registry.rs": registry,
+            "src/cards/band_a.rs": band_a,
+            "src/cards/other.rs": OTHER,
+            "src/cards/per_card/A099.rs": one_card,
+            "src/cards/per_card/mod.rs": one_card.replace("A099", "A098"),
+            "src/cards/per_card/subdir/A097.rs": one_card.replace("A099", "A097"),
+            "src/cards/per_card/A096.rs": one_card.replace("A099", "A096").replace(
+                "card_definition", "helper_definition"
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertEqual(report["ids"]["A099"]["defined_in"], ["src/cards/per_card/A099.rs"])
+        for card_id in ("A096", "A097", "A098"):
+            self.assertEqual(report["ids"][card_id]["state"], "orphan_definition")
+
+        # A same-name call outside the registered band function is not a route.
+        sources["src/cards/band_a.rs"] = band_a.replace(chain, "") + (
+            f"fn helper() {{ vec![].into_iter(){chain}.collect(); }}\n"
+        )
+        self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
+
+        # A discarded temporary inside the correct function is not its return value.
+        sources["src/cards/band_a.rs"] = (
+            "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+            f"    let _unused = vec![].into_iter(){chain}.collect();\n"
+            "    vec![]\n}\n"
+        )
+        self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
+
+    def test_per_card_registration_ignores_an_uncalled_registry_helper(self):
+        sources = {
+            "src/registry.rs": REGISTRY.replace(
+                "    out.extend(crate::cards::verified_band_x_cards());\n", ""
+            ) + "\nfn unused() { let _ = crate::cards::verified_band_a_cards(); }\n",
+            "src/cards/other.rs": OTHER,
+            "src/cards/band_a.rs": (
+                "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+                "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()).collect()\n}\n"
+            ),
+            "src/cards/per_card/A099.rs": (
+                'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertNotIn("verified_band_a_cards", report["registry_collectors"])
+        self.assertEqual(report["ids"]["A099"]["state"], "orphan_definition")
+
     def test_per_player_count_definition_is_not_a_conflict(self):
         self.assertNotIn("A003", self.report["conflicts"])
 

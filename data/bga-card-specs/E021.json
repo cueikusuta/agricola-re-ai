@@ -104,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost confirmed as 1 sheep via play.cost_expr kind=animal (no additional resource cost; same contract pattern as D009). Prereq: animal_count_at_least(sheep, 4), checked before paying 1 sheep per Official Appendix p.3. Passive effect matches A026 (ignore_occupation on wish_for_children when occupied_by_others=true). Verified against BGA wiki (?p=2732) and Compendium v4.1."
   }
 }

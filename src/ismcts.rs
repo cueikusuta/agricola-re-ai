@@ -579,6 +579,8 @@ impl DeterminizationSampler {
                     match def.kind {
                         CardKind::Occupation => played_per_kind[seat][0] += 1,
                         CardKind::MinorImprovement => played_per_kind[seat][1] += 1,
+                        // MultiType (D025): fail-closed, see mcts::sample_private_cards.
+                        CardKind::MultiType => {}
                     }
                 }
             }

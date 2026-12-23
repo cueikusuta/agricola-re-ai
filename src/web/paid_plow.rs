@@ -50,6 +50,7 @@ impl PaidPlowOffer {
             let (kind, card, cost) = match self.source {
                 OwnerPlowSource::SeedAlmanac => ("paid_plow", "E018", SEED_ALMANAC_PAYMENT.1),
                 OwnerPlowSource::MolePlow => ("additional_plow", "C020", 0),
+                OwnerPlowSource::MoldboardPlow => ("additional_plow", "B019", 0),
                 OwnerPlowSource::ReclamationPlow => ("additional_plow", "A017", 0),
             };
             json!({
@@ -84,14 +85,21 @@ impl HarvestWork {
     ) -> Result<Transition, String> {
         match self {
             Self::Ordinary(_) => Ok(step),
+            Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
-            Self::CattleSequence { answers, .. } => {
+            Self::A073Sow { answer, .. } => {
+                if !matches!(step, Transition::Paused(ref p) if super::a073_sow(p, 0)) {
+                    return Err("農業用肥料の選択を再現できません。".into());
+                }
+                game.resolve_pending_and_resume(answer.clone())
+            }
+            Self::PostWorkSequence { answers, .. } => {
                 let mut step = step;
                 for answer in answers {
                     if !matches!(step, Transition::Paused(_))
-                        || super::cattle_sequence_offer(game, 0).is_none()
+                        || super::post_work_sequence_offer(game, 0).is_none()
                     {
-                        return Err("小麦の種のカード選択を再現できません。".into());
+                        return Err("労働後のカード選択を再現できません。".into());
                     }
                     step = game.resolve_pending_and_resume(answer.clone())?;
                 }
@@ -183,6 +191,7 @@ impl Session {
     pub(super) fn resolve_paid_plow(&mut self, input: &Value) -> Result<(), String> {
         let err = match self.pending.as_ref().and_then(PendingHarvest::plow_source) {
             Some(OwnerPlowSource::MolePlow) => "現在のもぐら鋤の選択を指定してください。",
+            Some(OwnerPlowSource::MoldboardPlow) => "現在の突き鋤の選択を指定してください。",
             Some(OwnerPlowSource::ReclamationPlow) => "現在の開墾鋤の選択を指定してください。",
             _ => "現在の種子図鑑の選択を指定してください。",
         };

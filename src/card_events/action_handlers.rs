@@ -3,7 +3,8 @@
 
 use super::*;
 
-/// Handle AfterSowGain: gain `amount` of `good` after an unconditional sow action.
+/// Handle the legacy A065 gain effect when called by a sow-timing adapter.
+/// Normal engine work now applies it before sow payment in `sow_hooks`.
 pub(super) fn handle_after_sow_gain(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -139,6 +140,16 @@ pub(super) fn gain_good(
     amount: u32,
 ) -> Result<EffectResult, String> {
     gain_good_for_player(ctx.player, good, amount)?;
+    if good == Good::Grain {
+        settle_grain_receipt(
+            ctx.player,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -473,6 +484,98 @@ pub(super) fn handle_non_harvest_round_end_bake_bread(
     Ok(EffectResult::Resolved)
 }
 
+/// A058 アスパラガスナイフ (Asparagus Knife): at the return-home phase of
+/// rounds 8, 10 and 12 the owner may take 1 vegetable from one planted
+/// vegetable field and immediately exchange it for 3 food and 1 bonus point
+/// (ledger card_text; spec `data/bga-card-specs/A058.json`).
+///
+/// The round-end dispatcher resolves every player with `pause_permitted:
+/// false`, so the optional offer cannot pause for the field choice (B053
+/// 彫刻学科 precedent). It resolves positively whenever a planted vegetable
+/// field exists — the exchange (3 food + 1 point for one field vegetable) is
+/// the value-dominant use — picking the planted vegetable field with the most
+/// crop tokens (ties: lowest cell index) so the take leaves every other field
+/// planted, and declining when no planted vegetable field exists. The take
+/// and the fixed 3-food/1-point exchange run through the shared
+/// `field_crop_ops::apply_a058_asparagus_knife` helper.
+pub(super) fn handle_non_harvest_round_end_take_vegetable_from_field_exchange(
+    ctx: &mut DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd
+        || !crate::field_crop_ops::A058_ROUNDS.contains(&ctx.round)
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    let round = ctx.round;
+    let target = ctx
+        .player
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, cell)| match cell.tile {
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining,
+            } if remaining >= 1 => Some((idx, remaining)),
+            _ => None,
+        })
+        .max_by(|(idx_a, rem_a), (idx_b, rem_b)| rem_a.cmp(rem_b).then_with(|| idx_b.cmp(idx_a)));
+    let Some((target_idx, _)) = target else {
+        return Ok(EffectResult::Resolved);
+    };
+    let player = &mut *ctx.player;
+    crate::field_crop_ops::apply_a058_asparagus_knife(
+        round,
+        &mut player.farm,
+        &mut player.supply,
+        &mut player.bonus_points,
+        target_idx,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
+/// A070 掘り取り機 (Lifting Machine): at the end of a non-harvest round the
+/// owner lifts 1 vegetable from exactly one own planted vegetable field
+/// into their personal supply; the move never counts as a field phase. The
+/// printed player choice (whether to lift, and which field) is substituted
+/// deterministically: lift whenever a source exists, from the lowest-index
+/// planted vegetable field (the same substitution family as A003's
+/// ID-sorted-first policy); without a source the offer declines. The
+/// non-harvest round gate is re-checked here so the handler stays correct
+/// for every call site, mirroring B053/D064. The mechanical move itself
+/// rides the existing card helper
+/// `crate::field_crop_ops::apply_a070_digging_machine`.
+pub(super) fn handle_non_harvest_round_end_move_field_vegetable_to_supply(
+    ctx: &mut DispatchContext<'_>,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.site != EventKind::RoundEnd || crate::model::HARVEST_ROUNDS.contains(&ctx.round) {
+        return Ok(EffectResult::Resolved);
+    }
+    let index = ctx.player.farm.iter().position(|cell| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: Some(Crop::Vegetable),
+                remaining: 1..,
+            }
+        )
+    });
+    let Some(index) = index else {
+        return Ok(EffectResult::Resolved);
+    };
+    let round = ctx.round;
+    let player = &mut *ctx.player;
+    crate::field_crop_ops::apply_a070_digging_machine(
+        round,
+        &mut player.farm,
+        &mut player.supply,
+        index,
+    )?;
+    Ok(EffectResult::Resolved)
+}
+
 /// Shared helper to grant `goods` and `points` (`Player::bonus_points`) for
 /// `predicate: round_in` effects.
 pub(super) fn grant_goods_and_points(
@@ -744,6 +847,7 @@ pub fn apply_before_bake_gains(
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    mut after_gain: impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
 ) -> Result<(), String> {
     if !card_set.enabled() || workers_on_accumulation_spaces == 0 {
         return Ok(());
@@ -761,9 +865,9 @@ pub fn apply_before_bake_gains(
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
                 check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
-                player
-                    .supply
-                    .gain(*good, *amount * workers_on_accumulation_spaces);
+                let received = *amount * workers_on_accumulation_spaces;
+                player.supply.gain(*good, received);
+                after_gain(player, *good, received)?;
             }
         }
     }

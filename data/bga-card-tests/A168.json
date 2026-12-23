@@ -15,7 +15,24 @@
       "expected": {
         "food_delta": 0,
         "sheep_delta": 1
-      }
+      },
+      "notes": "With 0 food left after the Lessons fee, sheep costs 0 food."
+    },
+    {
+      "id": "A168-boar",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "boar"
+      },
+      "expected": {
+        "food_delta": -1,
+        "boar_delta": 1
+      },
+      "notes": "With 1 food left after the Lessons fee, wild boar costs 1 food."
     },
     {
       "id": "A168-cattle",
@@ -30,7 +47,198 @@
       "expected": {
         "food_delta": -2,
         "cattle_delta": 1
-      }
+      },
+      "notes": "With 2 food left after the Lessons fee, cattle costs 2 food."
+    },
+    {
+      "id": "A168-extra-lessons",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "extra_lessons",
+        "buy": "sheep"
+      },
+      "expected": {
+        "food_delta": 0,
+        "sheep_delta": 1
+      },
+      "notes": "On the 4-player board, ExtraLessons counts as a Lessons space."
+    },
+    {
+      "id": "A168-decline",
+      "scope": "effect_only",
+      "setup": {
+        "food": 2
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "none"
+      },
+      "expected": {
+        "food_delta": 0,
+        "sheep_delta": 0,
+        "boar_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "The purchase is optional; declining or headless default changes nothing."
+    },
+    {
+      "id": "A168-unpayable-boar",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "boar"
+      },
+      "expected": {
+        "rejected": true,
+        "food_delta": 0,
+        "boar_delta": 0
+      },
+      "notes": "Buying wild boar with 0 food fails and rolls back atomically."
+    },
+    {
+      "id": "A168-unpayable-cattle",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "cattle"
+      },
+      "expected": {
+        "rejected": true,
+        "food_delta": 0,
+        "cattle_delta": 0
+      },
+      "notes": "Buying cattle with 1 food fails and rolls back atomically."
+    },
+    {
+      "id": "A168-pasture-plan",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "pet_occupied": true,
+        "empty_pastures": 1
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "sheep",
+        "to_pasture": 0
+      },
+      "expected": {
+        "food_delta": 0,
+        "sheep_delta": 1
+      },
+      "notes": "Default pet placement fails atomically when full; explicit pasture plan succeeds."
+    },
+    {
+      "id": "A168-non-lessons-space",
+      "scope": "effect_only",
+      "setup": {
+        "food": 5
+      },
+      "action": {
+        "use_space": "day_laborer"
+      },
+      "expected": {
+        "triggered": false
+      },
+      "notes": "Non-Lessons spaces never trigger A168."
+    },
+    {
+      "id": "A168-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "food": 5,
+        "actor": "other_player"
+      },
+      "action": {
+        "use_space": "lessons"
+      },
+      "expected": {
+        "triggered": false
+      },
+      "notes": "Another player using Lessons or ExtraLessons never triggers A168."
+    },
+    {
+      "id": "A168-self-play-no-trigger",
+      "scope": "effect_only",
+      "setup": {
+        "food": 0,
+        "card_in_hand": true
+      },
+      "action": {
+        "use_space": "lessons",
+        "play": "A168"
+      },
+      "expected": {
+        "triggered": false
+      },
+      "notes": "Playing A168 itself on Lessons or ExtraLessons does not trigger its own offer."
+    },
+    {
+      "id": "A168-lessons-fee-before-offer",
+      "scope": "effect_only",
+      "setup": {
+        "food": 1,
+        "occupations_played": 1
+      },
+      "action": {
+        "use_space": "lessons",
+        "buy": "boar"
+      },
+      "expected": {
+        "rejected": true,
+        "lessons_fee": 1
+      },
+      "notes": "The Lessons occupation fee is paid before A168 fires, leaving 0 food for boar."
+    },
+    {
+      "id": "A168-every-use",
+      "scope": "effect_only",
+      "setup": {
+        "food": 7,
+        "empty_pastures": 2
+      },
+      "action": {
+        "uses": [
+          "extra_lessons",
+          "lessons",
+          "extra_lessons"
+        ]
+      },
+      "expected": {
+        "sheep_delta": 1,
+        "boar_delta": 1,
+        "cattle_delta": 1
+      },
+      "notes": "No per-game limit; each later Lessons/ExtraLessons use triggers again."
+    },
+    {
+      "id": "A168-4p-only",
+      "scope": "effect_only",
+      "setup": {
+        "players": [
+          2,
+          3,
+          4
+        ]
+      },
+      "action": {
+        "check_pool": true
+      },
+      "expected": {
+        "eligible_players": [
+          4
+        ]
+      },
+      "notes": "Excluded from 2- and 3-player pools; eligible only at 4 players."
     }
   ]
 }
