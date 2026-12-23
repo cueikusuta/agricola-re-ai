@@ -1195,7 +1195,9 @@ pub enum PassiveRule {
     /// expiry at the shared round-end boundary removes 1 excess family
     /// member when no other housing remains. Appended at the enum tail for
     /// serde stability.
-    TemporaryHousing { until_round: u8 },
+    TemporaryHousing {
+        until_round: u8,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

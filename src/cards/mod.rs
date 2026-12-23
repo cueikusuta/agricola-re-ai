@@ -4056,7 +4056,10 @@ pub(crate) fn apply_on_play_with_receipts(
                         crate::persistent_effects::register_temporary_housing(
                             player,
                             crate::persistent_effects::TemporaryHousingRule::new(
-                                id, 1, *until_round, true,
+                                id,
+                                1,
+                                *until_round,
+                                true,
                             ),
                         );
                     }
