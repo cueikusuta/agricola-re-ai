@@ -846,6 +846,7 @@ pub(crate) enum OwnerPlowSource {
     SeedAlmanac,
     MolePlow,
     ReclamationPlow,
+    MoldboardPlow,
 }
 
 impl OwnerPlowSource {
@@ -869,6 +870,7 @@ impl OwnerPlowSource {
                 Self::SeedAlmanac
             }
             ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("B019", None, Space::Farmland, false) => Self::MoldboardPlow,
             ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
                 Self::ReclamationPlow
             }
@@ -1010,6 +1012,16 @@ impl PendingDecision {
             }
         }
         self.kind.default_resolution()
+    }
+
+    pub(crate) fn is_d132_exemption_offer(&self) -> bool {
+        use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
+        matches!(&self.continuation, Continuation::HarvestWindow(window)
+            if window.round == 14 && window.paused_stage == HarvestSubStage::EndOfHarvest)
+            && matches!(&self.kind, PendingKind::HarvestDecisionWindow(payload)
+                if payload.offer.card_id == "D132" && payload.offer.player == self.player
+                    && matches!(&payload.offer.follow_up, Some(HarvestFollowUpAction::Custom(action))
+                        if action == "d132_unused_space_exemption"))
     }
 
     pub(crate) fn asset_value_options(&self) -> Option<&serde_json::Value> {

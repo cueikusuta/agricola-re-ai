@@ -1243,6 +1243,7 @@ impl Game {
             HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::PostHarvestPurchase
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                || queued.offer.card_id == "D132"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1815,6 +1816,7 @@ impl Game {
             ) || next_offer.offer.follow_up == Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
+                || next_offer.offer.card_id == "D132"
             {
                 self.next_decision_id = cont.next_decision_id;
             }

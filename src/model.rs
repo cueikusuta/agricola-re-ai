@@ -3,6 +3,7 @@ use crate::card_stack::{CardStackMode, CardStackRegistry};
 use crate::cards::{CardDefinition, CardSet, CardState};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
+pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -1125,6 +1126,11 @@ pub struct PublicState {
         skip_serializing_if = "crate::worker_placement_ops::SpaceOccupancyLedger::is_empty"
     )]
     pub space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger,
+    /// Idempotency guard for other-player action-space reactions (Issue #2586).
+    /// Tracks which action UIDs have already triggered reactions to prevent
+    /// double-firing on resume paths. Cleared at each round boundary.
+    #[serde(default, skip_serializing_if = "ReactionExecutionGuard::is_empty")]
+    pub reaction_execution_guard: ReactionExecutionGuard,
     /// Per-card token stacks/multisets on played cards. Cards that place
     /// ordered stacks (LIFO) or token multisets on themselves store them here.
     /// Keyed by (player, card_id). `serde(default)` keeps pre-aggregation saves loading.
@@ -1361,6 +1367,11 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // This is the structural board used by validation, not the active
+        // player's placement menu (Game::available_spaces).
+        if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
+            available.insert(Space::ForestClayGap);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
@@ -1674,6 +1685,7 @@ impl Game {
             card_stacks: CardStackRegistry::new(),
             space_extra_goods: BTreeMap::new(),
             space_occupancy_ledger: crate::worker_placement_ops::SpaceOccupancyLedger::new(),
+            reaction_execution_guard: ReactionExecutionGuard::default(),
         };
         let log = GameLog {
             log_version: LOG_VERSION,
@@ -2405,6 +2417,27 @@ impl Game {
         {
             return Err("saved game C129 placement order differs from logged action replay".into());
         }
+        if (result
+            .pending()
+            .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer)
+            || replayed
+                .pending()
+                .is_some_and(crate::pending::PendingDecision::is_d132_exemption_offer))
+            && result.pending != replayed.pending
+        {
+            return Err("saved D132 offer differs from logged action replay".into());
+        }
+        if result
+            .public
+            .players
+            .iter()
+            .zip(&replayed.public.players)
+            .any(|(saved, actual)| {
+                saved.unused_space_food_exemptions != actual.unused_space_food_exemptions
+            })
+        {
+            return Err("saved D132 exemption differs from logged action replay".into());
+        }
         // Virtual card fields are not in the state hash. Restore only the
         // per-seat fields, including their rules and crops, that normal play
         // reproduced from the recorded actions.
@@ -2427,7 +2460,10 @@ impl Game {
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
         // or return. All-empty positions may be omitted from the saved JSON.
-        if result.card_set.requires_worker_positions() {
+        let a162_played = [&result.public, &replayed.public]
+            .into_iter()
+            .any(crate::card_action_space_ops::a162_is_in_play);
+        if result.card_set.requires_worker_positions() || a162_played {
             let saved = &result.public.used_by_player;
             let rebuilt = &replayed.public.used_by_player;
             let positions_match = saved == rebuilt
@@ -2437,6 +2473,14 @@ impl Game {
             {
                 return Err("saved worker placements differ from logged action replay".into());
             }
+        }
+        if a162_played
+            && !crate::card_action_space_ops::a162_replay_state_matches(
+                &result.public,
+                &replayed.public,
+            )
+        {
+            return Err("saved Forest Tallyman state differs from logged action replay".into());
         }
         use crate::cards::CardEffect;
         let effects = || {
@@ -2513,6 +2557,25 @@ impl Game {
                 .any(|(saved, replayed)| saved.bonus_points != replayed.bonus_points)
         {
             return Err("saved bonus points differ from logged action replay".into());
+        }
+        // Animal acquisition scores live outside bonus_points and the legacy
+        // v5 hash. Compare the score and the once-only ledger, as either can
+        // diverge independently of the ordinary scored farm and hand.
+        if effects()
+            .any(|effect| matches!(effect, CardEffect::AfterAnimalAcquisitionBonusPoints { .. }))
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| {
+                    saved.animal_acquisition_bonus_points
+                        != replayed.animal_acquisition_bonus_points
+                        || saved.animal_acquisition_bonus_fired
+                            != replayed.animal_acquisition_bonus_fired
+                })
+        {
+            return Err("saved animal acquisition bonus differs from logged action replay".into());
         }
         // The legacy v5 state hash omits per-game use counters. A paid
         // fifth-person reward must remain spent on restore, and vice versa.
@@ -2734,6 +2797,8 @@ impl Game {
         self.public.c129_urgent_wish_first_worker = None;
         self.public.round_placement_history.clear();
         self.public.space_occupancy_ledger.clear();
+        // Clear the other-player reaction execution guard for the new round.
+        self.public.reaction_execution_guard.clear_round();
         // Reset the chronological first-non-accumulating-space record for
         // A025 (next work phase starts from scratch).
         self.public.first_non_accum_space_used = None;
@@ -3141,6 +3206,9 @@ impl Game {
         );
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
+        }
+        if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
+            return Err("invalid Forest Tallyman placement history".into());
         }
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());

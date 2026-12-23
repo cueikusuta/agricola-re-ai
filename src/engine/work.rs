@@ -865,26 +865,29 @@ impl Game {
                 ) | (
                     Space::Fencing,
                     Detail::Fence { .. } | Detail::FenceDetailed { .. }
-                ) | (
-                    Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                    Detail::GrowWithMinor { .. }
-                ) | (
-                    Space::MajorImprovement,
-                    Detail::PlayMinor { .. }
-                        | Detail::PlayMinorChoice { .. }
-                        | Detail::Buy { .. }
-                        | Detail::BuyDetailed { .. }
-                        | Detail::BuyWithMode { .. }
-                ) | (
-                    Space::HouseRedevelopment,
-                    Detail::Renovate {
-                        bonus_improvement: Some(_),
-                        ..
-                    } | Detail::RenovateDetailed {
-                        bonus_improvement: Some(_),
-                        ..
-                    }
-                )
+                ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
+                    | (
+                        Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
+                        Detail::GrowWithMinor { .. }
+                    )
+                    | (
+                        Space::MajorImprovement,
+                        Detail::PlayMinor { .. }
+                            | Detail::PlayMinorChoice { .. }
+                            | Detail::Buy { .. }
+                            | Detail::BuyDetailed { .. }
+                            | Detail::BuyWithMode { .. }
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::Renovate {
+                            bonus_improvement: Some(_),
+                            ..
+                        } | Detail::RenovateDetailed {
+                            bonus_improvement: Some(_),
+                            ..
+                        }
+                    )
             ) || matches!(
                 (space, detail),
                 (
@@ -896,8 +899,26 @@ impl Game {
                 return Err("cost substitution is not supported for this action".into());
             }
         }
+        if space == Space::ForestClayGap
+            && (!self.card_set.enabled()
+                || !(crate::card_action_space_ops::a162_gap_open(&self.public, id)
+                    || self.a162_bassinet_share_allowed(id)))
+        {
+            return Err("Forest Tallyman gap is not available".into());
+        }
         let p = &mut self.public.players[id];
         match space {
+            Space::ForestClayGap => {
+                require_none(detail)?;
+                for (good, amount) in crate::card_action_space_ops::A162_REWARD {
+                    let total = p
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(good, total);
+                }
+            }
             Space::Forest
             | Space::ClayPit
             | Space::ReedBank
@@ -1527,6 +1548,46 @@ impl Game {
                 grow(p, false, round)?;
             }
             Space::GrainUtilization => match detail {
+                Detail::AgrarianFences {
+                    pastures,
+                    occupancy,
+                    plantings,
+                    baking,
+                    fence_first,
+                } => {
+                    if !p.played_cards.iter().any(|id| id == "B026") {
+                        return Err("Agrarian Fences must be in play".into());
+                    }
+                    if !plantings.is_empty() && !baking.is_empty() {
+                        return Err("fencing replaces one of sowing or baking".into());
+                    }
+                    let fence = |p: &mut crate::model::Player| {
+                        build_pastures_with_plan(
+                            p,
+                            pastures,
+                            occupancy.as_deref(),
+                            substitution_plan,
+                        )
+                    };
+                    if *fence_first {
+                        fence(p)?;
+                    }
+                    if !plantings.is_empty() || !baking.is_empty() {
+                        self.execute_work_with_substitution(
+                            id,
+                            space,
+                            &Detail::SowDetailed {
+                                plantings: plantings.clone(),
+                                baking: baking.clone(),
+                            },
+                            None,
+                            major_or_minor_action,
+                        )?;
+                    }
+                    if !*fence_first {
+                        fence(&mut self.public.players[id])?;
+                    }
+                }
                 Detail::Sow { plantings, bake } => {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
