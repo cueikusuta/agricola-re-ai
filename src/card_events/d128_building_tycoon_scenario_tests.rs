@@ -23,7 +23,7 @@
 use crate::cards::{
     verified_band_d_cards, CardDefinition, CardEffect, CardKind, PostPlayDestination,
 };
-use crate::model::{Good, House, Player, Space, Tile};
+use crate::model::{Good, House, Player, Tile};
 use crate::other_player_interrupt_t3_ops::{d128_build_room, OtherPlayerInterruptCardKind};
 
 const SPEC: &str = include_str!("../../data/bga-card-specs/D128.json");
