@@ -111,6 +111,7 @@ fn v01_actor_scope_and_clockwise_seat_ordering() {
     let event = PhaseEvent::AfterImprovement {
         is_major: true,
         improvement_id: "fireplace_2".to_string(),
+        paid_cost: BTreeMap::new(),
     };
     let ledger = TriggerUseLedger::default();
 
