@@ -772,7 +772,7 @@ impl Game {
             // paused-then-resumed placement cannot skip the Bassinet
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
-            next.commit_worker_placement(player, completion.action.space);
+            next.commit_work_action(player, &completion.action)?;
             next.record_work_phase_commit(
                 player,
                 completion.action.space,
