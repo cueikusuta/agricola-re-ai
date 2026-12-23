@@ -876,7 +876,7 @@ pub enum AccumulationCountMode {
     AtLeast,
 }
 
-/// What to count for OnPlayGainPerCount effects.
+/// What to count for count-scaled card effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CountKind {
@@ -902,17 +902,25 @@ pub enum CountKind {
     SownFields,
     /// Fields with the specified crop still growing, including card fields.
     GrowingCropFields(Crop),
+    /// Number of rooms in the player's house.
+    Rooms,
 }
 
 /// A single option for an on-play choice gain (e.g. C007 刈り鋏 / Blade Shears:
 /// "gain 3 food" or "1 food per sheep"). When `per_animal` is `Some`, the gained
 /// amount is `amount * player.animal_count(per_animal)` rather than a fixed
-/// `amount`.
+/// `amount`. A count-scaled gain and an additional payment can also be paired
+/// on the same option. Empty/default fields are omitted to preserve the
+/// serialized form of existing card definitions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChoiceGainOption {
     pub good: Good,
     pub amount: u32,
     pub per_animal: Option<Animal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_count: Option<CountKind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost: Vec<(Good, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

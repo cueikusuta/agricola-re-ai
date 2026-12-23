@@ -3519,6 +3519,7 @@ pub(crate) fn apply_on_play_with_receipts(
                     }
                     CountKind::SownFields => sown_field_count(player) as u32,
                     CountKind::GrowingCropFields(crop) => growing_crop_field_count(player, *crop),
+                    CountKind::Rooms => player.rooms() as u32,
                 };
                 let bonus = count
                     .checked_mul(*amount)
@@ -3888,12 +3889,8 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
-                if let Some(opt) = options.first() {
-                    let amount = match opt.per_animal {
-                        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
-                        None => opt.amount,
-                    };
-                    safe_gain(player, opt.good, amount)?;
+                if !options.is_empty() {
+                    apply_choice_gain(set, player, options, 0)?;
                 }
             }
             // A006 納屋 (Storage Barn): gain 1 of the paired good for each
@@ -4459,8 +4456,9 @@ pub fn harvest_field_rewards(set: &CardSet, player: &mut Player) -> Result<(), S
 /// Apply one gain option of an `OnPlayChoiceGain` effect (C007 刈り鋏):
 /// the option at `chosen` is resolved against the player's current state.
 /// `None` (out of range) fails closed. This is the single resolution point
-/// shared by the engine's `PlayMinorChoice` arm and tests.
+/// shared by the engine's occupation/minor choice arms and tests.
 pub fn apply_choice_gain(
+    set: &CardSet,
     player: &mut Player,
     options: &[ChoiceGainOption],
     chosen: usize,
@@ -4468,11 +4466,36 @@ pub fn apply_choice_gain(
     let opt = options
         .get(chosen)
         .ok_or("choice index out of range for OnPlayChoiceGain")?;
-    let amount = match opt.per_animal {
-        Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
-        None => opt.amount,
+    if opt.per_animal.is_some() && opt.per_count.is_some() {
+        return Err("choice gain cannot use both per_animal and per_count".into());
+    }
+    let mut next = player.clone();
+    for &(good, amount) in &opt.cost {
+        if next.supply.get(good) < amount {
+            return Err(format!("cannot pay choice cost: {good:?} {amount}"));
+        }
+    }
+    for &(good, amount) in &opt.cost {
+        next.supply.pay(good, amount)?;
+    }
+    let count = match opt.per_animal {
+        Some(animal) => Some(next.animal_count(animal)),
+        None => opt.per_count.map(|kind| match kind {
+            CountKind::Occupations => occupation_count(set, &next) as u32,
+            CountKind::ClayRooms => clay_room_count(&next) as u32,
+            CountKind::Improvements => improvement_count_in_front(set, &next),
+            CountKind::MajorImprovements => next.improvements.len() as u32,
+            CountKind::FamilyMembers => next.family as u32,
+            CountKind::MajorImprovementsBottomRow => major_improvements_bottom_row(&next) as u32,
+            CountKind::SownFields => sown_field_count(&next) as u32,
+            CountKind::GrowingCropFields(crop) => growing_crop_field_count(&next, crop),
+            CountKind::Rooms => next.rooms() as u32,
+        }),
     };
-    safe_gain(player, opt.good, amount)
+    let amount = count.map_or(opt.amount, |count| opt.amount.saturating_mul(count));
+    safe_gain(&mut next, opt.good, amount)?;
+    *player = next;
+    Ok(())
 }
 
 /// Apply an `OnPlayReturnStablesForGood` effect (E076 材木の山 / Lumber Pile):

@@ -237,15 +237,66 @@ impl Game {
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
-                        let double_spec: Option<(u8, Vec<Good>)> =
-                            card.effects.iter().find_map(|e| {
-                                match e {
-                                crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
-                                    max_round,
-                                    goods,
-                                } => Some((*max_round, goods.clone())),
+                        let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                            card.effects.iter().find_map(|effect| match effect {
+                                crate::cards::CardEffect::OnPlayChoiceGain { options } => {
+                                    Some(options.clone())
+                                }
                                 _ => None,
+                            });
+                        if let Some(choice_options) = choice_options {
+                            if *option >= choice_options.len() {
+                                return Err("occupation choice index out of range".into());
                             }
+                            self.pay_for_card_play(
+                                player,
+                                card_id,
+                                crate::cards::CardKind::Occupation,
+                                0,
+                                None,
+                            )?;
+                            let mut ctx = CardMoveCtx {
+                                cards: &mut self.cards,
+                                players: &mut self.public.players,
+                                improvement_market: &mut self.public.improvement_market,
+                            };
+                            play_from_hand_in_round(&mut ctx, player, card_id, self.public.round)?;
+                            self.load_played_card_stacks(player, card_id);
+                            dispatch_play_with_accumulations(
+                                &self.card_set,
+                                player,
+                                card_id,
+                                0,
+                                &mut self.cards,
+                                &mut self.public.players,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.improvement_market,
+                                &mut self.delayed_well,
+                                self.public.round,
+                                &self.public.used,
+                                &mut self.event_budget,
+                                &mut self.public.card_uses,
+                                &self.card_use_limits,
+                                &mut self.pending,
+                                false,
+                            )?;
+                            crate::cards::apply_choice_gain(
+                                &self.card_set,
+                                &mut self.public.players[player],
+                                &choice_options,
+                                *option,
+                            )?;
+                            return Ok(());
+                        }
+                        let double_spec: Option<(u8, Vec<Good>)> =
+                            card.effects.iter().find_map(|effect| {
+                                match effect {
+                                    crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
+                                        max_round,
+                                        goods,
+                                    } => Some((*max_round, goods.clone())),
+                                    _ => None,
+                                }
                             });
                         let (max_round, goods) =
                             double_spec.ok_or("card does not offer an occupation choice")?;
@@ -300,6 +351,16 @@ impl Game {
                     Detail::PlayOccupation { card_id }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        if self.card_set.definition(card_id).is_some_and(|card| {
+                            card.effects.iter().any(|effect| {
+                                matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                            })
+                        }) {
+                            return Err(
+                                "card requires a choice: use PlayOccupationChoice with the chosen option"
+                                    .into(),
+                            );
+                        }
                         self.pay_for_card_play(
                             player,
                             card_id,
@@ -480,6 +541,11 @@ impl Game {
         played_on_space: Option<Space>,
     ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
+            let choice_options: Option<Vec<crate::cards::ChoiceGainOption>> =
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
+                    _ => None,
+                });
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
                 crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                     max_round,
@@ -487,7 +553,18 @@ impl Game {
                 } => Some((*max_round, goods.clone())),
                 _ => None,
             });
-            if let Some((max_round, goods)) = double_spec {
+            if let Some(options) = choice_options {
+                if let Some(opt) = chosen_option {
+                    if opt >= options.len() {
+                        return Err("occupation choice index out of range".into());
+                    }
+                } else {
+                    return Err(
+                        "card requires a choice: use PlayOccupationChoice with the chosen option"
+                            .into(),
+                    );
+                }
+            } else if let Some((max_round, goods)) = double_spec {
                 if let Some(opt) = chosen_option {
                     if opt >= goods.len() {
                         return Err("occupation choice index out of range".into());
@@ -549,7 +626,17 @@ impl Game {
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
-                if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
+                if let Some(options) = card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
+                    _ => None,
+                }) {
+                    crate::cards::apply_choice_gain(
+                        &self.card_set,
+                        &mut self.public.players[id],
+                        &options,
+                        opt,
+                    )?;
+                } else if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                     crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
                         max_round,
                         goods,
@@ -1177,6 +1264,7 @@ impl Game {
                         }
                         if let Some(ref options) = choice_options {
                             crate::cards::apply_choice_gain(
+                                &self.card_set,
                                 &mut self.public.players[id],
                                 options,
                                 *option,
@@ -1950,6 +2038,7 @@ impl Game {
                     }
                     if let Some(ref options) = choice_options {
                         crate::cards::apply_choice_gain(
+                            &self.card_set,
                             &mut self.public.players[id],
                             options,
                             *option,

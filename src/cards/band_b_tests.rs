@@ -3507,6 +3507,134 @@ mod b091_assistant_tiller_tests {
         assert!(pending.is_none(), "no legal plow site means no offer");
         assert_eq!(p.fields(), 0);
     }
+
+    fn b123_game(food: u32) -> crate::model::Game {
+        let card_set = crate::cards::card_set_for_game(2, true);
+        let minors: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let occs: Vec<String> = card_set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation && c.id != "B123")
+            .map(|c| c.id.clone())
+            .collect();
+        let mut p0_hand = vec!["B123".to_owned()];
+        p0_hand.extend(occs[..6].iter().cloned());
+        p0_hand.extend(minors[..7].iter().cloned());
+        let mut p1_hand = occs[6..13].to_vec();
+        p1_hand.extend(minors[7..14].iter().cloned());
+        let mut game = crate::model::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config::default(),
+            card_set,
+            vec![p0_hand, p1_hand],
+            0,
+        )
+        .expect("B123 game setup");
+        game.public.players[0].supply.set(Good::Food, food);
+        game.public.players[0].supply.set(Good::Stone, 0);
+        game
+    }
+
+    #[test]
+    fn b123_definition_matches_printed_cost_scope_and_optional_room_exchange() {
+        let card = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B123")
+            .expect("B123 registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty(), "the card itself has no play cost");
+        assert_eq!(card.points, 0);
+        let CardEffect::OnPlayChoiceGain { options } = &card.effects[0] else {
+            panic!("B123 uses the explicit optional on-play choice");
+        };
+        assert_eq!(options.len(), 2, "accept and decline are both legal");
+        assert_eq!(options[0].good, Good::Stone);
+        assert_eq!(options[0].amount, 0, "first option is decline");
+        assert!(options[0].cost.is_empty());
+        assert_eq!(options[1].good, Good::Stone);
+        assert_eq!(options[1].amount, 1);
+        assert_eq!(options[1].per_count, Some(CountKind::Rooms));
+        assert_eq!(options[1].cost, vec![(Good::Food, 1)]);
+    }
+
+    #[test]
+    fn b123_accept_pays_one_food_and_gains_stone_per_room() {
+        use crate::engine::{Action, Detail};
+        let mut game = b123_game(4);
+        game.public.players[0].farm[1].tile = crate::model::Tile::Room;
+        let rooms = game.public.players[0].rooms() as u32;
+        assert_eq!(rooms, 3, "the printed amount counts every room");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupationChoice {
+                card_id: "B123".into(),
+                option: 1,
+            },
+        })
+        .expect("accepting the optional exchange succeeds");
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), rooms);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
+    }
+
+    #[test]
+    fn b123_decline_is_free_and_plain_play_fails_closed() {
+        use crate::engine::{Action, Detail};
+        let mut declined = b123_game(4);
+        declined
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupationChoice {
+                    card_id: "B123".into(),
+                    option: 0,
+                },
+            })
+            .expect("declining the optional exchange succeeds");
+        assert_eq!(declined.public.players[0].supply.get(Good::Food), 4);
+        assert_eq!(declined.public.players[0].supply.get(Good::Stone), 0);
+
+        let mut plain = b123_game(4);
+        assert!(plain
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "B123".into(),
+                },
+            })
+            .is_err());
+        assert!(!plain.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
+    }
+
+    #[test]
+    fn b123_cannot_accept_when_food_is_missing_and_rolls_back() {
+        use crate::engine::{Action, Detail};
+        let mut game = b123_game(0);
+        assert!(game
+            .apply(Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupationChoice {
+                    card_id: "B123".into(),
+                    option: 1,
+                },
+            })
+            .is_err());
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+        assert_eq!(game.public.players[0].supply.get(Good::Stone), 0);
+        assert!(!game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B123"));
+    }
 }
 
 /// B002 小牧場 (Mini Pasture) scenarios against the printed card text

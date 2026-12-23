@@ -267,6 +267,35 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B123 屋根付け (Roof Ballaster): when played, the owner may pay 1 food
+        // to gain 1 stone per room. Option 0 is the optional decline path,
+        // which also keeps the boardless projection non-paying by default.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChoiceGain {
+                options: vec![
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Stone,
+                        amount: 0,
+                        per_animal: None,
+                        per_count: None,
+                        cost: vec![],
+                    },
+                    crate::cards::ChoiceGainOption {
+                        good: Good::Stone,
+                        amount: 1,
+                        per_animal: None,
+                        per_count: Some(CountKind::Rooms),
+                        cost: vec![(Good::Food, 1)],
+                    },
+                ],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B134 名家録の編纂者 (Housebook Master): after the owner renovates
         // to the stone house, the round decides the payout — rounds 1-11
         // grant 3 food and 3 bonus points, round 12 grants 2/2, round 13
@@ -1266,11 +1295,15 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                         good: Good::Clay,
                         amount: 1,
                         per_animal: None,
+                        per_count: None,
+                        cost: vec![],
                     },
                     crate::cards::ChoiceGainOption {
                         good: Good::Grain,
                         amount: 1,
                         per_animal: None,
+                        per_count: None,
+                        cost: vec![],
                     },
                 ],
             }],
