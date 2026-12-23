@@ -192,6 +192,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads {
                                     ..
                                 }
+                                | crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
                                 | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                                     EventKind::CardPlayed
                                 }
@@ -1450,6 +1451,8 @@ impl CardRegistryBuilder {
                         // offset, at most 13 (round 1 -> round 14).
                         crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B065: the materialized placement pays 1 grain per round.
+                        crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {
                             goods, points, ..
                         }
