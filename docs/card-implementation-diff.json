@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 627,
-    "default_registry_cards": 616,
+    "code_cards": 628,
+    "default_registry_cards": 617,
     "code_definitions": 630,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 596,
+    "cards_with_findings": 597,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 583,
+    "cards_with_informational_findings_only": 584,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 225,
+      "effect-hook-differs-from-spec": 226,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 10,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 575,
+      "preliminary-says-unimplemented": 576,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -233,6 +233,7 @@
       "B071",
       "B072",
       "B073",
+      "B074",
       "B075",
       "B079",
       "B080",
@@ -13635,6 +13636,64 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B074",
+      "name_ja": "深い森",
+      "name_en": "Thick Forest",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "ResourceAtLeast"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b074"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b074.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -32413,7 +32472,7 @@
       "files": [
         "src/cards/band_e.rs"
       ],
-      "definitions": 2,
+      "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
@@ -36851,6 +36910,7 @@
       "per_card_b035",
       "per_card_b044",
       "per_card_b046",
+      "per_card_b074",
       "per_card_b081",
       "per_card_b101",
       "per_card_c010",
