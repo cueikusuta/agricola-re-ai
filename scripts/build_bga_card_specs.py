@@ -2843,12 +2843,13 @@ CARDS = {
     },
     "E013": {
         "post": "played_area",
+        "implementation_status": "in_progress",
         "effects": [
             effect("passive", [action("renovation", requires_person=False,
                                       house_from="clay", house_to="stone")],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost).",
+        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost). The current Web implementation opens the option on the owner's normal anytime action window. The free renovation has its own ordered continuation; verify the interaction and test results before marking it tested.",
         "tests": [
             case("E013-normal", {"house": "clay", "stone": 2, "people": 0},
                  {"play": "E013", "renovate": True},
