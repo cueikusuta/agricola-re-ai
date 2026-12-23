@@ -417,6 +417,22 @@ pub(super) fn handle_passive(
             );
         }
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
+        crate::cards::PassiveRule::TemporaryHousing { until_round } => {
+            // A127 間借り人: the card houses 1 person only through the
+            // `until_round` (round 9) returning-home phase. Playing it after
+            // that deadline grants no housing and arms no expiry removal.
+            if ctx.round <= *until_round {
+                crate::persistent_effects::register_temporary_housing(
+                    p,
+                    crate::persistent_effects::TemporaryHousingRule::new(
+                        card_id,
+                        1,
+                        *until_round,
+                        true,
+                    ),
+                );
+            }
+        }
         crate::cards::PassiveRule::StrawThatchedRoof => {
             crate::persistent_effects::register_cost_waiver(
                 p,

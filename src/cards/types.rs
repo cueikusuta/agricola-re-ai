@@ -1189,6 +1189,15 @@ pub enum PassiveRule {
     /// C010: four physical rooms let the house fit five people. Derived from
     /// the played area at the housing check, rather than copied into Player.
     BunkBeds,
+    /// A127 間借り人 (Lodger): the card itself houses 1 person until the
+    /// returning-home phase of `until_round` (round 9). On play at or before
+    /// that round, a `TemporaryHousingRule` is registered on the owner;
+    /// expiry at the shared round-end boundary removes 1 excess family
+    /// member when no other housing remains. Appended at the enum tail for
+    /// serde stability.
+    TemporaryHousing {
+        until_round: u8,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

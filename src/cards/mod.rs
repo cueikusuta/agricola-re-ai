@@ -4068,6 +4068,19 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                PassiveRule::TemporaryHousing { until_round } => {
+                    if round.is_none_or(|r| r <= *until_round) {
+                        crate::persistent_effects::register_temporary_housing(
+                            player,
+                            crate::persistent_effects::TemporaryHousingRule::new(
+                                id,
+                                1,
+                                *until_round,
+                                true,
+                            ),
+                        );
+                    }
+                }
                 PassiveRule::StrawThatchedRoof => {
                     crate::persistent_effects::register_cost_waiver(
                         player,
