@@ -23,8 +23,8 @@ python3 scripts/card_impl_diff.py \
 | 既定レジストリに登録されたID | 630 |
 | 一次台帳が「実装済み」と主張するID | 52 |
 | 差分が1件以上あるカード | 610 |
-| うち**重い差分**（下記3節） | 13 |
-| 情報提供の差分だけのカード | 596 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 597 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -68,8 +68,8 @@ Issue #115 が名指しした高リスクカードの在処:
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
 | `effect-hook-differs-from-spec` | 情報提供 | 236 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
-| `effect-hook-unresolved-in-code` | **重い** | 3 |
-| `effect-wired-outside-definition` | 情報提供 | 10 |
+| `effect-hook-unresolved-in-code` | **重い** | 2 |
+| `effect-wired-outside-definition` | 情報提供 | 11 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
@@ -96,7 +96,6 @@ Issue #115 が名指しした高リスクカードの在処:
 | E038 | 釣竿集め | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E052 | 小部屋 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
 | E056 | ローマ土器 | `cost-differs-from-spec`, `points-differ-from-spec` | counter_cards.rs / pool=verified_band_e_counter_cards |
-| E092 | 村医者 | `effect-hook-unresolved-in-code` | e092.rs / pool=verified_band_a_cards |
 
 各項目は `src/cards` を直接読んで確認した上で掲載している。
 **修正はカード効果エンジン側（`src/`）の範囲なので本PRでは行わない。**
@@ -114,6 +113,7 @@ Issue #115 が名指しした高リスクカードの在処:
 - **D075**: play_from_hand_in_round registers one card field with two wood-only planting slots (src/card_zones.rs); ordinary sowing and field-phase harvest consume and yield wood through this field (src/engine.rs; src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). 未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。
 - **D116**: card action space registration, placement, fee payment, and effect execution are wired via PublicState::card_action_spaces and Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)
 - **E072**: play_from_hand_in_round registers the standard card field (src/card_zones.rs); the field phase awards one food only when that field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)
+- **E092**: Game::can_grow_on_room_space admits the room-less growth through field_doctor_allows, and execute_growth_checked_worker spends the once-per-game use in card_uses_game (src/engine.rs; e092_surround_growth_and_replay in src/cards/per_card/e092.rs)
 - **E112**: the owner's per-field grain retention choices ride FeedingPlan::e112_leave_crop_fields, validated in harvest_fields_with_plan and applied by the field-phase yield loop in harvest_fields_for_plans, which keeps the grain token on each selected standing grain field and grants 1 grain from the general supply instead (src/harvest.rs; src/cards/band_e_tests.rs)
 - **E161**: card action space registration, placement, fee payment, and effect execution are wired via PublicState::card_action_spaces and Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)
 
@@ -560,7 +560,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D027 | 再教育 | Retraining | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 1/1 | prerequisite/未記録 | 未記録/2, 3, 4 | resolved | d027.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D029 | 畜糞用くまで | Muck Rake | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D030 | 職人地区 | Artisan District | minor_improvement/minor_improvement/minor_improvement | stone1/stone1 | 1/1 | end_scoring, prerequisite/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
-| D031 | 貯蔵部屋 | Storeroom | minor_improvement/minor_improvement/minor_improvement | stone2 wood1/stone2 wood1 | 1/1 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
+| D031 | 貯蔵部屋 | Storeroom | minor_improvement/minor_improvement/minor_improvement | stone2 wood1/stone2 wood1 | 1/1 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | d031.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D032 | 木のくまで | Wood Rake | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D033 | 避暑地の別荘 | Summer House | minor_improvement/minor_improvement/minor_improvement | stone1 wood3/stone1 wood3 | 0/0 | end_scoring, prerequisite/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D034 | 豪華な宿泊所 | Luxurious Hostel | minor_improvement/minor_improvement/minor_improvement | clay2 wood1/clay2 wood1 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
@@ -717,7 +717,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E086 | 檻作り | Pen Builder | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/未記録 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E089 | 厩大工 | Stallwright | occupation/occupation/occupation | 0/0 | 0/0 | after_occupation/after_occupation | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E091 | 畑作り | Plow Builder | occupation/occupation/occupation | 0/0 | 0/0 | passive/harvest_use_joinery, play_minor_improvement | 未記録/未記録 | resolved | e091.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
-| E092 | 村医者 | Field Doctor | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/use_family_growth | 未記録/未記録 | empty | e092.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
+| E092 | 村医者 | Field Doctor | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/use_family_growth | 未記録/未記録 | empty | e092.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | E094 | 預言者 | Prophet | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E096 | 長老 | Elder | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/未記録 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | E098 | 神童 | Prodigy | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |

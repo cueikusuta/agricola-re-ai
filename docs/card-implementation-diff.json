@@ -9,16 +9,16 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 610,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 596,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 597,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
       "effect-hook-differs-from-spec": 236,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 3,
-      "effect-wired-outside-definition": 10,
+      "effect-hook-unresolved-in-code": 2,
+      "effect-wired-outside-definition": 11,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -31,7 +31,7 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 7,
-      "effect-hook-unresolved-in-code": 3,
+      "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -26154,14 +26154,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d031"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d031.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -35134,14 +35134,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-unresolved-in-code"
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
-        "hard": [
-          "effect-hook-unresolved-in-code"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
@@ -37676,6 +37675,7 @@
       "per_card_d013",
       "per_card_d016",
       "per_card_d027",
+      "per_card_d031",
       "per_card_d036",
       "per_card_e085",
       "per_card_e091",
