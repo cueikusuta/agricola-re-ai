@@ -3139,6 +3139,108 @@ pub enum CardEffect {
     /// serde variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterOccupationBakeBread,
+    /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (ported from PR #809):
+    /// each time the owner uses one of `spaces`, they may pay `cost` (when
+    /// present) to plow `amount` additional fields. Unlike A018's
+    /// once-per-game `AfterWorkerSpacePlowFields`, this fires on every use;
+    /// `first_person_only` (C091) restricts it to the owner's first person
+    /// of the round (`DispatchContext::worker_ordinal == 1`, failing closed
+    /// when the dispatch path does not know the ordinal). The optional
+    /// payment is charged only when the player accepts the plow decision,
+    /// which goes through `PendingKind::PlowFields` (its `cost` field is
+    /// charged in `model.rs` only on a non-empty resolution). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `content_hash` stay byte-identical for pre-existing card sets.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        first_person_only: bool,
+    },
+    /// D112 若い農夫 (PR #809): each time the owner uses `space` (the Major
+    /// Improvement space), grant an extra "sow" action through the
+    /// granted-action store (executed later as `FreeAction::Sow`, only
+    /// granted when `can_sow` holds). The paired grain gain is the card's
+    /// separate `AfterWorkerGain` effect, which resolves first in printed
+    /// order. Appended at the enum tail.
+    AfterWorkerSpaceGrantSowOnSpace {
+        space: Space,
+    },
+    /// E146 転売人 (Reseller): once per game, immediately after the owner
+    /// plays a minor improvement from hand or builds a major improvement
+    /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
+    /// gain that improvement's printed cost from the general supply.
+    ///
+    /// The offered goods are derived at trigger time from the improvement's
+    /// printed cost, so the variant carries no fields. Only the cost
+    /// components confirmed by source comparison are offered (building
+    /// resources wood/clay/reed/stone and food); grain, vegetable and animal
+    /// cost components stay withheld while their printed-cost handling
+    /// remains unresolved in the spec (PR #859 record), and an improvement
+    /// whose printed cost has no confirmed component never triggers. The
+    /// once-per-game use is consumed when the offer is created (A018
+    /// convention: the increment is part of the committed pause hash), and
+    /// the decision itself goes through
+    /// `PendingKind::AfterImprovementPrintedCostGain`. Two engine paths fire
+    /// it: the minor-play hook in `engine::apply_post_work_card_effects` and
+    /// the `EventKind::ClayConstruction` After scan for major builds.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    AfterImprovementGainPrintedCost,
+    /// Card-stacking vocabulary: on play, load `tokens` on this card as an
+    /// unordered multiset (`CardStackMode::Multiset`; order irrelevant,
+    /// counts per token type — the C081 資源拠点 shape, vs the ordered LIFO
+    /// sibling `CardStackLoad`). The stack lives in `PublicState::card_stacks`
+    /// keyed by (player, card_id) and is created by the engine's play
+    /// executor once the card is in the played zone
+    /// (`Game::load_played_card_stacks`); this projection path has no access
+    /// to the game state, so it no-ops here. Consumption is card specific.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    CardStackLoadMultiset {
+        tokens: Vec<CardStackToken>,
+    },
+    /// C081 資源拠点 (Material Hub): whenever ANY player's worker action
+    /// (including the owner's own) takes at least the threshold of a good,
+    /// the owner takes 1 matching token from this card's multiset — no gain
+    /// when the card holds none of that kind. The taken amount is the used
+    /// accumulation space's pre-placement pile (an accumulation space pays
+    /// out everything, so the pre-count equals the amount taken), evaluated
+    /// by the engine's dedicated after-worker scan
+    /// (`dispatch_after_any_take_card_stacks`); this generic-scan path
+    /// resolves as a no-op like the other dedicated-scan effects.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    AfterAnyTakeGainFromCardStack {
+        thresholds: BTreeMap<Good, u32>,
+    },
+    /// A029 ビールベンチ (Ale-Benches): at each round's returning-home phase
+    /// (printed, ledger `card_text`: 「各ラウンドの帰宅フェイズに、小麦1だけを
+    /// 払えばボーナス1点を得られる。そうしたなら、ほかの各プレイヤーは食料1を
+    /// 得る。」) the owner MAY pay `cost` (printed: 1 grain) to gain
+    /// `gain_goods` and `gain_points` (printed: 1 bonus point); on acceptance
+    /// every other player additionally gains the `grant_to_others` amount
+    /// (printed: 1 food each). The owner gains no goods (printed text).
+    ///
+    /// Scheduling and execution live in the returning-home machinery:
+    /// `returning_home::scheduled_round_end_effects` collects played copies
+    /// at the `RoundEnd` stage (`ReturningHomeOp::OptionalPayment`,
+    /// once per round), the queue pauses with the owner's Accept/Decline
+    /// decision, and the one-shot headless path declines it (the printed
+    /// "may" is never spent without a decision). Spec:
+    /// data/bga-card-specs/A029.json, contract: data/bga-card-tests/A029.json.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    ReturningHomeOptionalPayment {
+        cost: BTreeMap<Good, u32>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        gain_goods: BTreeMap<Good, u32>,
+        #[serde(default)]
+        gain_points: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
+    },
     /// B167 厩舎長 (Stable Sergeant): on play the owner MAY pay `food_cost`
     /// (printed: 2 food) to gain one head of every species in `gains`
     /// (printed: 1 sheep + 1 wild boar + 1 cattle) — but only when all of
@@ -3681,6 +3783,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C125 夜間労働者: the placement offer is created by the
+                // engine's round-start path and read live through
+                // played-card scans, so nothing is stored at play time.
+                PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
@@ -3883,6 +3989,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
+            // C081 資源拠点: the multiset sibling of `CardStackLoad` — same
+            // play-executor creation, same projection no-op. The matching
+            // `AfterAnyTakeGainFromCardStack` resolves from the dedicated
+            // after-worker scan, never from this on-play projection.
+            CardEffect::CardStackLoadMultiset { .. }
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher
@@ -3921,6 +4033,9 @@ pub(crate) fn apply_on_play_effects_at_round(
             // path; its accept/decline offer is Issue #2700), so the legacy
             // on-play projection intentionally applies nothing here.
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
+            // These offers resolve on worker placement, never when played.
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by
@@ -3936,6 +4051,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `accumulations` and `space_extra_goods`), so the legacy on-play
             // projection intentionally does nothing here.
             CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
+            // A029 ビールベンチ: the optional returning-home payment is
+            // scheduled and executed by the RoundEnd returning-home machinery
+            // (`returning_home::scheduled_round_end_effects`), so the on-play
+            // projection intentionally applies nothing here.
+            CardEffect::ReturningHomeOptionalPayment { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

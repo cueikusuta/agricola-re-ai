@@ -19,6 +19,7 @@ mod card_scenarios {
     mod c129_second_spouse;
     mod d020_turnwrest_plow;
     mod e138_livestock_expert;
+    mod e146_reseller;
     pub mod harness;
     mod preset_gain_and_scoring_cards;
 }

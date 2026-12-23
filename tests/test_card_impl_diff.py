@@ -246,9 +246,10 @@ class ReportHonestyTests(unittest.TestCase):
             sorted(hard),
             [
                 "A037", "B048", "B055", "C075", "C117", "C120",
-                "D020", "E021", "E031", "E038", "E052", "E056",
+                "E021", "E031", "E038", "E052", "E056",
             ],
         )
+        self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
@@ -260,7 +261,6 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertIn("cost-differs-from-spec", hard["B055"])
         self.assertIn("cost-differs-from-spec", hard["C075"])
         self.assertIn("cost-differs-from-spec", hard["C120"])
-        self.assertIn("cost-differs-from-spec", hard["D020"])
         self.assertIn("cost-differs-from-spec", hard["E021"])
         self.assertIn("cost-differs-from-spec", hard["E031"])
         self.assertIn("points-differ-from-spec", hard["E038"])

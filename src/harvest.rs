@@ -1245,6 +1245,7 @@ impl Game {
             HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::PostHarvestPurchase
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
+                || queued.offer.card_id == "D132"
         }) {
             let next = self.next_decision_id.max(1);
             self.next_decision_id = next.saturating_add(1);
@@ -1817,6 +1818,7 @@ impl Game {
             ) || next_offer.offer.follow_up == Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange
                 )
+                || next_offer.offer.card_id == "D132"
             {
                 self.next_decision_id = cont.next_decision_id;
             }
@@ -1873,7 +1875,13 @@ impl Game {
                 decision.clone(),
             )));
         }
-        self.run_post_harvest_round_end_stage()?;
+        // A029 ビールベンチ: a card-declared optional payment at the RoundEnd
+        // stage pauses here; the pause propagates and the resolution finishes
+        // the round tail via `finish_round_end_after_pause`.
+        let round_end = self.run_post_harvest_round_end_stage()?;
+        if matches!(round_end, crate::pending::Transition::Paused(_)) {
+            return Ok(round_end);
+        }
         if self.card_set.enabled() {
             self.dispatch_round_end()?;
         }

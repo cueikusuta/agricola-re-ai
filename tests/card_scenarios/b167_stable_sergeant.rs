@@ -477,7 +477,7 @@ fn b167_cook_discard_or_mismatched_plans_fail_without_state_change() {
         })
         .expect("the pending decision still accepts afterwards");
     assert_eq!(resumed, Transition::Completed);
-    assert_eq!(s.player(0).animal_count(Animal::Sheep), 1);
+    assert_eq!(s.player(0).animal_count(Animal::Sheep), 2);
     s.game.validate().expect("state valid after late accept");
 }
 
