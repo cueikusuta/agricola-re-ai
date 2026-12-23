@@ -78,8 +78,7 @@ fn e149_harvest_game(
         }
     }
     // Adjust fences_paid to reflect the correct remaining materials for other players.
-    for i in 1..players {
-        let other = &mut game.public.players[i];
+    for other in game.public.players.iter_mut().skip(1) {
         // Set fences_paid so that fence_materials_remaining() == other_fences_remaining
         let used = 15usize.saturating_sub(other_fences_remaining as usize);
         other.fences_paid = used as u32;
@@ -114,11 +113,6 @@ fn e149_run_harvest_flags(game: &mut crate::model::Game, flags: &[bool]) {
     game.harvest(&feeding, &breeding)
         .expect("harvest with E149 plan flag succeeds");
     assert!(game.pending.is_none(), "E149 does not pause harvest");
-}
-
-fn e149_supply_of(game: &crate::model::Game, seat: usize) -> (u32, usize) {
-    let player = &game.public.players[seat];
-    (player.supply.get(Good::Wood), player.fences.len())
 }
 
 #[test]
@@ -286,8 +280,8 @@ fn e149_harvest_start_no_buildable_placement_does_nothing() {
     // Fill owner's farm so no empty cells available for pasture.
     let mut game = e149_harvest_game(true, 0, 2, 2);
     let owner = &mut game.public.players[0];
-    for i in 0..crate::model::FARM_CELLS {
-        owner.farm[i].tile = Tile::Room;
+    for cell in &mut owner.farm {
+        cell.tile = Tile::Room;
     }
     e149_run_harvest_flags(&mut game, &[true, false]);
 

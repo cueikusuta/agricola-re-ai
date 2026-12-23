@@ -143,7 +143,7 @@ pub struct FeedingPlan {
     /// the owner may take up to 2 unbuilt fence materials from each other player
     /// and build them for free, allowing over 15 fences. `false` declines,
     /// `true` executes the effect. Once per game.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e149_midnight_fence_building: bool,
     /// E153 石の彫刻家 (Stone Sculptor): during the feeding phase of each
     /// harvest the owner may exchange exactly 1 stone for 1 food and 1 bonus
@@ -1469,13 +1469,11 @@ impl Game {
                         continue;
                     }
                     // Collect unbuilt fence materials from other players.
-                    let num_players = self.public.players.len();
                     let mut total_fences_taken = 0u32;
-                    for other_id in 0..num_players {
+                    for (other_id, other) in self.public.players.iter_mut().enumerate() {
                         if other_id == id {
                             continue;
                         }
-                        let other = &mut self.public.players[other_id];
                         let other_remaining = other.fence_materials_remaining();
                         let take = other_remaining.min(max_per_other_player);
                         if take > 0 {
