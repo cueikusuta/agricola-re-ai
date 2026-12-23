@@ -512,6 +512,8 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
             PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
@@ -531,6 +533,19 @@ impl Game {
             return Ok((Transition::Completed, None));
         }
         self.dispatch_room_build_rewards(player, previous)?;
+        if !previous.played_cards.iter().any(|id| id == "A003") {
+            if let Some(card_index) = self.public.players[player]
+                .played_cards
+                .iter()
+                .position(|id| id == "A003")
+            {
+                let decision = crate::paper_knife::start(self, player, card_index)?;
+                return Ok((
+                    Transition::Paused(Box::new(decision)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action

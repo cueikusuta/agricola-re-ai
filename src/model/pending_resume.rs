@@ -152,6 +152,28 @@ impl Game {
         )
     }
 
+    /// Resolve an A003 answer on a disposable clone without entering harvest.
+    pub(crate) fn preview_resume_paper_knife(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !crate::paper_knife::worker_play_space(Some(space))
+            && !self.pending().is_some_and(|pending| {
+                matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+                    && (crate::paper_knife::web_sequence_offer(self, pending).is_some()
+                        || crate::paper_knife::fishing_sibling_default(pending).is_some())
+            })
+        {
+            return Err("expected a Paper Knife worker space or granted choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Leave staged Farmland work at the real pre-harvest boundary.
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
@@ -326,20 +348,28 @@ impl Game {
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
-                    // A child must finish before its siblings can run. Never
-                    // overwrite a separate decision queued by its handler.
-                    if self.pending.is_some()
-                        || !matches!(
+                    // A nested Paper Knife draw must finish before the
+                    // siblings of the granted purchase. Preserve their
+                    // original cursor through all of its decisions.
+                    if let Some(child) = self.pending.as_mut() {
+                        if !crate::paper_knife::is_child(child) {
+                            return Err(
+                                "cannot resume an ordered suffix over another decision".into()
+                            );
+                        }
+                        child.context["ordered_effects"] = tail.clone();
+                    } else {
+                        if !matches!(
                             pending.continuation,
                             crate::pending::Continuation::PostWork { .. }
                                 | crate::pending::Continuation::FreeRenovation { .. }
-                        )
-                    {
-                        return Err("cannot resume an ordered suffix over another decision".into());
+                        ) {
+                            return Err("ordered suffix requires a post-work decision".into());
+                        }
+                        let order: OrderedEffects =
+                            serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
+                        self.run_ordered_effects(&pending, order)?;
                     }
-                    let order: OrderedEffects =
-                        serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
-                    self.run_ordered_effects(&pending, order)?;
                 }
                 Ok(room_event)
             });
@@ -481,11 +511,10 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                if let Some(child) = self
-                    .pending
-                    .as_ref()
-                    .filter(|decision| decision.context.get("ordered_effects").is_some())
-                {
+                if let Some(child) = self.pending.as_ref().filter(|decision| {
+                    decision.context.get("ordered_effects").is_some()
+                        || crate::paper_knife::is_child(decision)
+                }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))
@@ -616,16 +645,22 @@ impl Game {
                         }
                         return Ok(Transition::Completed);
                     }
-                    if (night_school || paper_maker || follow_up)
+                    let copy = crate::returning_home::is_copy_offer(&pending);
+                    if (copy || night_school || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
+                        if copy {
+                            if let Some(next) = self.pause_at_night_school()? {
+                                return Ok(next);
+                            }
+                        }
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
                             return self.open_night_school_harvest();
                         }
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !night_school
+                            if !(night_school || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -737,7 +772,7 @@ impl Game {
             // paused-then-resumed placement cannot skip the Bassinet
             // consumption or the space occupancy tracking.
             next.consume_bassinet_share(player, completion.action.space);
-            next.commit_worker_placement(player, completion.action.space);
+            next.commit_work_action(player, &completion.action)?;
             next.record_work_phase_commit(
                 player,
                 completion.action.space,
@@ -2130,6 +2165,11 @@ impl Game {
                     },
                 )
             }
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if source_card == "A003" =>
+            {
+                crate::paper_knife::answer(self, pending, payload)
+            }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
@@ -3450,6 +3490,10 @@ impl Game {
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                        let granted_paper_knife = card_id == "A003"
+                            && matches!(&pending.continuation,
+                                crate::pending::Continuation::PostWork { player, .. }
+                                if *player == pending.player);
                         // A minor improvement is a hand card, played through
                         // the same chain as every other "Major or Minor
                         // Improvement" action: validate + pay, move hand ->
@@ -3495,6 +3539,18 @@ impl Game {
                         // card counter (`OnPlayPlaceOnCard`) would be written to
                         // a map that is dropped here. Every other card-play path
                         // in the engine threads the public map (issue #2121).
+                        let owned_spaces = owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            pending.player,
+                            card_id,
+                            in_flight,
+                        );
+                        let placements = if granted_paper_knife {
+                            owned_spaces.with_granted_paper_knife()
+                        } else {
+                            owned_spaces
+                        };
                         crate::card_events::dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             pending.player,
@@ -3506,13 +3562,7 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            owned_card_play_spaces(
-                                &self.public.used_by_player,
-                                &self.public.space_occupancy_ledger,
-                                pending.player,
-                                card_id,
-                                in_flight,
-                            ),
+                            placements,
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
@@ -3523,6 +3573,9 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        if granted_paper_knife {
+                            return crate::paper_knife::enable_granted(self, pending);
+                        }
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
                         let mut ctx = crate::card_zones::CardMoveCtx {
