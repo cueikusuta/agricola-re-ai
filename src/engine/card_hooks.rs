@@ -531,6 +531,19 @@ impl Game {
             return Ok((Transition::Completed, None));
         }
         self.dispatch_room_build_rewards(player, previous)?;
+        if !previous.played_cards.iter().any(|id| id == "A003") {
+            if let Some(card_index) = self.public.players[player]
+                .played_cards
+                .iter()
+                .position(|id| id == "A003")
+            {
+                let decision = crate::paper_knife::start(self, player, card_index)?;
+                return Ok((
+                    Transition::Paused(Box::new(decision)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
+            }
+        }
         // Immediate purchases and optional renovations from newly played cards
         // run before the remaining post-work effects.
         // Optional `operation: renovate` on a card played by this action
@@ -1076,6 +1089,22 @@ impl Game {
             }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &self.card_set,
+                &self.public.players,
+                player,
+                previous,
+                action,
+            ) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the

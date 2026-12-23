@@ -2549,6 +2549,16 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let paper_knife = |pending: &Option<crate::pending::PendingDecision>| {
+            pending
+                .as_ref()
+                .is_some_and(|p| crate::paper_knife::web_offer(p).is_some())
+        };
+        if (paper_knife(&result.pending) || paper_knife(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved Paper Knife decision differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(

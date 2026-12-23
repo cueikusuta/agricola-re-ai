@@ -965,7 +965,34 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn wares_salesman_options(&self) -> Option<&[GainOption]> {
+        match &self.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "E144" && self.context.get("converter").is_some() => Some(options),
+            _ => None,
+        }
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if let Some(payload) = crate::paper_knife::default_answer(self) {
+            return Some(PendingResolution::Custom { payload });
+        }
+        if self.context["paper_knife_gain"] == true {
+            if let PendingKind::ChooseGain {
+                source_card,
+                options,
+            } = &self.kind
+            {
+                if source_card == "E122" {
+                    return options
+                        .first()
+                        .cloned()
+                        .map(|chosen| PendingResolution::ChooseGain { chosen });
+                }
+            }
+        }
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
         }
@@ -979,6 +1006,14 @@ impl PendingDecision {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "action": "decline" }),
             });
+        }
+        // E144 is mandatory. CPU/headless play can pick a real offered
+        // resource; interactive callers still get the original decision.
+        if let Some(options) = self.wares_salesman_options() {
+            return options
+                .first()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen });
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
