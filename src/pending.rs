@@ -943,6 +943,16 @@ impl PendingDecision {
         }
     }
 
+    /// E167 酪農家 (Dairy Crier): one affected player's independent
+    /// sheep/food choice in the on-play queue stamped by `dispatch_play`.
+    /// The decision belongs to the affected player (`pending.player`),
+    /// never to the card owner acting for the table.
+    pub(crate) fn is_e167_dairy_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E167")
+            && self.context.get("type").and_then(serde_json::Value::as_str)
+                == Some("e167_dairy_crier")
+    }
+
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
@@ -984,6 +994,18 @@ impl PendingDecision {
                 .first()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
+        }
+        // E167: each affected player's sheep/food choice is mandatory, so
+        // the one-shot headless path takes the first offered option for
+        // every queued player in turn order (the E144 precedent);
+        // interactive callers still receive each player's own decision.
+        if self.is_e167_dairy_offer() {
+            if let PendingKind::ChooseGain { options, .. } = &self.kind {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {

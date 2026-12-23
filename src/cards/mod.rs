@@ -3253,6 +3253,24 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
     },
+    /// E167 酪農家 (Dairy Crier): on play, every player (including the
+    /// owner) independently chooses one of `options` (printed: 2 sheep or
+    /// 2 food); afterwards the owner gains `owner_extra_amount` of
+    /// `owner_extra_animal` (printed: 1 cattle). The choices are
+    /// `decision_owner: affected_player` decisions resolved sequentially
+    /// in turn order from the acting player
+    /// (`player_targeting::PlayerSelector::AffectedPlayersTurnOrder`,
+    /// `docs/bga-card-effect-vocabulary.md` V12), each through its own
+    /// `PendingKind::ChooseGain` decision owned by the affected player;
+    /// `dispatch_play`'s dedicated scan stamps the queue (the generic
+    /// Before-phase scan stays dormant, C072 precedent). Appended at the
+    /// enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayEachPlayerChooseGain {
+        options: Vec<(Good, u32)>,
+        owner_extra_animal: Animal,
+        owner_extra_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3892,6 +3910,24 @@ pub(crate) fn apply_on_play_with_receipts(
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
                         cell.field_stones = cell.field_stones.saturating_add(*amount);
                     }
+                }
+            }
+            CardEffect::OnPlayEachPlayerChooseGain {
+                options,
+                owner_extra_animal,
+                owner_extra_amount,
+            } => {
+                // Single-player projection: the owner takes the deterministic
+                // first option and the printed extra animal; the other
+                // seats' independent choices belong to the live
+                // `dispatch_play` queue and cannot be projected here
+                // (the `OnPlayGainEachOtherPlayer` precedent, but handled
+                // explicitly so the owner's share never silently drops).
+                if let Some((good, amount)) = options.first() {
+                    safe_gain(player, *good, *amount)?;
+                }
+                for _ in 0..*owner_extra_amount {
+                    accommodate_one_animal(player, id, *owner_extra_animal, set);
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {

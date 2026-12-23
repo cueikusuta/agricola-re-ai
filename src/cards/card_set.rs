@@ -478,6 +478,16 @@ impl CardSet {
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        CardEffect::OnPlayEachPlayerChooseGain {
+                            options,
+                            owner_extra_amount,
+                            ..
+                        } => options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1)
+                            .max(*owner_extra_amount),
                         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { amount, .. } => {
                             *amount
                         }

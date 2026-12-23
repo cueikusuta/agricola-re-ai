@@ -901,6 +901,67 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             }
         }
     }
+    // E167 酪農家 (Dairy Crier): on play, every player (including the
+    // owner) independently chooses one gain option
+    // (`decision_owner: affected_player`). The play executor cannot pause
+    // its Before phase (Issue #268 R2-P0-2), so — like B109/C072 above —
+    // this dedicated scan stamps the first affected player's decision
+    // into `pending` directly; each resolution queues the next affected
+    // player (see the `e167_dairy_crier` arm in
+    // `model::pending_resume`), and the owner's extra animal is granted
+    // when the queue empties. The order is the B6 targeting rule
+    // `AffectedPlayersTurnOrder` (turn order starting from the acting
+    // player/owner, `player_targeting::turn_order_from`) — its ordering
+    // rule is reused unchanged (Issue #2321).
+    if pending.is_none() {
+        if let Some(new_card) = card_set.definition(new_card_id) {
+            for (effect_index, effect) in new_card.effects.iter().enumerate() {
+                let CardEffect::OnPlayEachPlayerChooseGain {
+                    options,
+                    owner_extra_animal,
+                    owner_extra_amount,
+                } = effect
+                else {
+                    continue;
+                };
+                let order = crate::player_targeting::turn_order_from(players.len(), player);
+                if let Some((&first, rest)) = order.split_first() {
+                    let card_index = players[player]
+                        .played_cards
+                        .iter()
+                        .rposition(|id| id.as_str() == new_card_id)
+                        .unwrap_or(0);
+                    *pending = Some(PendingDecision::new(
+                        0,
+                        first,
+                        crate::pending::PendingKind::ChooseGain {
+                            source_card: new_card_id.to_owned(),
+                            options: options
+                                .iter()
+                                .map(|&(good, amount)| crate::pending::GainOption {
+                                    good,
+                                    amount,
+                                })
+                                .collect(),
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "type": "e167_dairy_crier",
+                            "card": new_card_id,
+                            "owner": player,
+                            "remaining_players": rest,
+                            "owner_extra_animal": owner_extra_animal,
+                            "owner_extra_amount": owner_extra_amount,
+                            "card_index": card_index,
+                            "effect_index": effect_index,
+                            "phase": "Interrupt",
+                        }),
+                    ));
+                }
+                break;
+            }
+        }
+    }
     // B163 Pastor: on play, if the owner is the ONLY player with exactly
     // `rooms` rooms, immediately grant all listed goods.
     if let Some(new_card) = card_set.definition(new_card_id) {

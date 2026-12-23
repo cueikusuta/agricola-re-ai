@@ -514,6 +514,9 @@ impl Game {
                 if let Some(child) = self.pending.as_ref().filter(|decision| {
                     decision.context.get("ordered_effects").is_some()
                         || crate::paper_knife::is_child(decision)
+                        // E167: the next affected player's queued choice
+                        // suspends the work step the same way.
+                        || decision.is_e167_dairy_offer()
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -1922,6 +1925,113 @@ impl Game {
         )
     }
 
+    /// E167 酪農家 (Dairy Crier): apply one affected player's independent
+    /// choice (`decision_owner: affected_player`), then either queue the
+    /// next affected player in turn order or — when the queue empties —
+    /// grant the owner's printed extra animal. The queued child decision
+    /// carries the same continuation as its parent, so
+    /// `resolve_pending_and_resume` pauses again (`Transition::Paused`)
+    /// instead of completing the owner's work action early.
+    fn apply_e167_dairy_choice(
+        &mut self,
+        pending: &PendingDecision,
+        chosen: &crate::pending::GainOption,
+    ) -> Result<(), String> {
+        let owner = pending
+            .context
+            .get("owner")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|v| usize::try_from(v).ok())
+            .filter(|&seat| seat < self.public.players.len())
+            .ok_or("E167 decision names an invalid owner")?;
+        let (extra_animal, extra_amount) = self
+            .card_set
+            .definition("E167")
+            .and_then(|card| {
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::OnPlayEachPlayerChooseGain {
+                        owner_extra_animal,
+                        owner_extra_amount,
+                        ..
+                    } => Some((*owner_extra_animal, *owner_extra_amount)),
+                    _ => None,
+                })
+            })
+            .ok_or("stale E167 Dairy Crier decision")?;
+        // The choosing player receives their own pick: animals are housed
+        // through the canonical placement plan (overflow discarded, as
+        // for every other card-granted animal), goods credit the supply.
+        let animal = match chosen.good {
+            Good::Sheep => Some(Animal::Sheep),
+            Good::Boar => Some(Animal::Boar),
+            Good::Cattle => Some(Animal::Cattle),
+            _ => None,
+        };
+        if let Some(animal) = animal {
+            let player = &mut self.public.players[pending.player];
+            let plan = crate::card_events::auto_animal_plan(player, animal, chosen.amount);
+            crate::engine::place_animals(
+                player,
+                &plan,
+                chosen.amount,
+                &self.card_set.definitions,
+            )
+            .map_err(|e| format!("E167 animal placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+        } else {
+            let player = &mut self.public.players[pending.player];
+            let next = player
+                .supply
+                .get(chosen.good)
+                .checked_add(chosen.amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(chosen.good, next);
+        }
+        let remaining: Vec<usize> = pending
+            .context
+            .get("remaining_players")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_u64().and_then(|n| usize::try_from(n).ok()))
+                    .filter(|&seat| seat < self.public.players.len())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some((&next_player, rest)) = remaining.split_first() {
+            let mut context = pending.context.clone();
+            context["remaining_players"] = serde_json::json!(rest);
+            let mut child = PendingDecision::new(
+                self.next_decision_id,
+                next_player,
+                pending.kind.clone(),
+                String::new(),
+                context,
+            );
+            self.next_decision_id = self
+                .next_decision_id
+                .checked_add(1)
+                .ok_or("decision ID overflow")?;
+            child.continuation = pending.continuation.clone();
+            child.state_hash_before = self.state_hash();
+            self.pending = Some(child);
+        } else {
+            // Queue empty: the owner additionally gains the printed animal.
+            let player = &mut self.public.players[owner];
+            let plan = crate::card_events::auto_animal_plan(player, extra_animal, extra_amount);
+            crate::engine::place_animals(
+                player,
+                &plan,
+                extra_amount,
+                &self.card_set.definitions,
+            )
+            .map_err(|e| format!("E167 cattle placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+        }
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -2033,6 +2143,9 @@ impl Game {
                 Ok(())
             }
             (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
+                if pending.is_e167_dairy_offer() {
+                    return self.apply_e167_dairy_choice(pending, chosen);
+                }
                 let player = &mut self.public.players[pending.player];
                 if pending.wares_salesman_options().is_some() {
                     let mut supply = player.supply.clone();
