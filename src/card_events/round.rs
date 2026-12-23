@@ -429,6 +429,16 @@ pub(super) fn handle_start_round_buy_good_for_family_food(
     };
     purchased.set(good, new_amount);
     ctx.player.supply = purchased;
+    if good == Good::Grain {
+        settle_grain_receipt(
+            ctx.player,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            1,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -797,7 +807,14 @@ pub(super) fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
 ) -> Result<EffectResult, String> {
-    collect_round_deliveries(ctx.player, ctx.round, Some(card_id), ctx.card_set)?;
+    collect_round_deliveries(
+        ctx.player,
+        ctx.round,
+        Some(card_id),
+        ctx.card_set,
+        ctx.card_accumulations,
+        ctx.card_uses_game,
+    )?;
     Ok(EffectResult::Resolved)
 }
 
@@ -806,6 +823,8 @@ pub(crate) fn collect_round_deliveries(
     round: u8,
     card_id: Option<&str>,
     card_set: &crate::cards::CardSet,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
 ) -> Result<(), String> {
     let entries = player
         .round_space_deliveries
@@ -825,6 +844,16 @@ pub(crate) fn collect_round_deliveries(
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
                 player.supply.set(good, next);
+                if good == Good::Grain {
+                    settle_grain_receipt(
+                        player,
+                        card_accumulations,
+                        card_uses_game,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::Other,
+                    )?;
+                }
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
                 let plan = auto_animal_plan(player, animal, amount);

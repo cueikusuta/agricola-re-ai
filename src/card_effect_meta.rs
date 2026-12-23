@@ -1192,6 +1192,21 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::WorkPhaseEndOfferSow { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_end_offer")
         }
+        // E085 皮なめし職人 (Master Tanner): convert animal to food triggers
+        CardEffect::ConvertAnimalToFoodBoar => {
+            EffectMeta::new(TriggerPhase::After, "convert_animal_to_food_boar")
+        }
+        CardEffect::ConvertAnimalToFoodCattle => {
+            EffectMeta::new(TriggerPhase::After, "convert_animal_to_food_cattle")
+        }
+        // E085 皮なめし職人: check if card becomes a room
+        CardEffect::CheckCardBecomesRoom => {
+            EffectMeta::new(TriggerPhase::After, "check_card_becomes_room")
+        }
+        // E142 密輸業者 (Smuggler): harvest feeding exchange
+        CardEffect::HarvestFeedingExchange => {
+            EffectMeta::new(TriggerPhase::After, "harvest_feeding_exchange")
+        }
     }
 }
 
