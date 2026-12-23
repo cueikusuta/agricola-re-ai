@@ -3875,9 +3875,18 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
-            if let Some((pay_good, pay_amount, gain_good, gain_amount)) =
-                crate::action_timing_ops::c112_exchange(&players[actor], card, action.space)
-            {
+            // Card-only placement keeps a placeholder board space in Action;
+            // it is not actual use of Grain Utilization, Farmland or Cultivation.
+            let board_space = !matches!(
+                &action.detail,
+                crate::engine::Detail::UseCardActionSpace { .. }
+            );
+            let thresher = board_space
+                .then(|| {
+                    crate::action_timing_ops::c112_exchange(&players[actor], card, action.space)
+                })
+                .flatten();
+            if let Some((pay_good, pay_amount, gain_good, gain_amount)) = thresher {
                 // Preserve the ordinary headless policy: only buy grain if the
                 // submitted action actually requires it rather than buying by default.
                 let stock = players[actor].supply.grain;
@@ -3935,7 +3944,10 @@ pub fn dispatch_before_work_step(
                     // Cultivation's D017 offer checks that its site can coexist
                     // with the submitted sow. If C112 comes later in this actor
                     // chain, include its seed only in that disposable check.
-                    if matches!(action.space, Space::Cultivation) && card_id == "D017" {
+                    if board_space
+                        && matches!(action.space, Space::Cultivation)
+                        && card_id == "D017"
+                    {
                         let requested_grain = crate::action_timing_ops::c112_requested_grain(
                             &action.detail,
                             &actor_snapshot,
