@@ -369,7 +369,8 @@ pub(super) fn resolve_effect(
         | CardEffect::StableFertilizerExtraHarvest
         | CardEffect::HarvestFinalBonusExchange { .. }
         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
-        | CardEffect::HarvestStartBasketCarrierPurchase { .. } => resolve_harvest_and_sow(
+        | CardEffect::HarvestStartBasketCarrierPurchase { .. }
+        | CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => resolve_harvest_and_sow(
             ctx,
             player,
             card_id,

@@ -257,6 +257,34 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpacesAnimalCost {
+                        animal_choices,
+                        targets,
+                        ..
+                    } => {
+                        let has_target = targets
+                            .resolve(self.public.round, p)
+                            .into_iter()
+                            .flatten()
+                            .any(|r| r <= 14);
+                        let can_pay = animal_choices
+                            .iter()
+                            .any(|animal| p.animal_count(*animal) >= 1);
+                        if has_target && can_pay {
+                            for animal in animal_choices {
+                                if p.animal_count(*animal) >= 1 {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload:
+                                            AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+                                                animal: *animal,
+                                            },
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::RenovateClayToStone => {
                         let action = FreeAction::CardAnytime {
                             card_id: card_id.clone(),
@@ -1167,6 +1195,93 @@ impl Game {
                 }
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
+                }
+                for round in rounds {
+                    match *rs_payload {
+                        crate::model::RoundSpacePayload::Good { good, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Good {
+                                    good,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        crate::model::RoundSpacePayload::Animal { animal, amount } => {
+                            let scaled = amount.checked_mul(qty).ok_or("payload overflow")?;
+                            p.schedule_round_space_delivery(
+                                round,
+                                card_id,
+                                crate::model::RoundSpacePayload::Animal {
+                                    animal,
+                                    amount: scaled,
+                                },
+                            );
+                        }
+                        other => {
+                            for _ in 0..qty {
+                                p.schedule_round_space_delivery(round, card_id, other);
+                            }
+                        }
+                    }
+                }
+            }
+            crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpacesAnimalCost {
+                animal_choices,
+                payload: rs_payload,
+                targets,
+                allow_batch_quantity,
+            } => {
+                let (animal, qty) = match payload {
+                    AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal } => (*animal, 1),
+                    AnytimePayload::Simple => {
+                        return Err("expected PlaceOnFutureRoundSpacesAnimalCost payload".into())
+                    }
+                    AnytimePayload::Quantity(q) if *q == 0 => {
+                        return Err("placement quantity must be positive".into())
+                    }
+                    AnytimePayload::Quantity(q) if *q > 1 && !allow_batch_quantity => {
+                        return Err("batch placement not allowed for this card".into())
+                    }
+                    AnytimePayload::Quantity(_) => {
+                        return Err(
+                            "unsupported Quantity payload for anytime round-space placement with animal cost"
+                                .into(),
+                        )
+                    }
+                    _ => {
+                        return Err(
+                            "unsupported payload for anytime round-space placement with animal cost"
+                                .into(),
+                        )
+                    }
+                };
+                let rounds: Vec<u8> = targets
+                    .resolve(self.public.round, &self.public.players[id])
+                    .into_iter()
+                    .flatten()
+                    .filter(|&r| r <= 14)
+                    .collect();
+                if rounds.is_empty() {
+                    return Err("no remaining future round spaces to place on".into());
+                }
+                // Verify the animal is in the allowed choices
+                if !animal_choices.contains(&animal) {
+                    return Err("chosen animal not in allowed choices".into());
+                }
+                let p = &mut self.public.players[id];
+                // Check and pay the animal cost (1 animal)
+                if p.animal_count(animal) < qty {
+                    return Err(format!(
+                        "insufficient {:?} on farm for round-space placement",
+                        animal
+                    ));
+                }
+                for _ in 0..qty {
+                    // Remove animal from farm (pastures, stables, pet)
+                    crate::action_timing_ops::remove_one_animal_from_farm(p, animal)?;
                 }
                 for round in rounds {
                     match *rs_payload {

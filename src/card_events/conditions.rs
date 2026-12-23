@@ -763,6 +763,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
+            harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -1358,13 +1361,13 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => false,
         CardEffect::StartRoundCopyUnusedRoundSpace { .. } => false,
+        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => true,
         CardEffect::StartRoundPlayCardIfStoneHouse { .. } => false,
         CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => {
             trigger.site == EventKind::RoundStart
         }
         CardEffect::StartRoundCollectOwnRoundSpace => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundExchangeForFoodAndPoints { .. } => false,
-        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => false,
         CardEffect::NonHarvestRoundEndBakeBread => {
             trigger.site == EventKind::RoundEnd
                 && !crate::model::HARVEST_ROUNDS.contains(&round)
@@ -1517,6 +1520,7 @@ fn harvest_condition_holds(
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => false,
         CardEffect::ConvertAnimalToFoodBoar
         | CardEffect::ConvertAnimalToFoodCattle
         | CardEffect::CheckCardBecomesRoom

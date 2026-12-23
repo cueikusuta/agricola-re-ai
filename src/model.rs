@@ -668,6 +668,16 @@ pub struct Player {
     /// B115 板金工の親方: extra crops placed on each sown field.
     #[serde(default)]
     pub extra_sow_crop_per_field: u32,
+    /// C151 種まきの指導者 (Sowing Director): number of Sow actions the owner
+    /// has earned because another player used `GrainUtilization`. Each grant is
+    /// recorded here until the owner consumes one (the consumption rule is the
+    /// companion C151 card task). Zero is skipped in serialization so existing
+    /// saves and the LOG_VERSION=5 state hash stay byte-identical; the field is
+    /// deliberately absent from `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension slot
+    /// models earned extra-action counts.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub granted_sow_actions: u32,
     /// E084 ドリーの母: sheep breed with this many animals (None = base rule 2).
     #[serde(default)]
     pub sheep_breeding_requirement: Option<u32>,
@@ -820,6 +830,19 @@ pub struct Player {
         skip_serializing_if = "crate::future_delivery_ops::FutureDeliveryWindowState::is_empty"
     )]
     pub future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState,
+    /// Pre-recorded owner choices for optional round-start card effects
+    /// (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision, so the choice is set before
+    /// the round opens and consumed by the card's round-start handler.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay
+    /// byte-identical when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::future_delivery_ops::RoundStartPlanState::is_empty"
+    )]
+    pub round_start_plans: crate::future_delivery_ops::RoundStartPlanState,
     /// Active action-timing rules granted by played cards (Issue #833:
     /// before-worker-space, on-action-space-use, and positional triggers).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty for

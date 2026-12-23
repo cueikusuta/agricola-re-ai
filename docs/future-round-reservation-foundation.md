@@ -83,11 +83,11 @@ PR #660 のレビュー指摘（新語彙が語彙正本に未追記）に対し
 
 ## 2026-12-23 追記：動物コスト将来ラウンドスペース配置バリアント（Issue #2283 / 旧 #2077 の 2/3）
 
-B157 塩作り（Salter）「いつでも、農場に飼っている羊/猪/牛を1頭払える。そうしたなら、その先3/5/7ラウンドスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」を支える語彙として、`AnytimeActionKind` に `PlaceOnFutureRoundSpacesAnimalCost { animal_choices, payload, targets, allow_batch_quantity }` を追加した（`src/cards/mod.rs`）。
+B157 塩作り（Salter）「いつでも、農場に飼っている羊/猪/牛を1頭払える。そうしたなら、その先3/5/7ラウンドスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」を支える語彙として、`AnytimeActionKind` に `PlaceOnFutureRoundSpacesAnimalCost { animal_choices, payload, targets, allow_batch_quantity }` を追加した（`src/cards/types.rs`）。
 
-- **ペイロード**: `AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal }`（`src/engine.rs`）。選択した家畜1頭を運ぶ。
+- **ペイロード**: `AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal }`（`src/engine/types.rs`）。選択した家畜1頭を運ぶ。
 - **可用性判定** (`legal_anytime_actions`): `targets.resolve` が現在より後のラウンド（≤14）を1つ以上解決し、かつ `animal_choices` のいずれかを農場（牧場/厩舎）に1頭以上飼っている場合に、各家畜ごとに `FreeAction::CardAnytime` を生成する。
-- **適用** (`apply_anytime_card_effect`): ペイロードから家畜を取り出し、`animal_choices` に含まれることを確認した上で `remove_one_animal_from_farm` で農場から1頭除去し、`targets` の各ラウンドに `schedule_round_space_delivery` で `payload` を配置する。`qty` は常に1（カード文「1頭払える」）。
+- **適用** (`execute_card_anytime`): ペイロードから家畜を取り出し、`animal_choices` に含まれることを確認した上で `remove_one_animal_from_farm` で農場から1頭除去し、`targets` の各ラウンドに `schedule_round_space_delivery` で `payload` を配置する。`qty` は常に1（カード文「1頭払える」）。
 
 ### OSS 公式資料との照合（同種の仕組み）
 

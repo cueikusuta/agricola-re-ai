@@ -57,7 +57,7 @@ fn border(i: usize) -> [(u8, u8); 4] {
     ]
 }
 
-pub(super) fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
+pub fn boundary(cells: &[usize]) -> BTreeSet<(u8, u8)> {
     let mut edges = BTreeSet::new();
     for &cell in cells {
         for edge in border(cell) {
@@ -148,6 +148,40 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
         let edges = boundary(&[i]);
         let extra = edges.difference(&p.fences).count();
         extra <= p.fence_material_budget() as usize && p.fence_budget_used() + extra <= 15
+    })
+}
+
+/// E149 真夜中の柵作り: find a legal single-cell pasture site for the
+/// midnight fence building effect. This is similar to `single_cell_pasture`
+/// but respects `allow_over_15_fences` and ignores the fence material budget
+/// (since the fences are built for free from stolen materials).
+/// Returns the first legal cell in farm order, or None if no site exists.
+pub fn find_free_fence_site_for_e149(p: &Player, allow_over_15_fences: bool) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
+        if !p.pastures.is_empty()
+            && !neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let edges = boundary(&[i]);
+        let extra = edges.difference(&p.fences).count();
+        if extra == 0 {
+            return false; // no new fence segments needed
+        }
+        // Check material budget (ignored for E149 since fences are free)
+        // Check 15-fence limit
+        if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
+            return false;
+        }
+        true
     })
 }
 
@@ -531,6 +565,53 @@ pub(crate) fn build_free_single_cell_pasture(p: &mut Player, cell: usize) -> Res
     }
     let edges = boundary(&[cell]);
     if p.fence_budget_used() + edges.iter().filter(|e| !p.fences.contains(*e)).count() > 15 {
+        return Err("fence limit 15".into());
+    }
+    let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {
+        n.checked_add(1).ok_or("pasture id overflow").unwrap()
+    });
+    p.farm[cell].tile = Tile::Pasture { id };
+    p.pastures.push(Pasture {
+        id,
+        cells: vec![cell],
+        animal: None,
+        quantity: 0,
+    });
+    p.fences.extend(edges);
+    Ok(())
+}
+
+/// E149 真夜中の柵作り: build one single-cell pasture for free from the
+/// taken unbuilt fence materials. Mirrors `build_free_single_cell_pasture`
+/// but the 15-segment fence limit may be exceeded when
+/// `allow_over_15_fences` is set, per the printed card.
+pub(crate) fn build_free_single_cell_pasture_for_e149(
+    p: &mut Player,
+    cell: usize,
+    allow_over_15_fences: bool,
+) -> Result<()> {
+    if cell >= FARM_CELLS {
+        return Err("pasture cell out of range".into());
+    }
+    if !matches!(p.farm[cell].tile, Tile::Empty) {
+        return Err("a pasture can only be fenced on an empty farmyard cell".into());
+    }
+    if p.farm[cell].stable {
+        return Err("a stable cannot be fenced in by a free pasture build".into());
+    }
+    if !p.pastures.is_empty()
+        && !neighbors(cell)
+            .iter()
+            .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+    {
+        return Err("a free pasture must be adjacent to an existing pasture".into());
+    }
+    let edges = boundary(&[cell]);
+    let extra = edges.iter().filter(|e| !p.fences.contains(*e)).count();
+    if extra == 0 {
+        return Err("fencing must place at least one new fence".into());
+    }
+    if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
         return Err("fence limit 15".into());
     }
     let id = p.pastures.iter().map(|q| q.id).max().map_or(0, |n| {
