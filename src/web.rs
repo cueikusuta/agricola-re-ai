@@ -8750,6 +8750,34 @@ mod tests {
         }
     }
 
+    fn assert_b019_last_site(mut trial: Game) {
+        // Only B019 is active here. Normal plowing takes the last legal site.
+        use crate::model::Tile;
+
+        let player = &mut trial.public.players[0];
+        let cell = crate::sow_hooks::valid_plow_sites_for_player(player)[0];
+        for (index, space) in player.farm.iter_mut().enumerate() {
+            if index != cell && matches!(space.tile, Tile::Empty) {
+                space.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        assert_eq!(crate::sow_hooks::valid_plow_sites_for_player(player), [cell]);
+        let result = trial
+            .apply_with_decisions(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell },
+            })
+            .unwrap();
+        assert!(matches!(result, crate::pending::Transition::Completed));
+        let player = &trial.public.players[0];
+        assert!(matches!(player.farm[cell].tile, Tile::Field { .. }));
+        assert!(crate::sow_hooks::valid_plow_sites_for_player(player).is_empty());
+        assert_eq!(trial.public.card_accumulations[&0]["B019"][&Good::Food], 2);
+    }
+
     fn b019_farmland_optional_plows_preserve_order(b090: bool, c020: bool) {
         use crate::cards::{card_set_for_game, CardKind};
 
@@ -8831,6 +8859,9 @@ mod tests {
                 Space::ReedBank
             };
             work(&mut game, 1, last, Detail::None);
+            if round == 2 && !b090 {
+                assert_b019_last_site(game.clone());
+            }
         }
         assert_eq!(game.public.round, 9);
         work(
