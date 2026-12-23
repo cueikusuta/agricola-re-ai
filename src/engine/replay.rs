@@ -249,7 +249,42 @@ impl Game {
                     return Err("recorded room construction requires a real A149 grant".into());
                 } else {
                     // Replay every other decision and its continuation unchanged.
-                    self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                    // An automatic caller drains the paused decision with its
+                    // headless default and suppresses the C069 after-work window
+                    // on the open decision (`finish_automatic_work_choices`); an
+                    // interactive answer of the same payload keeps the window.
+                    // The recorded hash tells the two apart, so replay the
+                    // suppressed automatic shape when the unsuppressed replay
+                    // opens a C069 window the log does not have.
+                    let defaultable = self
+                        .pending
+                        .as_ref()
+                        .is_some_and(|pending| {
+                            !pending.is_c069_after_work_offer()
+                                && pending.headless_default_resolution().is_some()
+                        })
+                        .then(|| self.clone());
+                    match self
+                        .resolve_pending_and_resume(resolution.clone())
+                        .map(|_| ())
+                    {
+                        Err(err) => return Err(err),
+                        Ok(()) if self.state_hash() == event.after => {}
+                        Ok(())
+                            if defaultable.is_some()
+                                && self
+                                    .pending
+                                    .as_ref()
+                                    .is_some_and(|pending| pending.is_c069_after_work_offer()) =>
+                        {
+                            *self = defaultable.expect("snapshotted above");
+                            if let Some(open) = self.pending.as_mut() {
+                                open.suppress_c069_after_work();
+                            }
+                            self.resolve_pending_and_resume(resolution).map(|_| ())?;
+                        }
+                        Ok(()) => {}
+                    }
                 }
             }
         }
