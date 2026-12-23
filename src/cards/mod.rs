@@ -3709,6 +3709,10 @@ pub(crate) fn apply_on_play_effects_at_round(
                 // engine `passive_shared_space_allowed`; nothing to set on
                 // play.
                 PassiveRule::SecondSpouseUrgentWishForChildren => {}
+                // C125 夜間労働者: the placement offer is created by the
+                // engine's round-start path and read live through
+                // played-card scans, so nothing is stored at play time.
+                PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
