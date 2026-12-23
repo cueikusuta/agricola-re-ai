@@ -5700,11 +5700,17 @@ mod tests {
         let cards = card_set_for_game(3, true);
         assert!(cards.definition("D138").is_some());
         assert!(card_set_for_game(4, true).definition("D138").is_some());
+        let with_b021 = market != Space::SheepMarket;
         let mut hands = vec![vec!["D138".to_owned()], vec![], vec![]];
+        if with_b021 {
+            hands[0].push("B021".to_owned());
+        }
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-            let mut defs = cards.definitions.iter().filter(|card| card.id != "D138" && card.kind == kind);
+            let mut defs = cards.definitions.iter().filter(|card| {
+                !matches!(card.id.as_str(), "D138" | "B021") && card.kind == kind
+            });
             for (seat, hand) in hands.iter_mut().enumerate() {
-                let kept = usize::from(seat == 0 && kind == CardKind::Occupation);
+                let kept = usize::from(seat == 0 && (kind == CardKind::Occupation || with_b021));
                 hand.extend(defs.by_ref().take(7 - kept).map(|card| card.id.clone()));
             }
         }
@@ -5733,7 +5739,18 @@ mod tests {
                 Space::Forest, Space::ClayPit, Space::DayLaborer,
                 Space::Fishing, Space::ReedBank, Space::GrainSeeds,
             ].into_iter().enumerate() {
-                work(game, seat % 3, space, Detail::None);
+                if with_b021 && game.public.round == 2 && seat == 3 {
+                    work(
+                        game,
+                        0,
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "B021".into(),
+                        },
+                    );
+                } else {
+                    work(game, seat % 3, space, Detail::None);
+                }
             }
         };
         while !game.available_spaces().contains(&market) {
@@ -5763,7 +5780,17 @@ mod tests {
             let player = &trial.game.public.players[0];
             assert_eq!(player.animal_count(animal), 1);
             assert_eq!(player.sheep_gained_excluding_breeding, u32::from(animal == Animal::Sheep));
-            assert_eq!(player.supply.food, before.food + if replace { 3 } else { 0 });
+            assert_eq!(
+                player.supply.food,
+                before.food + if replace { 3 + u32::from(with_b021) } else { 0 }
+            );
+            if with_b021 {
+                assert_eq!(
+                    trial.game.public.card_accumulations[&0]["B021"][&Good::Food],
+                    if replace { 3 } else { 4 },
+                    "only the replacement's real grain receipt consumes one B021 token"
+                );
+            }
             assert_eq!(player.supply.grain, before.grain + u32::from(replace));
             assert_eq!(trial.game.public.animal_accumulations.get(&market).copied().unwrap_or(0), u32::from(replace));
             assert!(trial.game.public.used_by_player[0].contains(&market));

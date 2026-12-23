@@ -404,6 +404,11 @@ impl Game {
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
         next.execute_free(player, &free)?;
         if is_card_anytime {
+            crate::card_events::settle_family_growth(
+                &mut next,
+                player,
+                self.public.players[player].family,
+            )?;
             next.dispatch_room_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
@@ -745,9 +750,18 @@ impl Game {
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
                 }
+                let grain = total_gain.get(&Good::Grain).copied().unwrap_or(0);
                 for (good, amt) in total_gain {
                     p.supply.gain(good, amt);
                 }
+                crate::card_events::settle_grain_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    grain,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
             }
             crate::cards::AnytimeActionKind::ExchangeWithPoints {
                 rates,
