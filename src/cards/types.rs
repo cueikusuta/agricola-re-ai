@@ -206,6 +206,14 @@ pub enum AllPlayerScoreBonusRule {
     /// fenced pasture has no "pasture of highest capacity", so nobody scores.
     /// Appended at the enum tail so existing serde variants stay unchanged.
     MostPastureCapacity(i32),
+    /// B136 執事 (House Steward): each player tied for the most rooms
+    /// (`Player::rooms()`, the farm's Room tiles) gets `points` bonus points
+    /// (B136 = 3). Ties award every tied player and an all-zero tie awards
+    /// `points` to all players, the same policy as the sibling
+    /// E136/D135/D136 "most" rules (docs/rule-decisions.md, Official Rules
+    /// p.11, BGA #111957). Appended at the enum tail so existing serde
+    /// variants stay unchanged.
+    MostRooms(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out
@@ -1092,6 +1100,15 @@ pub enum PassiveRule {
     ClayPlasterer,
     /// D154 煙突掃除人: stone renovation -2 stone, +1 VP per other player in stone house.
     ChimneySweep,
+    /// C125 夜間労働者 (Nightworker): at the start of each work phase the
+    /// owner may place one person on an accumulation space for a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, before the phase's regular placements. The engine offers
+    /// the placement through
+    /// `PendingKind::BeforeWorkPhaseWorkerPlacement` at the work-phase
+    /// opening (`Game::finish_round_opening`, the tail of
+    /// `Game::start_round`); nothing is stored on the player at play time.
+    BeforeWorkPhaseWorkerPlacement,
     /// A physical field tile gained by the player who already owns this card.
     OwnFieldGain(crate::field_sow_special_ops::AfterFieldGainedRule),
     /// E017 地ならし鋤 (Skimmer Plow): every sow by the owner starts each
@@ -1556,6 +1573,17 @@ pub enum CardRequirement {
     /// A minimum number of the large tiles the owner currently owns.
     /// Small improvement cards in the played area do not count.
     MinimumMajorImprovements(u8),
+    /// At least `number` units of `good` in the owner's stock (the spec
+    /// `resource_at_least` predicate, e.g. C081 資源拠点: ストックに葦1と
+    /// 石材1 — all-of across the card's two `resource_at_least` rows).
+    /// Judged at play time, before the printed cost is paid, in both the
+    /// boardless play validator and the dispatcher's Replace-phase
+    /// `handle_prerequisite`. Appended at the enum tail so existing
+    /// variants' serialized representation is unaffected.
+    ResourceAtLeast {
+        good: Good,
+        number: u32,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -1780,6 +1808,16 @@ pub enum ScoreBonusRule {
     /// (`cards::supply_after_soldier_pairs`). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     StoneWoodPairExclusive,
+    /// D031 貯蔵部屋 (Storeroom): at end-game scoring, 0.5 bonus point
+    /// (rounded up) per complete grain+vegetable pair, counting all crops in
+    /// stock and on fields. Both totals reuse `Player::total_crop` (the same
+    /// supply + planted-field + card-field total the standard grain/vegetable
+    /// categories read) and the pair count plus ceiling arithmetic live in
+    /// `player_targeting::storeroom_grain_vegetable_pair_bonus` (BGA wiki
+    /// ?p=2890: 4 grain + 4 vegetable -> +2 points; odd pair counts round up).
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    GrainVegetablePairsHalfPoint,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
