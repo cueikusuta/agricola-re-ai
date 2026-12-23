@@ -1221,7 +1221,7 @@ pub(crate) fn finish_web_followups(
             return finish_cpu_final_bonus(game);
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
-            || crate::returning_home::is_night_school_offer(&pending)
+            || crate::returning_home::is_live_returning_home_offer(&pending)
         {
             return Ok(());
         }
@@ -1372,7 +1372,7 @@ impl Session {
                 .public
                 .players
                 .iter()
-                .any(|player| player.played_cards.iter().any(|card| card == "A152"))
+                .any(|player| player.played_cards.iter().any(|card| matches!(card.as_str(), "A152" | "A029")))
         {
             // Probe Web's deterministic defaults (notably B060). Adopt
             // this route only if it reaches an actual A152 owner decision.
@@ -1381,7 +1381,7 @@ impl Session {
                 .is_ok()
                 && staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_night_school_offer)
+                    .is_some_and(crate::returning_home::is_live_returning_home_offer)
             {
                 return Ok(Some(staged));
             }
@@ -1480,12 +1480,12 @@ impl Session {
             .public
             .players
             .iter()
-            .any(|player| player.played_cards.iter().any(|card| card == "A152"));
+            .any(|player| player.played_cards.iter().any(|card| matches!(card.as_str(), "A152" | "A029")));
         if self.has_cube_cutter_rule() || might_offer_night_school {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_night_school_offer)
+                    .is_some_and(crate::returning_home::is_live_returning_home_offer)
                 {
                     self.game = *staged;
                     self.pending = None;
@@ -1635,7 +1635,7 @@ impl Session {
                         })?;
                     continue;
                 }
-                if pending.player != 0 && crate::returning_home::is_night_school_offer(pending) {
+                if pending.player != 0 && crate::returning_home::is_live_returning_home_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"action":"decline", "manual_harvest":true}),
@@ -1840,6 +1840,11 @@ impl Session {
                     if pending.player == 0 && crate::returning_home::is_night_school_paper_maker(pending) =>
                 {
                     json!({"type":"night_school_paper_maker", "decision_id":pending.id})
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_ale_benches_offer(pending) =>
+                {
+                    json!({"type":"ale_benches","decision_id":pending.id})
                 },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && crate::returning_home::is_night_school_offer(pending) =>
@@ -3927,6 +3932,22 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if crate::returning_home::is_ale_benches_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在のビールベンチの選択ではありません。".into());
+            }
+            let accept = input["ale_benches"].as_bool().ok_or("支払うか辞退してください。")?;
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({
+                    "action": if accept { "accept" } else { "decline" },
+                    "manual_harvest": true,
+                }),
+            })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if crate::returning_home::is_night_school_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の夜学生の選択ではありません。".into());
@@ -4579,6 +4600,141 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn a029_web_home_choice_feeds_the_other_seat_before_the_r4_harvest() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::model::Good;
+
+        let set = card_set_for_game(2, true);
+        let named = ["A029", "A101", "A104", "B063", "A110"];
+        let mut hands = vec![named.map(str::to_owned).to_vec(), Vec::new()];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set.definitions.iter()
+                .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+            let reserved = if kind == CardKind::Occupation { 3 } else { 2 };
+            hands[0].extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
+            hands[1].extend(pool.take(7).map(|card| card.id.clone()));
+        }
+        for (human_last, before_work) in [(false, false), (true, false), (true, true)] {
+            let mut game = (1..=128).find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config { players: 2, seed, additional_action_space_enabled: false },
+                    set.clone(), hands.clone(), 0,
+                ).unwrap();
+                (!before_work || game.public.revealed.contains(&crate::model::RoundCard::MajorImprovement)
+                    || game.hidden_round_deck.iter().rev().take(2)
+                        .any(|card| *card == crate::model::RoundCard::MajorImprovement))
+                    .then_some(game)
+            }).expect("ordinary R3 improvement action for B063");
+            let work = |game: &mut Game, seat, space, detail| {
+                assert_eq!(game.public.active_player, seat);
+                assert!(game.legal_spaces().contains(&space));
+                game.apply(Action { space, detail }).unwrap();
+            };
+            for (card_id, second) in [("A101", Space::Forest), ("A104", Space::MeetingPlace)] {
+                work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: card_id.into() });
+                work(&mut game, 1, Space::ClayPit, Detail::None);
+                let detail = if second == Space::MeetingPlace {
+                    Detail::PlayMinor { card_id: "A029".into() }
+                } else { Detail::None };
+                work(&mut game, 0, second, detail);
+                work(&mut game, 1, Space::ReedBank, Detail::None);
+            }
+            work(&mut game, 0, Space::GrainSeeds, Detail::None);
+            work(&mut game, 1, Space::Forest, Detail::None);
+            if before_work {
+                work(&mut game, 0, Space::MajorImprovement, Detail::PlayMinor { card_id: "B063".into() });
+            } else {
+                work(&mut game, 0, Space::DayLaborer, Detail::None);
+            }
+            let pick_start = if human_last { Space::MeetingPlace } else { Space::ClayPit };
+            work(&mut game, 1, pick_start, Detail::None);
+            assert_eq!(game.public.round, 4);
+            let first = usize::from(human_last);
+            work(&mut game, first, Space::Forest, Detail::None);
+            work(&mut game, 1 - first, Space::DayLaborer, Detail::None);
+            work(&mut game, first, Space::ClayPit, Detail::None);
+            let mut session = Session {
+                game, mcts: false, budget: 8, pending: None, draft: None,
+                clock_match_id: next_clock_match_id(),
+                clock: crate::game_clock::GameClock::from_preset(
+                    2, crate::game_clock::ClockPreset::Unlimited,
+                    crate::game_clock::TimeoutPolicy::default(), now_millis(),
+                ).unwrap(),
+            };
+            if before_work {
+                assert!(session.game.will_harvest_after_work());
+                let Transition::Paused(before) = session.game.apply_with_decisions(Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation { card_id: "A110".into() },
+                }).unwrap() else {
+                    panic!("ordinary final Lessons opens B063 before paying");
+                };
+                assert!(matches!(&before.kind,
+                    PendingKind::BeforeWorkerExchange { source_card, .. } if source_card == "B063"));
+                assert!(matches!(&before.continuation, crate::pending::Continuation::BeforeWork { .. }));
+                let before_save = session.export_save().unwrap();
+                session.import_save(&before_save).unwrap();
+                assert_eq!(session.game.pending(), Some(before.as_ref()));
+                let Transition::Paused(home) = session.game.resolve_pending_and_resume(
+                    PendingResolution::BeforeWorkerExchange { take: false },
+                ).unwrap() else {
+                    panic!("finishing the last actual worker must keep the A029 offer");
+                };
+                assert!(crate::returning_home::is_ale_benches_offer(&home));
+            } else if human_last {
+                session.play(&json!({"space":Space::Fishing,"detail":Detail::None})).unwrap();
+            } else {
+                session.advance_cpu().unwrap();
+            }
+            assert_eq!(session.game.public.round, 4);
+            assert!(session.game.public.returning_home.workers_returned);
+            let choice = session.view()["decision"].clone();
+            assert_eq!(choice["type"], "ale_benches");
+            let id = choice["decision_id"].as_u64().unwrap();
+            let saved = session.export_save().unwrap();
+            let before = session.game.public.players.clone();
+            for paid in [false, true] {
+                let mut resumed = session.clone();
+                resumed.import_save(&saved).unwrap();
+                assert_eq!(resumed.view()["decision"], choice);
+                assert!(resumed.resolve_decision(&json!({"decision_id":id+1,"ale_benches":true})).is_err());
+                assert_eq!(resumed.export_save().unwrap(), saved);
+                resumed.resolve_decision(&json!({"decision_id":id,"ale_benches":paid})).unwrap();
+                assert!(matches!(&resumed.pending, Some(PendingHarvest::Feeding(HarvestWork::NightSchool(_)))));
+                let owner = &resumed.game.public.players[0];
+                assert_eq!(owner.supply.get(Good::Grain), before[0].supply.get(Good::Grain) - u32::from(paid));
+                assert_eq!(owner.bonus_points, before[0].bonus_points + i32::from(paid));
+                assert_eq!(owner.supply.food, before[0].supply.food);
+                assert_eq!(resumed.game.public.players[1].supply.food, before[1].supply.food + u32::from(paid));
+                // Independent replay must preserve the decision and the
+                // settled payment at the actual pre-feeding handoff.
+                let replay = Game::replay_with_setup_and_start_player(
+                    resumed.game.config.clone(), set.clone(), Some(hands.clone()), Some(0),
+                    &resumed.game.log.events,
+                ).unwrap();
+                assert_eq!(replay.public, resumed.game.public);
+                assert_eq!(replay.pending(), resumed.game.pending());
+                resumed.harvest(&json!({"feeding": FeedingPlan::default()})).unwrap();
+                let PendingHarvest::Breeding(work, feeding) = resumed.pending.as_ref().unwrap() else {
+                    panic!("ordinary feeding proceeds to manual breeding");
+                };
+                let preview = work.preview(&resumed.game, Some(feeding)).unwrap();
+                resumed.harvest(&json!({"breeding":BreedingPlan::simple(&preview.players[0])})).unwrap();
+                assert_eq!(resumed.game.public.round, 5);
+                let finished = resumed.export_save().unwrap();
+                let expected = resumed.game.public.clone();
+                resumed.import_save(&finished).unwrap();
+                assert_eq!(resumed.game.public, expected);
+                let replay = Game::replay_with_setup_and_start_player(
+                    resumed.game.config.clone(), set.clone(), Some(hands.clone()), Some(0),
+                    &resumed.game.log.events,
+                ).unwrap();
+                assert_eq!(replay.public, resumed.game.public);
+            }
+        }
+    }
 
     #[test]
     fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {

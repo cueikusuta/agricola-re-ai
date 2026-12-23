@@ -51,7 +51,7 @@
   },
   "effects": [
     {
-      "trigger": "round_end",
+      "trigger": "returning_home_phase",
       "conditions": [],
       "steps": [
         {

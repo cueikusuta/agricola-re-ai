@@ -620,6 +620,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",
         ),
+        CardEffect::ReturningHomeAleBenches => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_ale_benches")
+        }
         CardEffect::ReturningHomeGainIf { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
         }

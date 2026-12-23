@@ -541,7 +541,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::ReturningHomeGainIf { .. }
+        CardEffect::ReturningHomeAleBenches
+        | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
@@ -1247,7 +1248,8 @@ fn round_phase_condition_holds(
         CardEffect::RoundEndGainFromVegetables { rounds } => {
             trigger.site == EventKind::RoundEnd && rounds.matches(round)
         }
-        CardEffect::ReturningHomeGainIf { .. }
+        CardEffect::ReturningHomeAleBenches
+        | CardEffect::ReturningHomeGainIf { .. }
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         // A035 水泳教室: the returning-home phase machinery owns the trigger

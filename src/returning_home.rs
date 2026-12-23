@@ -810,6 +810,16 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
                             amount: *amount,
                         }
                     }
+                    CardEffect::ReturningHomeAleBenches if stage == ReturningHomeStage::DuringReturningHome => {
+                        ReturningHomeOp::OptionalPayment {
+                            cost: BTreeMap::from([(Good::Grain, 1)]),
+                            gain_goods: BTreeMap::new(),
+                            gain_points: 1,
+                            grant_to_others: Some((OtherPlayerFilter::AllOthers, Good::Food, 1)),
+                            extra_action: None,
+                            workerless_space: None,
+                        }
+                    }
                     CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
                         space,
                         points_per_newborn,
@@ -991,6 +1001,25 @@ pub enum ReturningHomeResolution {
 
 /// Context tag stored inside `PendingDecision::context["type"]`.
 pub const RETURNING_HOME_DECISION_TYPE: &str = "returning_home_decision";
+
+pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A029")
+        && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
+pub(crate) fn is_live_returning_home_offer(pending: &PendingDecision) -> bool {
+    is_ale_benches_offer(pending) || is_night_school_offer(pending)
+}
+
+pub(crate) fn has_ale_benches(game: &Game) -> bool {
+    game.public.players.iter().any(|player| {
+        player.played_cards.iter().any(|id| id == "A029")
+            && game.card_set.definition("A029").is_some_and(|card| {
+                card.effects.iter().any(|effect| matches!(effect, CardEffect::ReturningHomeAleBenches))
+            })
+    })
+}
 
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
@@ -1763,71 +1792,99 @@ mod tests {
     }
 
     #[test]
-    fn a029_round_end_optional_payment_accept_decline_and_unaffordable() {
-        let mut game = test_game(2);
-        game.public.players[0].supply.set(Good::Grain, 1);
-        game.public.players[0].supply.set(Good::Food, 0);
+    fn a029_returning_home_pays_one_grain_for_one_point_and_feeds_the_other_seats() {
+        let stage = ReturningHomeStage::DuringReturningHome;
+        let owner = 2;
+        let mut game = test_game(4);
+        game.public.players[owner].supply.set(Good::Grain, 2);
+        game.public.returning_home.workers_returned = true;
+        let original_players = game.public.players.clone();
 
         let effect = ScheduledHomeEffect {
-            stage: ReturningHomeStage::RoundEnd,
-            owner: 0,
+            stage,
+            owner,
             card_id: "A029".into(),
             effect_order: 0,
             max_per_round: Some(1),
             worker_index: None,
             op: ReturningHomeOp::OptionalPayment {
                 cost: BTreeMap::from([(Good::Grain, 1)]),
-                gain_goods: BTreeMap::from([(Good::Food, 1)]),
+                gain_goods: BTreeMap::new(),
                 gain_points: 1,
-                grant_to_others: None,
+                grant_to_others: Some((OtherPlayerFilter::AllOthers, Good::Food, 1)),
                 extra_action: None,
                 workerless_space: None,
             },
         };
+        let offer = |game: &mut Game| {
+            execute_returning_home_queue(game, stage, vec![effect.clone(), effect.clone()]).unwrap()
+        };
 
-        // Accept path
-        let mut accept_game = game.clone();
-        let t = execute_returning_home_queue(
-            &mut accept_game,
-            ReturningHomeStage::RoundEnd,
-            vec![effect.clone()],
-        )
-        .unwrap();
-        assert!(matches!(t, Transition::Paused(_)));
-        let t2 = accept_game
-            .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Accept))
-            .unwrap();
-        assert_eq!(t2, Transition::Completed);
-        assert_eq!(accept_game.public.players[0].supply.get(Good::Grain), 0);
-        assert_eq!(accept_game.public.players[0].supply.get(Good::Food), 1);
-        assert_eq!(accept_game.public.players[0].bonus_points, 1);
+        let mut accept = game.clone();
+        let Transition::Paused(decision) = offer(&mut accept) else {
+            panic!("the owner has grain in supply");
+        };
+        assert_eq!(decision.player, owner);
+        assert_eq!(accept.public.players, original_players);
+        assert!(!accept
+            .public
+            .returning_home
+            .is_stage_completed(ReturningHomeStage::RoundEnd));
 
-        // Decline path
-        let mut decline_game = game.clone();
-        let t = execute_returning_home_queue(
-            &mut decline_game,
-            ReturningHomeStage::RoundEnd,
-            vec![effect.clone()],
-        )
-        .unwrap();
-        assert!(matches!(t, Transition::Paused(_)));
-        decline_game
-            .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
-            .unwrap();
-        assert_eq!(decline_game.public.players[0].supply.get(Good::Grain), 1);
-        assert_eq!(decline_game.public.players[0].bonus_points, 0);
+        let invalid = accept
+            .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::ChooseOption {
+                index: 0,
+            }));
+        assert!(invalid.is_err());
+        assert_eq!(accept.public.players, original_players);
+        assert_eq!(accept.pending.as_ref(), Some(decision.as_ref()));
+        assert_eq!(
+            accept
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Accept))
+                .unwrap(),
+            Transition::Completed,
+            "the once-per-round cap must not offer a duplicate when resuming"
+        );
+        assert_eq!(accept.public.players[owner].supply.grain, 1);
+        assert_eq!(
+            accept.public.players[owner].bonus_points,
+            original_players[owner].bonus_points + 1
+        );
+        for (seat, player) in accept.public.players.iter().enumerate() {
+            assert_eq!(
+                player.supply.food,
+                original_players[seat].supply.food + u32::from(seat != owner),
+                "food changes only for a non-owner: seat {seat}"
+            );
+        }
+        assert!(accept.public.returning_home.is_stage_completed(stage));
+        assert!(!accept
+            .public
+            .returning_home
+            .is_stage_completed(ReturningHomeStage::RoundEnd));
+        let accepted_players = accept.public.players.clone();
+        assert_eq!(offer(&mut accept), Transition::Completed);
+        assert_eq!(accept.public.players, accepted_players);
 
-        // Unaffordable (no-trigger) path
-        let mut poor_game = test_game(2);
-        poor_game.public.players[0].supply.set(Good::Grain, 0);
-        let t = execute_returning_home_queue(
-            &mut poor_game,
-            ReturningHomeStage::RoundEnd,
-            vec![effect],
-        )
-        .unwrap();
-        assert_eq!(t, Transition::Completed);
-        assert!(poor_game.pending.is_none());
+        let mut decline = game.clone();
+        assert!(matches!(
+            execute_returning_home_queue(&mut decline, stage, vec![effect.clone()]).unwrap(),
+            Transition::Paused(_)
+        ));
+        assert_eq!(
+            decline
+                .resolve_pending_and_resume(custom_resolution(ReturningHomeResolution::Decline))
+                .unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(decline.public.players, original_players);
+
+        let mut poor = game;
+        poor.public.players[owner].supply.set(Good::Grain, 0);
+        let poor_players = poor.public.players.clone();
+        assert_eq!(offer(&mut poor), Transition::Completed);
+        assert!(poor.pending.is_none());
+        assert_eq!(poor.public.players, poor_players);
     }
 
     #[test]
