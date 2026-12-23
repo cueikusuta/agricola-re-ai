@@ -95,11 +95,12 @@
     "action_timing_rules",
     "played_card_rounds",
     "field_sow_special",
-    "under_crop_overlay",
     "e148_reserved_spaces",
     "frame_builder_substitution",
     "granted_actions",
     "granted_sow_actions",
-    "e085_food_on_card"
+    "e085_food_on_card",
+    "round_start_plans",
+    "under_crop_overlay"
   ]
 }

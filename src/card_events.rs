@@ -1406,6 +1406,12 @@ pub(crate) mod a168_animal_teacher_scenario_tests;
 // timing (no instant grant, once-only collection, owner-only scope).
 #[cfg(test)]
 mod b041_hauberg_scenario_tests;
+// C064 穀物蒸留酒製造所 (Corn Schnapps Distillery) scenario tests: the
+// round-start plan channel driving the optional grain payment (pay -> 1 food
+// on each of the next 4 round spaces, collected at those rounds' starts), the
+// no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
+#[cfg(test)]
+mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
 // `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
