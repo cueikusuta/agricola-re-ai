@@ -61,7 +61,11 @@ pub(crate) fn payable_costs_with_plan(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<std::collections::BTreeMap<Good, u32>, String> {
     let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        // D025 (MultiType) is played via the minor-improvement channel, so its
+        // (empty) cost substitutes as an improvement cost.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            crate::model::CostSubstitutionScope::ImprovementCost
+        }
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
     let costs = card_costs(card, player, extra_food, round)
@@ -247,6 +251,36 @@ pub fn raw_card_cost_options(card: &CardDefinition, round: u8) -> Vec<ResolvedPl
     acc
 }
 
+/// Printed cost of a minor improvement in `round`, as `(good, amount)` pairs.
+///
+/// This is what the card is DEFINED with, not what the owner pays: the printed
+/// `cost` field, plus — for cards whose printed cost is a choice
+/// (`CardEffect::PlayCost`, e.g. A064's 「木材1とレンガ4、または石材2」) — the
+/// most expensive branch per good. Choice-cost cards carry no separate base
+/// cost (their `cost` is empty), so the per-good maximum over the branches is
+/// the printed cost the card text names. The value is only used to answer
+/// "does the printed cost contain at least N of this good?" (D080 レンガハンマー
+/// via [`CardEffect::AfterImprovementGainIfPrintedCost`]); it is never charged,
+/// never discounted, and opponents' plays are irrelevant to it.
+pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(Good, u32)> {
+    let mut printed = std::collections::BTreeMap::<Good, u32>::new();
+    let mut options = raw_card_cost_options(card, round);
+    if options.is_empty() {
+        // Overflowed/collapsed expansion: fall back to the printed base cost.
+        options.push(ResolvedPlayCostOption {
+            goods: card.cost.iter().copied().collect(),
+            ..ResolvedPlayCostOption::default()
+        });
+    }
+    for option in options {
+        for (good, amount) in option.goods {
+            let entry = printed.entry(good).or_insert(0);
+            *entry = (*entry).max(amount);
+        }
+    }
+    printed.into_iter().collect()
+}
+
 /// Indices of farm cells holding a stable that can be returned to supply
 /// without orphaning any animals. Prefers empty unfenced stables first, then
 /// stables in pastures whose animals still fit after removing one stable.
@@ -323,7 +357,11 @@ fn resolve_single_option_for_player(
         .map(|(good, total)| Some((good, u32::try_from(total).ok()?)))
         .collect::<Option<_>>()?;
     let scope = match card.kind {
-        CardKind::MinorImprovement => crate::model::CostSubstitutionScope::ImprovementCost,
+        // Same channel rule as payable_costs_with_plan: MultiType (D025) rides
+        // the minor-improvement channel.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            crate::model::CostSubstitutionScope::ImprovementCost
+        }
         CardKind::Occupation => crate::model::CostSubstitutionScope::OccupationCost,
     };
     let resolved_goods = player.resolve_cost_with_substitutions(scope, &goods_u32)?;
@@ -509,7 +547,11 @@ pub(crate) fn projected_card_supply(
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
     let payer = match card.kind {
-        CardKind::MinorImprovement => payer_before_improvement_cost(definitions, player)?,
+        // MultiType (D025) rides the minor-improvement channel, so the supply
+        // projection starts from the improvement payer like minors do.
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            payer_before_improvement_cost(definitions, player)?
+        }
         CardKind::Occupation => {
             payer_before_card_cost(definitions, card, player, context.card_counters)?
         }
@@ -915,14 +957,23 @@ pub(crate) fn unused_farm_spaces(p: &Player) -> usize {
         .count()
 }
 
-pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
+/// Farm-cell indices of the unused spaces the scoring `unused` category
+/// penalises (`Tile::Empty`, no stable, not a B038 future-site exemption).
+/// Single source of truth shared by the count below and D132's exemption
+/// targets, so a space that carries no -1 penalty can never be paid for.
+pub(crate) fn unused_scoring_space_indices(p: &Player) -> Vec<usize> {
     p.farm
         .iter()
         .enumerate()
         .filter(|(i, cell)| {
             matches!(cell.tile, Tile::Empty) && !cell.stable && !future_site_score_exempt(p, *i)
         })
-        .count()
+        .map(|(i, _)| i)
+        .collect()
+}
+
+pub(crate) fn unused_scoring_spaces(p: &Player) -> usize {
+    unused_scoring_space_indices(p).len()
 }
 
 /// B038 scoring helper: an unused space adjacent to the house counts as used
@@ -1163,6 +1214,9 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::MinimumMajorImprovements(min) => {
+                player.improvements.len() >= usize::from(*min)
+            }
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context
@@ -1250,6 +1304,29 @@ fn prerequisites_met_in_context(
                     unused_farm_spaces(player) as u32,
                 )
             }
+            // A010 板張りの小屋: the printed 大きい進歩-only play channel is
+            // enforced by the play dispatcher's Replace phase
+            // (`handle_prerequisite`), which knows the space the play
+            // resolved on. This boardless card-play context cannot
+            // attribute the current action space, so it defers here like
+            // `MinimumPlayers`/`MaximumPlayers` do (documented on the
+            // variant).
+            // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a
+            // combined wood/clay/reed/stone stock count, not a per-good
+            // minimum. Judged at play time, before the printed cost is paid.
+            CardRequirement::MinimumBuildingMaterials(min) => {
+                crate::predicate_expr::BUILDING_RESOURCES
+                    .iter()
+                    .map(|&good| player.supply.get(good))
+                    .sum::<u32>()
+                    >= u32::from(*min)
+            }
+            // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum
+            // judged at play time, before the printed cost is paid.
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
+            }
+            CardRequirement::PlayViaMajorImprovementOnly => true,
         }
     })
 }
@@ -1383,7 +1460,16 @@ pub(crate) fn play_validate_pay_with_plan(args: PlayValidatePayArgs<'_>) -> Resu
         cost_option,
     } = args;
     let card = set.definition(id).ok_or("unknown card")?;
-    if card.kind != kind || !hand.iter().any(|x| x == id) {
+    // Play-channel gate. A MultiType card (D025 魔女の踊り場) is playable ONLY
+    // via the minor-improvement action (「小さい進歩」アクション限定; docs/
+    // rule-decisions.md 2026-12-14 Lane-C Batch C0, spec D025-multi-role), so
+    // it rides the `MinorImprovement` channel and never the occupation one.
+    let channel_matches = card.kind == kind
+        || matches!(
+            (card.kind, kind),
+            (CardKind::MultiType, CardKind::MinorImprovement)
+        );
+    if !channel_matches || !hand.iter().any(|x| x == id) {
         return Err("card is not in the player's hand or is the wrong kind".into());
     }
     if !prerequisites_met_in_context(set, card, player, context) {

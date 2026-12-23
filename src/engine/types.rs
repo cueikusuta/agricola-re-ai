@@ -13,6 +13,38 @@ pub struct Plant {
     pub extra: bool,
 }
 
+/// `Plant::cell` addressing for virtual card fields (`crate::card_field`):
+/// values at or above this base address
+/// `card_field_index * CARD_FIELD_SLOT_STRIDE + slot` of the owner's
+/// `Player::card_fields` instead of a farmyard board cell. Addressing through
+/// the existing `cell` keeps the serialized `Plant` shape byte-compatible for
+/// older saves, replays and test fixtures (the E072 アーティチョーク畑 sow
+/// targets).
+pub const CARD_FIELD_CELL_BASE: usize = FARM_CELLS;
+/// `Plant::cell` slots reserved per card-field index. `plants_as_fields` is at
+/// most 3 today (E080 石の庭), so 16 leaves ample room without growing
+/// `Plant`.
+pub const CARD_FIELD_SLOT_STRIDE: usize = 16;
+
+/// Build the `Plant::cell` value that sows `slot` of the card field at index
+/// `field_index` in the owner's `Player::card_fields`.
+pub fn card_field_sow_cell(field_index: usize, slot: usize) -> usize {
+    CARD_FIELD_CELL_BASE + field_index * CARD_FIELD_SLOT_STRIDE + slot
+}
+
+/// Split a `Plant::cell` into `(card_field_index, slot)` when it addresses a
+/// virtual card field; `None` for ordinary farmyard board cells.
+pub fn parse_card_field_sow_cell(cell: usize) -> Option<(usize, usize)> {
+    if cell < CARD_FIELD_CELL_BASE {
+        return None;
+    }
+    let offset = cell - CARD_FIELD_CELL_BASE;
+    Some((
+        offset / CARD_FIELD_SLOT_STRIDE,
+        offset % CARD_FIELD_SLOT_STRIDE,
+    ))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnimalPlan {
     pub animal: Animal,
@@ -138,6 +170,14 @@ pub enum Detail {
     SowDetailed {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
+    },
+    /// B026 replaces one printed Grain Utilization action with paid fencing.
+    AgrarianFences {
+        pastures: Vec<Vec<usize>>,
+        occupancy: Option<Vec<PastureOccupancy>>,
+        plantings: Vec<Plant>,
+        baking: Vec<BakeAllocation>,
+        fence_first: bool,
     },
     Cultivate {
         plow: Option<usize>,
@@ -361,6 +401,12 @@ pub enum FreeAction {
         effect_index: u8,
         #[serde(default)]
         payload: AnytimePayload,
+    },
+    /// A card-granted extra "sow" action (D112 Young Farmer, PR #809).
+    /// Planted through `engine::sow` without placing a worker; one granted
+    /// `sow` is consumed from the actor's `granted_actions` store.
+    Sow {
+        plantings: Vec<Plant>,
     },
 }
 
