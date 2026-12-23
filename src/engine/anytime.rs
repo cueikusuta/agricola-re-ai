@@ -429,6 +429,11 @@ impl Game {
         };
         next.execute_free(player, &free)?;
         if is_card_anytime {
+            crate::card_events::settle_family_growth(
+                &mut next,
+                player,
+                self.public.players[player].family,
+            )?;
             next.dispatch_room_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
@@ -649,6 +654,10 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle
+                // lets the owner place 1 of that food on the card (best-effort
+                // from the yield that just landed in the supply).
+                crate::d_round_and_cooking_ops::place_e085_food_from_supply(p, *animal, *quantity);
                 // B029 料理教室: cooking an animal with a cooking improvement
                 // is the pot-improvement half of the printed same-turn pair.
                 // Scoped to the owner's own work-turn window so an
@@ -837,9 +846,18 @@ impl Game {
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
                 }
+                let grain = total_gain.get(&Good::Grain).copied().unwrap_or(0);
                 for (good, amt) in total_gain {
                     p.supply.gain(good, amt);
                 }
+                crate::card_events::settle_grain_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    grain,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
             }
             crate::cards::AnytimeActionKind::ExchangeWithPoints {
                 rates,

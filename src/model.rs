@@ -555,6 +555,15 @@ pub struct Player {
     /// D036: whether any sheep were converted to food during the game.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
+    /// E085 皮なめし職人 (Master Tanner): food accumulated on this card by
+    /// converting boar/cattle to food. While this equals the owner's physical
+    /// room count (`Player::rooms`), the card is a room for 1 person
+    /// (`Player::e085_counts_as_room`, counted by `housing_capacity`). Skipped
+    /// when zero so saves written before the field existed stay byte-identical
+    /// (the `sheep_converted_to_food` pattern); like `card_housing_latches` it
+    /// lives outside the v5-pinned `state_hash` material.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub e085_food_on_card: u32,
     /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
     /// empty of animals until game end.
     #[serde(default, skip_serializing_if = "bool_is_false")]
@@ -2903,6 +2912,7 @@ impl Game {
                 })
                 .cloned()
                 .collect();
+            let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
             // dispatch_start_round already walks every player, so one call covers them all.
             let _ = crate::card_events::dispatch_start_round_with_accumulations(
                 &self.card_set,
@@ -2936,15 +2946,22 @@ impl Game {
                     self.public.round,
                     None,
                     &self.card_set,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
                 )?;
+            }
+            // Automatic crop receipts can complete B021 during either dispatch or fallback.
+            // Settle each seat once, including other-seat reactions to a fifth person.
+            for (seat, before) in family_before.into_iter().enumerate() {
+                if self.public.players[seat].family > before {
+                    crate::card_events::settle_family_growth(self, seat, before)?;
+                }
             }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(
-                    &self.card_set,
-                    &mut self.public.players,
+                    self,
                     before,
-                    self.public.round,
                     crate::field_sow_occ_ops::FieldGainSource::RoundSpaceFieldDelivery,
                     &[],
                 )?;
