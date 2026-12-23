@@ -943,6 +943,7 @@ impl PendingDecision {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "action": "decline" }),
             });
+        }
         // E144 is mandatory. CPU/headless play can pick a real offered
         // resource; interactive callers still get the original decision.
         if let Some(options) = self.wares_salesman_options() {
