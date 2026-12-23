@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from scripts.card_impl_diff import (
@@ -22,7 +23,9 @@ from scripts.card_impl_diff import (
     ParseError,
     SourceIndex,
     build_report,
+    collect_per_card_sources,
     compare_cards,
+    index_cards,
     spec_cost,
     parse_cost,
     parse_points,
@@ -143,6 +146,44 @@ class RealTreeTests(unittest.TestCase):
                 self.assertEqual(rows[key]["definitions"], 1)
                 self.assertIn("verified_animal_holding_cards", rows[key]["registered_pools"])
                 self.assertNotIn("not-in-default-registry", rows[key]["findings"])
+
+    def test_migrated_per_cards_remain_registered(self):
+        rows = {row["card_id"]: row for row in self.report["cards"]}
+        for card_id, filename in (
+            ("A010", "A010.rs"), ("A071", "a071.rs"),
+            ("A099", "A099.rs"), ("B014", "B014.rs"),
+        ):
+            with self.subTest(card=card_id):
+                card = rows[card_id]
+                self.assertEqual(card["files"], [f"src/cards/per_card/{filename}"])
+                self.assertEqual(card["registered_pools"], ["verified_band_a_cards"])
+                self.assertTrue(card["implemented"])
+                self.assertEqual(card["definitions"], 1)
+
+    def test_discarded_per_card_chain_is_not_default_registration(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "A099.rs").write_text(
+                '''pub fn card_definition() -> CardDefinition {
+    CardDefinition { id: "A099".to_owned(), kind: CardKind::Occupation,
+        cost: vec![], points: 0, effects: vec![] }
+}
+''',
+                encoding="utf-8",
+            )
+            sources = collect_per_card_sources(root)
+        chain = "vec![].into_iter().chain(crate::cards::all_per_card_definitions()).collect()"
+        for returned in (True, False):
+            with self.subTest(returned=returned):
+                body = chain if returned else f"let _discarded = {chain};\n    vec![]"
+                sources["src/cards/band_a.rs"] = (
+                    "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+                    f"    {body}\n}}\n"
+                )
+                rows, _ = index_cards(sources)
+                card = next(row for row in rows if row["card_id"] == "A099")
+                self.assertEqual(card["in_default_registry"], returned)
+                self.assertEqual(card["registered_pools"], ["verified_band_a_cards"] if returned else [])
 
     def test_high_risk_cards_are_located_not_merely_missing(self):
         # D159 has no definition in the code, so it has no row. The report still
@@ -354,6 +395,61 @@ class ReportHonestyTests(unittest.TestCase):
             if "既定レジストリに登録されたID" in line or "通常2人A/Bのみ:" in line:
                 self.assertIn(line, text)
         self.assertIn("verified` へ昇格させない", text)
+
+    def test_check_reports_passes_on_the_committed_reports(self):
+        result = subprocess.run(
+            [sys.executable, "scripts/card_impl_diff.py", "--check-reports"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_reports_rejects_each_stale_report_without_overwriting_it(self):
+        with TemporaryDirectory() as directory:
+            json_path = Path(directory) / "report.json"
+            md_path = Path(directory) / "report.md"
+            outputs = (json_path, md_path)
+            cli = [
+                sys.executable, "scripts/card_impl_diff.py", "--json", str(json_path),
+                "--markdown", str(md_path),
+            ]
+            self.assertEqual(subprocess.run(cli, cwd=ROOT, capture_output=True).returncode, 0)
+            fresh = {path: path.read_bytes() for path in outputs}
+            check = cli + ["--check-reports", "--check"]
+            self.assertEqual(subprocess.run(check, cwd=ROOT, capture_output=True).returncode, 0)
+
+            for path in outputs:
+                with self.subTest(path=path.name):
+                    if path == json_path:
+                        report = json.loads(fresh[path])
+                        report["counts"]["default_registry_cards"] -= 1
+                        stale = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode()
+                    else:
+                        counts = json.loads(fresh[json_path])["counts"]
+                        registered = counts["default_registry_cards"]
+                        stale = fresh[path].replace(
+                            f"| 既定レジストリに登録されたID | {registered} |".encode(),
+                            f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
+                            1,
+                        )
+                    self.assertNotEqual(stale, fresh[path])
+                    path.write_bytes(stale)
+                    result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"stale generated report: {path}", result.stderr)
+                    self.assertEqual(path.read_bytes(), stale)
+                    for other in outputs:
+                        if path != other:
+                            self.assertEqual(other.read_bytes(), fresh[other])
+                    path.write_bytes(fresh[path])
+
+            md_path.unlink()
+            result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(f"cannot read generated report {md_path}", result.stderr)
+            self.assertFalse(md_path.exists())
+            self.assertEqual(json_path.read_bytes(), fresh[json_path])
 
     def test_check_mode_passes_on_the_real_tree(self):
         result = subprocess.run(

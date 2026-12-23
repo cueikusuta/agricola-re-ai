@@ -468,6 +468,15 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+        )?;
+        // Issue #2694: fire generic room-construction reaction rules (e.g. E049-like
+        // "any player builds a wood room -> owner gains goods") once per action.
+        let round = self.public.round;
+        crate::card_events::dispatch_room_construction_reactions(
+            actor,
+            previous,
+            &mut self.public.players,
+            round,
         )
     }
 
@@ -734,6 +743,44 @@ impl Game {
                                     Transition::Paused(Box::new(decision)),
                                     Some(crate::pending::ChainStep::AfterCardPlay),
                                 ));
+                            }
+                        }
+                        // E148 怠け者: on play, reserve unbuilt stables on the
+                        // printed action spaces. Pauses like OnPlayRenovate above
+                        // (ChainStep::AfterCardPlay); with no available stable it
+                        // completes immediately without pausing.
+                        if let crate::cards::CardEffect::LazybonesReserveStables { spaces } = effect
+                        {
+                            let owner = &self.public.players[player];
+                            let max_stables = owner.available_stables().min(spaces.len());
+                            if max_stables > 0 {
+                                let candidate_spaces: Vec<Space> = spaces
+                                    .iter()
+                                    .copied()
+                                    .filter(|s| !owner.e148_reserved_spaces.contains(s))
+                                    .collect();
+                                if !candidate_spaces.is_empty() {
+                                    let max_stables = max_stables.min(candidate_spaces.len());
+                                    let decision = crate::pending::PendingDecision::new(
+                                        0,
+                                        player,
+                                        crate::pending::PendingKind::ReserveStablesOnActionSpaces {
+                                            source_card: card_id.clone(),
+                                            candidate_spaces,
+                                            max_stables,
+                                        },
+                                        String::new(),
+                                        serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        }),
+                                    );
+                                    return Ok((
+                                        Transition::Paused(Box::new(decision)),
+                                        Some(crate::pending::ChainStep::AfterCardPlay),
+                                    ));
+                                }
                             }
                         }
                     }

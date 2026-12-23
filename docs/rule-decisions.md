@@ -109,6 +109,19 @@
   - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）：「すぐに、レンガの部屋1つにつきレンガ1を得て、所有する大きい進歩1つにつきレンガ1を得る。このカードを出したあと、あなたの前に置かず、左隣のプレイヤーの手札に入れる。」
 - **実装・仕様反映（未実施・語彙拡張を要する後続タスク）**：未実施。現行 `src/cards/band_c.rs` の C005 は `CountKind::Improvements` のまま（プレイ済み小進歩＋所有大進歩＋C005 自身を数えるため、確定ルール「大進歩のみ」と不一致）。`CountKind::MajorImprovements` バリアントは存在せず、`docs/agents/card-worker.md` §3および AGENTS.md §3により既存語彙への新バリアント追加は語彙拡張タスクとして分離するため、本PRでは実施しない。`data/bga-card-specs/C005.json` は `review.status: "partial"`、`unresolved_fields` に `count[improvement]` 語義不一致を残し、`bga_checked` へ昇格していない。`band_c.rs` / `C005.json` / `scripts/build_bga_card_specs.py` の実装・テスト追従および `bga_checked` 昇格は、`CountKind::MajorImprovements` の語彙拡張を含む別Issue/PR に譲る。
 
+### C005 改修（Remodeling）の実装（Issue #1967：大進歩のみ数え・石造り部屋確定、2026-12-21）
+
+- **実装済み**：Issue #1967 により、上記「確定内容（大進歩のみ）」を実装した。
+  - `src/cards/types.rs` の `CountKind` に `MajorImprovements` バリアントを追加。`CountKind::Improvements`（小進歩＋大進歩を数える既存語彙）は他カード向けに維持し、C005 のみが新バリアントを使用する。
+  - `src/cards/band_c.rs` の C005 は第2エフェクトを `CountKind::Improvements` → `CountKind::MajorImprovements` に変更。カウント対象は `player.improvements.len()`（所有する大進歩のみ）。小進歩（C005 自身を含む）は数えない。
+  - ディスパッチ腕を `src/cards/mod.rs`・`src/card_events/on_play.rs`・`src/policy/card_choice.rs`（AI 評価用推定）に追加。
+- **石造り部屋（石室）の扱いを BGA で確定・記録**：
+  - BGA カード Wiki（https://agricola.cloudfree.jp/?p=3084）の C005 本文は「レンガの部屋1つにつきレンガ1」と明記。レンガの部屋（clay room）は石造り部屋（stone room）を含まない。石の家は石の部屋を持ち、レンガの部屋ではない。
+  - これに基づき `src/cards/play_cost.rs` の `clay_room_count` を「`House::Clay` のみ」に変更（`House::Clay | House::Stone` → `House::Clay`）。石造り部屋はレンガの部屋として数えない（石の家では部屋からのレンガは0）。
+  - 確定：C005 の「レンガの部屋」カウントは石造り部屋を含まず、BGA の扱い（石室はレンガ室に非該当）に合致する。
+- **テスト**：`tests/card_scenarios/band_c.rs` の `c005_normal_and_pass_left`（2部屋＋大進歩1 → レンガ3、C005 自身は不参入）、`c005_zero_clay_rooms_and_improvements`（木の家・大進歩なし → 0）、新規 `c005_counts_only_major_improvements_not_minor`（小進歩を前に置いても大進歩のみ計上 → 3）、`c005_stone_rooms_not_counted_as_clay_rooms`（石の家・大進歩1 → 部屋0＋大進歩1＝レンガ1）で「数える場合／数えない場合」を検証。
+- **仕様 JSON の残課題**：`data/bga-card-specs/C005.json` の `review.unresolved_fields`（count[improvement] 語義不一致）は本実装で解消されたが、本 PR では spec/ビルダの再現性担保（bga-card-contract）を乱さないよう JSON を手動更新せず、解決事実を本記録に残す。spec の `count[improvement]` → `count[major_improvement]` への書き換えと `bga_checked` 昇格は別途実施する。
+
 ### D109 種まきの達人（Sowing Master）の発火主体
 
 - **確定内容**：D109 の「種をまく」アクションを持つアクションスペース使用時の食料2獲得は**所有者本人の使用のみ**で発動し、他のプレイヤーの使用では発動しない。
@@ -1843,20 +1856,18 @@ E帯（Dulcinaria デッキ）の未解決カード 4 枚（`E124`・`E154`・`E
 
 ### 1. `E124` 市長候補者（Mayor Candidate）
 
-- **ステータス**: `needs_resolution` 維持（語彙・基盤不足＋カード効果破棄の細部論点）
+- **実装状況**: 木材2・石材2の獲得、終了時の減点、通常の任意破棄の禁止は実装済み。`needs_resolution` を維持するのは、他カード効果による破棄の扱いが未裁定のため。
 - **確定済み仕様（自分の言葉による要約）**:
   - プレイ時に即時で木材2・石材2を得る。
   - ゲーム終了時まで、個人ストックの木材および石材を任意に破棄できない（建物・柵・進歩・交換等の正当なコスト支払いは引き続き可能）。
   - 得点計算時、個人ストックに残っている木材1個・石材1個につきそれぞれ -1 ボーナス点を受ける。
   - BGA 開発者回答（`#101927`）により、`C133 兵士` のように得点計算時にストック上の木・石を参照するが消費しない効果と併用した場合でも、木・石が個人ストックに残っているため `E124` の減点が適用される。
+- **通常操作の実装範囲**: E124をプレイした本人の木・石を、通常Webの「資源を返す」が使う `FreeAction::DiscardGood` で返すことはできない。合法な支払い・交換、他席や他の資材は対象外。
 - **残論点と候補**:
   - **他カード効果による木・石の破棄（例: `D129 材木の名手` の「木材5になるまで捨てる」等）の扱い**:
     - 候補 A（強め・通常ルール整合）: 禁止されるのは自由行動としての任意破棄（`discard_goods`）および任意選択の破棄であり、コスト支払いや交換は許可される。
     - 候補 B（広め）: カード効果テキストが明示的に「捨てる（discard）」と記述する効果自体も選択・実行不可にする。
     - 現状根拠: BGA `#121892` は任意破棄の禁止を確認するが、他カードの明示的破棄効果との交差は一次裁定未取得。
-- **残る語彙・基盤ブロッカー**:
-  - `V05` 提案の `forbid_action`（`action: "discard_goods"`, `goods: ["wood", "stone"]`）がエンジン未実装。
-  - 得点計算時のストック資源あたり負点（`multiply(-1, resource_count)`）のエンジン配線が未実装。
 - **典拠**:
   - BGA wiki: `https://agricola.cloudfree.jp/?p=2629`
   - Unofficial Compendium v4.1 (p.43): `https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4.1`
@@ -2850,11 +2861,12 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 | 2人戦・3人戦 | **同じ循環ルールで採用し、人数別の例外は作らない** | 同上 |
 | `ruleset_id` | **`draft-10-7-clockwise`（採用ルールが読める名前）。旧ID `issue-155-4p-10-7-v1` は読み取り互換を保つ** | 同上 |
 
-実装上の対応（PR #2176 でコード導入、#2063 で既定値化と記録）:
+実装上の対応（PR #2176 でコード導入、#2063分割1/2 で既定値化と記録、#2063分割2/2・Issue #2173 でドラフト開始配線）:
 
 - `DraftRuleset::default()` / `DraftRuleset::project_default()` が確定値（右回り・右回り・職業先行・`draft-10-7-clockwise`）を返す。方向・フェーズ順の明示入力がなくてもドラフトを開始でき、#104残件の「明示入力がない場合の開始拒否」をエンジン層で解消した。カスタム慣行は `DraftRuleset::explicit` で明示する。
 - 時間切れ補完は canonical ruleset ではドラフトseed由来の乱数で各席の提示束から1枚ずつ選び、記録アクションだけで完全再演できる。旧ID・独自 `ruleset_id` は従来の辞書順フォールバックを維持し、過去の再演結果を変えない（保存形式の互換は変更しない）。
 - ブラウザUIは確定値を既定表示（職業先行チェックボックス既定ON、受渡方向は右回りのみ）。`/api/draft/new` が `draft_7_7` の `occupation_phase_first` 明示を要求する契約は#104の「設定として明示」仕様に基づく現行のままとした。詳細は `docs/draft-protocol-m11.md` §13。
+- ドラフト開始の適用配線（#2063分割2/2、Issue #2173）: `draft_game::draft_setup_from_card_set` がカードセットから `DraftRuleset::default()` を用いた開始準備済み `DraftSetup` を構築し、方向・フェーズ順の明示入力がなくても検証込みでドラフトを開始できる。供給不足・人数範囲外・空ラベルは構築時に拒否する。7-7の既定値での開始から実ゲーム移行と再演の統合テストを `tests/m11_draft_game.rs`・`tests/m11_draft_observation.rs` に追加した。`/api/draft/new` の契約は従来どおり。
 
 ## 2026-12-19 B039 機織り機（Loom）— コスト2 woodの確定と実装（#778 切り分け移植）
 
@@ -2904,3 +2916,24 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - 台帳（`data/bga-card-base-ledger.csv`）：4枚とも `kind=multi_type`・`action=special`・`source_url` は BGA wiki（D025 のみ未実装一覧）。A060 `?p=3365`・D059 `?p=2862`・D060 `?p=2861` は BGA wiki の基本情報で区分が「小進歩|大進歩」と表示されることを 2026-12-21 に再確認した。D025 は `/unimplemented/` 掲載のみ（2026-12-21 再確認）。
 - BGA 印刷本文（台帳 `card_text` および BGA wiki）：A060「いつでも: 野菜1→食料4 … パンを焼く: 小麦1→食料2」、D059「いつでも: 野菜1→食料3 …」、D060「いつでも: レンガ1→食料2 …」、D025「このカードは種をまける畑であり、職業であり、また、効果を持たない大きい進歩の『かまど』である。このカードは『小さい進歩』アクションでのみ出せる。」
 - 一次出典・裁定：Lookout Farmers of the Moor RE Rules EN、Unofficial Compendium v4.1、BGG `#2592254`（D025 エラッタ）・`#2555413`（D025 単一役制約）・`#1993849`（A060 有利な方1つ）。詳細な照合経緯は 2026-12-14 C0 記録（本ファイル）を参照。
+
+## 2026-12-22 Issue #2189: D080 レンガハンマー（Brick Hammer）— 印刷コスト判定での実装
+
+- **印刷本文**: 「レンガ2以上をコストとする進歩を建設するたび、その後石材1を得る。」（台帳 `card_text`、BGA wiki `?p=2841`）。コストは「1 木/1 飯」の選択コストで、別個の基本コストは存在しない（台帳 `cost=unknown` は wiki の選択表記によるもの。E030 子供のおもちゃと同じ整理で `play.cost: null` + `play.cost_expr: one_of(wood:1, food:1)`、`alternative_cost_notes: null`）。前提なし、印刷得点0。
+- **判定対象（印刷コストか支払額か）**: 発動判定は進歩の**印刷コスト**（カード定義の `cost`／大進歩の `Improvement::cost()`）で行い、割引・代替支払い・実際に払った枚数では判定しない。これは Issue #2583（「何をしたとき」の確定）と Issue #2584（印刷コストと支払額が食い違う事例の切り分け）の結論に沿う。大進歩はかまど返却による調理場への改良も「建設」として数える（E128 馬具屋の裁定と同じ扱い）。他プレイヤーの建設は対象外、任意ではなく必須（`optional: false`, `frequency: every_improvement`, 所有者のみ）。
+- **選択コストの小進歩の扱い**: 印刷コストが選択式の小進歩（例: A064「木材1とレンガ4、または石材2」、B043、C044）は、レンガ側の枝が2以上であれば対象と数える。OSS 実装（`titanxxh/open-agricola` の `D080_BrickHammer.ts` は `getPrintedImprovementResourceCost` で基本コストと `altCosts` の最大値を取る）と一致する。
+- **実装**: 新 `CardEffect::AfterImprovementGainIfPrintedCost { good, amount, cost_good, cost_min_amount }` を enum tail に追加（D080 = stone 1 / clay 2）。小進歩プレイは `src/card_events/dispatch.rs` の After 走査で `cards::printed_minor_improvement_cost`（カード定義コスト＋`PlayCost` 各枝の最大値）を渡し、大進歩は `engine::grant_after_improvement_printed_cost_gain` を `buy_improvement` 経路（`buy_improvement_on_space`）と、それを迂回する付与/無料建設の3経路（`engine/anytime.rs` の E027 カウンター建設、`card_events/counters.rs` の E027、`card_events/on_play.rs` の A027 固定コスト建設）に配線した。汎用フェーズ走査（`card_events/conditions.rs` / `resolve.rs`）は二重付与を避けるため明示的に無効化している。
+- **範囲外（本 PR では扱わない既知の制約）**:
+  - D027 再教育の大進歩交換は「建設」ではなく交換のため対象外。
+  - `PlayCost` のプレイ検証経路は、B075 型の「進歩コスト支払い前の木材獲得」(`payer_before_improvement_cost`) と `substitution_plan` を通らない（`PlayCost` 利用カード共通の既存ギャップ。D080 固有ではなく、基盤変更は Issue の範囲外）。
+  - かまど返却による調理場建設の印刷レンガ（4/5）での発動可否は E054 密輸品で未確定の論点（案A/案B）と同型だが、D080 は印刷コスト判定のため案A（発動する）で実装している。BGA 実機ログによる一次裏付けは未取得。
+- **出典**: BGA カード情報 wiki (`https://agricola.cloudfree.jp/?p=2841`)、Issue #2583 / #2584 の確定コメント、`docs/bga-card-effect-vocabulary.md` の `improvement_matches` 行（D080 を明示）、OSS 実装 `titanxxh/open-agricola`（`shared/cards/D/D080_BrickHammer.ts`, 印刷コスト判定の補助 `improvement-helpers.ts`）と `dennishorte/battlestar`（`minorD/index.js` に BrickHammer、支払額判定側の実装）。
+
+## 2026-12-22 Issue #2266: E166 実装完了記録
+
+2026-12-14 の E166 ルール解釈（本書の Lane-C C3-7 記録）を維持し、そこで未実装として残した通常ゲーム経路を実装した。新たなルール解釈・印刷カード原文の転載は行っていない。
+
+- **参照・根拠**: Agricola (Revised Edition) Unofficial Compendium v4.1 p.44 と BGA wiki `?p=2587`（いずれも二次資料）に基づく既存の意味論を踏襲し、小劇場のエンジンIDは既存の `Space::TravelingPlayers` に対応付ける。人数適格は Lookout 公式2016改訂ルールの番号148–168の4人用規則を適用し、E166は4人戦のみに登録する。公式印刷カード画像の直接確認を主張しない。
+- **実装結果**: `verified_band_e_cards` に無料・0点の職業として登録。Fishing / Traveling Players の通常 worker dispatch で使用前累積食料を確認し、使用前に1個以上ある時だけ所有者へ任意選択を提示する。受諾時は通常獲得食料1の支払い、対スペースへの食料1加算、牛1の配置・家畜獲得フックをpending再開時に一括処理し、辞退は状態を変えない。
+- **検証契約**: `data/bga-card-tests/E166.json` を integration ケースにし、Rust のE166固有シナリオテストは Fishing の受諾、Traveling Players の辞退、使用前0個で選択肢を出さない境界を確認する。
+- **状態**: `data/bga-card-specs/E166.json` の `unresolved_fields` を空にし `bga_checked` / `tested`、`data/bga-card-base-ledger.csv` も `bga_checked` / `tested` とした。公式印刷物の監査状態（`docs/card-catalog-ae-audit.csv`）は変更していない。
