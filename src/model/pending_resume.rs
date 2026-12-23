@@ -144,7 +144,8 @@ impl Game {
             && !self.pending().is_some_and(|pending| {
                 matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
                     if completion.action.space == space)
-                    && crate::paper_knife::web_sequence_offer(self, pending).is_some()
+                    && (crate::paper_knife::web_sequence_offer(self, pending).is_some()
+                        || crate::paper_knife::fishing_sibling_default(pending).is_some())
             })
         {
             return Err("expected a Paper Knife worker space or granted choice".into());

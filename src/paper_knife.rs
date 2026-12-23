@@ -505,6 +505,25 @@ pub(crate) fn web_sequence_offer(
     }
 }
 
+/// An optional Fishing sibling already declined by ordinary Web's
+/// deterministic path. Never advance an unrelated decision automatically.
+pub(crate) fn fishing_sibling_default(
+    pending: &PendingDecision,
+) -> Option<crate::pending::PendingResolution> {
+    if pending.context.get("ordered_effects").is_none()
+        || !matches!(&pending.continuation, Continuation::PostWork { completion, .. }
+            if completion.action.space == Space::Fishing)
+        || !matches!(&pending.kind, PendingKind::Custom { source_card, .. }
+            if matches!(source_card.as_str(), "A138" | "B060" | "E166"))
+    {
+        return None;
+    }
+    pending.headless_default_resolution().filter(|answer| {
+        matches!(answer,
+        crate::pending::PendingResolution::Custom { payload } if payload["confirmed"] == false)
+    })
+}
+
 pub(crate) fn web_offer(pending: &PendingDecision) -> Option<serde_json::Value> {
     if pending.context["paper_knife_gain"] == true {
         if let PendingKind::ChooseGain { options, .. } = &pending.kind {

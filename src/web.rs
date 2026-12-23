@@ -664,8 +664,12 @@ impl HarvestWork {
                     return Err("収穫前の追加効果を再現できません。".into());
                 }
                 for answer in answers {
+                    let sibling = projected
+                        .pending()
+                        .and_then(crate::paper_knife::fishing_sibling_default);
                     if !matches!(step, Transition::Paused(_))
-                        || post_work_sequence_offer(&projected, 0).is_none()
+                        || (post_work_sequence_offer(&projected, 0).is_none()
+                            && sibling.as_ref() != Some(answer))
                     {
                         return Err("収穫前のカード選択を再現できません。".into());
                     }
@@ -917,10 +921,10 @@ fn preview_resume_post_work_sequence(
     space: Space,
     choice: PendingResolution,
 ) -> Result<Transition, String> {
-    if game
-        .pending()
-        .is_some_and(|pending| crate::paper_knife::web_sequence_offer(game, pending).is_some())
-    {
+    if game.pending().is_some_and(|pending| {
+        crate::paper_knife::web_sequence_offer(game, pending).is_some()
+            || crate::paper_knife::fishing_sibling_default(pending).is_some()
+    }) {
         return game.preview_resume_paper_knife(choice, space);
     }
     if space == Space::Farmland {
@@ -1193,13 +1197,29 @@ impl Session {
         };
         let mut trial = (**game).clone();
         let harvesting = self.game.will_harvest_after_work();
-        let step = if harvesting {
+        let mut step = if harvesting {
             preview_resume_post_work_sequence(&mut trial, action.space, choice.clone())?
         } else {
             trial.resolve_pending_and_resume(choice.clone())?
         };
         let mut answers = answers.clone();
         answers.push(choice);
+        if offer["type"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("a003_"))
+        {
+            while let Some(answer) = trial
+                .pending()
+                .and_then(crate::paper_knife::fishing_sibling_default)
+            {
+                step = if harvesting {
+                    preview_resume_post_work_sequence(&mut trial, action.space, answer.clone())?
+                } else {
+                    trial.resolve_pending_and_resume(answer.clone())?
+                };
+                answers.push(answer);
+            }
+        }
         let mut next = self.clone();
         match step {
             Transition::Completed => {
@@ -2678,14 +2698,16 @@ impl Session {
             serde_json::from_value(value["action"].clone()).map_err(|error| error.to_string())?;
         let answers: Vec<PendingResolution> =
             serde_json::from_value(value["answers"].clone()).map_err(|error| error.to_string())?;
-        if answers.len() > 4 {
+        if answers.len() > 7 {
             return Err("invalid Paper Knife answer count".into());
         }
         let mut staged = self.game.clone();
         staged.apply_with_decisions(action.clone())?;
         for answer in &answers {
             if !staged.pending().is_some_and(|p| {
-                p.player == 0 && crate::paper_knife::web_sequence_offer(&staged, p).is_some()
+                p.player == 0
+                    && (crate::paper_knife::web_sequence_offer(&staged, p).is_some()
+                        || crate::paper_knife::fishing_sibling_default(p).as_ref() == Some(answer))
             }) {
                 return Err("Paper Knife save crosses an unrelated decision".into());
             }
@@ -4415,8 +4437,19 @@ impl Session {
             }
         };
 
+        let paper_knife_sequence =
+            crate::paper_knife::web_sequence_offer(&self.game, pending).is_some();
         let mut next = self.clone();
         next.game.resolve_pending_and_resume(resolution)?;
+        if paper_knife_sequence {
+            while let Some(answer) = next
+                .game
+                .pending()
+                .and_then(crate::paper_knife::fishing_sibling_default)
+            {
+                next.game.resolve_pending_and_resume(answer)?;
+            }
+        }
         finish_cpu_final_bonus(&mut next.game)?;
         if next.game.has_pending() {
             next.bind_stage_id();
@@ -6588,6 +6621,136 @@ mod tests {
         .unwrap();
         assert_eq!(replay.public, session.game.public);
         assert_eq!(replay.cards.hands, session.game.cards.hands);
+    }
+
+    #[test]
+    fn a095_paper_knife_and_harpooner_complete_in_both_fishing_trigger_orders() {
+        use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
+
+        let mut definitions: Vec<_> = crate::cards::verified_band_a_cards()
+            .into_iter()
+            .filter(|card| matches!(card.id.as_str(), "A003" | "A095" | "A138"))
+            .collect();
+        let mut hands = vec![
+            vec!["A095".into(), "A138".into(), "A003".into()],
+            Vec::new(),
+            Vec::new(),
+        ];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let reserved = if seat == 0 {
+                    1 + usize::from(kind == CardKind::Occupation)
+                } else {
+                    0
+                };
+                for index in 0..7 - reserved {
+                    let id = format!("A095_ORDER_{}_{seat}_{index}", kind as u8);
+                    hand.push(id.clone());
+                    definitions.push(CardDefinition {
+                        id,
+                        kind,
+                        use_limit: None,
+                        points: 0,
+                        cost: Vec::new(),
+                        effects: Vec::new(),
+                        post_play: PostPlayDestination::PlayedArea,
+                    });
+                }
+            }
+        }
+        let cards = CardSet { definitions };
+        let config = Config {
+            players: 3,
+            seed: 7,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            cards.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+        for (space, detail) in [
+            (Space::Lessons, occupation("A095")),
+            (Space::DayLaborer, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::Lessons, occupation("A138")),
+            (Space::DayLaborer, Detail::None),
+            (Space::ReedBank, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.active_player, 0);
+        let wood_before = game.public.players[0].supply.wood;
+        let mut before = Session::new(config.clone()).unwrap();
+        before.game = game;
+        before
+            .play(&json!({"space":Space::Fishing,"detail":Detail::None}))
+            .unwrap();
+        let order = before.view()["decision"].clone();
+        assert_eq!(order["type"], "a003_grant_order");
+        let triggers = order["cards"].as_array().unwrap();
+        let a095 = triggers.iter().position(|id| id == "A095").unwrap();
+        let a138 = triggers.iter().position(|id| id == "A138").unwrap();
+        for proposed in [[a095, a138], [a138, a095]] {
+            let mut session = before.clone();
+            session
+                .resolve_decision(&json!({"decision_id":order["decision_id"],"order":proposed}))
+                .unwrap();
+            let choose = session.view()["decision"].clone();
+            assert_eq!(choose["type"], "a003_granted_purchase");
+            let index = choose["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .position(|option| option["card_id"] == "A003")
+                .unwrap();
+            session
+                .resolve_decision(&json!({"decision_id":choose["decision_id"],"option":index}))
+                .unwrap();
+            let select = session.view()["decision"].clone();
+            assert_eq!(select["type"], "a003_select");
+            let selected: Vec<_> = select["eligible"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .take(3)
+                .cloned()
+                .collect();
+            session
+                .resolve_decision(&json!({"decision_id":select["decision_id"],
+                "paper_knife":{"answer":"select","cards":selected}}))
+                .unwrap();
+            let saved = session.export_save().unwrap();
+            session.import_save(&saved).unwrap();
+            let draw = session.view()["decision"].clone();
+            assert_eq!(draw["type"], "a003_drawn");
+            session
+                .resolve_decision(&json!({"decision_id":draw["decision_id"],
+                "paper_knife":{"answer":"play","play":false}}))
+                .unwrap();
+            assert!(session.game.pending().is_none());
+            assert_eq!(session.game.public.players[0].supply.wood, wood_before - 1);
+            assert!(session.game.public.used.contains(&Space::Fishing));
+            assert!(session.game.cards.hands[1]
+                .iter()
+                .any(|card| card == "A003"));
+            let replay = Game::replay_with_setup_and_start_player(
+                config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &session.game.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, session.game.public);
+        }
     }
 
     fn a073_web_before_real_r4_fence(final_worker: bool) -> Session {
