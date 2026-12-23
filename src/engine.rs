@@ -2547,7 +2547,8 @@ impl Game {
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
                     || pending.asset_value_options().is_some()
-                    || pending.is_d132_exemption_offer())
+                    || pending.is_d132_exemption_offer()
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
             }

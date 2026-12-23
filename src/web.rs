@@ -221,6 +221,7 @@ enum PendingHarvest {
     },
     WaresSalesmanHarvest {
         action: Action,
+        prior_answers: Vec<PendingResolution>,
         offer: crate::pending::PendingDecision,
         id: u64,
     },
@@ -256,6 +257,7 @@ enum HarvestWork {
     NightSchool(Action),
     WaresSalesman {
         action: Action,
+        prior_answers: Vec<PendingResolution>,
         answer: PendingResolution,
     },
     Mushroom(MushroomWork),
@@ -629,9 +631,15 @@ impl HarvestWork {
                 }
                 Ok(projected)
             }
-            Self::WaresSalesman { action, answer } => {
+            Self::WaresSalesman {
+                action,
+                prior_answers,
+                answer,
+            } => {
                 let mut projected = game.search_clone();
-                let Transition::Paused(offer) = projected.apply_with_decisions(action.clone())?
+                let step = projected.apply_with_decisions(action.clone())?;
+                let Transition::Paused(offer) =
+                    replay_wares_salesman_prefix(&mut projected, step, prior_answers)?
                 else {
                     return Err("Wares Salesman harvest choice did not recur".into());
                 };
@@ -1429,6 +1437,35 @@ fn web_furrows_resolution(input: &Value, decision_id: u64) -> Result<Option<Plan
     .map_err(|_| "種まきの指定が不正です。".into())
 }
 
+/// E122 already resolves automatically in ordinary Web work. Follow the
+/// same value choice when it precedes a live E144 harvest offer.
+fn wares_salesman_prefix_default(
+    pending: &crate::pending::PendingDecision,
+) -> Option<PendingResolution> {
+    match &pending.kind {
+        PendingKind::ChooseGain { source_card, .. } if source_card == "E122" => {
+            pending.headless_default_resolution()
+        }
+        _ => None,
+    }
+}
+
+fn replay_wares_salesman_prefix(
+    game: &mut Game,
+    mut step: Transition,
+    answers: &[PendingResolution],
+) -> Result<Transition, String> {
+    for answer in answers {
+        if !matches!(&step, Transition::Paused(pending)
+            if wares_salesman_prefix_default(pending).as_ref() == Some(answer))
+        {
+            return Err("the earlier Wares Salesman choice path changed".into());
+        }
+        step = game.resolve_pending_and_resume(answer.clone())?;
+    }
+    Ok(step)
+}
+
 struct ManualHarvest {
     feeding: Vec<FeedingPlan>,
     breeding: Vec<BreedingPlan>,
@@ -1470,12 +1507,17 @@ impl Session {
                 .iter()
                 .any(|player| player.played_cards.iter().any(|card| card == "E144"))
             {
-                let (probe, _) = self.game.probe_action(&action)?;
-                if let Transition::Paused(offer) = probe {
+                let (mut step, mut probe) = self.game.probe_action(&action)?;
+                let mut prior_answers = Vec::new();
+                for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                    let Transition::Paused(offer) = step else {
+                        break;
+                    };
                     if offer.wares_salesman_options().is_some() {
                         if offer.player == 0 {
                             self.pending = Some(PendingHarvest::WaresSalesmanHarvest {
                                 action,
+                                prior_answers,
                                 offer: *offer,
                                 id: Self::next_stage_id(),
                             });
@@ -1484,10 +1526,24 @@ impl Session {
                         let answer = offer
                             .headless_default_resolution()
                             .ok_or("missing E144 CPU harvest choice")?;
-                        self.queue_harvest(HarvestWork::WaresSalesman { action, answer })?;
+                        self.queue_harvest(HarvestWork::WaresSalesman {
+                            action,
+                            prior_answers,
+                            answer,
+                        })?;
                         self.bind_stage_id();
                         return Ok(());
                     }
+                    let Some(answer) = wares_salesman_prefix_default(&offer) else {
+                        break;
+                    };
+                    // This probe does not commit work; preserve the existing
+                    // fallback to normal harvest if it never reaches E144.
+                    let Ok(next) = probe.resolve_pending_and_resume(answer.clone()) else {
+                        break;
+                    };
+                    prior_answers.push(answer);
+                    step = next;
                 }
             }
             self.queue_harvest(HarvestWork::Ordinary(action))
@@ -3813,12 +3869,15 @@ impl Session {
     pub fn resolve_decision(&mut self, input: &Value) -> Result<(), String> {
         if let Some(value) = input.get("wares_salesman_option") {
             let staged = match &self.pending {
-                Some(PendingHarvest::WaresSalesmanHarvest { action, offer, id }) => {
-                    Some((action, offer, *id))
-                }
+                Some(PendingHarvest::WaresSalesmanHarvest {
+                    action,
+                    prior_answers,
+                    offer,
+                    id,
+                }) => Some((action, prior_answers, offer, *id)),
                 _ => None,
             };
-            let (pending, id) = if let Some((_, offer, id)) = staged {
+            let (pending, id) = if let Some((_, _, offer, id)) = staged {
                 (offer, id)
             } else {
                 let offer = self.game.pending().ok_or("no Wares Salesman choice")?;
@@ -3838,9 +3897,10 @@ impl Session {
                 .clone();
             let mut next = self.clone();
             let answer = PendingResolution::ChooseGain { chosen };
-            if let Some((action, _, _)) = staged {
+            if let Some((action, prior_answers, _, _)) = staged {
                 next.queue_harvest(HarvestWork::WaresSalesman {
                     action: action.clone(),
+                    prior_answers: prior_answers.clone(),
                     answer,
                 })?;
                 next.bind_stage_id();
@@ -4878,6 +4938,140 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        for harvesting in [false, true] {
+            let set = card_set_for_game(3, true);
+            let mut occupations = set.definitions.iter().filter(|card| {
+                card.kind == CardKind::Occupation && !matches!(card.id.as_str(), "E122" | "E144")
+            });
+            let mut minors = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B053");
+            let mut hands = vec![vec!["E144".to_owned()], vec!["E122".to_owned()], Vec::new()];
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    occupations
+                        .by_ref()
+                        .take(7 - hand.len())
+                        .map(|card| card.id.clone()),
+                );
+                if seat == 1 {
+                    hand.push("B053".to_owned());
+                }
+                hand.extend(
+                    minors
+                        .by_ref()
+                        .take(14 - hand.len())
+                        .map(|card| card.id.clone()),
+                );
+            }
+            let config = Config {
+                seed: 2465,
+                players: 3,
+                additional_action_space_enabled: false,
+            };
+            let mut game =
+                Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+                    .unwrap();
+            let none = Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            };
+            let use_space = |space| Action {
+                space,
+                ..none.clone()
+            };
+            let occupation = |space, card_id: &str| Action {
+                space,
+                detail: Detail::PlayOccupation {
+                    card_id: card_id.to_owned(),
+                },
+            };
+            for action in [
+                occupation(Space::Lessons, "E144"),
+                occupation(Space::ExtraLessons, "E122"),
+                use_space(Space::ClayPit),
+                use_space(Space::DayLaborer),
+                use_space(Space::GrainSeeds),
+                use_space(Space::Forest),
+                use_space(Space::ReedBank),
+            ] {
+                game.apply(action).unwrap();
+            }
+            if harvesting {
+                for space in [
+                    Space::GrainSeeds,
+                    Space::MeetingPlace, // Seat 2 becomes start player; seat 1 goes last.
+                    Space::Fishing,
+                    Space::Forest,
+                    Space::ClayPit,
+                ] {
+                    game.apply(use_space(space)).unwrap();
+                }
+                for round in 3..=4 {
+                    assert_eq!(game.public.round, round);
+                    let actions = [
+                        Space::ClayPit,
+                        Space::ReedBank,
+                        Space::GrainSeeds,
+                        Space::Fishing,
+                        Space::Forest,
+                        Space::DayLaborer,
+                    ];
+                    for space in actions.into_iter().take(if round == 4 { 5 } else { 6 }) {
+                        game.apply(use_space(space)).unwrap();
+                    }
+                }
+            }
+            assert_eq!(game.public.active_player, 1);
+            assert_eq!(game.will_harvest_after_work(), harvesting);
+            // CPU selectability and replay are separate: feed this legal
+            // candidate through the exact route used by the ordinary Web CPU.
+            let mut session = Session::new(config).unwrap();
+            session.game = game;
+            let initial_stone = session.game.public.players[0].supply.stone;
+            let before_reed = session.game.public.players[0].supply.reed;
+            assert!(session.try_cpu_candidate(&Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "B053".to_owned()
+                },
+            }));
+            let offered = session.view();
+            assert_eq!(offered["decision"]["type"], "wares_salesman");
+            assert!(offered["harvest"].is_null());
+            let id = offered["decision"]["decision_id"].as_u64().unwrap();
+            if !harvesting {
+                let saved = session.export_save().unwrap();
+                let loaded = Game::load_json(&saved["game"].to_string()).unwrap();
+                assert!(loaded.pending().is_some_and(
+                    |offer| offer.player == 0 && offer.wares_salesman_options().is_some()
+                ));
+            }
+            session
+                .resolve_decision(&json!({ "decision_id": id, "wares_salesman_option": 1 }))
+                .unwrap();
+            if harvesting {
+                assert_eq!(session.view()["harvest"]["phase"], "feeding");
+                session
+                    .harvest(&json!({ "feeding": FeedingPlan::default() }))
+                    .unwrap();
+                assert_eq!(session.view()["harvest"]["phase"], "breeding");
+                let breeding = BreedingPlan::simple(&session.game.public.players[0]);
+                session.harvest(&json!({ "breeding": breeding })).unwrap();
+                assert_eq!(session.game.public.round, 5);
+            }
+            let saved = session.export_save().unwrap();
+            let loaded = Game::load_json(&saved["game"].to_string()).unwrap();
+            assert_eq!(loaded.public.players[0].supply.stone, initial_stone + 1);
+            assert_eq!(loaded.public.players[0].supply.reed, before_reed + 1);
+        }
+    }
 
     #[test]
     fn a029_web_owner_choice_survives_round_end_and_save() {
