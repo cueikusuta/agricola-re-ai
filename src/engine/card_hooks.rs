@@ -1015,6 +1015,66 @@ impl Game {
                 ));
             }
         }
+        // Other-player action-space reactions (Issue #2586): after all card
+        // effects for this worker placement have resolved, evaluate reactions
+        // from other players' cards that respond to this action space use.
+        if self.card_set.enabled() {
+            let performed_renovation = matches!(
+                (action.space, &action.detail),
+                (
+                    Space::HouseRedevelopment | Space::FarmRedevelopment,
+                    Detail::Renovate { .. } | Detail::RenovateDetailed { .. }
+                )
+            );
+            let performed_family_growth = matches!(
+                (action.space, &action.detail),
+                (
+                    Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom,
+                    Detail::None | Detail::DayLaborerGain(_) | Detail::GrowWithMinor { .. }
+                )
+            );
+            // Compute adjacent occupied spaces for C145-style adjacency conditions.
+            let adjacent_occupied_spaces = {
+                let mut adj = BTreeSet::new();
+                let neighbors = crate::model::action_board_orthogonal_neighbors(
+                    action.space,
+                    self.config.players,
+                    self.config.additional_action_space_enabled,
+                );
+                for neighbor in neighbors {
+                    if self.public.space_occupancy_ledger.is_occupied(neighbor) {
+                        adj.insert(neighbor);
+                    }
+                }
+                adj
+            };
+            let action_uid = format!(
+                "r{}-t{}-p{}",
+                self.public.round, self.public.workers_placed[player], player
+            );
+            let ctx = crate::other_player_reactions::ActionSpaceReactionContext {
+                action_uid,
+                round: self.public.round,
+                turn_index_in_round: self.public.workers_placed[player] as usize,
+                acting_player: player,
+                used_space: action.space,
+                performed_family_growth,
+                performed_renovation,
+                adjacent_occupied_spaces,
+            };
+            let rules = crate::other_player_reactions::collect_other_player_reaction_rules(
+                &self.card_set,
+                &self.public.players,
+            );
+            if !rules.is_empty() {
+                let _ = crate::other_player_reactions::apply_action_space_reactions(
+                    &mut self.public.players,
+                    &rules,
+                    &ctx,
+                    &mut self.public.reaction_execution_guard,
+                );
+            }
+        }
         Ok((Transition::Completed, None))
     }
 

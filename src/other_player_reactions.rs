@@ -84,7 +84,7 @@ impl ReactionCondition {
             ReactionCondition::SpaceIn(spaces) => spaces.contains(&ctx.used_space),
             ReactionCondition::FirstTurnOfRound => ctx.turn_index_in_round == 0,
             ReactionCondition::FamilyGrowthPerformed => ctx.performed_family_growth,
-            ReactionCondition::AfterRenovation => true,
+            ReactionCondition::AfterRenovation => ctx.performed_renovation,
             ReactionCondition::AnyAdjacentSpaceOccupied => !ctx.adjacent_occupied_spaces.is_empty(),
             ReactionCondition::SpecificAdjacentOccupied(spaces) => spaces
                 .iter()
@@ -121,6 +121,7 @@ pub struct ActionSpaceReactionContext {
     pub acting_player: usize,
     pub used_space: Space,
     pub performed_family_growth: bool,
+    pub performed_renovation: bool,
     #[serde(default)]
     pub adjacent_occupied_spaces: BTreeSet<Space>,
 }
@@ -161,6 +162,11 @@ impl ReactionExecutionGuard {
 
     pub fn clear_round(&mut self) {
         self.executed_action_uids.clear();
+    }
+
+    /// Returns `true` if no action UIDs have been recorded (used for serde skip_serializing_if).
+    pub fn is_empty(&self) -> bool {
+        self.executed_action_uids.is_empty()
     }
 }
 
@@ -354,6 +360,35 @@ pub fn d160_midwife_rule(owner: usize) -> OtherPlayerReactionRule {
     }
 }
 
+/// Collects all `OtherPlayerReactionRule`s from players' played cards that have
+/// `OtherPlayerReactionCard` effects. This converts the declarative card kinds
+/// (E160KelpGatherer, D160Midwife, etc.) into concrete reaction rules.
+pub fn collect_other_player_reaction_rules(
+    card_set: &crate::cards::CardSet,
+    players: &[Player],
+) -> Vec<OtherPlayerReactionRule> {
+    let mut rules = Vec::new();
+    for (owner, player) in players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            if let Some(card) = card_set.definition(card_id) {
+                for effect in &card.effects {
+                    if let crate::cards::CardEffect::OtherPlayerReactionCard { kind } = effect {
+                        match kind {
+                            crate::other_player_reactions::OtherPlayerReactionCardKind::E160KelpGatherer => {
+                                rules.extend(e160_kelp_gatherer_rules(owner));
+                            }
+                            crate::other_player_reactions::OtherPlayerReactionCardKind::D160Midwife => {
+                                rules.push(d160_midwife_rule(owner));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rules
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,6 +414,7 @@ mod tests {
             acting_player: 0,
             used_space: Space::Fishing,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let own_grants =
@@ -393,6 +429,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::Fishing,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -427,6 +464,7 @@ mod tests {
             acting_player: 0,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -445,6 +483,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -463,6 +502,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -481,6 +521,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants = apply_action_space_reactions(
@@ -514,6 +555,7 @@ mod tests {
             acting_player: 0,
             used_space: Space::Forest,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -529,6 +571,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -564,6 +607,7 @@ mod tests {
             acting_player: 2,
             used_space: Space::ClayPit,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants =
@@ -592,6 +636,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let grants = apply_action_space_reactions(
@@ -611,6 +656,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: adj,
         };
         let grants = apply_action_space_reactions(
@@ -641,6 +687,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         assert!(apply_action_space_reactions(
@@ -659,6 +706,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::FamilyGrowthWithRoom,
             performed_family_growth: true,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         let first =
@@ -686,6 +734,7 @@ mod tests {
             acting_player: 1,
             used_space: Space::Forest,
             performed_family_growth: false,
+            performed_renovation: false,
             adjacent_occupied_spaces: BTreeSet::new(),
         };
         // Starting clockwise from acting_player=1 in 3p: seat 1 -> seat 2 -> seat 0
