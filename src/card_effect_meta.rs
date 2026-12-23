@@ -711,6 +711,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFinalBonusExchange { .. } => {
             EffectMeta::new(TriggerPhase::Before, "harvest_final_bonus_exchange")
         }
+        CardEffect::LazybonesReserveStables { .. } => {
+            EffectMeta::new(TriggerPhase::After, "lazybones_reserve_stables")
+        }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_buy_animal_per_pasture")
         }

@@ -106,6 +106,7 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::LazybonesReserveStables { spaces } => spaces.len() as u32,
                         CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;
