@@ -28,6 +28,7 @@ Usage::
     python3 scripts/card_impl_diff.py                      # rewrite both reports
     python3 scripts/card_impl_diff.py --stdout             # JSON to stdout
     python3 scripts/card_impl_diff.py --check              # exit 1 on id drift
+    python3 scripts/card_impl_diff.py --check-reports      # verify both reports without writing
     python3 scripts/card_impl_diff.py --sample-size 16     # stratified sample
 """
 from __future__ import annotations
@@ -47,7 +48,7 @@ if str(ROOT) not in sys.path:
 from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
 from scripts.per_card_audit_sources import (  # noqa: E402
     is_per_card_source,
-    registered_per_card_pool,
+    registered_per_card_routes,
 )
 
 CARDS_DIR = ROOT / "src" / "cards"
@@ -189,6 +190,14 @@ ENGINE_WIRED_EFFECTS = {
         "play_from_hand_in_round registers the standard card field "
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
+    "E112": (
+        "the owner's per-field grain retention choices ride "
+        "FeedingPlan::e112_leave_crop_fields, validated in "
+        "harvest_fields_with_plan and applied by the field-phase yield loop "
+        "in harvest_fields_for_plans, which keeps the grain token on each "
+        "selected standing grain field and grants 1 grain from the general "
+        "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
@@ -675,43 +684,6 @@ def function_call_graph(sources: dict[str, str], registry_code: str) -> set[str]
     return reachable
 
 
-def band_a_per_card_filter(sources: dict[str, str]) -> tuple[str | None, set[str]]:
-    """Id prefix and exact-id exclusions of the band-A per-card chain filter.
-
-    build.rs collects every src/cards/per_card/*.rs definition into
-    all_per_card_definitions(), and verified_band_a_cards chains that
-    collector into the band-A output. When that chain carries
-    ``.filter(|card| card.id.starts_with('X'))`` or drops ids via
-    ``.filter(|card| card.id != "Ynnn")`` (Issue #2798), only the matching
-    per-card definitions reach the registry — a distinction the call graph
-    above cannot see through, so the band-A body is inspected directly.
-    Filtered-out per-card files (D009) keep their own consumer pools and
-    stay out of the default registry.
-    """
-    band_a = sources.get("src/cards/band_a.rs")
-    if band_a is None:
-        return None, set()
-    prefix = None
-    excluded: set[str] = set()
-    for function in find_functions("src/cards/band_a.rs", band_a):
-        if function.name != "verified_band_a_cards":
-            continue
-        match = re.search(
-            r"all_per_card_definitions\(\)[^;{}]*?starts_with\('([A-Z])'\)",
-            function.body,
-            re.S,
-        )
-        if match:
-            prefix = match.group(1)
-        for exclusion in re.finditer(
-            r"all_per_card_definitions\(\)[^;{}]*?card\.id\s*!=\s*\"([^\"]+)\"",
-            function.body,
-            re.S,
-        ):
-            excluded.add(exclusion.group(1))
-    return prefix, excluded
-
-
 REGISTRY_USAGE = registry_usage()
 
 
@@ -1085,14 +1057,10 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions = index.definitions()
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
-    per_card_pool = registered_per_card_pool(sources, registered)
-    # The band-A chain may filter the generated collector by id prefix or
-    # drop exact ids (Issue #2798): parse that filter so per-card definitions
-    # failing it (D009) keep their own consumer pools and stay unregistered.
-    per_card_filter_prefix, per_card_excluded_ids = band_a_per_card_filter(sources)
+    per_card_routes = registered_per_card_routes(sources, registered)
     # Keep parsed card definitions visible even when the generated collector
     # is not actually returned into the registry.
-    graph_sources = sources if per_card_pool else {
+    graph_sources = sources if per_card_routes else {
         file: source for file, source in sources.items() if file != PER_CARD_GENERATED_SOURCE
     }
     reachable = function_call_graph(graph_sources, REGISTRY_USAGE)
@@ -1122,21 +1090,12 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
         )
         in_registry = any(fn.name in reachable for fn in applicable)
         if is_per_card_source(definition["file"]):
-            in_registry = in_registry and per_card_pool is not None
-            # per_card definitions reach the registry through the band-A pool,
-            # which appends all_per_card_definitions(). When that chain filters
-            # by id prefix or drops exact ids (Issue #2798), non-matching
-            # per-card definitions (D009) keep their own consumer pools and
-            # stay out of the registry.
-            if in_registry and (
-                (
-                    per_card_filter_prefix is not None
-                    and not definition["card_id"].startswith(per_card_filter_prefix)
-                )
-                or definition["card_id"] in per_card_excluded_ids
-            ):
-                in_registry = False
-            definition["registered_pools"] = [per_card_pool] if in_registry else []
+            pools = [
+                route.pool for route in per_card_routes
+                if route.covers(definition["card_id"])
+            ]
+            in_registry = in_registry and bool(pools)
+            definition["registered_pools"] = pools if in_registry else []
         definition["in_default_registry"] = in_registry
         definition["implemented"] = in_registry or (
             definition["card_id"].startswith(("A", "B"))
@@ -1905,11 +1864,18 @@ def main(argv: list[str] | None = None) -> int:
         help="exit 1 when the ledger and the code disagree on ids or declarations",
     )
     parser.add_argument(
+        "--check-reports",
+        action="store_true",
+        help="verify the existing JSON and Markdown reports without writing to them",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print the JSON report instead of writing the default files",
     )
     args = parser.parse_args(argv)
+    if args.check_reports and args.stdout:
+        parser.error("--check-reports and --stdout cannot be combined")
     if args.sample_size < 0:
         print("card implementation diff failed: sample-size must be >= 0", file=sys.stderr)
         return 2
@@ -1919,8 +1885,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"card implementation diff failed: {exc}", file=sys.stderr)
         return 2
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    stale_reports = False
     if args.stdout:
         sys.stdout.write(text)
+    elif args.check_reports:
+        for path, expected in ((args.json, text), (args.markdown, render_markdown(report))):
+            try:
+                actual = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                print(f"cannot read generated report {path}: {exc}", file=sys.stderr)
+                stale_reports = True
+                continue
+            if actual != expected:
+                print(f"stale generated report: {path}", file=sys.stderr)
+                stale_reports = True
     else:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(text, encoding="utf-8")
@@ -1930,6 +1908,12 @@ def main(argv: list[str] | None = None) -> int:
         print("ledger and code disagree:", file=sys.stderr)
         print(
             json.dumps(report["consistency"], ensure_ascii=False, indent=2),
+            file=sys.stderr,
+        )
+        return 1
+    if stale_reports:
+        print(
+            "regenerate the reports without --check-reports and commit the results",
             file=sys.stderr,
         )
         return 1

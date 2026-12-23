@@ -1454,9 +1454,9 @@ impl Game {
     /// Bake Bread / Sow spaces (`Detail::Sow` / `Detail::SowDetailed`), and
     /// execution goes through the same canonical baking / sow helpers, so a
     /// granted action and the space action can never disagree. A granted
-    /// Sow fires the after-sow trigger exactly like `SowOneField` does; the
-    /// after-bake-bread trigger chain is not dispatched for granted bakes,
-    /// matching the existing A024 `BakeBread` pending (Issue #714).
+    /// Sow fires the after-sow trigger just like `SowOneField`; a successful
+    /// granted bake dispatches the same post-harvest Bake event as ordinary
+    /// baking, without treating the granted action as another worker action.
     pub(crate) fn execute_granted_action(
         &mut self,
         player: usize,
@@ -1472,13 +1472,13 @@ impl Game {
                 if plantings.is_empty() && *bake > 0 =>
             {
                 bake_bread(&mut self.public.players[player], *bake)?;
-                Ok(())
+                self.dispatch_granted_post_harvest_bake(player)
             }
             (GrantedActionKind::BakeBread, Detail::SowDetailed { plantings, baking })
                 if plantings.is_empty() && !baking.is_empty() =>
             {
                 bake_allocated(&mut self.public.players[player], baking)?;
-                Ok(())
+                self.dispatch_granted_post_harvest_bake(player)
             }
             (GrantedActionKind::Sow, Detail::Sow { plantings, bake: 0 })
                 if !plantings.is_empty() =>
@@ -1510,6 +1510,28 @@ impl Game {
             }
             _ => Err("invalid detail for granted action".into()),
         }
+    }
+
+    fn dispatch_granted_post_harvest_bake(&mut self, player: usize) -> Result<()> {
+        // The only registered post-harvest Bake effect is A063, an automatic
+        // gain. Do not invent another post-work chain or a worker-space use.
+        crate::card_events::dispatch_after_harvest_bake_with_accumulations(
+            &self.card_set,
+            player,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            false,
+        )?;
+        Ok(())
     }
 
     /// C084 ライ麦飼料 family (A084/C084/D167) and B139 森林科学者: dispatch
@@ -2872,9 +2894,20 @@ impl Game {
         action: &Action,
         feeding: Option<&[FeedingPlan]>,
         planting: Option<&Plant>,
-        mut construction: Option<&crate::pending::PendingResolution>,
+        construction: Option<&crate::pending::PendingResolution>,
         plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
     ) -> Result<PublicState> {
+        self.preview_final_work_for_harvest(action, planting, construction, plow)?
+            .project_harvest_after_final_work(feeding)
+    }
+
+    pub(crate) fn preview_final_work_for_harvest(
+        &self,
+        action: &Action,
+        planting: Option<&Plant>,
+        mut construction: Option<&crate::pending::PendingResolution>,
+        plow: Option<(crate::pending::OwnerPlowSource, &[usize])>,
+    ) -> Result<Self> {
         use crate::pending::OwnerPlowSource;
         let paid_plow = plow
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
@@ -3027,7 +3060,7 @@ impl Game {
         next.consume_bassinet_share(id, action.space);
         next.commit_worker_placement(id, action.space);
         next.record_work_phase_commit(id, action.space, &self.public.players[id]);
-        next.project_harvest_after_final_work(feeding)
+        Ok(next)
     }
 
     /// Project fields and optional feeding after the final work action on a
@@ -3037,6 +3070,13 @@ impl Game {
         feeding: Option<&[FeedingPlan]>,
     ) -> Result<PublicState> {
         self.prepare_pre_harvest()?;
+        self.project_harvest_after_preparation(feeding)
+    }
+
+    pub(crate) fn project_harvest_after_preparation(
+        mut self,
+        feeding: Option<&[FeedingPlan]>,
+    ) -> Result<PublicState> {
         if let Some(plans) = feeding {
             self.apply_before_harvest_plans(plans)?;
             self.harvest_fields_with_plan(plans)?;

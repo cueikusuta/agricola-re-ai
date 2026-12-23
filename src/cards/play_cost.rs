@@ -1214,6 +1214,9 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::MinimumMajorImprovements(min) => {
+                player.improvements.len() >= usize::from(*min)
+            }
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context

@@ -38,6 +38,7 @@ pub use worker::{
 mod harvest;
 use harvest::*;
 mod round;
+pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;
@@ -1481,14 +1482,10 @@ pub(crate) fn build_after_improvement_printed_cost_pending(
         "owner": player,
         "round": round,
         "improvement": improvement,
-        // Chain position for the resume machinery: the offer sits before the
-        // post-work chain (BeforePostWork), where the position is only a
-        // structural requirement — `commit_second_pause` refuses a pending
-        // without one, and `commit_pause_decision` would default to exactly
-        // these values anyway. The clay-construction scan overwrites all
-        // three keys with its real resume position when it stamps its own
-        // pending.
-        "card_index": 0,
+        // Minor offers follow the complete plow scan. Resume past all
+        // previously played cards so a declined plow cannot be offered twice.
+        // Major construction dispatch stamps its own cursor.
+        "card_index": owner.played_cards.len(),
         "effect_index": 0,
         "phase": "Interrupt",
     });
@@ -1509,7 +1506,7 @@ pub(crate) fn build_after_improvement_printed_cost_pending(
 /// E146 転売人: offer the printed cost of a just-played minor improvement
 /// for a worker action's detail, if that detail is a minor-improvement
 /// play. Shared by the engine's fresh post-work hook and the
-/// `BeforePostWork` resume path (a play that paused on its own on-play
+/// `AfterMinorFromHand` resume path (a play that paused on its own on-play
 /// decision never reaches the fresh hook). Idempotent through the
 /// game-long use ledger: an offer that already happened — accepted or
 /// declined — consumed the use, so the second run returns `Ok(None)`.
@@ -1523,9 +1520,16 @@ pub(crate) fn maybe_offer_after_improvement_printed_cost_for_action(
     event_budget: &mut u32,
     round: u8,
 ) -> Result<Option<PendingDecision>, String> {
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
     let new_card_id = match detail {
         crate::engine::Detail::PlayMinor { card_id }
         | crate::engine::Detail::PlayMinorChoice { card_id, .. }
+        | crate::engine::Detail::PlayMinorRoundSpaceOrder { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithRoundSpaces { card_id, .. }
+        | crate::engine::Detail::PlayMinorWithPlow { card_id, .. }
         | crate::engine::Detail::GrowWithMinor { card_id } => card_id.as_str(),
         _ => return Ok(None),
     };
