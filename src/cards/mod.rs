@@ -81,6 +81,19 @@ pub enum CardKind {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardEffect {
+    /// E148 怠け者 (Lazybones): when played, place up to one unbuilt stable
+    /// from the owner's personal supply onto any subset of `spaces`
+    /// (`GrainSeeds`, `Farmland`, `DayLaborer`, `FarmExpansion`). While a
+    /// stable sits on a space it is isolated from the owner's unbuilt stable
+    /// supply; when another player uses that space, the owner immediately
+    /// builds that stable onto a legal farm site for free (or returns it to
+    /// their unbuilt supply if no legal site exists).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes,
+    /// and `CardSet::content_hash` stay byte-identical.
+    LazybonesReserveStables {
+        spaces: Vec<Space>,
+    },
     /// Test-only probe: an effect whose resolution requires a player decision.
     /// Compiled only in the crate's own test build, so the production card pool
     /// and `CardSet::content_hash` are unaffected. It exists so the dispatcher's
@@ -3204,6 +3217,19 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B025 パン焼き棒 (Baking Peel): each time the owner plays an
+    /// occupation card, the owner may immediately take 1 Bake Bread action
+    /// (printed 「職業カードを出すたびに、続けて「パンを焼く」のアクションが1回できる」,
+    /// ledger `data/bga-card-base-ledger.csv` row B025). The grant rides the
+    /// shared bake machinery (`PendingKind::BakeBread`, the A024 decision
+    /// kind) and is only offered while the shared `engine::can_bake_bread`
+    /// gate holds (grain in stock AND a baking improvement); declining is
+    /// the printed "may" (`PendingResolution::BakeBread { confirmed: false }`).
+    /// Fired from `dispatch_play`'s occupation-play scan like the sibling
+    /// `AfterOccupation*` effects. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterOccupationBakeBread,
 }
 
 impl CardEffect {
@@ -3984,6 +4010,9 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // E148 needs the owner's reservation choice in the post-work chain.
+            // The immediate projection must leave the supply unchanged.
+            CardEffect::LazybonesReserveStables { .. } => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations` (it needs both

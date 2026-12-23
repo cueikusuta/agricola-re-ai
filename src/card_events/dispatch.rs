@@ -1390,6 +1390,46 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     }
                 }
             }
+            // B025 パン焼き棒 (Baking Peel): after the owner plays an
+            // occupation, the owner may immediately take 1 Bake Bread action.
+            // B025 is a minor improvement, so the scan covers the EARLIER
+            // played cards only (the new card is an occupation and never
+            // carries the effect). Gate on the shared can_bake_bread helper
+            // and the single pending slot (A024/B109 precedent): a bake
+            // decision is only meaningful when the owner can actually bake,
+            // and declining stays the printed "may" via
+            // `PendingResolution::BakeBread { confirmed: false }`.
+            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+                'b025_scan: for id in &played[..owned] {
+                    let Some(card) = card_set.definition(id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        if let CardEffect::AfterOccupationBakeBread = effect {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            let trigger_space =
+                                played_on_space.unwrap_or(crate::model::Space::Lessons);
+                            *ctx.pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::BakeBread {
+                                    source_card: id.clone(),
+                                    trigger_space,
+                                },
+                                String::new(),
+                                serde_json::json!({ "card": id, "occupation": new_card_id }),
+                            ));
+                            break 'b025_scan;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1589,6 +1629,84 @@ pub fn dispatch_play_with_board_spaces<'a>(
         }
     }
     Ok(())
+}
+
+// E148 怠け者 (Lazybones) other-player trigger: when a player other than the
+// owner uses an action space holding one of the owner's reserved stables,
+// consume that space's reservation immediately (releasing the stable into the
+// owner's available supply) and, if the owner has a legal farm site, pause
+// for the mandatory free placement. With no legal site the released stable
+// simply stays in the owner's unbuilt supply (BGA ruling #136140) and no
+// pause occurs. The deck contains a single E148, so at most one owner can
+// trigger; the scan nevertheless consumes every triggered reservation it
+// passes before returning the first placement decision.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_e148_reserved_stable_trigger(
+    card_set: &CardSet,
+    actor: usize,
+    action_space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    for owner in 0..players.len() {
+        if owner == actor {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::LazybonesReserveStables { spaces } = effect else {
+                    continue;
+                };
+                if !spaces.contains(&action_space)
+                    || !players[owner].e148_reserved_spaces.contains(&action_space)
+                {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                // Single-use consumption: remove the space from the reserved
+                // set immediately, releasing the stable back into the
+                // owner's available unbuilt supply.
+                players[owner].e148_reserved_spaces.remove(&action_space);
+                let valid_sites = crate::engine::free_stable_site_candidates(
+                    &players[owner],
+                    crate::cards::StablePlacementScope::AnySite,
+                );
+                if valid_sites.is_empty() {
+                    continue;
+                }
+                // The actor's own After/Interrupt phases have already run by
+                // the time this scan fires, so the resume position sits past
+                // every actor card: the paused decision's chain position uses
+                // the sentinel card_index = actor's played-card count.
+                let decision = PendingDecision::new(
+                    0,
+                    owner,
+                    crate::pending::PendingKind::PlaceTriggeredReservedStable {
+                        source_card: card_id.clone(),
+                        trigger_space: action_space,
+                        valid_sites,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "card_index": players[actor].played_cards.len(),
+                        "effect_index": 0,
+                        "phase": "Interrupt",
+                    }),
+                );
+                return Ok(Some(decision));
+            }
+        }
+    }
+    Ok(None)
 }
 
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
@@ -2395,6 +2513,23 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
                     break; // Only gain once per action, even if multiple adjacent workers
                 }
             }
+        }
+    }
+
+    // E148: other-player reserved-stable trigger, after the actor's own
+    // After/Interrupt phases (skipped while the actor's chain is paused).
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_e148_reserved_stable_trigger(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
         }
     }
 

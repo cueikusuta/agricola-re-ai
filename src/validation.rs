@@ -885,6 +885,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
     }
+    if post.public.players[actor].e148_reserved_spaces
+        != pre.public.players[actor].e148_reserved_spaces
+    {
+        return Verdict::Fail("e148_reserved_spaces changed in free action".into());
+    }
     if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;
     }

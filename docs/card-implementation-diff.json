@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 588,
-    "default_registry_cards": 577,
-    "code_definitions": 590,
+    "code_cards": 590,
+    "default_registry_cards": 579,
+    "code_definitions": 592,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 557,
+    "cards_with_findings": 559,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 544,
+    "cards_with_informational_findings_only": 546,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 211,
+      "effect-hook-differs-from-spec": 212,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 5,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 536,
+      "preliminary-says-unimplemented": 538,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -188,6 +188,7 @@
       "B017",
       "B018",
       "B020",
+      "B025",
       "B026",
       "B028",
       "B029",
@@ -570,6 +571,7 @@
       "E144",
       "E145",
       "E147",
+      "E148",
       "E150",
       "E152",
       "E153",
@@ -2717,11 +2719,11 @@
       "requirements": [],
       "registered_pools": [],
       "enclosing_functions": [
-        "verified_exchange_cards"
+        "per_card_a036"
       ],
       "implemented": false,
       "files": [
-        "src/cards/presets.rs"
+        "src/cards/per_card/A036.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -10457,6 +10459,70 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B025",
+      "name_ja": "パン焼き棒",
+      "name_en": "Bread Paddle",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_occupation",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_occupation",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b025"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b025.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -34166,6 +34232,60 @@
       }
     },
     {
+      "card_id": "E148",
+      "name_ja": "怠け者",
+      "name_en": "Lazybones",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": null,
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "e148_lazybones"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_e.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E150",
       "name_ja": "石打ち",
       "name_en": "Rock Beater",
@@ -34634,6 +34754,7 @@
       "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
+      "verified_band_e_high_count_cards",
       "verified_build_stable_cards",
       "verified_extra_simple_cards",
       "verified_immediate_resource_cards",
@@ -34651,11 +34772,13 @@
       "all_per_card_definitions",
       "card",
       "def",
+      "e148_lazybones",
       "minor",
       "new_mechanism_card_definitions",
       "occupation",
       "per_card_a003",
       "per_card_a010",
+      "per_card_a036",
       "per_card_a053",
       "per_card_a058",
       "per_card_a059",
@@ -34669,6 +34792,7 @@
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
+      "per_card_b025",
       "per_card_b026",
       "per_card_b029",
       "per_card_b032",
@@ -34695,6 +34819,7 @@
       "verified_band_d_three_plus_player_cards",
       "verified_band_e_cards",
       "verified_band_e_counter_cards",
+      "verified_band_e_high_count_cards",
       "verified_build_stable_cards",
       "verified_extra_simple_cards",
       "verified_immediate_resource_cards",
