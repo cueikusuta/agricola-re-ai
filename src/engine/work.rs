@@ -1247,8 +1247,13 @@ impl Game {
         match space {
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritEffect;
-                let construction = (wood_renovation || renovation_target.is_some())
-                    .then_some((wood_renovation, renovation_target));
+                let construction = (wood_renovation
+                    || renovation_target.is_some()
+                    || matches!(
+                        detail,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. }
+                    ))
+                .then_some((wood_renovation, renovation_target));
                 let effect = crate::d023_pioneering_spirit_ops::resolve_effect(
                     self.public.round,
                     detail,

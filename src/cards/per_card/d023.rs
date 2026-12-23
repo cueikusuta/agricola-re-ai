@@ -99,7 +99,7 @@ mod tests {
         let mut hand0 = occs[..7].to_vec();
         hand0.extend(std::iter::once(CARD.to_owned()).chain(minors.iter().take(6).cloned()));
         let mut hand1 = occs[7..].to_vec();
-        hand1.extend(minors.iter().skip(6).cloned());
+        hand1.extend(minors.iter().skip(6).take(7).cloned());
         let config = Config {
             players: 2,
             seed: 2301,
