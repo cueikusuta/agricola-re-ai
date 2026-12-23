@@ -286,7 +286,7 @@ pub fn plan_occupation_payment(
     }
 }
 
-fn spend_board_space_food(
+pub(crate) fn spend_board_space_food(
     rules: &[BoardSpaceOccupationPaymentRule],
     avail_accum: &mut BTreeMap<Space, u32>,
     remaining_fee: &mut u32,
@@ -977,7 +977,7 @@ pub enum FieldGainSource {
     PlowAction,
     /// Card-triggered on-play or immediate plow (`A002`, `A020`, `B068`, `C017`).
     CardPlow,
-    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`).
+    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`, `B020`).
     RoundSpacePlow,
     /// Action-less round-space field tile delivery (`RoundSpacePayload::FieldTile`,
     /// `is_plow = false`).

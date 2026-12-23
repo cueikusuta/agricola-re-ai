@@ -1282,8 +1282,8 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         // round-start half as "you can plow the field (optional)", so the
         // delivery carries the D091 鋤手 paid-plow reservation shape with
         // food_cost 0: it queues a `PendingKind::RoundSpace` choice (web
-        // offer, decline channel, save/resume) instead of the action-less
-        // auto-placement B020 鎖状農具 keeps (Issue #2723). The card table of
+        // offer, decline channel, save/resume) instead of an action-less
+        // auto-placement (Issue #2723). The card table of
         // the planning document (wood 1 / rounds=remaining) disagrees with
         // the spec JSON; the spec JSON is the source of truth (recorded human
         // decision, 2026-11-30).

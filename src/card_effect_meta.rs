@@ -568,6 +568,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_sow_on_space")
         }
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_place_wood_play_occupation",
+        ),
         CardEffect::AfterWorkerSpacePlowFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
         }
@@ -815,6 +819,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayChoiceGain { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_choice_gain")
         }
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_each_player_choose_gain")
+        }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectMeta::new(
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
@@ -969,6 +976,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::OnPlayPlowUpTo { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_plow_up_to")
+        }
+        CardEffect::OnPlayImmediateAction { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_immediate_action")
         }
         CardEffect::OnPlayPlowZigzagField => {
             EffectMeta::new(TriggerPhase::Before, "on_play_plow_zigzag_field")
@@ -1170,6 +1180,55 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => EffectMeta::new(
             TriggerPhase::Before,
             "on_play_gain_by_major_improvements_thresholds",
+        ),
+        CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_register_board_space_occ_payment",
+        ),
+        CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_add_animal_to_space_and_gain_per_space_animal",
+        ),
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => EffectMeta::new(
+            TriggerPhase::Before,
+            "before_final_harvest_take_board_building_resources",
+        ),
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => EffectMeta::new(
+            TriggerPhase::After,
+            "work_phase_start_take_building_material_from_rich_space",
+        ),
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => {
+            EffectMeta::new(TriggerPhase::After, "start_round_place_food_and_play_minor")
+        }
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_return_or_place_exchange",
+        ),
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_place_on_other_and_extra_worker",
+        ),
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_place_and_build_fences",
+        ),
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_forest_return_to_play_free_occ",
+        ),
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_any_space_take_building_material",
+        ),
+        CardEffect::AfterWorkerPairTakeOther { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_pair_take_other")
+        }
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_animal_space_leave_one")
+        }
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_pair_move_food_gain_cattle",
         ),
         CardEffect::OnPlayPayAnimal { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_pay_animal")

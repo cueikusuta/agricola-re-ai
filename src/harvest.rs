@@ -211,6 +211,12 @@ pub struct FeedingPlan {
     /// E132: optionally convert one grain + vegetable pair before feeding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub e132_exchange: bool,
+    /// E091 畑作り (Plow Builder): when Joinery was used at harvest, the
+    /// owner may pay 1 food to plow 1 field. `true` accepts the optional
+    /// plow, `false` declines. Executed plan-driven in `feed`; resolved once
+    /// per harvest and frozen against replans like the sibling choices.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub e091_plow: bool,
     /// Generic plan-driven choices for `CardEffect::SpendResource` cards at
     /// harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`):
     /// maps `card_id -> chosen option index`. Omitted entries decline.
@@ -247,6 +253,7 @@ impl Default for FeedingPlan {
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
+            e091_plow: false,
             spend_choices: BTreeMap::new(),
         }
     }
@@ -831,7 +838,7 @@ impl Game {
             // Route the harvest trigger through the dispatcher so the event
             // budget and per-card use limits apply.
             if carded {
-                crate::card_events::dispatch_harvest_field_with_accumulations(
+                crate::card_events::dispatch_harvest_field_with_board_spaces(
                     &self.card_set,
                     p,
                     &mut self.cards,
@@ -841,10 +848,8 @@ impl Game {
                     &mut self.delayed_well,
                     self.public.round,
                     &self.public.used,
-                    // Current public accumulations, read-only: A104 木材収穫者
-                    // counts the wood accumulation spaces at the field phase.
-                    // The map is not consumed or mutated here.
-                    &self.public.accumulations,
+                    &mut self.public.accumulations,
+                    &mut self.public.space_extra_goods,
                     &mut self.event_budget,
                     &mut self.public.card_uses,
                     &self.card_use_limits,
@@ -1163,6 +1168,19 @@ impl Game {
                     let Some(rule) = rule else {
                         continue;
                     };
+                    // B101 建具大工: the optional purchase is offered only
+                    // when at least one player (any seat) has Joinery
+                    // (家具製作所) in play.
+                    if let Some(required) = rule.require_any_player_improvement {
+                        if !self
+                            .public
+                            .players
+                            .iter()
+                            .any(|other| other.improvements.contains(&required))
+                        {
+                            continue;
+                        }
+                    }
                     if crate::bonus_scoring_ops::max_affordable_harvest_exchanges(player, rule) == 0
                     {
                         continue;
@@ -1831,6 +1849,7 @@ impl Game {
                         || frozen.c063_brew != plan.c063_brew
                         || frozen.c105_basket_carrier_purchase != plan.c105_basket_carrier_purchase
                         || frozen.b165_grain_fields != plan.b165_grain_fields
+                        || frozen.e091_plow != plan.e091_plow
                     {
                         return Err("feeding cannot change already resolved field choices".into());
                     }
@@ -2212,6 +2231,20 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         p.supply.pay(good, 1)?;
         use_food(p, &mut owed, produced);
         used_workshops.insert(*card);
+    }
+    // E091 畑作り: when Joinery was used at harvest, the owner may pay 1 food
+    // to plow 1 field. `e091_plow` is the accept/decline choice; a decline,
+    // an unaffordable cost, or no legal field cell leaves nothing. `plow_field`
+    // only plows empty cells, so a repeat harvest pass does not plow twice.
+    let joinery_used = used_workshops.contains(&Improvement::Joinery)
+        || plan.extra_crafting.contains(&Improvement::Joinery);
+    if plan.e091_plow
+        && joinery_used
+        && p.played_cards.iter().any(|card_id| card_id == "E091")
+        && p.supply.food >= 1
+        && p.plow_field().is_ok()
+    {
+        let _ = p.supply.pay(Good::Food, 1);
     }
     p.begging += owed;
     Ok(())

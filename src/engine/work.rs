@@ -417,6 +417,14 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        if let Some(extra_player) = self.immediate_extra_worker_player.take() {
+            if extra_player < n
+                && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+            {
+                self.public.active_player = extra_player;
+                return Ok(());
+            }
+        }
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -514,13 +522,34 @@ impl Game {
                 return Err("card does not offer an occupation choice".into());
             }
         }
+        let mut remaining_fee = fee;
+        let mut board_space_paid = Vec::new();
+        if fee > 0
+            && !self.public.players[id]
+                .board_space_occ_payment_rules
+                .is_empty()
+            && substitution_plan.is_none_or(|p| p.is_empty())
+        {
+            let mut avail_accum = self.public.accumulations.clone();
+            crate::field_sow_occ_ops::spend_board_space_food(
+                &self.public.players[id].board_space_occ_payment_rules,
+                &mut avail_accum,
+                &mut remaining_fee,
+                &mut board_space_paid,
+            );
+        }
         self.pay_for_card_play(
             id,
             card_id,
             crate::cards::CardKind::Occupation,
-            fee,
+            remaining_fee,
             substitution_plan,
         )?;
+        for &(pay_space, amount) in &board_space_paid {
+            if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
+                *entry = entry.saturating_sub(amount);
+            }
+        }
         // Charge the optional purchase after Lessons, before any play triggers.
         if card_id == "B113" {
             use crate::threshold_and_cache_ops::{
@@ -544,7 +573,7 @@ impl Game {
         self.load_played_card_stacks(id, card_id);
         // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-        dispatch_play_with_accumulations_and_space(
+        crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
             id,
             card_id,
@@ -571,6 +600,8 @@ impl Game {
             &self.public.accumulations,
             &mut self.public.card_stacks,
             &mut self.public.card_uses_game,
+            Some(&mut self.public.animal_accumulations),
+            Some(&mut self.public.space_extra_goods),
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -684,6 +715,98 @@ impl Game {
 
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
+    }
+
+    /// Play a minor improvement from the active player's hand after a House
+    /// Redevelopment renovation. This is a "Major or Minor Improvement"
+    /// action, so `is_improvement_action` is `true` and A109 小商人 fires.
+    /// The market-purchase path (`bonus_improvement`) intentionally does not
+    /// fire A109 because buying from the supply board is not playing from
+    /// hand (Issue #390 decision in docs/rule-decisions.md).
+    fn play_minor_after_renovation(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        space: Option<Space>,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    ) -> Result<()> {
+        // Fail closed: choice-requiring cards must be played through a choice
+        // detail, never auto-resolved here.
+        if let Some(card) = self.card_set.definition(card_id) {
+            let choice_effects =
+                card.effects
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                        e,
+                        crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                            | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                            | crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
+                            | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
+                            | crate::cards::CardEffect::OnPlayBuyAnimalWithFood { .. }
+                            | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                            | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                ..
+                            }
+                        )
+                    })
+                    .count();
+            if choice_effects > 0 {
+                return Err(
+                    "card requires a choice: use PlayMinorChoice with the chosen option".into(),
+                );
+            }
+        }
+        // Validate and pay costs (the minor's cost is paid before A109 grants
+        // its reward, so the reward cannot subsidize its own cost).
+        self.pay_for_card_play_with_cost_option(
+            id,
+            card_id,
+            crate::cards::CardKind::MinorImprovement,
+            0,
+            substitution_plan,
+            None,
+        )?;
+        // Move card from hand to played.
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+        self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases. This is a "Major or Minor
+        // Improvement" action, so Phase 4b fires A109.
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            id,
+            card_id,
+            0,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            crate::model::owned_card_play_spaces(
+                &self.public.used_by_player,
+                &self.public.space_occupancy_ledger,
+                id,
+                card_id,
+                None,
+            ),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            true, // is_improvement_action
+            space,
+            &self.public.accumulations,
+            &mut self.public.card_stacks,
+            &mut self.public.card_uses_game,
+        )?;
+        self.apply_post_play_engine_effects(id, card_id)?;
+        Ok(())
     }
 
     fn execute_work_with_action_flag(
@@ -2263,6 +2386,20 @@ impl Game {
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
+                }
+                Detail::RenovateAndPlayMinor { card_id, pastures } => {
+                    if !pastures.is_empty() {
+                        return Err("no fences on house redevelopment".into());
+                    }
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    // Playing a hand minor after the renovation is a "Major or
+                    // Minor Improvement" action, so A109 fires (Issue #390).
+                    self.play_minor_after_renovation(
+                        id,
+                        card_id,
+                        Some(Space::HouseRedevelopment),
+                        substitution_plan,
+                    )?;
                 }
                 Detail::RenovateDetailed {
                     bonus_improvement,

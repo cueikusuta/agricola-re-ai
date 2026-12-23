@@ -314,24 +314,13 @@ fn a108_played_via_lessons_then_forest_exchange_replays_exactly() {
         set.definition("A108").is_some(),
         "A108 must be part of the implemented card pool"
     );
+    // Reuse the ID-pinned filler roster shared with `web_game_with_mushroom`
+    // so this Lessons/replay fixture stays independent of `card_set_for_game`
+    // ordering as well; `CardState::from_hands` fails loudly if any pinned
+    // roster card leaves the pool.
     let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
-    let occupations: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::Occupation && card.id != "A108")
-        .map(|card| card.id.clone())
-        .collect();
-    let minors: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .map(|card| card.id.clone())
-        .collect();
-    assert!(
-        occupations.len() >= 14,
-        "the pool must fill two 7-occupation hands"
-    );
-    assert!(minors.len() >= 14, "the pool must fill two 7-minor hands");
+    let occupations = FILLER_OCCUPATIONS.map(str::to_owned);
+    let minors = FILLER_MINORS.map(str::to_owned);
     hands[0].push("A108".to_string());
     hands[0].extend_from_slice(&occupations[0..6]);
     hands[0].extend_from_slice(&minors[0..7]);

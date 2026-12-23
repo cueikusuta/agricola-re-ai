@@ -32,7 +32,12 @@ fn rest_of_round(game: &mut Game, owner: usize) {
 
 fn standard_deal() -> Game {
     let deck = card_set_for_game(2, true);
-    (1..=256)
+    // The deal pool grows as cards are implemented, and each addition reshuffles
+    // every seed's hands, so the first seed that deals Credit to the start
+    // player keeps moving (310 after the Issue #573 on-play batch). Widen the
+    // search window like tests/b122_mineralogist.rs; the card must stay
+    // normally dealt, never hand-pinned.
+    (1..=2048)
         .find_map(|seed| {
             let game = Game::with_cards(
                 Config {

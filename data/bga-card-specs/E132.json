@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1 / BGA #98497）: 収穫時に小麦1と野菜1を食料6に変換可。終了時、小麦と野菜の組1/2/3組以上で非累積の2/4/6ボーナス点。残課題は語彙・基盤不足のみ。"
   }
 }

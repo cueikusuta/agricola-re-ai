@@ -412,6 +412,16 @@
       "tag": "after_worker_animal_market_adjacent_gain"
     },
     {
+      "variant": "AfterWorkerAnimalSpaceLeaveOne",
+      "phase": "after",
+      "tag": "after_worker_animal_space_leave_one"
+    },
+    {
+      "variant": "AfterWorkerAnySpaceTakeBuildingMaterial",
+      "phase": "after",
+      "tag": "after_worker_any_space_take_building_material"
+    },
+    {
       "variant": "AfterWorkerBonusPoints",
       "phase": "after",
       "tag": "after_worker_bonus_points"
@@ -425,6 +435,11 @@
       "variant": "AfterWorkerChoiceGain",
       "phase": "after",
       "tag": "after_worker_choice_gain"
+    },
+    {
+      "variant": "AfterWorkerForestReturnToPlayFreeOcc",
+      "phase": "after",
+      "tag": "after_worker_forest_return_to_play_free_occ"
     },
     {
       "variant": "AfterWorkerGain",
@@ -592,6 +607,16 @@
       "tag": "after_worker_ordinal_accumulation_gain"
     },
     {
+      "variant": "AfterWorkerPairMoveFoodGainCattle",
+      "phase": "after",
+      "tag": "after_worker_pair_move_food_gain_cattle"
+    },
+    {
+      "variant": "AfterWorkerPairTakeOther",
+      "phase": "after",
+      "tag": "after_worker_pair_take_other"
+    },
+    {
       "variant": "AfterWorkerPayToScheduleFood",
       "phase": "after",
       "tag": "after_worker_pay_to_schedule_food"
@@ -657,6 +682,16 @@
       "tag": "after_worker_space_improvement_action"
     },
     {
+      "variant": "AfterWorkerSpacePlaceAndBuildFences",
+      "phase": "after",
+      "tag": "after_worker_space_place_and_build_fences"
+    },
+    {
+      "variant": "AfterWorkerSpacePlaceOnOtherAndExtraWorker",
+      "phase": "after",
+      "tag": "after_worker_space_place_on_other_and_extra_worker"
+    },
+    {
       "variant": "AfterWorkerSpacePlaceOnRoundSpaces",
       "phase": "after",
       "tag": "after_worker_space_place_on_round_spaces"
@@ -670,6 +705,11 @@
       "variant": "AfterWorkerSpacePlowFields",
       "phase": "after",
       "tag": "after_worker_space_plow_fields"
+    },
+    {
+      "variant": "AfterWorkerSpaceReturnOrPlaceExchange",
+      "phase": "after",
+      "tag": "after_worker_space_return_or_place_exchange"
     },
     {
       "variant": "AfterWorkerSpaceSowOneField",
@@ -735,6 +775,11 @@
       "variant": "BeforeFinalHarvestCollectAllBoardGoods",
       "phase": "after",
       "tag": "before_final_harvest_collect_all_board_goods"
+    },
+    {
+      "variant": "BeforeFinalHarvestTakeBoardBuildingResources",
+      "phase": "before",
+      "tag": "before_final_harvest_take_board_building_resources"
     },
     {
       "variant": "BeforeHarvestDiscardFieldGrainForBoars",
@@ -975,6 +1020,11 @@
       "variant": "OnAnyPlayerBuildingResourceConverterPlayed",
       "phase": "after",
       "tag": "on_any_player_building_resource_converter_played"
+    },
+    {
+      "variant": "OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal",
+      "phase": "before",
+      "tag": "on_play_add_animal_to_space_and_gain_per_space_animal"
     },
     {
       "variant": "OnPlayAddGoodToSingleRemainingFields",
@@ -1297,6 +1347,11 @@
       "tag": "on_play_rebuild_pastures_with_free_fences"
     },
     {
+      "variant": "OnPlayRegisterBoardSpaceOccPayment",
+      "phase": "before",
+      "tag": "on_play_register_board_space_occ_payment"
+    },
+    {
       "variant": "OnPlayRenovate",
       "phase": "before",
       "tag": "on_play_renovate"
@@ -1572,6 +1627,11 @@
       "tag": "start_round_gain_in_rounds"
     },
     {
+      "variant": "StartRoundPlaceFoodAndPlayMinor",
+      "phase": "after",
+      "tag": "start_round_place_food_and_play_minor"
+    },
+    {
       "variant": "StartRoundPlaceFoodOnNextRoundSpaces",
       "phase": "after",
       "tag": "start_round_place_food_on_next_round_spaces"
@@ -1610,6 +1670,11 @@
       "variant": "WorkPhaseStartOptionalExchange",
       "phase": "after",
       "tag": "work_phase_start_optional_exchange"
+    },
+    {
+      "variant": "WorkPhaseStartTakeBuildingMaterialFromRichSpace",
+      "phase": "after",
+      "tag": "work_phase_start_take_building_material_from_rich_space"
     }
   ]
 }

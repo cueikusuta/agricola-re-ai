@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Resolved post_play.destination=played_area, immediate-trigger timing (BGA bug #115429), Cooking Hearth Fireplace-return upgrade granting 4/5 clay (BGA wiki ?p=2607), and food printed cost eligibility (BGA wiki ?p=2607, Mobile Home). General OR resource costs, variable 'See Below for Cost' cards (B036), and crop/animal/non-resource-only costs lack authoritative rulings and remain needs_resolution. Rust implementation gains only the confirmed components (building resources wood/clay/reed/stone plus food); grain, vegetable and animal cost components are withheld while their handling stays unresolved, so those offers never fire."
   }
 }
