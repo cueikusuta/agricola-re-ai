@@ -498,9 +498,11 @@ impl CardSet {
                         // accumulations at resolution time, not fixed here.
                         // A137: one item moves from the paired space, so the
                         // per-effect ceiling is the single unit.
+                        // A082: one building resource per qualifying use.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+                        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
@@ -613,6 +615,11 @@ impl CardSet {
                         // A115 森林官: the granted sow grants no good either;
                         // the same neutral unit applies.
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {

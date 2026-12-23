@@ -7,6 +7,10 @@ fn is_zero_i32(v: &i32) -> bool {
     *v == 0
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 fn is_false(v: &bool) -> bool {
     !*v
 }
@@ -281,6 +285,19 @@ pub struct AnytimeExchangeRate {
     pub gain: Vec<(Good, u32)>,
 }
 
+/// One exchange rate inside [`AnytimeActionKind::ExchangeWithPoints`]: the
+/// same cost/gain shape as [`AnytimeExchangeRate`] plus the bonus points the
+/// rate awards the owner on each use (e.g., `B032` 煮沸釜's
+/// 3 wheat -> 4 food + 1 point tier).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnytimeExchangeRateWithPoints {
+    pub cost: Vec<(Good, u32)>,
+    pub gain: Vec<(Good, u32)>,
+    /// Bonus points awarded to the owner per use of this rate.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub points: u32,
+}
+
 /// Concrete mutation kind performed by a V10 [`AnytimeSpec`] effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -338,6 +355,19 @@ pub enum AnytimeActionKind {
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
+    /// Multi-rate exchange whose rates additionally award the owner bonus
+    /// points per use, exactly one rate per exchange unless
+    /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat for
+    /// 3 food and 0 points, 3 wheat for 4 food and 1 point, 5 wheat for 5 food
+    /// and 2 points; intermediate amounts are not exchange rates).
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    ExchangeWithPoints {
+        rates: Vec<AnytimeExchangeRateWithPoints>,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
