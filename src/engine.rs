@@ -997,10 +997,8 @@ impl Game {
 
     // Regular, resumed and preview placements all operate on a speculative copy.
     fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
-        let first = action.swagman_step(action.space);
-        let space = first.as_ref().unwrap_or(action).space;
         if matches!(
-            space,
+            action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         ) {
             let p = &self.public.players[before.id];

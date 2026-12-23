@@ -64,16 +64,19 @@ mod tests {
         for cell in [1, 6, 10, 11] {
             let mut wrong = game.clone();
             wrong.public.players[0].farm.swap(cell, 2);
-            assert!(!wrong.available_spaces().contains(&growth));
+            assert!(!wrong.legal_spaces().contains(&growth));
             assert!(wrong.apply(take(growth)).is_err());
         }
+        let mut missing = game.clone();
+        missing.public.players[0].played_cards.clear();
+        assert!(!missing.legal_spaces().contains(&growth));
         let mut larger = game.clone();
         larger.public.players[0].farm[2].tile = Tile::Room;
         larger.public.players[0].family = 3;
-        assert!(!larger.available_spaces().contains(&growth));
+        assert!(!larger.legal_spaces().contains(&growth));
         let mut used = game.clone();
         used.public.card_uses_game.insert("E092".into(), 1);
-        assert!(!used.available_spaces().contains(&growth));
+        assert!(!used.legal_spaces().contains(&growth));
         assert!(used.apply(take(growth)).is_err());
         game.apply(take(growth)).unwrap();
         assert_eq!(game.public.players[0].family, 3);
