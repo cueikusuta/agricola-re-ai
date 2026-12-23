@@ -4085,7 +4085,7 @@ mod b092_little_stick_knitter_tests {
     };
     use crate::card_pool::Eligibility;
     use crate::engine::{Action, AnimalPlan, Detail};
-    use crate::model::{Animal, Config, Game, Player, Space};
+    use crate::model::{Animal, Game, Player, Space};
 
     fn b092_set() -> CardSet {
         CardSet {
