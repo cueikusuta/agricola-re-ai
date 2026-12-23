@@ -7336,3 +7336,98 @@ fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
         assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     }
 }
+
+/// Dispatch an after-worker event where `actor` uses `space` while player 0
+/// owns C151 種まきの指導者. Returns the players after dispatch so callers can
+/// assert on the owner's earned `granted_sow_actions`.
+fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
+    let card_def = CardDefinition {
+        use_limit: None,
+        id: "C151".into(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::OtherPlayerInterruptCard {
+            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C151SowInstructor,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    };
+    let set = CardSet {
+        definitions: vec![card_def],
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("C151".into());
+
+    let mut cards = crate::cards::CardState::default();
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let used_by_player = vec![BTreeSet::new(), BTreeSet::new()];
+    let player_count = players.len();
+
+    crate::card_events::dispatch_after_worker_with_board_context(
+        &set,
+        actor,
+        space,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &used_by_player,
+        player_count,
+        false,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+        None,
+        None,
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("C151 after-worker dispatch");
+    players
+}
+
+#[test]
+fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
+    // Contract: after another player uses GrainUtilization, the owner earns a
+    // Sow action once per such use.
+    let players = dispatch_c151_for_test(1, Space::GrainUtilization);
+    assert_eq!(players[0].granted_sow_actions, 1);
+    assert_eq!(players[1].granted_sow_actions, 0);
+}
+
+#[test]
+fn c151_does_not_grant_sow_on_owner_own_grain_utilization() {
+    // The trigger is "another player's" action space: the owner using
+    // GrainUtilization themselves must not fire it.
+    let players = dispatch_c151_for_test(0, Space::GrainUtilization);
+    assert_eq!(players[0].granted_sow_actions, 0);
+}
+
+#[test]
+fn c151_does_not_grant_sow_on_unrelated_space() {
+    // Only GrainUtilization triggers C151; Farmland (or any other space) does
+    // not.
+    let players = dispatch_c151_for_test(1, Space::Farmland);
+    assert_eq!(players[0].granted_sow_actions, 0);
+}

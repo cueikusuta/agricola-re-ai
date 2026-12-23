@@ -1,5 +1,5 @@
 use super::*;
-use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+use crate::other_player_interrupt_t3_ops::{c151_grants_sow_action, OtherPlayerInterruptCardKind};
 
 fn is_building_resource(good: Good) -> bool {
     matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
@@ -1241,6 +1241,9 @@ fn dispatch_after_worker_any_player(
                         }
                         Space::ReedBank
                     }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::C151SowInstructor,
+                    } => Space::GrainUtilization,
                     _ => continue,
                 };
 
@@ -1307,6 +1310,42 @@ fn dispatch_after_worker_any_player(
                                 .checked_add(1)
                                 .ok_or("resource overflow")?;
                             owner.supply.set(Good::Grain, grain);
+                        }
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::C151SowInstructor,
+                    } => {
+                        // C151 種まきの指導者 (Sowing Director): every time after
+                        // another player uses `GrainUtilization`, the owner earns a
+                        // Sow action. Effect basis: the card's printed effect
+                        // ("after another player uses Grain Utilization, gain a Sow
+                        // action each time") cross-checked on the BGA card page
+                        // https://agricola.cloudfree.jp/?p=2938 and the English
+                        // list https://agricola.cloudfree.jp/cardlist_en/ (both
+                        // checked 2026-11-14, per data/bga-card-specs/C151.json).
+                        //
+                        // Take in from the printed effect / BGA: trigger is
+                        // "another player's" GrainUtilization use, one grant per
+                        // use, permanent, target = owner, grant = Sow action.
+                        // `c151_grants_sow_action` encodes exactly
+                        // `actor != owner && space == GrainUtilization`, so
+                        // self-use never fires and only GrainUtilization matches
+                        // the effect_space resolution above (other spaces fall
+                        // out before this arm).
+                        //
+                        // Do not take in here: player-count gating (4 players
+                        // only) is a card-pool eligibility concern
+                        // (C151 spec `eligibility.4 == yes`), not part of this
+                        // trigger vocabulary; the trigger itself is
+                        // player-count-agnostic and is gated by card
+                        // registration/eligibility elsewhere. Consuming the
+                        // earned Sow action is the companion C151 card task and
+                        // is intentionally not wired here. The one-grant-per-use
+                        // plus self-exclusion pattern mirrors the existing
+                        // `other_player_only` vocabulary (e.g. A160 Lute Player).
+                        if c151_grants_sow_action(actor, card_owner, space) {
+                            let owner = &mut players[card_owner];
+                            owner.granted_sow_actions = owner.granted_sow_actions.saturating_add(1);
                         }
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
