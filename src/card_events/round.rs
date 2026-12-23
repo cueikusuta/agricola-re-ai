@@ -756,8 +756,8 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
-/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B020 spec steps
-/// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B018 草地鍬's field tile;
+/// A044/A047/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///
@@ -766,7 +766,7 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched. Action-bearing
-/// reservations (A019 手押し鋤's free plow choice since Issue #2723, D091's
+/// reservations (the free plow choice of A019 手押し鋤 / B020 鎖状農具, D091's
 /// paid plow, the granted-action grants) are never collected here: they ride
 /// the `PendingKind::RoundSpace` owner-choice queue instead.
 pub(super) fn handle_start_round_collect_own_round_space(
@@ -830,12 +830,12 @@ pub(crate) fn collect_round_deliveries(
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch. Only the action-less B020
-                // 鎖状農具 deliveries reach this arm (A019 手押し鋤's free
-                // plow is an owner choice since Issue #2723); they share the
-                // up-to helper with A020 (PR #813) so placement follows the
-                // same legal-cell and adjacency rules as the other plow
-                // placements.
+                // the round-start dispatch. Only action-less deliveries
+                // (B018 草地鍬, and B020 鎖状農具 in games saved before Issue
+                // #2610) reach this arm; the free plow of A019 手押し鋤 /
+                // B020 is an owner choice. They share the up-to helper with
+                // A020 (PR #813) so placement follows the same legal-cell
+                // and adjacency rules as the other plow placements.
                 let _ = crate::engine::auto_plow_up_to_fields(player, 1, true);
             }
             // These require a round-start decision/continuation. Never let

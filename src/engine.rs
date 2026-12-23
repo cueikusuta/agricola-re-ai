@@ -68,6 +68,9 @@ mod future_round_reservation_tests;
 #[cfg(test)]
 mod a019_handplow_tests;
 
+#[cfg(test)]
+mod b020_chain_float_tests;
+
 pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }
@@ -3701,7 +3704,7 @@ pub fn auto_plow_fields(
 
 /// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる」-style
 /// effects (A020) and the action-less round-start field deliveries
-/// (A019/B020, `RoundSpacePayload::FieldTile`): places fields in farm
+/// (B018, `RoundSpacePayload::FieldTile`): places fields in farm
 /// order while legal cells remain and stops early instead of failing
 /// when the farm cannot take all `fields`. The printed cards are
 /// permissive (置ける / 耕せる), so a full farm simply places fewer
