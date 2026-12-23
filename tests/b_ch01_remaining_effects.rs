@@ -668,7 +668,7 @@ fn b160_closes_b021_before_feeding_and_notifies_godmother_once() {
             .filter(|card| card.kind == kind)
             .map(|card| card.id.clone())
             .collect();
-        for (i, id) in preferred.iter().enumerate() {
+        for (i, &id) in preferred.iter().enumerate() {
             let index = ids.iter().position(|c| c == id).unwrap();
             ids.swap(i, index);
         }
@@ -696,8 +696,11 @@ fn b160_closes_b021_before_feeding_and_notifies_godmother_once() {
             .unwrap();
 
     let count = |g: &Game| {
-        g.public.card_accumulations[&0]["B021"]
-            .get(&Good::Food)
+        g.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("B021"))
+            .and_then(|goods| goods.get(&Good::Food))
             .copied()
             .unwrap_or_default()
     };
