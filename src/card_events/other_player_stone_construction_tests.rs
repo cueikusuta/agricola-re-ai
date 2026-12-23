@@ -675,3 +675,260 @@ fn pending_a149_stone_room_builds_pay_the_other_seat_watcher() {
     assert!(game.pending().is_none());
     game.validate().expect("state stays valid");
 }
+
+fn d077_game() -> Game {
+    let mut game = two_player_game();
+    let standard = crate::cards::card_set_for_game(2, true);
+    let d077 = standard
+        .definition("D077")
+        .expect("normally dealt D077")
+        .clone();
+    assert!(game.card_set.definition("D077").is_none());
+    std::sync::Arc::make_mut(&mut game.card_set)
+        .definitions
+        .push(d077);
+    game.public.players[0].played_cards.push("D077".to_string());
+    game
+}
+
+#[test]
+fn d077_real_stone_renovation_pays_real_rooms_for_self_or_other_seat() {
+    for (actor, extra, want) in [(0, false, 2u32), (1, true, 3)] {
+        let mut game = d077_game();
+        let p = &mut game.public.players[actor];
+        p.house = House::Clay;
+        if extra {
+            assert_ne!(p.farm[1].tile, Tile::Room);
+            roomed(p, &[1]);
+        }
+        assert_eq!(p.rooms(), want as usize);
+        p.supply.stone = want;
+        p.supply.reed = 1;
+        renovate(&mut game, actor);
+        assert_eq!(game.public.players[actor].house, House::Stone);
+        assert_eq!(game.public.players[0].supply.clay, want);
+        assert_eq!(game.public.players[1].supply.clay, 0);
+        game.validate().unwrap();
+    }
+
+    let mut game = d077_game();
+    let p = &mut game.public.players[1];
+    p.supply.clay = 2;
+    p.supply.reed = 1;
+    renovate(&mut game, 1);
+    assert_eq!(game.public.players[1].house, House::Clay);
+    assert_eq!(game.public.players[0].supply.clay, 0);
+}
+
+#[test]
+fn d077_counts_only_old_rooms_and_never_the_same_action_own_play() {
+    let set = crate::cards::card_set_for_game(2, true);
+    let mut before = Player::new(1, 0);
+    before.house = House::Clay;
+    let mut after = before.clone();
+    after.house = House::Stone;
+    assert_ne!(after.farm[1].tile, Tile::Room);
+    roomed(&mut after, &[1]);
+    let players = run_clay_construction(&set, 1, &before, after, &["D077"]);
+    assert_eq!(players[0].supply.clay, before.rooms() as u32);
+
+    let mut before = Player::new(0, 0);
+    before.house = House::Clay;
+    let mut after = before.clone();
+    after.house = House::Stone;
+    after.played_cards.push("D077".to_string());
+    let mut players = vec![after];
+    let mut budget = crate::model::DEFAULT_EVENT_BUDGET;
+    crate::card_events::dispatch_other_player_renovation(
+        &set,
+        0,
+        &before,
+        &mut players,
+        &mut budget,
+        &mut BTreeMap::new(),
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(players[0].supply.clay, 0);
+}
+
+#[test]
+fn d077_normal_registration_and_card_cost() {
+    for players in 2..=4 {
+        let set = crate::cards::card_set_for_game(players, true);
+        let card = set.definition("D077").expect("D077 in the standard pool");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(card.effects.contains(&CardEffect::Prerequisite {
+            rule: crate::cards::CardRequirement::MinimumOccupations(3),
+        }));
+    }
+}
+
+#[test]
+fn d077_normal_play_and_both_stone_renovations_replay_from_initial_hands() {
+    let registry = crate::cards::card_set_for_game(2, true);
+    let recycled = registry
+        .definition("D077")
+        .expect("registered D077")
+        .clone();
+    // Inert, legal occupations let the owner meet the printed prerequisite
+    // without unrelated card effects. No setup injects a played card, room,
+    // good, material, round, or worker position into the actual Game.
+    let filler = |kind, id: String| CardDefinition {
+        use_limit: None,
+        id,
+        kind,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::Prerequisite {
+            rule: crate::cards::CardRequirement::MinimumPlayers(2),
+        }],
+        post_play: PostPlayDestination::PlayedArea,
+    };
+    let mut definitions = vec![recycled];
+    let mut hands = vec![vec!["D077".to_owned()], vec![]];
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        for i in 0..7 {
+            let id = format!("D077O{seat}{i}");
+            definitions.push(filler(CardKind::Occupation, id.clone()));
+            hand.push(id);
+        }
+        for i in 0..(if seat == 0 { 6 } else { 7 }) {
+            let id = format!("D077M{seat}{i}");
+            definitions.push(filler(CardKind::MinorImprovement, id.clone()));
+            hand.push(id);
+        }
+    }
+    let set = CardSet { definitions };
+    let cfg = Config {
+        players: 2,
+        seed: 2371,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(cfg.clone(), set.clone(), hands.clone(), 0)
+            .expect("legal initial deal");
+    let mut observed = [false; 2];
+    for _ in 0..56 {
+        if game.public.finished || observed == [true, true] {
+            break;
+        }
+        let seat = game.public.active_player;
+        let actor = &game.public.players[seat];
+        let holds_d077 = game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "D077");
+        let food = actor.supply.food;
+        let n_rooms = u32::try_from(actor.rooms()).unwrap();
+        let spaces = game.available_spaces();
+        let available = |space| spaces.contains(&space);
+        let gathered = |space| game.public.accumulations.get(&space).copied().unwrap_or(0);
+        let renovate = available(Space::HouseRedevelopment).then_some(Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        });
+        let needed_occupation = game.cards.hands[0]
+            .iter()
+            .find(|id| id.starts_with("D077O"));
+        let action = if seat == 0
+            && !holds_d077
+            && actor.played_cards.len() < 3
+            && food >= 1
+            && available(Space::Lessons)
+        {
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: needed_occupation
+                        .expect("three occupations in hand")
+                        .clone(),
+                },
+            }
+        } else if seat == 0
+            && !holds_d077
+            && actor.played_cards.len() >= 3
+            && food >= 1
+            && available(Space::MeetingPlace)
+        {
+            Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: "D077".to_owned(),
+                },
+            }
+        } else if let Some(detail) = renovate.filter(|_| {
+            actor.supply.reed >= 1
+                && ((actor.house == House::Wood && actor.supply.clay >= n_rooms)
+                    || (holds_d077 && actor.house == House::Clay && actor.supply.stone >= n_rooms))
+        }) {
+            Action {
+                space: Space::HouseRedevelopment,
+                detail,
+            }
+        } else {
+            let mut priorities = Vec::new();
+            if food < 3 {
+                priorities.extend([Space::Fishing, Space::DayLaborer]);
+            }
+            if actor.house != House::Stone && actor.supply.reed < 2 && gathered(Space::ReedBank) > 0
+            {
+                priorities.push(Space::ReedBank);
+            }
+            if actor.house == House::Wood
+                && actor.supply.clay < n_rooms
+                && gathered(Space::ClayPit) > 0
+            {
+                priorities.push(Space::ClayPit);
+            }
+            if actor.house != House::Stone && actor.supply.stone < n_rooms {
+                for quarry in [Space::WesternQuarry, Space::EasternQuarry] {
+                    if gathered(quarry) > 0 {
+                        priorities.push(quarry);
+                    }
+                }
+            }
+            priorities.extend([
+                Space::DayLaborer,
+                Space::Fishing,
+                Space::Forest,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::GrainSeeds,
+            ]);
+            let space = priorities
+                .into_iter()
+                .find(|&space| available(space))
+                .expect("ordinary legal resource or feeding action");
+            Action {
+                space,
+                detail: Detail::None,
+            }
+        };
+        let pays = holds_d077
+            && actor.house == House::Clay
+            && matches!(&action.detail, Detail::Renovate { .. });
+        let clay_before = game.public.players[0].supply.clay;
+        game.apply(action.clone())
+            .unwrap_or_else(|e| panic!("real R{} seat {seat} {action:?}: {e}", game.public.round));
+        if pays {
+            assert_eq!(game.public.players[seat].house, House::Stone);
+            assert_eq!(game.public.players[0].supply.clay, clay_before + n_rooms);
+            observed[seat] = true;
+        }
+    }
+    assert_eq!(
+        observed,
+        [true, true],
+        "both normal stone renovations must occur"
+    );
+    let hands = Some(hands);
+    let replay =
+        Game::replay_with_setup_and_start_player(cfg, set, hands, Some(0), &game.log.events)
+            .expect("replay from initial unedited hands and authentic actions");
+    assert_eq!(replay.public, game.public);
+    assert_eq!(replay.state_hash(), game.state_hash());
+}
