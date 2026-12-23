@@ -258,10 +258,8 @@ pub fn raw_card_cost_options(card: &CardDefinition, round: u8) -> Vec<ResolvedPl
 /// (`CardEffect::PlayCost`, e.g. A064's 「木材1とレンガ4、または石材2」) — the
 /// most expensive branch per good. Choice-cost cards carry no separate base
 /// cost (their `cost` is empty), so the per-good maximum over the branches is
-/// the printed cost the card text names. The value is only used to answer
-/// "does the printed cost contain at least N of this good?" (D080 レンガハンマー
-/// via [`CardEffect::AfterImprovementGainIfPrintedCost`]); it is never charged,
-/// never discounted, and opponents' plays are irrelevant to it.
+/// maximum quantity per good across branches, including the fixed base.
+/// Legacy alternatives (A064) are paid separately from raw cost options.
 pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(Good, u32)> {
     let mut printed = std::collections::BTreeMap::<Good, u32>::new();
     let mut options = raw_card_cost_options(card, round);
@@ -276,6 +274,26 @@ pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(
         for (good, amount) in option.goods {
             let entry = printed.entry(good).or_insert(0);
             *entry = (*entry).max(amount);
+        }
+    }
+    for effect in &card.effects {
+        if let CardEffect::OnPlayPayAlternativeCost { options } = effect {
+            let mut maxima = std::collections::BTreeMap::<Good, u32>::new();
+            for option in options {
+                let mut totals = std::collections::BTreeMap::<Good, u32>::new();
+                for &(good, amount) in option {
+                    let total = totals.entry(good).or_default();
+                    *total = total.saturating_add(amount);
+                }
+                for (good, total) in totals {
+                    let max = maxima.entry(good).or_default();
+                    *max = (*max).max(total);
+                }
+            }
+            for (good, amount) in maxima {
+                let total = printed.entry(good).or_default();
+                *total = total.saturating_add(amount);
+            }
         }
     }
     printed.into_iter().collect()

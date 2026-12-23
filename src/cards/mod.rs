@@ -3816,7 +3816,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
-                PassiveRule::BassinetFirstOccupied => {
+                PassiveRule::Swagman | PassiveRule::BassinetFirstOccupied => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
