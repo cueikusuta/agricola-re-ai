@@ -107,6 +107,9 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
+        crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
+            p.improvements.len() >= usize::from(*min)
+        }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
@@ -418,6 +421,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
         | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+        | crate::cards::PassiveRule::BunkBeds
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

@@ -518,6 +518,23 @@ pub enum PendingKind {
         /// the stone is placed onto this space.
         trigger_space: crate::model::Space,
     },
+    /// B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain
+    /// Utilization, they may take a Build Fences action at the normal cost
+    /// in place of one of the space's two printed actions
+    /// (`CardEffect::AfterWorkerSpaceBuildFencesReplacement`). The handler
+    /// only opens this decision when the use still had an action to
+    /// replace (it did not sow AND bake) and the farm is fenceable; the
+    /// owner answers with a Build Fences `Detail` or declines (`detail:
+    /// None` — the printed "may"). No stone is paid; the fences cost their
+    /// normal wood. Appended at the enum tail so pre-B026 saves keep
+    /// loading.
+    AfterWorkerBuildFencesReplacement {
+        /// Source card ID that opened this decision (always `"B026"`).
+        source_card: String,
+        /// The action space whose use triggered the decision (always
+        /// `Space::GrainUtilization` for the printed card).
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -757,6 +774,15 @@ pub enum PendingResolution {
     /// `Some(detail)` pays 1 stone onto the trigger space and executes the
     /// Build Fences construction through the canonical fencing helpers.
     AfterWorkerPlaceStoneBuildFences {
+        /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
+        /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerBuildFencesReplacement`]:
+    /// `None` declines the optional replacement (nothing is built);
+    /// `Some(detail)` executes the Build Fences construction at the normal
+    /// cost through the canonical fencing helpers (no stone payment).
+    AfterWorkerBuildFencesReplacement {
         /// `None` declines; a `Detail::Fence` / `Detail::FenceDetailed`
         /// (optionally wrapped in `Detail::WithCostSubstitution`) builds.
         detail: Option<crate::engine::Detail>,
@@ -1046,6 +1072,14 @@ impl PendingKind {
             Self::AfterWorkerPlaceStoneBuildFences { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceStoneBuildFences { detail: None })
             }
+            // B026 耕地の垣根: the printed "may" is DECLINED on the
+            // one-shot headless path (E115/E015 precedent), so simulations
+            // never build fences without a decision. When a decision was
+            // opened interactively, the decline travels as a real
+            // `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerBuildFencesReplacement { .. } => {
+                Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
+            }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
             // `pause_permitted = false` dispatcher behavior. The decline
@@ -1118,6 +1152,23 @@ impl PendingKind {
             } if source_card == "A137"
                 && payload.get("type").and_then(serde_json::Value::as_str)
                     == Some("after_worker_optional_take_other_accumulation") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // A082 労働証明書 (Work Certificate): the take also costs nothing,
+            // so the one-shot headless path confirms it; the resolver falls
+            // back to the deterministic default choice recorded in the
+            // decision context (fullest pile, canonical-order tie-break).
+            // Interactive and search policies still receive the optional
+            // decision and may decline or name another qualifying space.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A082"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("after_worker_optional_take_building_resource") =>
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
@@ -1701,6 +1752,31 @@ impl PendingDecision {
                     // resolution time.
                     Some(detail) if is_fencing(detail) => Ok(()),
                     Some(_) => Err("E015 resolution must be a Build Fences detail".into()),
+                }
+            }
+            (
+                PendingKind::AfterWorkerBuildFencesReplacement { .. },
+                PendingResolution::AfterWorkerBuildFencesReplacement { detail },
+            ) => {
+                fn is_fencing(detail: &crate::engine::Detail) -> bool {
+                    match detail {
+                        crate::engine::Detail::Fence { .. }
+                        | crate::engine::Detail::FenceDetailed { .. } => true,
+                        crate::engine::Detail::WithCostSubstitution { detail, .. } => {
+                            is_fencing(detail)
+                        }
+                        _ => false,
+                    }
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be a Build Fences
+                    // construction; the exact regions/occupancy/cost are
+                    // re-checked by the canonical fencing builder at
+                    // resolution time.
+                    Some(detail) if is_fencing(detail) => Ok(()),
+                    Some(_) => Err("B026 resolution must be a Build Fences detail".into()),
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

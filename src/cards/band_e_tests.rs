@@ -363,6 +363,122 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e112_grain_thief_is_registered_occupation_no_cost() {
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E112").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.is_empty());
+        assert!(matches!(card.post_play, PostPlayDestination::PlayedArea));
+    }
+
+    #[test]
+    fn e112_leave_crop_yields_without_removing_the_stack() {
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Tile};
+
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: verified_band_e_cards(),
+        });
+        game.public.round = 4;
+        let field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        let p = &mut game.public.players[0];
+        p.farm[2].tile = field;
+        p.farm[3].tile = field;
+        let before = p.supply.grain;
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        game.public.players[0].played_cards.push("E112".into());
+        plans[0].e112_leave_crop_fields.push(2);
+        assert!(game.harvest_fields_with_plan(&plans).is_err());
+        plans[0].e112_leave_crop_fields.pop();
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.grain, before + 2);
+        assert_eq!(p.farm[2].tile, field);
+        assert_ne!(p.farm[3].tile, field);
+    }
+
+    /// E112 replaces the retained field's harvest entirely: the field's grain
+    /// token stays AND the 1 grain comes from the general supply, so nothing
+    /// is harvested from that tile and D126 畑の耕作者 (Field Cultivator) —
+    /// which takes its top stack good "each time the owner harvests from a
+    /// field tile" — must not fire for the retained field. The non-retained
+    /// grain field still harvests normally and takes exactly one stack good.
+    #[test]
+    fn e112_retained_field_does_not_trigger_d126_field_cultivator() {
+        use crate::card_stack::{get_stack, CardStack, CardStackKey, CardStackToken};
+        use crate::harvest::FeedingPlan;
+        use crate::model::{Crop, Good, Tile};
+
+        // Band E set plus D126 so the per-harvest field hook is armed.
+        let mut definitions = verified_band_e_cards();
+        definitions.extend(
+            verified_band_d_cards()
+                .into_iter()
+                .filter(|card| card.id == "D126"),
+        );
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.public.round = 4;
+        let retained_field = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 2,
+        };
+        let (before_grain, before_wood, before_clay) = {
+            let p = &mut game.public.players[0];
+            p.farm[2].tile = retained_field;
+            p.farm[3].tile = Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 1,
+            };
+            p.played_cards.push("E112".into());
+            p.played_cards.push("D126".into());
+            // Seed D126's LIFO stack exactly as its on-play CardStackLoad
+            // does. TWO tokens make the trigger site observable: taking once
+            // (only the harvested field 3) leaves the bottom wood; taking
+            // twice (the old buggy order popped at the retained field too)
+            // would empty the stack.
+            let _previous = game.public.card_stacks.insert(
+                CardStackKey {
+                    player: 0,
+                    card_id: "D126".to_owned(),
+                },
+                CardStack::new_stack(vec![
+                    CardStackToken::Good(Good::Wood),
+                    CardStackToken::Good(Good::Clay),
+                ]),
+            );
+            (p.supply.grain, p.supply.wood, p.supply.clay)
+        };
+        let mut plans = vec![FeedingPlan::default(); game.public.players.len()];
+        plans[0].e112_leave_crop_fields = vec![2];
+        game.harvest_fields_with_plan(&plans).unwrap();
+        let p = &game.public.players[0];
+        // Field 2 keeps its planted grain and yields its supply grain; field 3
+        // harvests its own 1 grain.
+        assert_eq!(p.farm[2].tile, retained_field);
+        assert_eq!(p.supply.grain, before_grain + 2);
+        // D126 took its top good exactly ONCE — for the harvested field 3
+        // (clay), never for the E112-retained field 2, from which nothing
+        // was harvested. The bottom wood stays on the card.
+        assert_eq!(p.supply.clay, before_clay + 1);
+        assert_eq!(p.supply.wood, before_wood);
+        let stack = get_stack(&game.public.card_stacks, 0, "D126")
+            .expect("one take must keep the stack registered");
+        assert_eq!(stack.len(), 1);
+        assert_eq!(stack.peek().unwrap(), &CardStackToken::Good(Good::Wood));
+    }
+
+    #[test]
     fn e107_food_by_field_count_thresholds() {
         let set = CardSet {
             definitions: verified_band_e_cards(),
@@ -3467,6 +3583,172 @@ mod verified_band_e_tests {
         );
         assert_eq!(accepted.public.players[0].supply.grain, 0);
         assert_eq!(accepted.public.players[0].supply.food, 2);
+    }
+
+    #[test]
+    fn e115_granted_bake_after_real_harvest_triggers_a063_once() {
+        use crate::engine::{Action, BakeAllocation, Detail};
+        use crate::model::{Improvement, RoundCard};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let cards = card_set_for_game(4, true);
+        let featured = ["A063", "E115"];
+        let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards.definitions.iter().filter(|definition| {
+                definition.kind == kind && !featured.contains(&definition.id.as_str())
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(
+                    pool.by_ref()
+                        .take(if seat == 0 { 6 } else { 7 })
+                        .map(|definition| definition.id.clone()),
+                );
+            }
+        }
+        let mut game = (1..=64)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 4,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .expect("legal four-player deal");
+                (game.public.revealed.contains(&RoundCard::MajorImprovement)
+                    || game
+                        .hidden_round_deck
+                        .iter()
+                        .rev()
+                        .take(3)
+                        .any(|card| *card == RoundCard::MajorImprovement))
+                .then_some(game)
+            })
+            .expect("Major Improvement is available by round 4");
+        let safe = [
+            Space::Forest,
+            Space::Copse,
+            Space::Grove,
+            Space::Hollow,
+            Space::ReedBank,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::GrainSeeds,
+        ];
+        for round in 1..=4 {
+            let owner_plays = match round {
+                1 => [
+                    (Space::Forest, Detail::None),
+                    (
+                        Space::Lessons,
+                        Detail::PlayOccupation {
+                            card_id: "E115".into(),
+                        },
+                    ),
+                ],
+                2 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (Space::ClayPit, Detail::None),
+                ],
+                3 => [
+                    (Space::ResourceMarket, Detail::None),
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "A063".into(),
+                        },
+                    ),
+                ],
+                _ => [
+                    (
+                        Space::MajorImprovement,
+                        Detail::Buy {
+                            improvement: Improvement::Fireplace2,
+                            instant_bake: 0,
+                        },
+                    ),
+                    (Space::Fishing, Detail::None),
+                ],
+            };
+            for (space, detail) in owner_plays.iter().cloned() {
+                assert_eq!(game.public.active_player, 0);
+                assert!(game.legal_spaces().contains(&space));
+                game.apply(Action { space, detail })
+                    .expect("legal owner work");
+                for seat in 1..=3 {
+                    assert_eq!(game.public.active_player, seat);
+                    let space = safe
+                        .iter()
+                        .copied()
+                        .find(|space| {
+                            !owner_plays.iter().any(|(reserved, _)| reserved == space)
+                                && game.legal_spaces().contains(space)
+                        })
+                        .expect("legal ordinary opponent space");
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "A063"));
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::GrainSeeds,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert!(matches!(transition, Transition::Paused(p)
+            if matches!(p.kind, PendingKind::GrantedAction {
+                action: crate::turn_flow_ops::GrantedActionKind::BakeBread, ..
+            }) && p.player == 0));
+        let food = game.public.players[0].supply.food;
+        let grain = game.public.players[0].supply.grain;
+        for detail in [
+            None,
+            Some(Detail::Sow {
+                plantings: vec![],
+                bake: 1,
+            }),
+            Some(Detail::SowDetailed {
+                plantings: vec![],
+                baking: vec![BakeAllocation {
+                    improvement: Improvement::Fireplace2,
+                    grain: 1,
+                }],
+            }),
+        ] {
+            let accepted = detail.is_some();
+            let mut branch = game.clone();
+            assert_eq!(
+                branch
+                    .resolve_pending_and_resume(PendingResolution::GrantedAction { detail })
+                    .unwrap(),
+                Transition::Completed
+            );
+            let player = &branch.public.players[0];
+            assert_eq!(player.supply.food, food + if accepted { 5 } else { 0 });
+            assert_eq!(player.supply.grain, grain - u32::from(accepted));
+            let replay = Game::replay_with_setup_and_start_player(
+                branch.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &branch.log.events,
+            )
+            .expect("legal work + granted action independently replay");
+            assert_eq!(replay.public, branch.public);
+        }
     }
 
     #[test]
