@@ -41,10 +41,10 @@ mod round;
 pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
-pub(crate) use counters::apply_room_build_counter;
 use counters::*;
 pub(crate) use counters::{
-    react_to_stock_receipt, settle_game_grain_receipt, settle_grain_receipt,
+    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    settle_game_grain_receipt, settle_grain_receipt,
 };
 mod action_handlers;
 mod animal_bonuses;
@@ -1333,7 +1333,7 @@ pub(crate) mod b082_asset_value_scenario_tests;
 // the offer, the paying/declining resolutions, headless-default agreement,
 // partial selections, and tamper refusal.
 #[cfg(test)]
-mod d132_unused_space_exemption_scenario_tests;
+pub(crate) mod d132_unused_space_exemption_scenario_tests;
 
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass

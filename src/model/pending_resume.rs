@@ -134,6 +134,17 @@ impl Game {
         )
     }
 
+    /// Leave staged Farmland work at the real pre-harvest boundary.
+    pub(crate) fn preview_resume_farmland_plows(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(Space::Farmland),
+        )
+    }
+
     /// Only replay may choose the historical rules for an unannotated A149
     /// event. Live pending input can never supply the replay override.
     pub(crate) fn replay_pending_room_event(
@@ -3135,7 +3146,11 @@ impl Game {
             }
             (
                 PendingKind::PlowFields {
-                    valid_sites, cost, ..
+                    source_card,
+                    valid_sites,
+                    trigger_space,
+                    cost,
+                    ..
                 },
                 PendingResolution::PlowFields { site_indices },
             ) => {
@@ -3154,6 +3169,21 @@ impl Game {
                     if player.farm[site].stable {
                         return Err("cannot plow where stable exists".into());
                     }
+                }
+                if source_card == "B019" {
+                    let legal = crate::sow_hooks::valid_plow_sites_for_player(player);
+                    if *trigger_space != Space::Farmland
+                        || site_indices.len() != 1
+                        || cost.is_some()
+                        || !player.played_cards.iter().any(|id| id == "B019")
+                        || !legal.contains(&valid_sites[site_indices[0]])
+                    {
+                        return Err("invalid B019 extra field".into());
+                    }
+                    crate::card_events::consume_b019_field_tile(
+                        &mut self.public.card_accumulations,
+                        pending.player,
+                    )?;
                 }
                 if let Some((good, cost_amt)) = cost {
                     player.supply.pay(*good, *cost_amt)?;
