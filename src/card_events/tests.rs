@@ -2813,6 +2813,12 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
         additional_action_space_enabled: false,
     };
     let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let food_before_play = game.public.players[0].supply.food;
+    let a107_definition = game.card_set.definition("A107").unwrap();
+    assert!(
+        a107_definition.cost.is_empty(),
+        "A107 has no printed card cost"
+    );
     game.apply(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
@@ -2820,6 +2826,10 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
         },
     })
     .unwrap();
+    assert_eq!(
+        game.public.players[0].supply.food, food_before_play,
+        "playing the first occupation pays no food for A107"
+    );
     let place = |game: &mut Game, space| {
         game.apply(Action {
             space,
@@ -2858,6 +2868,15 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
     let mut interactive = game.clone();
     place(&mut game, Space::ClayPit);
     assert_eq!(game.public.players[0].supply.food, food + 1);
+    assert_eq!(
+        game.public
+            .accumulations
+            .get(&Space::ClayPit)
+            .copied()
+            .unwrap_or(0),
+        0,
+        "A107 reads the pre-action count even though normal pickup empties the pile first"
+    );
     let transition = interactive
         .apply_with_plans(
             Action {
@@ -2887,6 +2906,105 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
             .state_hash(),
         game.state_hash()
     );
+}
+
+#[test]
+fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
+    use crate::cards::{verified_band_a_cards, CardState};
+
+    fn dispatch_a107(space: Space, pre_count: u32, ordinal: u8, player_count: usize) -> u32 {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A107")
+            .expect("A107 definition");
+        let set = CardSet {
+            definitions: vec![card],
+        };
+        let mut players = (0..player_count)
+            .map(|id| Player::new(id, 0))
+            .collect::<Vec<_>>();
+        players[0].played_cards.push("A107".into());
+
+        let mut cards = CardState::default();
+        let mut market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let mut accumulations = BTreeMap::from([(space, 0)]);
+        let animal_accumulations = BTreeMap::new();
+        let mut budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let mut well_food_schedule = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let used_by_player = vec![BTreeSet::new(); player_count];
+        let previous_accumulations = BTreeMap::from([(space, pre_count)]);
+
+        crate::card_events::dispatch_after_worker_with_board_context(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut delayed_well,
+            1,
+            0,
+            &used_spaces,
+            &used_by_player,
+            player_count,
+            false,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+            &mut well_food_schedule,
+            None,
+            Some(&previous_accumulations),
+            None,
+            ordinal,
+            Vec::new(),
+        )
+        .expect("A107 after-worker dispatch");
+        players[0].supply.food
+    }
+
+    // Printed tiers: 1st worker / 5 goods, 2nd / 4, 3rd / 3. Grove and
+    // Hollow are also material accumulation spaces despite their omission
+    // from the prior six-space spec enumeration.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 5, 1, 2),
+        (Space::Forest, 4, 2, 2),
+        (Space::Forest, 3, 3, 3),
+        (Space::Grove, 5, 1, 3),
+        (Space::Hollow, 5, 1, 3),
+    ] {
+        assert_eq!(
+            dispatch_a107(space, count, ordinal, players),
+            1,
+            "A107 should pay at {ordinal} on {space:?} with pre-use pile {count}"
+        );
+    }
+
+    // Exact means exact: adjacent pile sizes and an unmatched worker ordinal
+    // are negatives. Fishing is outside the building-material scope.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 4, 1, 2),
+        (Space::Forest, 5, 2, 2),
+        (Space::Forest, 4, 3, 3),
+        (Space::Fishing, 5, 1, 2),
+    ] {
+        assert_eq!(
+            dispatch_a107(space, count, ordinal, players),
+            0,
+            "A107 should not pay at {ordinal} on {space:?} with pre-use pile {count}"
+        );
+    }
 }
 
 // P0-3 reproduction: save/load/replay after ChooseTriggerOrder pause/resume
