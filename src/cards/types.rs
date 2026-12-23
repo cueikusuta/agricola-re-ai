@@ -402,6 +402,17 @@ pub enum AnytimeActionKind {
         #[serde(default)]
         clay_per_room: Vec<(Good, u32)>,
     },
+    /// C094 厩掃除人 (Stable Cleaner): anytime Build Stables without placing a
+    /// person. Each stable costs `cost_per_stable` (printed 1 wood + 1 food)
+    /// and up to `max_stables_per_use` (printed 4) may be built in one use,
+    /// each on a legal stable site (`stable_site_available`: empty cell or
+    /// pasture cell within the 4-stable farm limit). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    BuildStablesWithoutPerson {
+        cost_per_stable: Vec<(Good, u32)>,
+        max_stables_per_use: u8,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
