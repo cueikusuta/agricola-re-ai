@@ -4754,3 +4754,120 @@ mod b136_house_steward_tests {
         assert_eq!(game.public.players[0].supply.wood, wood_before + 4);
     }
 }
+
+/// B043 料理店 (Chophouse) pays its printed 「2 木/2 レンガ」 branch from the
+/// supply the payment actually sees: mandatory pre-cost income (B075
+/// 木工作業場 credits 1 wood before improvement costs) is credited and the
+/// empty base cost paid before `apply_minor_choice` charges the branch. The
+/// engine's pre-payment choice validation must judge the chosen option
+/// against that same supply — validating against the raw stock rejected a
+/// legal play with `cannot pay chosen alternative cost` (the m7 seeded
+/// benchmark failure this PR's deal-pool change exposed).
+#[cfg(test)]
+mod b043_chophouse_payment_tests {
+    use super::super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game};
+
+    /// Two-player game with B043 in seat 0's minor-improvement hand, mirroring
+    /// the A004 scenario harness (fixed 7 minors + 7 occupations per seat).
+    fn b043_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        for id in ["B043", "B075"] {
+            if set.definition(id).is_none() {
+                let card = verified_band_b_cards()
+                    .into_iter()
+                    .find(|card| card.id == id)
+                    .unwrap_or_else(|| panic!("{id} must be defined in verified_band_b_cards"));
+                set.definitions.push(card);
+            }
+        }
+        let mut hand0: Vec<String> = vec!["B043".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "B043" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("B043 scenario game setup")
+    }
+
+    fn play_b043_wood_branch(game: &mut Game) -> Result<(), String> {
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinorChoice {
+                card_id: "B043".into(),
+                option: 0,
+            },
+        })
+    }
+
+    /// 1 raw wood + B075's 1 credited wood pays the 2-wood branch.
+    #[test]
+    fn b043_two_wood_branch_pays_from_b075_pre_cost_income() {
+        let mut game = b043_game();
+        game.public.players[0].played_cards.push("B075".to_owned());
+        game.public.players[0].supply.wood = 1;
+
+        play_b043_wood_branch(&mut game)
+            .expect("B075's credited wood must fund B043's 2-wood branch");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(
+            p0.supply.wood, 0,
+            "1 raw + 1 credited wood pays exactly the 2-wood branch"
+        );
+        assert!(p0.played_cards.iter().any(|id| id == "B043"));
+    }
+
+    /// Without B075 the same action data still fails closed on the raw stock:
+    /// 1 wood cannot pay the 2-wood branch, and nothing is charged.
+    #[test]
+    fn b043_two_wood_branch_without_income_still_fails_closed() {
+        let mut game = b043_game();
+        game.public.players[0].supply.wood = 1;
+
+        let err =
+            play_b043_wood_branch(&mut game).expect_err("1 raw wood cannot pay the 2-wood branch");
+        assert!(
+            err.contains("cannot pay chosen alternative cost"),
+            "unexpected error: {err}"
+        );
+        assert!(
+            !game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "B043"),
+            "a rejected play must not move B043 to the played area"
+        );
+        assert_eq!(game.public.players[0].supply.wood, 1);
+    }
+}

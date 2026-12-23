@@ -210,7 +210,8 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
-        CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+        CardEffect::AfterWorkerSpaceAddUnderCrop
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
         | CardEffect::AfterWorkerRoundGatedGain { .. }
         | CardEffect::AfterWorkerChoiceGain { .. }
@@ -1177,6 +1178,12 @@ fn resolve_after_worker(
     let round_now = ctx.round;
 
     Ok(match effect {
+        CardEffect::AfterWorkerSpaceAddUnderCrop => {
+            ctx.player
+                .under_crop_overlay
+                .apply_a113_on_lesson(&ctx.player.farm);
+            EffectResult::Resolved
+        }
         CardEffect::AfterWorkerGainIfRevealedInRounds {
             rounds,
             good,

@@ -100,6 +100,7 @@
     "granted_actions",
     "granted_sow_actions",
     "e085_food_on_card",
-    "round_start_plans"
+    "round_start_plans",
+    "under_crop_overlay"
   ]
 }

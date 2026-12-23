@@ -273,7 +273,8 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
-        CardEffect::AfterWorkerGain { .. }
+        CardEffect::AfterWorkerSpaceAddUnderCrop
+        | CardEffect::AfterWorkerGain { .. }
         | CardEffect::AfterWorkerGainBundle { .. }
         | CardEffect::AfterWorkerGainPerNewAnimal { .. }
         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. }
@@ -811,6 +812,10 @@ fn worker_condition_holds(
     let used_spaces = ctx.used_spaces;
     let round = ctx.round;
     match effect {
+        CardEffect::AfterWorkerSpaceAddUnderCrop => {
+            trigger.site == EventKind::WorkerPlaced
+                && matches!(trigger.space, Some(Space::Lessons | Space::ExtraLessons))
+        }
         CardEffect::AfterWorkerGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }

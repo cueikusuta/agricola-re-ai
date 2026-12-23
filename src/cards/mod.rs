@@ -107,6 +107,7 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    AfterWorkerSpaceAddUnderCrop,
     AfterWorkerGain {
         space: Space,
         good: Good,

@@ -20,6 +20,16 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // A113 異端教師 (Heresy Teacher)
+        CardDefinition {
+            use_limit: None,
+            id: "A113".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceAddUnderCrop],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // A007 awards one good per growing field, then travels left.
         CardDefinition {
             use_limit: None,
