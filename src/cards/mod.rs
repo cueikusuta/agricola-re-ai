@@ -3298,6 +3298,23 @@ pub enum CardEffect {
         owner_extra_animal: Animal,
         owner_extra_amount: u32,
     },
+    /// B028 林学教育 (Forestry Studies): each time the owner uses the Forest
+    /// accumulation space (`spaces`; B028's definition lists Forest only —
+    /// Copse and Grove never trigger it), they may return 2 wood from their
+    /// supply onto that space (spec `spend_resource` with
+    /// `return_to: accumulation_space`, data/bga-card-specs/B028.json) and
+    /// play 1 occupation from hand without paying its occupation cost
+    /// (spec `grant_action play_occupation`, `free: true`, `optional: true`,
+    /// frequency `every_use`). Mirrors the E015 釘入れかご shape:
+    /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
+    /// accept/decline decision after the worker placement, and the wood
+    /// payment plus the free occupation play both happen when the owner
+    /// accepts. Appended after the main-side tail variants so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterWorkerSpacePlaceWoodPlayOccupation {
+        spaces: Vec<Space>,
+    },
 }
 
 impl CardEffect {
@@ -4126,6 +4143,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
             // the on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {}
+            // B028 林学教育: the wood return and the granted free
+            // occupation play are after-worker decisions
+            // (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
