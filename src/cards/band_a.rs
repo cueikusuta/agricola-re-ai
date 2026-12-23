@@ -2017,10 +2017,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
     // this list and the registry registers it exactly once. Since Issue
-    // #2798 the chain also excludes D009 獲物の交換 by exact id: that
-    // exchange card reaches its own consumer pool (verified_exchange_cards,
-    // like A036) instead, so the band-A output — and with it the default
-    // registry deal pool — keeps its composition. Every other non-A
+    // #2798 the chain also excludes D009 獲物の交換, and since Issue #2792
+    // (PR #2811) A036 ファサード彫刻, by exact id: both exchange cards reach
+    // their own consumer pool (verified_exchange_cards) instead — the same
+    // reachability their pre-migration presets-only definitions had — so the
+    // band-A output — and with it the default registry deal pool — keeps its
+    // composition (registering A036 reshuffled the seeded ch03 test deals and
+    // broke protected fixtures). Every other non-A
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -2029,7 +2032,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| !card.id.starts_with('C') && card.id != "D009"),
+            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
     )
     .collect()
 }
