@@ -1347,8 +1347,12 @@ mod tests {
         // verified preset via new_mechanism_card_definitions (55 -> 59 total);
         // digest re-measured on the merge tree.
         // #2161 removes the 3+ C141 from the two-player preset (59 -> 58).
+        // Updated (PR #2935 CI fix): CardState::deal now shuffles each
+        // starting-hand kind from its own seed-keyed stream, so the
+        // seed-42 observation's dealt hand (a sample_game input) changed;
+        // the sampler itself is untouched and the digest was re-measured.
         assert_eq!(
-            digest, "afc3d7d5356802288076a9915d04be46e652edbcb386ceee1c0244491fa92a46",
+            digest, "39deeb947ece0aa2b4fa1e8f4ce433e4c8a77269bd71a563c25036729558aacb",
             "sample_game distribution changed — update this test only if intentional"
         );
     }

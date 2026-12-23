@@ -1130,10 +1130,27 @@ impl CardState {
     }
 
     pub fn deal(set: &CardSet, seed: u64, players: usize) -> Self {
-        let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0xA5E1_9C32_76D4_50BF);
         let mut hands = vec![Vec::new(); players];
         let mut undealt = Vec::new();
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            // Each starting-hand kind shuffles from its own stream keyed only
+            // by the game seed. A single shared stream made every card
+            // entering one kind's pool silently reshuffle the other kind's
+            // deck: when E149 entered the occupation pool (PR #2935), the
+            // minor deck order changed for every seed and the a054_credit
+            // seed scan stopped finding Credit in any dealt hand. The
+            // occupation salt is the original combined-stream seed, so
+            // occupation deals stay byte-identical to earlier games (that
+            // shuffle always ran first, from a fresh stream); minors move to
+            // a dedicated salt. Saved games are unaffected either way: they
+            // embed the dealt hands instead of re-dealing.
+            let kind_salt = match kind {
+                CardKind::Occupation => 0xA5E1_9C32_76D4_50BF,
+                CardKind::MinorImprovement => 0x5EED_1A5E_ED0C_C0DE,
+                // MultiType cards never shuffle (never dealt to a hand).
+                CardKind::MultiType => 0,
+            };
+            let mut rng = ChaCha8Rng::seed_from_u64(seed ^ kind_salt);
             let mut pool = set
                 .definitions
                 .iter()
