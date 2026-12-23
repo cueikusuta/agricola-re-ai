@@ -124,6 +124,14 @@ impl RegisteredCard {
     /// but a dealt card must have a live engine dispatch path.
     fn has_unwired_gameplay_effect(&self) -> bool {
         use crate::cards::CardEffect::*;
+        // Multi-role cards (D025 魔女の踊り場) keep their catalog entry but stay
+        // out of new games' deal pool until the multi-role foundation (per-
+        // condition role choice, virtual card fields, fireplace exchange) is
+        // live — the same fail-closed treatment the 40+40 gate applies to
+        // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
+        if self.kind == crate::cards::CardKind::MultiType {
+            return true;
+        }
         // D027 retains the printed prerequisite and points, but no live
         // end-of-renovation decision offers its improvement exchange.
         if self.external_id == "D027" {
@@ -141,13 +149,13 @@ impl RegisteredCard {
                 OtherPlayerInterruptCard { .. }
                     | OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
-                    // D127's helper is not an actual worker placement yet.
-                    | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
+                    // B092's timing rule is not read by live worker dispatch yet
+                    // (split 2/2 of Issue #2197).
+                    | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
-                    | StartRoundPlayOccupationIfLessonsUnderused { .. }
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
@@ -610,6 +618,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
         );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_e_high_count_cards(players),
+        );
     }
 
     // Collect player-count-independent cards (add for all player counts)
@@ -651,6 +664,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_band_c_counter_cards(),
         crate::cards::verified_band_d_counter_cards(),
         crate::cards::verified_band_e_counter_cards(),
+        // Per-card definitions from src/cards/per_card/ (Issue #2772) arrive
+        // through verified_band_a_cards, which appends
+        // all_per_card_definitions() for the band-A CardSet fixtures.
     ];
     for cards in independent_cards {
         for players in 2..=4 {
@@ -801,6 +817,20 @@ fn merge_card_variants(
             if let Some(card) = by_players.get(&2) {
                 merged_effects = card.effects.clone();
             }
+            eligible_players = vec![2, 3, 4];
+        }
+        "B035" => {
+            // B035 装蹄刀 (Hook Knife): per-player-count sheep threshold
+            // (1p: 9, 2p: 8, 3p: 7, 4p: 6, 5/6p: 5). One
+            // Minimum/MaximumPlayers-guarded run per printed player count
+            // carries its threshold, so the global min/max scan in the
+            // default arm below cannot derive a usable range from the
+            // interleaved runs (it would fold to 5..=1 and drop the card
+            // from every pool). Record the supported registry counts
+            // directly, the same way B102/D035 do; the per-count guards
+            // still project exactly one threshold at game entry
+            // (`projected_for_players`), and the ledger's
+            // eligible_2/3/4 = yes/yes/yes is honoured.
             eligible_players = vec![2, 3, 4];
         }
         _ => {

@@ -42,6 +42,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
         cost: match kind {
             CardKind::Occupation => vec![],
             CardKind::MinorImprovement => vec![(Good::Wood, 1)],
+            // Fillers are only built for the two deck kinds; MultiType cards
+            // carry no goods cost (D025 prints cost 0).
+            CardKind::MultiType => vec![],
         },
         points: 0,
         effects: vec![],
@@ -299,4 +302,116 @@ fn a095_granted_action_skips_an_unaffordable_hand_minor_but_offers_majors() {
         game.public.players[0].supply.wood, 0,
         "offering candidates pays nothing"
     );
+}
+
+#[test]
+fn a095_granted_paper_knife_keeps_the_real_purchase_and_pauses_before_worker_commit() {
+    let mut set = game_set();
+    let knife = verified_band_a_cards()
+        .into_iter()
+        .find(|card| card.id == "A003")
+        .unwrap();
+    let knife_position = set
+        .definitions
+        .iter()
+        .position(|card| card.id == COST_MINOR)
+        .unwrap();
+    set.definitions[knife_position] = knife;
+    let mut hands = game_hands();
+    hands[0][7] = "A003".into();
+    let config = Config {
+        players: 2,
+        seed: 7,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    for (space, detail) in [
+        (
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "A095".into(),
+            },
+        ),
+        (Space::GrainSeeds, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::ClayPit, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.active_player, 0);
+    let wood = game.public.players[0].supply.wood;
+    let food = game.public.players[0].supply.food;
+    let fishing = game.public.accumulations[&Space::Fishing];
+    assert_eq!(fishing, 2);
+    seat0_takes_fishing_paused(&mut game);
+    let parent = game.pending().unwrap().clone();
+    let index = pending_options(&game)
+        .iter()
+        .position(|option| is_hand_minor(option, "A003"))
+        .expect("the real minor can be purchased through Angler");
+    let Transition::Paused(select) = game
+        .resolve_pending_and_resume(PendingResolution::MajorOrMinorImprovementAction {
+            option: Some(index),
+        })
+        .unwrap()
+    else {
+        panic!("the paid minor must wait for the owner's actual trio");
+    };
+    assert_ne!(select.id, parent.id);
+    assert_eq!(select.continuation, parent.continuation);
+    assert_eq!(game.public.players[0].supply.wood, wood - 1);
+    assert_eq!(game.public.players[0].supply.food, food + fishing);
+    assert!(!game.public.used.contains(&Space::Fishing));
+    assert_eq!(game.public.workers_placed[0], 0);
+    game = Game::load_json(&game.save_json().unwrap()).unwrap();
+    assert_eq!(game.pending(), Some(select.as_ref()));
+    let selected = hands[0][1..4].to_vec();
+    game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"answer":"select","cards":selected}),
+    })
+    .unwrap();
+    let offer = crate::paper_knife::web_offer(game.pending().unwrap()).unwrap();
+    let drawn = offer["card"].as_str().unwrap();
+    assert!(selected.iter().any(|card| card == drawn));
+    let save = game.save_json().unwrap();
+    for play in [false, true] {
+        let mut branch = Game::load_json(&save).unwrap();
+        assert_eq!(
+            crate::paper_knife::web_offer(branch.pending().unwrap()).unwrap(),
+            offer,
+        );
+        assert_eq!(
+            branch
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: serde_json::json!({"answer":"play","play":play}),
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        assert!(branch.public.used.contains(&Space::Fishing));
+        assert_eq!(branch.public.workers_placed[0], 1);
+        assert_eq!(branch.public.players[0].supply.wood, wood - 1);
+        assert_eq!(branch.public.players[0].supply.food, food + fishing);
+        assert!(branch.cards.hands[1].iter().any(|card| card == "A003"));
+        assert_eq!(
+            branch.public.players[0]
+                .played_cards
+                .iter()
+                .any(|card| card == drawn),
+            play
+        );
+        let replay = Game::replay_with_setup_and_start_player(
+            config.clone(),
+            set.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+        assert_eq!(replay.cards.hands, branch.cards.hands);
+    }
 }

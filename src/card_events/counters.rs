@@ -34,6 +34,97 @@ fn boar_slot_key(card_id: &str) -> String {
     format!("{card_id}_boar_on_card")
 }
 
+/// Handle a real positive stock receipt from a committed game operation.
+/// The amount belongs to one event, not one event per resource token.
+pub(crate) fn react_to_stock_receipt(
+    player: &mut Player,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    event: crate::trigger_phase::PhaseEvent,
+) -> Result<bool, String> {
+    use crate::trigger_phase::PhaseEvent;
+    if !matches!(
+        event,
+        PhaseEvent::AfterGoodGain {
+            good: Good::Grain,
+            amount: 1..,
+            ..
+        }
+    ) || !player.played_cards.iter().any(|card| card == "B021")
+    {
+        return Ok(false);
+    }
+    let seat = player.id;
+    let remaining = get_card_counter(card_accumulations, seat, "B021", Good::Food);
+    if remaining == 0 {
+        return Ok(false);
+    }
+    let food = player
+        .supply
+        .food
+        .checked_add(1)
+        .ok_or("resource overflow")?;
+    set_card_counter(card_accumulations, seat, "B021", Good::Food, remaining - 1);
+    player.supply.set(Good::Food, food);
+    if remaining == 1 {
+        let key = format!("B021:empty_trigger:Food:{seat}");
+        if let std::collections::btree_map::Entry::Vacant(entry) = card_uses_game.entry(key) {
+            entry.insert(1);
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Settle one authoritative grain acquisition after stock has been credited.
+pub(crate) fn settle_grain_receipt(
+    player: &mut Player,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    round: u8,
+    amount: u32,
+    source: crate::trigger_phase::GainSource,
+) -> Result<(), String> {
+    if react_to_stock_receipt(
+        player,
+        card_accumulations,
+        card_uses_game,
+        crate::trigger_phase::PhaseEvent::AfterGoodGain {
+            good: Good::Grain,
+            amount,
+            source,
+        },
+    )? {
+        // The fourth receipt consumes the token even when family growth is blocked.
+        let _ = crate::engine::grow(player, false, round);
+    }
+    Ok(())
+}
+
+/// Apply a credited receipt and immediately notify growth listeners before the
+/// resolved choice can advance any other part of the turn or harvest.
+pub(crate) fn settle_game_grain_receipt(
+    game: &mut crate::model::Game,
+    seat: usize,
+    amount: u32,
+    source: crate::trigger_phase::GainSource,
+) -> Result<(), String> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let player = &mut game.public.players[seat];
+    let before = player.family;
+    settle_grain_receipt(
+        player,
+        &mut game.public.card_accumulations,
+        &mut game.public.card_uses_game,
+        game.public.round,
+        amount,
+        source,
+    )?;
+    super::settle_family_growth(game, seat, before)
+}
+
 /// Helper to get a card's counter for a specific good.
 fn get_card_counter(
     card_accumulations: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
@@ -47,6 +138,24 @@ fn get_card_counter(
         .and_then(|good_map| good_map.get(&good))
         .copied()
         .unwrap_or(0)
+}
+
+pub(crate) fn b019_field_tiles(
+    counters: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player: usize,
+) -> u32 {
+    get_card_counter(counters, player, "B019", Good::Food)
+}
+
+pub(crate) fn consume_b019_field_tile(
+    counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player: usize,
+) -> Result<(), String> {
+    if b019_field_tiles(counters, player) == 0 {
+        return Err("B019 has no field tiles left".into());
+    }
+    remove_card_counter(counters, player, "B019", Good::Food, 1);
+    Ok(())
 }
 
 /// Helper to set a card's counter for a specific good.
@@ -616,6 +725,11 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::grant_after_improvement_printed_cost_gain(
+        ctx.player,
+        &ctx.card_set.definitions,
+        &item.cost(),
+    )?;
     crate::engine::schedule_after_major_improvement(
         ctx.player,
         &ctx.card_set.definitions,
@@ -699,7 +813,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }
@@ -790,8 +904,31 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     }
     let tiles_on_card =
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
+    if card_id == "B019" {
+        let valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
+        if tiles_on_card == 0 || max != 1 || valid_sites.is_empty() {
+            return Ok(EffectResult::Resolved);
+        }
+        return Ok(EffectResult::Pending(Box::new(PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_owned(),
+                valid_sites,
+                amount: 1,
+                trigger_space: space,
+                once_per_game: false,
+                cost: None,
+            },
+            String::new(),
+            serde_json::json!({"card": card_id, "space": space, "amount": 1}),
+        ))));
+    }
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
+        // Actually plow the fields on the farmyard (up to available tiles, permissive).
+        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume the field tiles from the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,

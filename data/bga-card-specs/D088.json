@@ -90,11 +90,8 @@
     "notes": "職業: stays in play area with ongoing substitution effect"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "V04 substitution choice: the owner must explicitly choose 0–2 building resources in total per eligible action (including mixed payments), with one grain per resource; the same selected plan must be validated and applied to payment (#711). The existing substitute_cost representation and engine do not fully implement this choice; see docs/vocab-design/cost-discounts-and-substitutions.md.",
-      "test coverage: existing contracts do not cover declining a substitution, mixed payments, and exceeding the shared cap; executable coverage is needed with the payment-plan implementation."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D088-on-play-gain-grain",
       "D088-substitute-fence-1-grain",
@@ -104,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "not_started",
-    "notes": "Rebuilt from the closed PR #1205 mapping (Issue #1316, split from Issue #1238). Effect text confirmed against the ledger card_text and BGA wiki page (https://agricola.cloudfree.jp/?p=2833, fetched 2026-12-19): gain 1 grain on play; for each fence, stable, room building or renovation action, optionally substitute up to 2 building resources in total, one grain per resource. 2/3/4-player eligibility per ledger and BGA page. The passive permission is unconditional but each substitution is optional (docs/vocab-design/cost-discounts-and-substitutions.md). Status stays needs_resolution pending the V04 explicit player-choice substitution plan and engine support (#711); test contracts remain unchanged and are not evidence of executable coverage."
+    "implementation_status": "tested",
+    "notes": "D088 uses FlexibleCostSubstitutionRule with scope: [FenceBuilding, StableBuilding, RoomBuilding, Renovation], from_goods: [Wood, Clay, Reed, Stone], to_goods: [Grain], ratio: 1:1, max_total: 2. Implemented via PassiveRule::Millwright in band_d.rs:1296-1309, resolved through fencing.rs, engine/construction.rs, and cost resolution. V04 player choice for substitution allocation is supported via optional CostSubstitutionPlan; greedy fallback used when no explicit plan provided."
   }
 }
