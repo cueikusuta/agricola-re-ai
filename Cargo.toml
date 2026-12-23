@@ -24,13 +24,12 @@ perf-count-alloc = []
 
 [profile.ci-test]
 # Fast CI test build profile: keep dependencies fully optimized (cached once),
-# while compiling workspace + 100+ integration test binaries at opt-level=1
-# with high codegen-units to slash LLVM compilation time without hurting test
-# runtime. Benchmarks keep the standard [profile.release].
+# and optimize workspace at opt-level=2 so the 5,000-test suite (dominated by
+# full-game simulations and MCTS) runs much faster than opt-level=1.
 inherits = "release"
-opt-level = 1
+opt-level = 2
 debug = 0
-codegen-units = 32
+codegen-units = 16
 
 [profile.ci-test.package."*"]
 opt-level = 3
