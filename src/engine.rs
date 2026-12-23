@@ -2330,8 +2330,8 @@ impl Game {
         };
         let player = self.public.active_player;
 
-        let board_space = (!matches!(action.detail, Detail::UseCardActionSpace { .. }))
-            .then_some(action.space);
+        let board_space =
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
         if !self.lasso_allows(player, board_space) {
             return Err("B024 requires a livestock market".into());
         }
