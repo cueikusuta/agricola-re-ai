@@ -42,6 +42,7 @@ impl Game {
             if self.is_at_round_boundary() {
                 return ActionWindow::RoundBoundary { player };
             }
+            return ActionWindow::Closed;
         }
         if self.public.round_placement_history.retained_work_turn_for == Some(player) {
             ActionWindow::OwnTurnAfterWork
