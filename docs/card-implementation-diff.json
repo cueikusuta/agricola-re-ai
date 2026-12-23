@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 585,
-    "default_registry_cards": 574,
-    "code_definitions": 587,
+    "code_cards": 586,
+    "default_registry_cards": 575,
+    "code_definitions": 588,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 554,
+    "cards_with_findings": 555,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 541,
+    "cards_with_informational_findings_only": 542,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 213,
+      "effect-hook-differs-from-spec": 214,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 5,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 533,
+      "preliminary-says-unimplemented": 534,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -357,6 +357,7 @@
       "C122",
       "C123",
       "C124",
+      "C125",
       "C126",
       "C128",
       "C129",
@@ -21563,6 +21564,60 @@
       }
     },
     {
+      "card_id": "C125",
+      "name_ja": "夜間労働者",
+      "name_en": "Nightworker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c125"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c125.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C126",
       "name_ja": "発掘者",
       "name_en": "Excavator",
@@ -34548,6 +34603,7 @@
       "per_card_b081",
       "per_card_c010",
       "per_card_c069",
+      "per_card_c125",
       "per_card_d009",
       "per_card_d036",
       "scoring",

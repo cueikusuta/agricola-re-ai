@@ -551,6 +551,23 @@ pub enum PendingKind {
         /// created).
         gains: Vec<(Good, u32)>,
     },
+    /// C125 夜間労働者 (Nightworker): offered at the start of each work phase
+    /// to the first owner (in seat order) of
+    /// `PassiveRule::BeforeWorkPhaseWorkerPlacement` who has a free worker
+    /// and at least one eligible accumulation space. `options` lists the
+    /// spaces eligible at creation time: accumulation spaces of a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, that are free to enter. Resolving with `Some(space)`
+    /// takes that space's whole accumulation into the owner's supply and
+    /// places one person there against the normal worker quota; `None`
+    /// declines and changes nothing. Appended at the enum tail so saves
+    /// written before C125 keep loading.
+    BeforeWorkPhaseWorkerPlacement {
+        /// Source card ID (always "C125").
+        source_card: String,
+        /// Eligible accumulation spaces when the offer was created.
+        options: Vec<crate::model::Space>,
+    },
     /// B028 林学教育 (Forestry Studies): after the owner uses the printed
     /// Forest accumulation space, the owner may return 2 wood from supply
     /// onto that space and play 1 occupation from hand without paying its
@@ -828,6 +845,13 @@ pub enum PendingResolution {
     /// consumed when the offer is created, so declining gains nothing.
     AfterImprovementPrintedCostGain {
         confirmed: bool,
+    },
+    /// Resolution for [`PendingKind::BeforeWorkPhaseWorkerPlacement`]
+    /// (C125 夜間労働者): `Some(space)` takes the offered placement,
+    /// `None` declines.
+    BeforeWorkPhaseWorkerPlacement {
+        /// The offered space to place on, or `None` to decline.
+        space: Option<crate::model::Space>,
     },
     /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
     /// `None` declines the optional effect (nothing is returned or played);
@@ -1139,6 +1163,14 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
+            }
+            // C125 夜間労働者: the optional (printed "may") night placement is
+            // DECLINED on the one-shot headless path, matching the B016
+            // convention: an AI that wants the placement resolves the offer
+            // explicitly (the decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact).
+            Self::BeforeWorkPhaseWorkerPlacement { .. } => {
+                Some(PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -1909,6 +1941,18 @@ impl PendingDecision {
                     // occupation-play helper at resolution time.
                     Some(detail) if is_occupation_play(detail) => Ok(()),
                     Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
+                }
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // `None` declines the optional (printed "may") placement; a
+                // chosen space must be one of the offered options.
+                match space {
+                    None => Ok(()),
+                    Some(space) if options.contains(space) => Ok(()),
+                    Some(_) => Err("space is not an offered night placement".into()),
                 }
             }
             _ => Err("resolution kind does not match pending decision kind".into()),
