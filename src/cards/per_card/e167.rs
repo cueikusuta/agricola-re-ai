@@ -63,7 +63,10 @@ mod tests {
         assert_eq!(definition.kind, CardKind::Occupation);
         assert_eq!(definition.cost, vec![]);
         assert_eq!(definition.points, 0);
-        assert!(definition.use_limit.is_none(), "E167 triggers once per play");
+        assert!(
+            definition.use_limit.is_none(),
+            "E167 triggers once per play"
+        );
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         match definition.effects.as_slice() {
             [CardEffect::OnPlayEachPlayerChooseGain {
@@ -115,8 +118,14 @@ mod tests {
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
         assert!(contract.contains(&"E167-play"), "E167-play must stay");
-        assert!(contract.contains(&"E167-other-sheep"), "E167-other-sheep must stay");
-        assert!(contract.contains(&"E167-other-food"), "E167-other-food must stay");
+        assert!(
+            contract.contains(&"E167-other-sheep"),
+            "E167-other-sheep must stay"
+        );
+        assert!(
+            contract.contains(&"E167-other-food"),
+            "E167-other-food must stay"
+        );
     }
 
     #[test]

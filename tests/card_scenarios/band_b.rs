@@ -1,6 +1,6 @@
-//! Band B card scenario tests (24 cards: B006, B007, B010, B013, B037, B049,
-//! B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107, B117,
-//! B118, B121, B126, B142, B151, B160).
+//! Band B card scenario tests (25 cards: B006, B007, B010, B013, B019, B037,
+//! B049, B050, B054, B057, B061, B062, B077, B095, B098, B099, B102, B107,
+//! B117, B118, B121, B126, B142, B151, B160).
 
 use super::harness::Scenario;
 use agricola_re_ai::engine::{Detail, Plant};
@@ -940,4 +940,237 @@ fn b160_on_play_and_work_phase_end_three_spaces() {
         s.must_apply(Space::Hollow, Detail::None); // P3 -> work phase ends!
         assert_eq!(s.good(0, Good::Grain), 0);
     }
+}
+
+// ---------------------------------------------------------------------------
+// B019 突き鋤 (Moldboard Plow): place 2 field tiles on the card; each Farmland
+// use may plow 1 additional field from the card (max 1 per use, and every
+// placed extra field spends one parked tile). Rebuilt from PR #2957: its
+// use_limit fix (Some(2) -> None) is already on main (#2901 — the two tiles
+// are the natural lifetime limit), so these tests pin the current optional
+// plow semantics: the offer is a PlowFields pending; a headless apply
+// auto-accepts the first offered site, and a declined offer leaves the tile
+// parked on the card.
+// ---------------------------------------------------------------------------
+
+/// Helper to read the field-tile counter on the owner's B019 card.
+fn b019_tiles_on_card(s: &Scenario, player: usize) -> Option<u32> {
+    s.game
+        .public
+        .card_accumulations
+        .get(&player)
+        .and_then(|by_card| by_card.get("B019"))
+        .and_then(|by_good| by_good.get(&Good::Food))
+        .copied()
+}
+
+/// Play B019 for P0 with the prerequisite occupation met and enough workers
+/// for the multi-use scenarios (all placements stay in round 1, so no harvest
+/// interferes).
+fn b019_played_scenario() -> Scenario {
+    let mut s = Scenario::new(2);
+    s.add_played_occupations(0, 1, &[])
+        .set_good(0, Good::Wood, 2)
+        .give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+    s
+}
+
+/// B019-normal: playing the card stores 2 field tiles on it.
+#[test]
+fn b019_play_stores_two_field_tiles_on_card() {
+    let s = b019_played_scenario();
+
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "two field tiles are stored on the card"
+    );
+    assert_eq!(
+        s.player(0).fields(),
+        0,
+        "no field reaches the farm at play time"
+    );
+}
+
+/// B019 main effect: after the card is played, the owner's Farmland use
+/// offers 1 extra plow. A headless apply auto-accepts the first offered site,
+/// consuming one parked tile (max 1 per use) on top of the base Farmland plow.
+#[test]
+fn b019_owner_farmland_use_consumes_one_tile_and_plows_extra_field() {
+    let mut s = b019_played_scenario();
+    assert_eq!(b019_tiles_on_card(&s, 0), Some(2));
+
+    // P1 passes through Day Laborer, then the owner uses Farmland.
+    assert_eq!(s.game.public.active_player, 1);
+    s.must_apply(Space::DayLaborer, Detail::None);
+    assert_eq!(s.game.public.active_player, 0);
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+
+    // One tile consumed from the card (2 -> 1).
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(1),
+        "Farmland use consumes 1 tile from the card (max 1 per use)"
+    );
+    // Two fields on farm: 1 base Farmland + 1 extra from B019.
+    assert_eq!(
+        s.player(0).fields(),
+        2,
+        "base Farmland plow + 1 extra from B019"
+    );
+}
+
+/// B019 second use: another Farmland use consumes the last tile.
+#[test]
+fn b019_second_farmland_use_consumes_last_tile() {
+    let mut s = b019_played_scenario();
+
+    // First Farmland use (Round 1: P1 passes first, then finishes the round).
+    s.must_apply(Space::DayLaborer, Detail::None);
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+    assert_eq!(b019_tiles_on_card(&s, 0), Some(1));
+    assert_eq!(s.player(0).fields(), 2);
+
+    // Finish Round 1 so Farmland resets for Round 2 (P0 remains starting player).
+    s.must_apply(Space::Fishing, Detail::None); // P1
+
+    // Second Farmland use (Round 2).
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+
+    // Last tile consumed, counter entry removed entirely.
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        None,
+        "second Farmland use consumes the last tile; ledger entry drops"
+    );
+    // Two more fields: 1 base + 1 extra = 4 total.
+    assert_eq!(
+        s.player(0).fields(),
+        4,
+        "second use adds base + extra = 2 more fields"
+    );
+}
+
+/// B019 exhausted: no tiles left on card -> Farmland use only plows base field.
+#[test]
+fn b019_exhausted_farmland_only_plows_base_field() {
+    let mut s = b019_played_scenario();
+
+    // Exhaust both tiles across Rounds 1 and 2.
+    s.must_apply(Space::DayLaborer, Detail::None); // P1 (R1)
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell }); // P0 (R1)
+    s.must_apply(Space::Fishing, Detail::None); // P1 (R1 ends -> R2)
+
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell }); // P0 (R2)
+    assert_eq!(b019_tiles_on_card(&s, 0), None);
+    assert_eq!(s.player(0).fields(), 4);
+
+    // Finish Round 2 so Farmland resets for Round 3 (P0 remains starting player).
+    s.must_apply(Space::DayLaborer, Detail::None); // P1 (R2)
+    s.must_apply(Space::Fishing, Detail::None); // P0 (R2)
+    s.must_apply(Space::Forest, Detail::None); // P1 (R2 ends -> R3)
+
+    // Third Farmland use (Round 3): no tiles left, only base plow (no offer at all).
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+    assert_eq!(b019_tiles_on_card(&s, 0), None, "card stays exhausted");
+    assert_eq!(
+        s.player(0).fields(),
+        5,
+        "only base Farmland plow (no extra from exhausted card)"
+    );
+}
+
+/// B019 boundaries: the tile stock is only consumed when the OWNER uses
+/// Farmland. Another player's Farmland use leaves the owner's tiles alone,
+/// and the owner's own non-Farmland placement leaves them alone too.
+#[test]
+fn b019_tiles_stay_when_space_or_owner_does_not_match() {
+    let mut s = b019_played_scenario();
+
+    // Opponent's Farmland use must not touch the owner's stock.
+    assert_eq!(s.game.public.active_player, 1);
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(1))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "P1's Farmland use is not B019's trigger"
+    );
+    assert_eq!(s.player(1).fields(), 1, "P1 plows their own base field");
+    assert_eq!(s.player(0).fields(), 0, "the owner gains no field");
+
+    // Owner's own non-Farmland placement does not consume either.
+    s.must_apply(Space::Fishing, Detail::None); // P0
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "only owner's Farmland uses consume the parked tiles"
+    );
+    assert_eq!(s.player(0).fields(), 0);
+}
+
+/// B019 optional: the extra plow is optional in the printed rules ("置くことが
+/// できる" = may place). The engine models the decision as a `PlowFields`
+/// pending offer (#2901): a declined offer keeps the tile parked and plows
+/// only the base Farmland field, and the card offers again on the next
+/// Farmland use. (Supersedes PR #2957's auto-consume pin, which predated the
+/// wired decision hook.)
+#[test]
+fn b019_declined_offer_keeps_tile_for_a_later_farmland_use() {
+    use agricola_re_ai::pending::{PendingKind, PendingResolution, Transition};
+
+    let mut s = b019_played_scenario();
+
+    // P1 passes, then the owner's Farmland use pauses on the B019 offer.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    let transition = s
+        .apply_with_decisions(Space::Farmland, Detail::Plow { cell })
+        .unwrap();
+    let Transition::Paused(pending) = transition else {
+        panic!("B019 must offer the extra plow")
+    };
+    let PendingKind::PlowFields {
+        source_card,
+        valid_sites,
+        ..
+    } = &pending.kind
+    else {
+        panic!("expected a B019 PlowFields offer")
+    };
+    assert_eq!(source_card, "B019");
+    assert!(!valid_sites.is_empty());
+    s.resolve_pending(PendingResolution::PlowFields {
+        site_indices: vec![],
+    })
+    .unwrap();
+
+    // Declined: the tile stays parked and only the base field was plowed.
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "declining keeps the tile on the card"
+    );
+    assert_eq!(
+        s.player(0).fields(),
+        1,
+        "declined offer plows the base field only"
+    );
+
+    // Finish Round 1 so Farmland resets for Round 2 (P0 remains starting player).
+    s.must_apply(Space::Fishing, Detail::None); // P1 (R1 ends -> R2)
+
+    // The card offers again on the next Farmland use; accepting then spends
+    // the parked tile.
+    let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
+    s.must_apply(Space::Farmland, Detail::Plow { cell });
+    assert_eq!(b019_tiles_on_card(&s, 0), Some(1));
+    assert_eq!(s.player(0).fields(), 3);
 }

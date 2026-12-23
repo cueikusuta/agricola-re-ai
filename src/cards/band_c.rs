@@ -807,7 +807,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C059 シュナップス蒸留所 (Schnapps Distillery): cost 2 stone and 1
         // vegetable, 2 printed points; in each feeding phase the owner may
         // cook 1 vegetable into 5 food (BGA spec C059). At end scoring, 1
-        // bonus point for the 5th vegetable and 1 more for the 6th
+        // bonus point for the 5th vegetable and 1 more for the 6th, counting
+        // supply and planted vegetables like the ordinary vegetable category
         // (VegetablesFifthSixth; BGA spec C059 end_scoring threshold_table).
         CardDefinition {
             use_limit: None,
