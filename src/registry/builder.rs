@@ -141,6 +141,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                 | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                 | crate::cards::CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
+                | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
                 | crate::cards::CardEffect::OnPlayGainPerImprovementPlayed { .. }
                 | crate::cards::CardEffect::OnPlayGainPerCount { .. }
                 | crate::cards::CardEffect::PlaceClayOnUnusedFarmyard
@@ -163,6 +165,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayImmediateAction { .. }
                                 | crate::cards::CardEffect::OnPlayEachPlayerChooseGain { .. }
                                 | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
@@ -254,11 +257,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // B028 林学教育: the wood return and the granted free
+                // occupation play follow the worker placement on the used
+                // Forest accumulation space.
+                crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // B026 耕地の垣根: the optional Build Fences replacement
                 // follows the worker placement on Grain Utilization.
                 crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // B027 工具箱: the post-turn workshop build offer follows the
+                // worker placement that built the room/stable/fence.
+                crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -527,8 +539,25 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. } => {
                     EventKind::RoundStart
                 }
-                crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
+                crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => {
                     EventKind::RoundStart
+                }
+                crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+                    EventKind::WorkPhaseStart
+                }
+                crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+                    EventKind::Harvest
+                }
+                crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {
+                    EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
                     EventKind::RoundStart
@@ -921,6 +950,19 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | crate::cards::CardEffect::OnPlayFirstOccupationImprovementBonus
                         | crate::cards::CardEffect::OnPlayUnstartedStageBonus
+                        | crate::cards::CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | crate::cards::CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | crate::cards::CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | crate::cards::CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | crate::cards::CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | crate::cards::CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | crate::cards::CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairTakeOther { .. }
+                        | crate::cards::CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | crate::cards::CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 1,
                         | crate::cards::CardEffect::OnPlayPayAnimal { .. }
                         | crate::cards::CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
                         | crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
@@ -1259,6 +1301,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences {
                             free_fences,
                         } => u32::from(*free_fences),
+                        crate::cards::CardEffect::OnPlayImmediateAction { .. } => 1,
                         crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
                             count,
                         } => u32::from(*count),
@@ -1481,7 +1524,15 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
-                        } => 1,
+                        }
+                        // B027 工具箱: the post-turn workshop build grants no
+                        // good by itself (the workshop's normal cost is paid
+                        // by the canonical purchase), so the neutral unit
+                        // applies.
+                        | crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => 1,
+
+                        // B028 林学教育: the printed return is exactly 2 wood.
+                        crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

@@ -1087,6 +1087,9 @@ impl Game {
                             previous_accumulations: None,
                             previous_animal_accumulations: None,
                             worker_ordinal: 0,
+                            animal_accumulations_mut: None,
+                            space_extra_goods: None,
+                            player_count: next.public.players.len(),
                         };
                         let trigger = crate::card_events::PhaseTriggerData {
                             space: None,
@@ -1257,6 +1260,9 @@ impl Game {
                         previous_accumulations: None,
                         previous_animal_accumulations: None,
                         worker_ordinal: 0,
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let trigger = crate::card_events::PhaseTriggerData {
                         space: None,
@@ -1388,6 +1394,9 @@ impl Game {
                         previous_accumulations: placement.map(|p| &p.accumulations),
                         previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
                         worker_ordinal: placement.map_or(0, |p| p.ordinal),
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
                     };
                     let sow_detail = if matches!(
                         completion.action.space,
@@ -1833,6 +1842,9 @@ impl Game {
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: self.config.players,
         };
 
         let previous_family = ctx.player.family;
@@ -2777,14 +2789,22 @@ impl Game {
                             if payload.get("action").and_then(|v| v.as_str())
                                 == Some("optional_pay_good_gain_animal")
                     );
-                    crate::card_events::apply_after_worker_optional_decision(
+                    let player_count = self.public.players.len();
+                    crate::card_events::apply_after_worker_optional_decision_with_board(
                         pending,
                         &mut self.public.players[beneficiary],
                         &mut self.delayed_well,
                         &mut self.public.well_food_schedule,
                         Some(&mut self.public.accumulations),
+                        Some(&mut self.public.animal_accumulations),
+                        Some(&mut self.public.space_extra_goods),
+                        Some(&mut self.cards),
+                        Some(&self.card_set),
+                        Some(&mut self.immediate_extra_worker_player),
+                        player_count,
                         self.public.round,
                         confirmed,
+                        payload,
                     )?;
                     if pay_gain_animal && confirmed {
                         crate::card_events::award_animal_acquisition_bonuses(
@@ -3603,6 +3623,43 @@ impl Game {
                 }
             }
             (
+                PendingKind::AfterTurnBuildWorkshop { options, .. },
+                PendingResolution::AfterTurnBuildWorkshop { option },
+            ) => {
+                // B027 工具箱: `None` declines the printed 「〜できる」; a
+                // chosen position builds that workshop like any other
+                // purchase. The canonical `buy_major_improvement` applies
+                // the normal cost and the Well schedule side effect, and
+                // E144 Wares Salesman fires for converter improvements (the
+                // A095 granted-action purchase precedent).
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let candidate = options.get(*position).ok_or("invalid workshop index")?;
+                let item = *Improvement::ALL
+                    .iter()
+                    .find(|improvement| improvement.id() == candidate.id())
+                    .ok_or("unknown workshop in decision")?;
+                let round = self.public.round;
+                let player = &mut self.public.players[pending.player];
+                crate::engine::buy_major_improvement(
+                    player,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
+                    round,
+                    item,
+                    &self.card_set.definitions,
+                )?;
+                crate::card_events::trigger_wares_salesman_for_building_resources(
+                    &mut self.public.players,
+                    &self.card_set,
+                    crate::card_events::building_resources_converted_to_food_by_improvement(item),
+                    None,
+                );
+                Ok(())
+            }
+            (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {
@@ -4262,6 +4319,91 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_free_stable(player, site, 0)
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the printed "may" changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("B028 decision names an invalid player")?;
+                // Tamper/stale re-checks: the owner's own card must still be
+                // in play and the trigger must be the printed Forest
+                // accumulation space (the definition's `spaces` list).
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("B028 forestry-studies owner no longer holds the card".into());
+                }
+                if *trigger_space != Space::Forest {
+                    return Err(
+                        "B028 forestry-studies trigger is not the Forest accumulation space".into(),
+                    );
+                }
+                // Split the accepted answer into the canonical occupation
+                // inputs (`validate_resolution` already refused anything
+                // else).
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("B028 resolution must be an occupation-play detail".into()),
+                };
+                // The `apply_d019` equivalent body: every step executes
+                // against a snapshot and commits only when all steps
+                // succeeded — a rejected occupation play never keeps the
+                // wood return, and a failed wood payment never plays the
+                // occupation. The wood returns onto the trigger space via
+                // `place_good_on_space` — the Forest's native good re-enters
+                // the accumulation counter (extra-goods storage otherwise,
+                // Issue #794) — for the next visitor of the trigger space;
+                // the occupation goes through the canonical play
+                // helper at fee 0 (the printed 「職業コストなし」).
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    // place_good_on_space pays the 2 wood from the player's
+                    // supply itself (ItemSource::PlayerSupply); no explicit
+                    // pay here or the wood would be deducted twice.
+                    crate::accum_hetero_ops::place_good_on_space(
+                        &mut self.public,
+                        self.config.players,
+                        *trigger_space,
+                        Good::Wood,
+                        2,
+                        crate::accum_hetero_ops::ItemSource::PlayerSupply(player_idx),
+                    )?;
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        0,
+                        None,
+                        None,
+                    )?;
+                    // Night-School Student precedent: a nested decision the
+                    // B028 play chain raised is not supported here; the
+                    // caller's snapshot rollback makes the refusal atomic.
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the B028 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
             }
             (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },

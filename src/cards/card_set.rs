@@ -187,6 +187,19 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | CardEffect::AfterWorkerPairTakeOther { .. }
+                        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
                         | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -354,6 +367,11 @@ impl CardSet {
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
+                        // Issue #573: immediate on-play actions/exchanges/
+                        // purchases/constructions are actions, not direct
+                        // supply grants; the neutral unit applies (same
+                        // convention as the other OnPlay action variants).
+                        CardEffect::OnPlayImmediateAction { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -639,12 +657,19 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
                         // applies.
-                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+                        // B027 工具箱: the post-turn workshop build grants
+                        // no good by itself (the workshop's normal cost is
+                        // paid by the canonical purchase), so the neutral
+                        // unit applies.
+                        | CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        // B028: the printed return is exactly 2 wood.
+                        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

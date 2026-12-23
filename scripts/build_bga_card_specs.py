@@ -1094,6 +1094,14 @@ CARDS = {
     },
     "B088": {
         "post": "played_area",
+        # Held as needs_resolution (2026-12-18 rule decision, option A):
+        # the follow-up Build Fences grant waits for the shared grant_action
+        # base (PendingKind::GrantAction BuildFences, PR #917); fence-edge
+        # selection is a player decision an immediate effect cannot express.
+        "status": "needs_resolution",
+        "unresolved": [
+            "effects[0].steps[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express, so this PR implements only the free-renovate step and the card has no src/cards definition yet (implementation stays not_started). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=3169); project rule decision 2026-12-18 option A (commonization-first)."
+        ],
         "effects": [
             effect("on_play",
                    [renovate(free_building_resources=True),

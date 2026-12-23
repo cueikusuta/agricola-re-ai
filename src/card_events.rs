@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{
@@ -83,6 +84,11 @@ pub use dispatch::{
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
+};
+pub use dispatch::{
+    dispatch_after_worker_with_board_spaces_and_accumulations,
+    dispatch_harvest_field_with_board_spaces, dispatch_play_with_board_spaces,
+    dispatch_work_phase_start_with_board_spaces,
 };
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
@@ -187,6 +193,10 @@ pub struct DispatchContext<'a> {
     // count). `None` on every other dispatch path, and a missing entry or
     // zero count grants nothing. Runtime-only borrow, never serialized.
     pub animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    pub animal_accumulations_mut: Option<&'a mut std::collections::BTreeMap<Space, u32>>,
+    pub space_extra_goods:
+        Option<&'a mut std::collections::BTreeMap<Space, std::collections::BTreeMap<Good, u32>>>,
+    pub player_count: usize,
     pub event_budget: &'a mut u32,
     pub card_uses: &'a mut BTreeMap<String, u32>,
     // Per-game card use counts for "once_per_game" effects.
@@ -714,6 +724,9 @@ fn resolve_phase_scan(
                 accumulations: ctx.accumulations.as_deref_mut(),
                 well_food_schedule: ctx.well_food_schedule.as_deref_mut(),
                 animal_accumulations: ctx.animal_accumulations,
+                animal_accumulations_mut: ctx.animal_accumulations_mut.as_deref_mut(),
+                space_extra_goods: ctx.space_extra_goods.as_deref_mut(),
+                player_count: ctx.player_count,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,
                 card_uses_game: ctx.card_uses_game,

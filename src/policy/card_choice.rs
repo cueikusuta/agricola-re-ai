@@ -386,6 +386,19 @@ fn card_priority(
                     i64::from(goods.iter().map(|g| player.supply.get(*g)).max().unwrap_or(0)) * 4
                 }
                 CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => 8,
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. } => 3 * horizon / 4,
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => 6,
+                CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => 4,
+                CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | CardEffect::AfterWorkerPairTakeOther { .. }
+                | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 2 * horizon / 4,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
@@ -879,6 +892,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {
                                     horizon * 5
                                 }
+                                // B028 林学教育: each Forest use grants a free
+                                // occupation play (after-worker decision), so
+                                // value it like the other granted-action arms
+                                // above rather than as a free gain.
+                                CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
+                                    horizon * 5
+                                }
                                 // B026 耕地の垣根: a granted Build Fences
                                 // action after Grain Utilization with no
                                 // resource payment beyond the fences'
@@ -886,6 +906,12 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                                     horizon * 5
                                 }
+                                // B027 工具箱: a post-turn workshop build
+                                // offer. It is worth an improvement the
+                                // owner still has to pay for, so it is
+                                // valued like the granted improvement
+                                // actions above (no stone requirement).
+                                CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
@@ -937,6 +963,7 @@ fn card_priority(
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;

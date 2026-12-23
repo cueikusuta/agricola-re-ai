@@ -1671,6 +1671,177 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_from_round: 11,
             }],
         ),
+        CardDefinition {
+            use_limit: None,
+            id: "C036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C036".to_owned(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Clay,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: false,
+                    gain_goods: vec![],
+                    gain_animal: None,
+                    gain_bonus_points: 1,
+                    plow_fields: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                card_id: "C093".to_owned(),
+                pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
+                give_good: Good::Food,
+                give_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C102".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                card_id: "C102".to_owned(),
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 4,
+                place_on_space: true,
+                place_only_if_min_players: None,
+                is_extra_good: false,
+                gain_goods: vec![
+                    (Good::Stone, 2),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Grain, 1),
+                ],
+                gain_animal: None,
+                gain_bonus_points: 0,
+                plow_fields: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C114".to_owned(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Food,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: true,
+                    gain_goods: vec![(Good::Grain, 2)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C114".to_owned(),
+                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+                    give_good: Good::Clay,
+                    give_amount: 2,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: true,
+                    gain_goods: vec![(Good::Vegetable, 1)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                    card_id: "C130".to_owned(),
+                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    give_good: Good::Reed,
+                    give_amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
+                    space: Space::CattleMarket,
+                    animal: Animal::Cattle,
+                    add_amount: 1,
+                    gain_grain: 1,
+                    gain_food_per_animal: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+
+        // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
+        // `unstarted_rounds(round)` food to grow family without room.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        CardDefinition {
+            use_limit: None,
+            id: "C127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind:
+                    crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
+        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
+        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
+        CardDefinition {
+            use_limit: None,
+            id: "C165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C081 資源拠点 (Material Hub): cost 1 wood + 1 clay, 0 points.
         // Prerequisites: stock with 1+ reed AND 1+ stone (spec
         // resource_at_least x2; the base ledger's ストックに葦1と石材1 is

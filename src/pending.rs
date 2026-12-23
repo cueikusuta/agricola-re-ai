@@ -603,6 +603,37 @@ pub enum PendingKind {
         /// Free fence segments the printed text grants (1).
         free_fence_segments: u32,
     },
+    /// B027 工具箱 (Toolbox): after the owner's work-phase turn in which at
+    /// least 1 room, stable or fence was built, the owner MAY build one of
+    /// the market's Joinery / Pottery / Basketmaker's Workshop at its normal
+    /// cost (`CardEffect::AfterTurnBuildWorkshopGrant`). The decision carries
+    /// the printed workshops that stood in the improvement market when the
+    /// offer opened (each is a single copy); the owner answers with one
+    /// position or declines. Appended at the enum tail so pre-B027 saves
+    /// keep loading.
+    AfterTurnBuildWorkshop {
+        /// Source card ID (always "B027").
+        source_card: String,
+        /// Workshops offered from the improvement market at decision
+        /// creation, in the printed closed-list order.
+        options: Vec<crate::model::Improvement>,
+    },
+    /// B028 林学教育 (Forestry Studies): after the owner uses the printed
+    /// Forest accumulation space, the owner may return 2 wood from supply
+    /// onto that space and play 1 occupation from hand without paying its
+    /// occupation cost (`CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation`).
+    /// The handler only opens this decision when the wood is payable and an
+    /// occupation from hand is playable; the owner answers with an
+    /// occupation-play `Detail` or declines (`detail: None` — the printed
+    /// 「木材2をそのスペースに戻せば…出せる」 "may"). Appended at the enum
+    /// tail so pre-B028 saves keep loading.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// Source card ID that opened this decision (always `"B028"`).
+        source_card: String,
+        /// The Forest accumulation space whose use triggered the decision;
+        /// the returned wood is placed onto this space.
+        trigger_space: crate::model::Space,
+    },
 }
 
 /// A single gain option.
@@ -883,6 +914,23 @@ pub enum PendingResolution {
         /// carrying exactly one all-empty region builds.
         detail: Option<crate::engine::Detail>,
     },
+    /// Resolution for [`PendingKind::AfterTurnBuildWorkshop`]: the chosen
+    /// position builds that offered workshop at its normal cost through the
+    /// canonical purchase; `None` declines the printed 「〜できる」.
+    AfterTurnBuildWorkshop {
+        /// `None` declines; `Some(i)` addresses the offered options.
+        option: Option<usize>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
+    /// `None` declines the optional effect (nothing is returned or played);
+    /// `Some(detail)` returns 2 wood onto the trigger space and plays the
+    /// chosen occupation through the canonical occupation-play helper at
+    /// fee 0.
+    AfterWorkerPlaceWoodPlayOccupation {
+        /// `None` declines; a `Detail::PlayOccupation` /
+        /// `Detail::PlayOccupationChoice` plays the chosen occupation.
+        detail: Option<crate::engine::Detail>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1091,11 +1139,12 @@ impl PendingDecision {
                 payload: serde_json::json!({ "confirmed": false }),
             });
         }
-        // A019 手押し鋤: the free round-start plow offer keeps the engine's
-        // deterministic auto-placement on the one-shot headless path.
-        // `queue_due_round_space` freezes the first legal cell into the
-        // decision context (`a019_default_cell`), so the default accepts the
-        // free offer exactly where the pre-#2723 action-less delivery plowed.
+        // A019 手押し鋤 / B020 鎖状農具: the free round-start plow offer keeps
+        // the engine's deterministic auto-placement on the one-shot headless
+        // path. `queue_due_round_space` freezes the first legal cell into the
+        // decision context (`a019_default_cell`, a name both cards share so
+        // saved A019 decisions stay valid), so the default accepts the free
+        // offer exactly where the former action-less delivery plowed.
         // Without the stored cell (no legal cell at queue time) the decision
         // falls through to the shared decline default below; the reservation
         // is consumed once either way. Interactive callers never reach this
@@ -1107,14 +1156,9 @@ impl PendingDecision {
                 .and_then(serde_json::Value::as_u64)
                 .and_then(|cell| usize::try_from(cell).ok());
             if let Some(cell) = cell {
-                let entry = entries.iter().position(|entry| {
-                    entry.card_id == "A019"
-                        && matches!(entry.payload, crate::model::RoundSpacePayload::FieldTile)
-                        && matches!(
-                            entry.action,
-                            Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 })
-                        )
-                });
+                let entry = entries
+                    .iter()
+                    .position(crate::round_boundary::is_free_plow_reservation);
                 if let Some(entry) = entry {
                     return Some(PendingResolution::RoundSpace {
                         entry,
@@ -1280,6 +1324,14 @@ impl PendingKind {
             Self::AfterWorkerBuildFencesReplacement { .. } => {
                 Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
             }
+            // B028 林学教育: the printed "may" is DECLINED on the one-shot
+            // headless path (E115/B016/E015 precedent), so simulations never
+            // return wood or play an occupation without a decision. When a
+            // decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
+                Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
+            }
             // C125 夜間労働者: the optional (printed "may") night placement is
             // DECLINED on the one-shot headless path, matching the B016
             // convention: an AI that wants the placement resolves the offer
@@ -1295,6 +1347,14 @@ impl PendingKind {
             // `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerBuildPastureFromGainedWood { .. } => {
                 Some(PendingResolution::AfterWorkerBuildPastureFromGainedWood { detail: None })
+            }
+            // B027 工具箱: the printed 「〜できる」 is DECLINED on the
+            // one-shot headless path (E115/E015/B026 precedent), so
+            // simulations never spend on a workshop without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterTurnBuildWorkshop { .. } => {
+                Some(PendingResolution::AfterTurnBuildWorkshop { option: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -1340,7 +1400,13 @@ impl PendingKind {
                         | "A056"
                         | "A034"
                         | "C082"
-                        | "A138",
+                        | "A138"
+                        | "B028"
+                        | "C036"
+                        | "C093"
+                        | "C102"
+                        | "C114"
+                        | "C130",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
@@ -2016,6 +2082,21 @@ impl PendingDecision {
                 Ok(())
             }
             (
+                PendingKind::AfterTurnBuildWorkshop { options, .. },
+                PendingResolution::AfterTurnBuildWorkshop { option },
+            ) => {
+                // A chosen candidate must be one the decision offered; the
+                // engine re-resolves the workshop by its stable identity at
+                // resolution time (the market membership is re-checked by
+                // the canonical purchase). Declining is always legal: the
+                // printed 「〜できる」 is optional.
+                match option {
+                    None => Ok(()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid workshop index".into()),
+                }
+            }
+            (
                 PendingKind::AfterWorkerBuildFencesReplacement { .. },
                 PendingResolution::AfterWorkerBuildFencesReplacement { detail },
             ) => {
@@ -2046,6 +2127,27 @@ impl PendingDecision {
                 PendingKind::AfterImprovementPrintedCostGain { .. },
                 PendingResolution::AfterImprovementPrintedCostGain { .. },
             ) => Ok(()),
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation { .. },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) => {
+                fn is_occupation_play(detail: &crate::engine::Detail) -> bool {
+                    matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    )
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be an occupation play; the
+                    // exact hand membership is re-checked by the canonical
+                    // occupation-play helper at resolution time.
+                    Some(detail) if is_occupation_play(detail) => Ok(()),
+                    Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
+                }
+            }
             (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
                 PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
