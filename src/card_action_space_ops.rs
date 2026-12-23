@@ -149,6 +149,11 @@ impl CardActionSpaceRegistry {
         Self::default()
     }
 
+    /// Returns true if no card action spaces are registered.
+    pub fn is_empty(&self) -> bool {
+        self.spaces.is_empty() && self.minor_action_major_overrides.is_empty()
+    }
+
     /// Registers a generic card-provided action space.
     pub fn register_space(&mut self, space: CardActionSpace) {
         self.spaces.insert(space.card_id.clone(), space);

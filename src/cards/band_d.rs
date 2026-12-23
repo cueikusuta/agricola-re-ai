@@ -1531,6 +1531,9 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::PostPlayPassLeft,
             ],
         ),
+        // D116 樹木検査人 (Tree Inspector): owner-only personal accumulation space (+1 wood per round);
+        // all accumulated wood on the card is discarded when a Quarry is newly revealed.
+        card("D116", CardKind::Occupation, vec![], vec![]),
     ]
 }
 
