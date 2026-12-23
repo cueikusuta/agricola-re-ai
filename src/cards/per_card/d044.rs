@@ -286,6 +286,11 @@ mod tests {
             0,
         )
         .expect("D044 scenario game setup");
+        // Move the prerequisite occupations out of the undealt pile: the
+        // round-end full validation rejects a card that sits in two zones.
+        game.cards
+            .undealt
+            .retain(|id| !OCCUPATIONS.contains(&id.as_str()));
         let owner = &mut game.public.players[0];
         owner.supply.stone = 1;
         owner.supply.food = 1;
