@@ -368,6 +368,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
         | CardEffect::WorkPhaseStartOptionalExchange { .. }
         | CardEffect::WorkPhaseStartGain { .. }
@@ -2238,6 +2240,8 @@ fn resolve_build_and_card_hooks(
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
