@@ -233,6 +233,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
         ),
+        CardEffect::AfterOccupationBakeBread => {
+            EffectMeta::new(TriggerPhase::After, "after_occupation_bake_bread")
+        }
         CardEffect::AfterOccupationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_occupation_gain")
         }
