@@ -1277,6 +1277,46 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     }
                 }
             }
+            // B025 パン焼き棒 (Baking Peel): after the owner plays an
+            // occupation, the owner may immediately take 1 Bake Bread action.
+            // B025 is a minor improvement, so the scan covers the EARLIER
+            // played cards only (the new card is an occupation and never
+            // carries the effect). Gate on the shared can_bake_bread helper
+            // and the single pending slot (A024/B109 precedent): a bake
+            // decision is only meaningful when the owner can actually bake,
+            // and declining stays the printed "may" via
+            // `PendingResolution::BakeBread { confirmed: false }`.
+            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+                'b025_scan: for id in &played[..owned] {
+                    let Some(card) = card_set.definition(id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        if let CardEffect::AfterOccupationBakeBread = effect {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            let trigger_space =
+                                played_on_space.unwrap_or(crate::model::Space::Lessons);
+                            *ctx.pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::BakeBread {
+                                    source_card: id.clone(),
+                                    trigger_space,
+                                },
+                                String::new(),
+                                serde_json::json!({ "card": id, "occupation": new_card_id }),
+                            ));
+                            break 'b025_scan;
+                        }
+                    }
+                }
+            }
         }
     }
 
