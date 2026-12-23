@@ -330,6 +330,10 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations`, not on play.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
