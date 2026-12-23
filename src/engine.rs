@@ -119,6 +119,20 @@ fn can_sow(p: &Player) -> bool {
                 || p.supply.grain > 0 && cf.allows_crop(crate::card_field::CardFieldCrop::Grain))
     })
 }
+
+/// Check if the player can sow on farmyard fields only (for Cultivation legality).
+fn can_sow_farmyard(p: &Player) -> bool {
+    p.farm.iter().enumerate().any(|(i, cell)| {
+        matches!(
+            cell.tile,
+            Tile::Field {
+                crop: None,
+                remaining: 0
+            }
+        ) && (p.supply.vegetable > 0
+            || (p.supply.grain > 0 && !p.vegetable_only_fields.contains(&i)))
+    })
+}
 pub(super) fn can_exchange_fireplace_for(p: &Player, i: Improvement) -> bool {
     i.is_cooking()
         && matches!(i, Improvement::Hearth4 | Improvement::Hearth5)
@@ -704,7 +718,9 @@ impl Game {
                             self.public.round,
                         )
                 }
-                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
+                Space::Cultivation => {
+                    available_field(me) || can_sow_farmyard(&round_space_payer(s))
+                }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
                         &self.card_set.definitions,
