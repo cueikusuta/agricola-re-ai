@@ -232,6 +232,47 @@ pub(super) fn effect_condition_holds(
     player_count: usize,
 ) -> bool {
     match effect {
+        CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => {
+            trigger.site == EventKind::CardPlayed
+        }
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+            trigger.site == EventKind::Harvest && ctx.round == 14
+        }
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+            trigger.site == EventKind::WorkPhaseStart
+        }
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => trigger.site == EventKind::RoundStart,
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc { space, .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
+        }
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space.is_some()
+        }
+        CardEffect::AfterWorkerPairTakeOther { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { pair, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
+        }
         CardEffect::AfterWorkerGain { .. }
         | CardEffect::AfterWorkerGainBundle { .. }
         | CardEffect::AfterWorkerGainPerNewAnimal { .. }
@@ -505,6 +546,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
@@ -1242,6 +1284,7 @@ fn on_play_condition_holds(
         CardEffect::Prerequisite { .. } | CardEffect::PlayCost { .. } => true,
         CardEffect::FreePlayRoundOneLaborStart => true,
         CardEffect::OnPlayChoiceGain { .. } => true,
+        CardEffect::OnPlayImmediateAction { .. } => true,
         CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField

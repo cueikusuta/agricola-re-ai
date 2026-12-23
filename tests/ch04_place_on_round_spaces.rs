@@ -614,14 +614,34 @@ fn a019_plows_one_field_at_the_scheduled_round_start() {
 fn b020_plows_one_field_per_marked_round() {
     let player = empty_player();
     let played = play_card(&player, "B020", 1);
-    let after = start_round(&played, 8);
-    assert_eq!(after.fields(), 1);
-    let after = start_round(&after, 9);
-    assert_eq!(after.fields(), 2, "each marked round plows its own tile");
-    let after = start_round(&after, 10);
-    assert_eq!(after.fields(), 3);
-    let after = start_round(&after, 11);
-    assert_eq!(after.fields(), 3, "nothing left to plow");
+    assert_eq!(played.fields(), 0);
+    for round in [8u8, 9, 10] {
+        let (after, pending) = start_round_with_pending(&played, round);
+        assert_eq!(
+            after.fields(),
+            0,
+            "B020 defers placement to the owner's RoundSpace choice (#2610)"
+        );
+        assert!(
+            pending.is_none(),
+            "dispatch_start_round leaves action-bearing reservations for round_boundary"
+        );
+        let entries = after
+            .round_space_deliveries
+            .get(&round)
+            .expect("the action-bearing B020 reservation stays queued for round_boundary");
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].card_id, "B020");
+        assert_eq!(entries[0].payload, RoundSpacePayload::FieldTile);
+        assert_eq!(
+            entries[0].action,
+            Some(RoundSpaceAction::Plow { food_cost: 0 })
+        );
+    }
+    let (after_11, pending_11) = start_round_with_pending(&played, 11);
+    assert_eq!(after_11.fields(), 0, "nothing left to plow");
+    assert!(pending_11.is_none());
+    assert!(!after_11.round_space_deliveries.contains_key(&11));
 }
 
 #[test]

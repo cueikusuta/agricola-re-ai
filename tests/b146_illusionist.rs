@@ -316,6 +316,9 @@ fn b146_decision_is_replaceable() {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 1,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: 3,
     };
     let last = |hand: &[String]| hand.last().cloned();
     resolve_discard_for_building_resource(&mut ctx, 1, &trigger, last).unwrap();

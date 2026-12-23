@@ -386,6 +386,19 @@ fn card_priority(
                     i64::from(goods.iter().map(|g| player.supply.get(*g)).max().unwrap_or(0)) * 4
                 }
                 CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => 8,
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. } => 3 * horizon / 4,
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => 6,
+                CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => 4,
+                CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                | CardEffect::AfterWorkerPairTakeOther { .. }
+                | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 2 * horizon / 4,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
@@ -950,6 +963,7 @@ fn card_priority(
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;
