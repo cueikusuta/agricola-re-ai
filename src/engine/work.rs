@@ -863,6 +863,9 @@ impl Game {
                 return Err("cost substitution is not supported for this action".into());
             }
         }
+        if space == Space::HardworkingMan && !self.can_use_hardworking_man(id) {
+            return Err("Hardworking Man (D127) condition not met".into());
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Forest
@@ -1276,6 +1279,78 @@ impl Game {
                     Some(space),
                 )?;
             }
+            Space::HardworkingMan => match detail {
+                Detail::None => {
+                    p.supply.food += 2;
+                }
+                Detail::HardworkingMan {
+                    rooms,
+                    improvement,
+                    instant_bake,
+                    mode,
+                } => {
+                    if improvement.is_none() && *instant_bake > 0 {
+                        return Err("instant_bake requires a major improvement".into());
+                    }
+                    // Room-build counter cards (E052): rooms built through
+                    // D127's Build Room sub-action count as room builds.
+                    let room_counter_cards: Vec<(String, Good, u32)> = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|effect| match effect {
+                                    crate::cards::CardEffect::AfterRoomBuildPlaceOnCard {
+                                        good,
+                                        amount,
+                                    } => Some((card_id.clone(), *good, *amount)),
+                                    _ => None,
+                                })
+                            })
+                        })
+                        .collect();
+                    // 1. Day Laborer (+2 food; does not trigger Space::DayLaborer
+                    //    combos because the used space is Space::HardworkingMan).
+                    p.supply.food += 2;
+                    // 2. Build Room (optional; 0 or more rooms).
+                    for &cell in rooms {
+                        build_room(p, cell)?;
+                    }
+                    if !rooms.is_empty() {
+                        for (card_id, good, amount) in room_counter_cards {
+                            crate::card_events::apply_room_build_counter(
+                                &mut self.public.card_accumulations,
+                                id,
+                                &card_id,
+                                good,
+                                amount,
+                                rooms.len() as u32,
+                            )?;
+                        }
+                    }
+                    // 3. Major Improvement (optional; major only, not minor).
+                    if let Some(imp) = improvement {
+                        let p = &mut self.public.players[id];
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *imp,
+                            PurchaseArgs {
+                                instant_bake: *instant_bake,
+                                allocation: None,
+                                mode: *mode,
+                                substitution_plan,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
+                            },
+                        )?;
+                    }
+                }
+                _ => return Err("Hardworking Man (D127) rejects this detail".into()),
+            },
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
                     // Validate against actual played cards before changing the

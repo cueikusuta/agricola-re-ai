@@ -73,6 +73,9 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
         | Detail::Buy {
             instant_bake: bake, ..
         }
+        | Detail::HardworkingMan {
+            instant_bake: bake, ..
+        }
         | Detail::Renovate {
             instant_bake: bake, ..
         } => *bake > 0,
@@ -428,6 +431,27 @@ impl PostWorkStamp {
 }
 
 impl Game {
+    fn can_use_hardworking_man(&self, player: usize) -> bool {
+        let me = &self.public.players[player];
+        me.played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|def| {
+                def.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::HardworkingManPersonalSpace
+                        }
+                    )
+                })
+            })
+        }) && self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .all(|(i, other)| i == player || other.rooms() > me.rooms())
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -437,6 +461,9 @@ impl Game {
             list.push(Space::Lessons);
             if players >= 3 {
                 list.push(Space::ExtraLessons);
+                if self.can_use_hardworking_man(self.public.active_player) {
+                    list.push(Space::HardworkingMan);
+                }
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
