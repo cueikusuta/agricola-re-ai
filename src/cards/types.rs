@@ -206,6 +206,14 @@ pub enum AllPlayerScoreBonusRule {
     /// fenced pasture has no "pasture of highest capacity", so nobody scores.
     /// Appended at the enum tail so existing serde variants stay unchanged.
     MostPastureCapacity(i32),
+    /// B136 執事 (House Steward): each player tied for the most rooms
+    /// (`Player::rooms()`, the farm's Room tiles) gets `points` bonus points
+    /// (B136 = 3). Ties award every tied player and an all-zero tie awards
+    /// `points` to all players, the same policy as the sibling
+    /// E136/D135/D136 "most" rules (docs/rule-decisions.md, Official Rules
+    /// p.11, BGA #111957). Appended at the enum tail so existing serde
+    /// variants stay unchanged.
+    MostRooms(i32),
 }
 
 /// The action spaces that both accumulate a building resource and hand out

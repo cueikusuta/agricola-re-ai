@@ -4204,3 +4204,277 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(public.work_quota, vec![3, 2]);
     }
 }
+
+/// Tests for B136 執事 (House Steward) (Issue #2367): the on-play
+/// remaining-rounds wood table (1/3/6/9 rounds -> 1/2/3/4 wood) and the
+/// all-player end-scoring most-rooms 3-point bonus. The immediate-gain cases
+/// ride the production play dispatcher, which owns the remaining-rounds
+/// determination (`15 - current_round`, counting the play round — the merged
+/// A135 convention); the scoring cases ride the shared
+/// `all_player_end_game_bonuses` / `standings_with_cards` integration.
+#[cfg(test)]
+mod b136_house_steward_tests {
+    use super::super::super::*;
+    use crate::cards::CardState;
+    use std::collections::BTreeMap;
+
+    fn b136_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    /// Dispatches the B136 play at `round` (1..=14) through the production
+    /// play dispatcher (`card_events::dispatch_play`).
+    fn dispatch_b136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["B136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("B136".to_owned());
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_play(
+            set,
+            0,
+            "B136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("dispatch_play B136");
+        assert!(pending.is_none(), "B136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn b136_definition_matches_printed_table_and_most_rooms_bonus() {
+        let set = b136_set();
+        let card = set.definition("B136").expect("B136 is defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // 3+ players only (ledger eligible_2 = no; same guard as A135 家畜官).
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        // Printed table rows, in print order.
+        let rows: Vec<(u8, Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds,
+                    good,
+                    amount,
+                } => Some((*remaining_rounds, *good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (1, Good::Wood, 1),
+                (3, Good::Wood, 2),
+                (6, Good::Wood, 3),
+                (9, Good::Wood, 4),
+            ]
+        );
+        // End scoring: all players tied for the most rooms get 3 points.
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::MostRooms(3)
+            }
+        )));
+    }
+
+    /// Printed table: 1/3/6/9 not-yet-started rounds -> 1/2/3/4 wood,
+    /// granted immediately on play (remaining rounds = 15 - current round,
+    /// the merged A135 convention: round 6/9/12/14 -> 9/6/3/1 remaining).
+    #[test]
+    fn b136_remaining_rounds_table_gains_wood_immediately() {
+        let set = b136_set();
+        for (round, expected_wood) in [(6u8, 4u32), (9, 3), (12, 2), (14, 1)] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// Remaining-round counts outside the printed table grant nothing.
+    #[test]
+    fn b136_non_table_remaining_rounds_gain_nothing() {
+        let set = b136_set();
+        // Round 1 -> 14 remaining; round 10 -> 5 remaining. Neither is a row.
+        for round in [1u8, 10u8] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            for good in [
+                Good::Wood,
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// At end scoring every player tied for the most rooms scores the 3-point
+    /// bonus — holder or not — through the shared standings integration.
+    #[test]
+    fn b136_most_rooms_tie_scores_every_leader_in_standings() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0); // 2 rooms (starting hut)
+        owner.played_cards.push("B136".to_owned());
+        owner.farm[2].tile = Tile::Room; // 3 rooms
+        let tied_non_owner = {
+            let mut p = Player::new(1, 0);
+            p.farm[2].tile = Tile::Room; // 3 rooms
+            p
+        };
+        let lower = Player::new(2, 0); // 2 rooms
+        let players = vec![owner, tied_non_owner, lower];
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![3, 3, 0],
+            "both most-rooms leaders score even when only one owns B136"
+        );
+        let standings = crate::score::standings_with_cards(&players, &set);
+        for score in &standings.scores[..2] {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
+        }
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&0));
+    }
+
+    /// A sole most-rooms leader scores alone. Every player always keeps the
+    /// 2-room starting hut, so the family all-zero policy cannot trigger for
+    /// rooms in a real game.
+    #[test]
+    fn b136_most_rooms_sole_non_owner_leader_scores() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("B136".to_owned());
+        let mut leader = Player::new(1, 0);
+        leader.farm[2].tile = Tile::Room;
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[owner, leader]),
+            vec![0, 3]
+        );
+    }
+
+    /// The card joins the deal pools at 3/4 players (ledger eligibility) and
+    /// stays out of the two-player pool.
+    #[test]
+    fn b136_pools_at_three_plus_players_only() {
+        assert!(
+            crate::cards::card_set_for_game(2, true)
+                .definition("B136")
+                .is_none(),
+            "B136 must stay out of the two-player pool"
+        );
+        for seats in [3usize, 4] {
+            assert!(
+                crate::cards::card_set_for_game(seats, true)
+                    .definition("B136")
+                    .is_some(),
+                "B136 must be dealable at {seats} players"
+            );
+        }
+    }
+
+    #[test]
+    fn b136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("B136").expect("B136 has a CardId");
+        let card = registry.get(card_id).expect("B136 is retrievable");
+        assert_eq!(card.external_id, "B136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayGainIfRemainingRounds { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
+    }
+
+    /// Engine-level scenario: playing B136 at 3 players in round 6 (9 rounds
+    /// not yet started) grants 4 wood through the real Lessons play path.
+    #[test]
+    fn b136_game_play_at_round_6_grants_4_wood() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut hands = vec![vec!["B136".to_owned()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|c| c.id != "B136" && c.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("B136 test game");
+        // Round 6 leaves 15 - 6 = 9 rounds not yet started.
+        game.public.round = 6;
+        let wood_before = game.public.players[0].supply.wood;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B136".into(),
+            },
+        })
+        .expect("playing B136 at round 6 succeeds");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B136"));
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 4);
+    }
+}
