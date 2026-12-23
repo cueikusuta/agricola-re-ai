@@ -108,6 +108,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_improvement_place_on_card")
         }
+        CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_any_player_renovation_to_house_gain_per_room",
+        ),
         CardEffect::AfterAnyWoodRoomBuildGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_any_wood_room_build_gain")
         }

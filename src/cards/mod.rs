@@ -3150,6 +3150,14 @@ pub enum CardEffect {
     AfterWorkerSpaceBuildFencesReplacement {
         space: Space,
     },
+    /// After an already-played card's owner or any other player renovates to
+    /// the selected house, gain the specified resource for each room that
+    /// was actually renovated, not rooms added later in the same action.
+    AfterAnyPlayerRenovationToHouseGainPerRoom {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3370,7 +3378,8 @@ pub(crate) fn apply_on_play_effects_at_round(
             // rewards resolve in the clay-construction dispatch scan, never
             // as on-play effects; listed explicitly so the legacy projection
             // drops them deliberately rather than by catch-all.
-            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+            CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+            | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
             CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
                 crate::field_sow_occ_ops::register_board_space_occupation_payment(

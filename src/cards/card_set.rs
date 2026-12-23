@@ -185,7 +185,7 @@ impl CardSet {
                         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
-                        | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayUnstartedStageBonus
                         | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
                         | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
                         | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
@@ -280,6 +280,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,

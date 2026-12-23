@@ -1100,7 +1100,13 @@ impl PendingKind {
                         | "A056"
                         | "A034"
                         | "C082"
-                        | "A138",
+                        | "A138"
+                        | "B028"
+                        | "C036"
+                        | "C093"
+                        | "C102"
+                        | "C114"
+                        | "C130",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
                     | ("A093", Some("optional_family_growth_after_room"))
