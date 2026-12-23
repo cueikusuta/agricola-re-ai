@@ -30,7 +30,14 @@ fn d132() -> CardDefinition {
 /// hand slot is a filler with no effects, so the final harvest offers exactly
 /// the owner's exemption decision.
 fn d132_dealt_game_with_owner(owner: usize) -> Game {
+    d132_dealt_game(owner, false)
+}
+
+fn d132_dealt_game(owner: usize, d099: bool) -> Game {
     let mut definitions = vec![d132()];
+    if d099 {
+        definitions.push(crate::cards::card_definition("D099").unwrap());
+    }
     let mut hands = vec![Vec::new(); 3];
     for (seat, hand) in hands.iter_mut().enumerate() {
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -61,7 +68,17 @@ fn d132_dealt_game_with_owner(owner: usize) -> Game {
                     });
                 }
             }
-            for n in 0..if seat == owner { 6 } else { 7 } {
+            let d099_slot = d099 && seat == owner && kind == CardKind::Occupation;
+            if d099_slot {
+                hand.push("D099".into());
+            }
+            for n in 0..if d099_slot {
+                5
+            } else if seat == owner {
+                6
+            } else {
+                7
+            } {
                 let id = format!("D132_FIXTURE_{seat}_{kind:?}_{n}");
                 hand.push(id.clone());
                 definitions.push(CardDefinition {
@@ -115,12 +132,35 @@ fn d132_up_to_last_worker(game: &mut Game) -> crate::engine::Action {
         ]
     } else {
         vec![
-            (Space::DayLaborer, crate::engine::Detail::None),
+            if round == 2 && game.card_set.definition("D099").is_some() {
+                (
+                    Space::Lessons,
+                    crate::engine::Detail::PlayOccupation {
+                        card_id: "D099".into(),
+                    },
+                )
+            } else {
+                (Space::DayLaborer, crate::engine::Detail::None)
+            },
             (Space::Fishing, crate::engine::Detail::None),
             (Space::Grove, crate::engine::Detail::None),
-            (Space::Hollow, crate::engine::Detail::None),
+            (
+                if game.card_set.definition("D099").is_some() {
+                    Space::ClayPit
+                } else {
+                    Space::Hollow
+                },
+                crate::engine::Detail::None,
+            ),
             (Space::Forest, crate::engine::Detail::None),
-            (Space::ClayPit, crate::engine::Detail::None),
+            (
+                if game.card_set.definition("D099").is_some() {
+                    Space::Hollow
+                } else {
+                    Space::ClayPit
+                },
+                crate::engine::Detail::None,
+            ),
         ]
     };
     let mut placements = script.into_iter();
@@ -341,4 +381,11 @@ fn d132_tampered_resolution_cannot_buy_off_a_used_space() {
         "a used space can never be exempted"
     );
     assert_eq!(game.public.players[0].unused_space_food_exemptions, 0);
+}
+
+pub(crate) fn d132_web_final_worker(owner: usize, d099: bool) -> (Game, crate::engine::Action) {
+    let mut game = d132_dealt_game(owner, d099);
+    d132_play_to_round_14(&mut game);
+    let last = d132_up_to_last_worker(&mut game);
+    (game, last)
 }
