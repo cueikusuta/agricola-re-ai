@@ -119,6 +119,8 @@ fn stage(pending: &PendingDecision) -> Option<Stage> {
 
 pub(crate) fn is_child(pending: &PendingDecision) -> bool {
     matches!(stage(pending), Some(Stage::Drawn { .. }))
+        || (pending.context["granted_paper_knife"] == true
+            && matches!(stage(pending), Some(Stage::Choose { .. })))
         || (pending.context["paper_knife_gain"] == true
             && matches!(&pending.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122"))
 }
@@ -303,6 +305,18 @@ fn stamp_child(
     Ok(())
 }
 
+pub(crate) fn enable_granted(game: &mut Game, parent: &PendingDecision) -> Result<(), String> {
+    let owner = parent.player;
+    let card_index = game.public.players[owner]
+        .played_cards
+        .iter()
+        .position(|id| id == "A003")
+        .ok_or("missing played Paper Knife")?;
+    let mut child = start(game, owner, card_index)?;
+    child.context["granted_paper_knife"] = serde_json::Value::Bool(true);
+    stamp_child(game, parent, child)
+}
+
 fn finish(game: &mut Game, parent: &PendingDecision) -> Result<(), String> {
     let owner = parent.player;
     let mut ctx = crate::card_zones::CardMoveCtx {
@@ -361,7 +375,8 @@ pub(crate) fn answer(
 ) -> Result<(), String> {
     let owner = pending.player;
     if !matches!(&pending.continuation, Continuation::PostWork { player, resume, .. }
-        if *player == owner && resume.step == crate::pending::ChainStep::AfterCardPlay)
+        if *player == owner && (resume.step == crate::pending::ChainStep::AfterCardPlay
+            || pending.context["granted_paper_knife"] == true))
         || !game.public.players[owner]
             .played_cards
             .iter()
@@ -427,6 +442,56 @@ pub(crate) fn default_answer(pending: &PendingDecision) -> Option<serde_json::Va
         Stage::Drawn { options, .. } => Some(serde_json::json!({
             "answer":"play","play":!options.is_empty(),"option":(!options.is_empty()).then_some(0),
         })),
+    }
+}
+
+/// The existing improvement grant's real offer, when the owner's hand
+/// can lead into Paper Knife. An order choice must resolve before purchase.
+pub(crate) fn web_sequence_offer(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Option<serde_json::Value> {
+    if let Some(offer) = web_offer(pending) {
+        return Some(offer);
+    }
+    let Continuation::PostWork { player, .. } = &pending.continuation else {
+        return None;
+    };
+    if *player != pending.player
+        || !game
+            .cards
+            .hands
+            .get(pending.player)?
+            .iter()
+            .any(|id| id == "A003")
+    {
+        return None;
+    }
+    match &pending.kind {
+        PendingKind::MajorOrMinorImprovementAction {
+            source_card,
+            options,
+            declinable,
+            ..
+        } if options.iter().any(|option| {
+            matches!(option,
+                crate::pending::MajorOrMinorOption::Minor { card_id, .. } if card_id == "A003")
+        }) =>
+        {
+            Some(serde_json::json!({
+                "type":"a003_granted_purchase", "decision_id":pending.id, "player":pending.player,
+                "source_card":source_card, "options":options, "declinable":declinable,
+            }))
+        }
+        PendingKind::ChooseTriggerOrder { triggers, .. }
+            if triggers.iter().any(|(id, _, _)| id == "A095") =>
+        {
+            Some(serde_json::json!({
+                "type":"a003_grant_order", "decision_id":pending.id, "player":pending.player,
+                "cards":triggers.iter().map(|(id, _, _)| id).collect::<Vec<_>>(),
+            }))
+        }
+        _ => None,
     }
 }
 

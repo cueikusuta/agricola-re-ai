@@ -120,6 +120,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 pub struct CardPlaySpaces<'a> {
     spaces: &'a std::collections::BTreeSet<Space>,
     accumulation_people: Option<u32>,
+    granted_paper_knife: bool,
 }
 
 impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
@@ -127,6 +128,7 @@ impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: None,
+            granted_paper_knife: false,
         }
     }
 }
@@ -139,7 +141,13 @@ impl<'a> CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: Some(accumulation_people),
+            granted_paper_knife: false,
         }
+    }
+
+    pub(crate) fn with_granted_paper_knife(mut self) -> Self {
+        self.granted_paper_knife = true;
+        self
     }
 }
 

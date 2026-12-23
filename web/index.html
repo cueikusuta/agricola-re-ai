@@ -1238,6 +1238,31 @@ if(decision.type==="a019_plow"){
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:null});
   $("actions").append(b,d);
+ }else if(decision.type==="a003_granted_purchase"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
+  decision.options.forEach((option,index)=>{
+   const cost=Object.entries(option.cost).map(([good,n])=>(goods[good]??good)+n).join("＋");
+   const b=document.createElement("button");b.textContent=cardLabel(option.card_id??option.improvement_id)+(cost?"："+cost:"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
+   $("actions").append(b);
+  });
+  if(decision.declinable){
+   const b=document.createElement("button");b.textContent="辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
+  }
+ }else if(decision.type==="a003_grant_order"){
+  $("notice").textContent="効果の処理順を選んでください。";
+  const order=[],buttons=[];
+  decision.cards.forEach((card,index)=>{
+   const b=document.createElement("button");b.textContent=cardLabel(card);
+   b.onclick=()=>{order.push(index);b.disabled=true;submit.disabled=order.length!==decision.cards.length;};
+   buttons.push(b);$("actions").append(b);
+  });
+  const submit=document.createElement("button");submit.textContent="順番を確定";submit.disabled=true;
+  submit.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,order});
+  const reset=document.createElement("button");reset.textContent="順番を選び直す";
+  reset.onclick=()=>{order.length=0;submit.disabled=true;buttons.forEach(b=>b.disabled=false);};
+  $("actions").append(submit,reset);
  }else if(decision.type==="a003_select"){
   $("notice").textContent=`ペーパーナイフ：職業を${decision.count}枚選び、1枚を抽選してください。`;
   const checked=[];

@@ -140,8 +140,14 @@ impl Game {
         resolution: PendingResolution,
         space: Space,
     ) -> Result<Transition, String> {
-        if !crate::paper_knife::worker_play_space(Some(space)) {
-            return Err("expected a Paper Knife worker space".into());
+        if !crate::paper_knife::worker_play_space(Some(space))
+            && !self.pending().is_some_and(|pending| {
+                matches!(&pending.continuation, crate::pending::Continuation::PostWork { completion, .. }
+                    if completion.action.space == space)
+                    && crate::paper_knife::web_sequence_offer(self, pending).is_some()
+            })
+        {
+            return Err("expected a Paper Knife worker space or granted choice".into());
         }
         self.resume_pending_with_room_event(
             resolution,
@@ -318,19 +324,27 @@ impl Game {
                 // Finish the saved suffix in the same rollback boundary as the
                 // child's answer, before advancing the original work chain.
                 if let Some(tail) = pending.context.get("ordered_effects") {
-                    // A child must finish before its siblings can run. Never
-                    // overwrite a separate decision queued by its handler.
-                    if self.pending.is_some()
-                        || !matches!(
+                    // A nested Paper Knife draw must finish before the
+                    // siblings of the granted purchase. Preserve their
+                    // original cursor through all of its decisions.
+                    if let Some(child) = self.pending.as_mut() {
+                        if !crate::paper_knife::is_child(child) {
+                            return Err(
+                                "cannot resume an ordered suffix over another decision".into()
+                            );
+                        }
+                        child.context["ordered_effects"] = tail.clone();
+                    } else {
+                        if !matches!(
                             pending.continuation,
                             crate::pending::Continuation::PostWork { .. }
-                        )
-                    {
-                        return Err("cannot resume an ordered suffix over another decision".into());
+                        ) {
+                            return Err("ordered suffix requires a post-work decision".into());
+                        }
+                        let order: OrderedEffects =
+                            serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
+                        self.run_ordered_effects(&pending, order)?;
                     }
-                    let order: OrderedEffects =
-                        serde_json::from_value(tail.clone()).map_err(|e| e.to_string())?;
-                    self.run_ordered_effects(&pending, order)?;
                 }
                 Ok(room_event)
             });
@@ -3377,6 +3391,10 @@ impl Game {
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
+                        let granted_paper_knife = card_id == "A003"
+                            && matches!(&pending.continuation,
+                                crate::pending::Continuation::PostWork { player, .. }
+                                if *player == pending.player);
                         // A minor improvement is a hand card, played through
                         // the same chain as every other "Major or Minor
                         // Improvement" action: validate + pay, move hand ->
@@ -3422,6 +3440,18 @@ impl Game {
                         // card counter (`OnPlayPlaceOnCard`) would be written to
                         // a map that is dropped here. Every other card-play path
                         // in the engine threads the public map (issue #2121).
+                        let owned_spaces = owned_card_play_spaces(
+                            &self.public.used_by_player,
+                            &self.public.space_occupancy_ledger,
+                            pending.player,
+                            card_id,
+                            in_flight,
+                        );
+                        let placements = if granted_paper_knife {
+                            owned_spaces.with_granted_paper_knife()
+                        } else {
+                            owned_spaces
+                        };
                         crate::card_events::dispatch_play_with_accumulations_and_space(
                             &self.card_set,
                             pending.player,
@@ -3433,13 +3463,7 @@ impl Game {
                             &mut self.public.improvement_market,
                             &mut self.delayed_well,
                             self.public.round,
-                            owned_card_play_spaces(
-                                &self.public.used_by_player,
-                                &self.public.space_occupancy_ledger,
-                                pending.player,
-                                card_id,
-                                in_flight,
-                            ),
+                            placements,
                             &mut self.event_budget,
                             &mut self.public.card_uses,
                             &self.card_use_limits,
@@ -3450,6 +3474,9 @@ impl Game {
                             &mut self.public.card_stacks,
                             &mut self.public.card_uses_game,
                         )?;
+                        if granted_paper_knife {
+                            return crate::paper_knife::enable_granted(self, pending);
+                        }
                         let num_players = self.public.players.len();
                         let card_set = self.card_set.clone();
                         let mut ctx = crate::card_zones::CardMoveCtx {

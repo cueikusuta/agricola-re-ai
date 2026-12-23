@@ -1503,7 +1503,10 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
         let paper_knife = card.id == "A003";
-        if paper_knife && !crate::paper_knife::worker_play_space(played_on_space) {
+        if paper_knife
+            && !placements.granted_paper_knife
+            && !crate::paper_knife::worker_play_space(played_on_space)
+        {
             return Err("Paper Knife needs its worker-play continuation".into());
         }
         if !deferred && !paper_knife {
