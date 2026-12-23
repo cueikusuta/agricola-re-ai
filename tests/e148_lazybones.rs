@@ -139,9 +139,9 @@ fn e148_definition_and_4p_pool_eligibility() {
 
     let reg = build_default_registry().expect("default registry builds");
     let reg_card = reg.get_by_external("E148").expect("E148 registered");
-    assert!(!CardPool::new(&reg, 2, true).contains(reg_card.id));
-    assert!(!CardPool::new(&reg, 3, true).contains(reg_card.id));
-    assert!(CardPool::new(&reg, 4, true).contains(reg_card.id));
+    assert!(!CardPool::new(&reg, 2).contains(reg_card.id));
+    assert!(!CardPool::new(&reg, 3).contains(reg_card.id));
+    assert!(CardPool::new(&reg, 4).contains(reg_card.id));
 }
 
 #[test]
