@@ -77,6 +77,29 @@ class AdaptiveShardsPlannerTests(unittest.TestCase):
             self.assertEqual(lines["mode"], "sharded")
             self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
 
+    def test_query_live_job_counts_ignores_zero_job_queued_runs(self):
+        responses = {
+            "https://api.example/repos/o/r/actions/runs?status=in_progress&per_page=50": {
+                "workflow_runs": [{"id": 101}]
+            },
+            "https://api.example/repos/o/r/actions/runs?status=queued&per_page=50": {
+                "workflow_runs": [{"id": 202}]
+            },
+            "https://api.example/repos/o/r/actions/runs/101/jobs?per_page=50": {
+                "jobs": [
+                    {"status": "in_progress"},
+                    {"status": "in_progress"},
+                    {"status": "completed"},
+                ]
+            },
+            "https://api.example/repos/o/r/actions/runs/202/jobs?per_page=50": {
+                "jobs": []
+            },
+        }
+        with mock.patch.object(mod, "_github_get_json", side_effect=lambda url, _tok: responses[url]):
+            active, queued = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual((active, queued), (2, 0))
+
 
 class CargoTimingsSummaryTests(unittest.TestCase):
     def test_parse_and_summarize_unit_data(self):

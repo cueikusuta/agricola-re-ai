@@ -94,7 +94,12 @@ def _github_get_json(url: str, token: str) -> dict[str, Any]:
 
 
 def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.github.com") -> tuple[int, int]:
-    """Count live in_progress and queued GitHub Actions jobs for `repo`."""
+    """Count live in_progress and queued GitHub Actions jobs for `repo`.
+
+    Inspects actual job statuses rather than run statuses alone, because
+    workflow runs waiting on concurrency groups or manual approvals can sit in
+    `status=queued` with zero queued jobs (`jobs=[]`) even when runners are idle.
+    """
     in_prog_runs = _github_get_json(
         f"{api_base}/repos/{repo}/actions/runs?status=in_progress&per_page=50",
         token,
@@ -104,11 +109,15 @@ def query_live_job_counts(repo: str, token: str, api_base: str = "https://api.gi
         token,
     ).get("workflow_runs", [])
 
-    # Fast path: any queued workflow run already implies runner saturation.
-    if queued_runs:
-        return len(in_prog_runs), len(queued_runs)
-
-    run_ids = [r["id"] for r in in_prog_runs[:MAX_RUNS_TO_INSPECT]]
+    seen: set[int] = set()
+    run_ids: list[int] = []
+    for run in in_prog_runs + queued_runs:
+        rid = int(run["id"])
+        if rid not in seen:
+            seen.add(rid)
+            run_ids.append(rid)
+        if len(run_ids) >= MAX_RUNS_TO_INSPECT:
+            break
     if not run_ids:
         return 0, 0
 
