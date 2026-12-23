@@ -150,11 +150,6 @@ pub enum Detail {
     Plow {
         cell: usize,
     },
-    /// A129: use both spaces in order, building on Farm Expansion only.
-    Swagman {
-        rooms: Vec<usize>,
-        stables: Vec<usize>,
-    },
     Build {
         rooms: Vec<usize>,
         stables: Vec<usize>,
@@ -260,6 +255,8 @@ pub enum Detail {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConstructionPayment {
+    /// A129: pay the normal Farm Expansion cost as part of a two-space turn.
+    SwagmanBuild,
     /// Nonempty subset of the actual room sites. All other rooms pay normally.
     Rooms {
         wood_sites: Vec<usize>,

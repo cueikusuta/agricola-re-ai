@@ -170,7 +170,8 @@ pub fn apply_on_play_effects_legacy(
                     player.feeding_discount_per_person =
                         player.feeding_discount_per_person.saturating_add(*n)
                 }
-                crate::cards::PassiveRule::Swagman | crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                crate::cards::PassiveRule::Swagman
+                | crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}

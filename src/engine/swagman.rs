@@ -14,16 +14,20 @@ fn destination(space: Space) -> Option<Space> {
 impl Action {
     // Lower both steps to ordinary details. Neither one can request another move.
     pub(super) fn swagman_step(&self, space: Space) -> Option<Action> {
-        let Detail::Swagman { rooms, stables } = &self.detail else {
+        let Detail::WithConstructionPayment {
+            detail,
+            payment: ConstructionPayment::SwagmanBuild,
+        } = &self.detail
+        else {
             return None;
         };
+        if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. }) {
+            return None;
+        }
         Some(Action {
             space,
             detail: if space == Space::FarmExpansion {
-                Detail::Build {
-                    rooms: rooms.clone(),
-                    stables: stables.clone(),
-                }
+                detail.as_ref().clone()
             } else {
                 Detail::None
             },
@@ -47,13 +51,15 @@ impl Game {
     pub(crate) fn commit_work_action(&mut self, player: usize, action: &Action) -> Result<()> {
         let from = action.space;
         self.commit_worker_placement(player, from);
-        if !matches!(action.detail, Detail::Swagman { .. }) {
+        let Some(to) = destination(from) else {
             return Ok(());
-        }
+        };
+        let Some(second) = action.swagman_step(to) else {
+            return Ok(());
+        };
         if !self.player_has_passive(player, PassiveRule::Swagman) {
             return Err("A129 must be in play".into());
         }
-        let to = destination(from).ok_or("invalid A129 source")?;
         // Project the two affected stacks, including any existing sharers.
         let mut ledger = WorkerMovementLedger::default();
         for space in [from, to] {
@@ -79,7 +85,6 @@ impl Game {
         if outcome.source_vacated == ledger.is_space_occupied(from) {
             return Err("A129 occupancy mismatch".into());
         }
-        let second = action.swagman_step(to).expect("Swagman detail");
         let before = self.public.players[player].clone();
         let goods = self.public.accumulations.clone();
         let animals = self.public.animal_accumulations.clone();
@@ -138,9 +143,12 @@ mod tests {
             let to = destination(from).unwrap();
             let action = Action {
                 space: from,
-                detail: Detail::Swagman {
-                    rooms: vec![],
-                    stables: vec![2],
+                detail: Detail::WithConstructionPayment {
+                    detail: Box::new(Detail::Build {
+                        rooms: vec![],
+                        stables: vec![2],
+                    }),
+                    payment: ConstructionPayment::SwagmanBuild,
                 },
             };
             game.public.players[1].supply.wood = 2;
