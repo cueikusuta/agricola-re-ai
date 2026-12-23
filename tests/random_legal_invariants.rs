@@ -62,6 +62,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::PlowTwo { .. } => "PlowTwo",
         Detail::CultivateTwo { .. } => "CultivateTwo",
         Detail::UseCardActionSpace { .. } => "UseCardActionSpace",
+        Detail::RenovateAndPlayMinor { .. } => "RenovateAndPlayMinor",
     }
 }
 

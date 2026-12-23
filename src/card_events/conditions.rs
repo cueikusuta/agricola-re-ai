@@ -480,6 +480,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+        | CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => {
@@ -1059,6 +1060,15 @@ fn worker_condition_holds(
                 && ctx.actor == ctx.card_owner
                 && trigger.space == Some(*space)
                 && grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref())
+        }
+        // B028 林学教育: only the owner's OWN use of the printed Forest
+        // accumulation space opens the offer (E015's owner guard). The
+        // definition's `spaces` list carries Forest only, so Copse and Grove
+        // never satisfy the printed 「森林」 trigger.
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)

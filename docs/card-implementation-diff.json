@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 221,
+      "effect-hook-differs-from-spec": 220,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 9,
@@ -194,7 +194,7 @@
       "B020",
       "B025",
       "B026",
-      "B027",
+      "B028",
       "B029",
       "B030",
       "B031",
@@ -10838,35 +10838,35 @@
       }
     },
     {
-      "card_id": "B027",
-      "name_ja": "工具箱",
-      "name_en": "Toolbox",
+      "card_id": "B028",
+      "name_ja": "林学教育",
+      "name_en": "Forestry Studies",
       "kind_code": "minor_improvement",
       "kind_ledger": "minor_improvement",
       "kind_spec": "minor_improvement",
       "cost_code": [
         {
-          "good": "wood",
-          "amount": 1
+          "good": "food",
+          "amount": 2
         }
       ],
       "cost_spec": [
         {
-          "good": "wood",
-          "amount": 1
+          "good": "food",
+          "amount": 2
         }
       ],
       "cost_spec_comparable": true,
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "other"
+        "after_worker_space"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_own_turn"
+        "after_worker_space"
       ],
       "players_code": null,
       "players_spec": [
@@ -10879,24 +10879,22 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "per_card_b027"
+        "per_card_b028"
       ],
       "implemented": true,
       "files": [
-        "src/cards/per_card/b027.rs"
+        "src/cards/per_card/b028.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -35655,7 +35653,7 @@
       "per_card_b018",
       "per_card_b025",
       "per_card_b026",
-      "per_card_b027",
+      "per_card_b028",
       "per_card_b029",
       "per_card_b032",
       "per_card_b035",
