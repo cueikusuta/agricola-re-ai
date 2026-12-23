@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 557,
-    "default_registry_cards": 545,
-    "code_definitions": 559,
+    "code_cards": 562,
+    "default_registry_cards": 550,
+    "code_definitions": 564,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 526,
+    "cards_with_findings": 531,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 513,
+    "cards_with_informational_findings_only": 518,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 201,
+      "effect-hook-differs-from-spec": 203,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 1,
       "effect-wired-outside-definition": 2,
@@ -25,8 +25,8 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 505,
-      "spec-cost-not-comparable": 12,
+      "preliminary-says-unimplemented": 510,
+      "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -103,6 +103,7 @@
       "A076",
       "A077",
       "A079",
+      "A081",
       "A083",
       "A084",
       "A085",
@@ -4981,6 +4982,70 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A081",
+      "name_ja": "一時保管庫",
+      "name_en": "Interim Storage",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a081"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a081.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
         "parser_gap": []
       }
     },
@@ -33060,6 +33125,7 @@
       "per_card_a061",
       "per_card_a070",
       "per_card_a071",
+      "per_card_a081",
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",

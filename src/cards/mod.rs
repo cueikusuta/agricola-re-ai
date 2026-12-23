@@ -2911,6 +2911,21 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     NonHarvestRoundEndMoveFieldVegetableToSupply,
+    /// A081 一時保管庫 (Interim Storage): at the start of each round matching
+    /// `rounds` (the printed 7, 11, 14), move the ENTIRE counters of `goods`
+    /// (the printed wood/clay/reed stacked by the card's after-worker half)
+    /// from this card into the owner's supply (printed 「ラウンド7、11、14の
+    /// はじめにカードの上の品物を全てストックに移す」). A dedicated variant
+    /// instead of widening `StartRoundGainFromCard`: that variant's fixed
+    /// `amount` cannot express "everything currently on the card", and its
+    /// condition enum has no round restriction, so reused effects would drain
+    /// the card at EVERY round start. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    StartRoundMoveAllFromCardInRounds {
+        rounds: RoundFilter,
+        goods: Vec<Good>,
+    },
 }
 
 impl CardEffect {

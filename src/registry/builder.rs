@@ -313,6 +313,10 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::OnPlayGainInRounds { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::StartRoundGainInRounds { .. } => EventKind::RoundStart,
+                // A081 一時保管庫: the printed release rounds 7/11/14.
+                crate::cards::CardEffect::StartRoundMoveAllFromCardInRounds { .. } => {
+                    EventKind::RoundStart
+                }
                 crate::cards::CardEffect::AfterWorkerGainInRounds { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -782,7 +786,11 @@ impl CardRegistryBuilder {
                         }
                         crate::cards::CardEffect::AfterWorkerGainByOtherAccumulation { tiers } =>
                             tiers.iter().map(|rule| rule.reward_amount).max().unwrap_or(0),
-                        crate::cards::CardEffect::OnPlayGainAnimal { .. } => 1,
+                        // A081: the moved amount is the card counter read at
+                        // resolution time, so the per-effect ceiling is the
+                        // neutral unit like the other dynamic-amount arms.
+                        crate::cards::CardEffect::OnPlayGainAnimal { .. }
+                        | crate::cards::CardEffect::StartRoundMoveAllFromCardInRounds { .. } => 1,
                         crate::cards::CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | crate::cards::CardEffect::AfterBakeBreadGainIfAnimal { amount, .. } => *amount,
                         crate::cards::CardEffect::OnPlayGainChoice { .. } => 1,

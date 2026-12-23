@@ -1052,6 +1052,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainInRounds { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_gain_in_rounds")
         }
+        CardEffect::StartRoundMoveAllFromCardInRounds { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "start_round_move_all_from_card_in_rounds",
+        ),
         CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => EffectMeta::new(
             TriggerPhase::After,
             "start_round_place_food_on_next_round_spaces",
