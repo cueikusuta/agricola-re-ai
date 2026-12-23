@@ -3896,6 +3896,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
+                // Without an explicit purchase B113 declines, even with food available.
+                if id == "B113" {
+                    continue;
+                }
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {
                         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),

@@ -507,6 +507,14 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "B113" => {
+            let option = match supply.get(Good::Food) {
+                0 => 2,
+                1 | 2 => 0,
+                _ => 1,
+            };
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) => {
             if let Some((max_round, goods)) = card.effects.iter().find_map(|e| match e {
                 CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
