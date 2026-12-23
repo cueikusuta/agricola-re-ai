@@ -74,6 +74,7 @@ impl Player {
             unfenced_stable_bonus: 0,
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
+            granted_sow_actions: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
             granted_actions: Vec::new(),

@@ -668,6 +668,16 @@ pub struct Player {
     /// B115 板金工の親方: extra crops placed on each sown field.
     #[serde(default)]
     pub extra_sow_crop_per_field: u32,
+    /// C151 種まきの指導者 (Sowing Director): number of Sow actions the owner
+    /// has earned because another player used `GrainUtilization`. Each grant is
+    /// recorded here until the owner consumes one (the consumption rule is the
+    /// companion C151 card task). Zero is skipped in serialization so existing
+    /// saves and the LOG_VERSION=5 state hash stay byte-identical; the field is
+    /// deliberately absent from `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension slot
+    /// models earned extra-action counts.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub granted_sow_actions: u32,
     /// E084 ドリーの母: sheep breed with this many animals (None = base rule 2).
     #[serde(default)]
     pub sheep_breeding_requirement: Option<u32>,
