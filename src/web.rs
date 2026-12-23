@@ -664,12 +664,8 @@ impl HarvestWork {
                     return Err("収穫前の追加効果を再現できません。".into());
                 }
                 for answer in answers {
-                    let sibling = projected
-                        .pending()
-                        .and_then(crate::paper_knife::fishing_sibling_default);
                     if !matches!(step, Transition::Paused(_))
-                        || (post_work_sequence_offer(&projected, 0).is_none()
-                            && sibling.as_ref() != Some(answer))
+                        || !post_work_sequence_accepts_answer(&projected, answer)
                     {
                         return Err("収穫前のカード選択を再現できません。".into());
                     }
@@ -931,6 +927,15 @@ fn preview_resume_post_work_sequence(
         return game.preview_resume_farmland_plows(choice);
     }
     preview_resume_animal_purchase(game, space, choice)
+}
+
+fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
+    post_work_sequence_offer(game, 0).is_some()
+        || game
+            .pending()
+            .and_then(crate::paper_knife::fishing_sibling_default)
+            .as_ref()
+            == Some(answer)
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
@@ -6674,19 +6679,34 @@ mod tests {
         let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
         for (space, detail) in [
             (Space::Lessons, occupation("A095")),
-            (Space::DayLaborer, Detail::None),
+            (Space::MeetingPlace, Detail::None),
             (Space::GrainSeeds, Detail::None),
             (Space::Forest, Detail::None),
             (Space::ReedBank, Detail::None),
-            (Space::ClayPit, Detail::None),
-            (Space::Lessons, occupation("A138")),
+            (Space::ClayPit, Detail::None), // R1; seat 1 starts next
             (Space::DayLaborer, Detail::None),
             (Space::ReedBank, Detail::None),
+            (Space::Lessons, occupation("A138")),
+            (Space::Fishing, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::Forest, Detail::None), // R2
+            (Space::Fishing, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::GrainSeeds, Detail::None), // R3
+            (Space::Forest, Detail::None),
+            (Space::ClayPit, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::GrainSeeds, Detail::None), // R4; owner is last
         ] {
             game.apply(Action { space, detail }).unwrap();
         }
-        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.round, 4);
         assert_eq!(game.public.active_player, 0);
+        assert!(game.will_harvest_after_work());
         let wood_before = game.public.players[0].supply.wood;
         let mut before = Session::new(config.clone()).unwrap();
         before.game = game;
@@ -6735,9 +6755,23 @@ mod tests {
                 .resolve_decision(&json!({"decision_id":draw["decision_id"],
                 "paper_knife":{"answer":"play","play":false}}))
                 .unwrap();
+            let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+                panic!("both trigger orders must reach manual feeding");
+            };
+            let projected = work.preview(&session.game, None).unwrap();
+            assert_eq!(projected.players[0].supply.wood, wood_before - 1);
+            session
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+                panic!("the accepted feeding must lead to ordinary breeding");
+            };
+            let fed = work.preview(&session.game, Some(feeding)).unwrap();
+            session
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
+            assert_eq!(session.game.public.round, 5);
             assert!(session.game.pending().is_none());
-            assert_eq!(session.game.public.players[0].supply.wood, wood_before - 1);
-            assert!(session.game.public.used.contains(&Space::Fishing));
             assert!(session.game.cards.hands[1]
                 .iter()
                 .any(|card| card == "A003"));
