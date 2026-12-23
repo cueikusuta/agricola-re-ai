@@ -1089,6 +1089,22 @@ impl Game {
             }
         }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
+            if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
+                &self.card_set,
+                &self.public.players,
+                player,
+                previous,
+                action,
+            ) {
+                if !order_is_interactive {
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.stock_protector_offer(player, action.space, false) {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the

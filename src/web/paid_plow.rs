@@ -87,6 +87,18 @@ impl HarvestWork {
             Self::Ordinary(_) => Ok(step),
             Self::NightSchool(_) => Err("夜学生の収穫では労働を再実行できません。".into()),
             Self::Mushroom(work) => work.answer_cards(game, step, false),
+            Self::WaresSalesman {
+                prior_answers,
+                answer,
+                ..
+            } => {
+                let step = super::replay_wares_salesman_prefix(game, step, prior_answers)?;
+                if !matches!(&step, Transition::Paused(pending) if pending.wares_salesman_options().is_some())
+                {
+                    return Err("Wares Salesman harvest choice did not recur".into());
+                }
+                game.resolve_pending_and_resume(answer.clone())
+            }
             Self::A073Sow { answer, .. } => {
                 if !matches!(step, Transition::Paused(ref p) if super::a073_sow(p, 0)) {
                     return Err("農業用肥料の選択を再現できません。".into());
