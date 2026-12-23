@@ -110,7 +110,7 @@ mod tests {
     use crate::card_events::dispatch_after_worker_with_accumulations;
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, CardEffect, CardKind, CardSet,
-        PostPlayDestination, RoundFilter,
+        PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Player, Space};
