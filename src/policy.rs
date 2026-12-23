@@ -508,6 +508,12 @@ pub(super) fn card_play_detail(
     Some(match (occupation, selected) {
         (true, Some(rounds)) => Detail::PlayOccupationWithRoundSpaces { card_id, rounds },
         (false, Some(rounds)) => Detail::PlayMinorWithRoundSpaces { card_id, rounds },
+        (true, None) if card_id == "B141" => {
+            let option = crate::cards::B141_TIERS
+                .iter()
+                .rposition(|tier| tier.clay_cost() <= supply.get(Good::Clay))?;
+            Detail::PlayOccupationChoice { card_id, option }
+        }
         (true, None) if card_id == "B113" => {
             let option = match supply.get(Good::Food) {
                 0 => 2,

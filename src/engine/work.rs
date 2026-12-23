@@ -236,7 +236,7 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
-                        if card_id == "B113" {
+                        if matches!(card_id.as_str(), "B113" | "B141") {
                             return self.play_occupation_with_fee(
                                 player,
                                 card_id,
@@ -583,7 +583,7 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() && card_id != "B113" {
+            } else if chosen_option.is_some() && !matches!(card_id, "B113" | "B141") {
                 return Err("card does not offer an occupation choice".into());
             }
         }
@@ -614,6 +614,19 @@ impl Game {
             if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
                 *entry = entry.saturating_sub(amount);
             }
+        }
+        if card_id == "B141" {
+            use crate::scoring_and_pair_ops::apply_b141_field_caretaker_on_play;
+
+            let tier = match chosen_option {
+                None => None,
+                Some(index) => Some(
+                    *crate::cards::B141_TIERS
+                        .get(index)
+                        .ok_or("occupation choice index out of range")?,
+                ),
+            };
+            apply_b141_field_caretaker_on_play(tier, &mut self.public.players[id].supply)?;
         }
         // Charge the optional purchase after Lessons, before any play triggers.
         if card_id == "B113" {
