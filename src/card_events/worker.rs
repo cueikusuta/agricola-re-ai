@@ -2521,6 +2521,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(
     ctx: &mut DispatchContext<'_>,
+    source_card: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
@@ -2552,7 +2553,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
     // `Game::apply_pending_resolution`, which uses the same shared
     // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
-        source_card: "A024".to_string(),
+        source_card: source_card.to_owned(),
         trigger_space: space,
     };
     let decision = PendingDecision::new(
@@ -2560,7 +2561,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A024", "space": space }),
+        serde_json::json!({ "card": source_card, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
