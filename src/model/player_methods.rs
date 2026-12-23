@@ -25,6 +25,7 @@ impl Player {
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
+            cookery_lesson_turn: CookeryLessonTurnActivity::default(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
@@ -74,6 +75,7 @@ impl Player {
             extra_sow_crop_per_field: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            granted_actions: Vec::new(),
             card_play_rounds: BTreeMap::new(),
             renovation_forbidden: false,
             card_housing_latches: BTreeSet::new(),
@@ -105,6 +107,7 @@ impl Player {
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }
     }
@@ -662,7 +665,8 @@ impl Player {
         Ok(())
     }
 
-    /// Built stables and pieces reserved on round spaces both consume supply.
+    /// Built stables, pieces reserved on round spaces, and E148 stables
+    /// reserved on action spaces all consume the four-piece supply.
     pub fn stables_committed(&self) -> usize {
         self.occupied_stables()
             + self
@@ -671,6 +675,13 @@ impl Player {
                 .flatten()
                 .filter(|entry| entry.payload == RoundSpacePayload::Stable)
                 .count()
+            + self.e148_reserved_spaces.len()
+    }
+    /// Unbuilt stables currently available in the player's personal supply
+    /// (`4 - stables_budget_used()`; E148 reservations isolate their stables
+    /// from every other build path through this count).
+    pub fn available_stables(&self) -> usize {
+        self.stables_remaining_in_stock()
     }
 
     /// Total stables accounted for against the personal 4-stable limit:

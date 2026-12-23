@@ -111,6 +111,14 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         .ok_or("food count overflow")?;
     p.supply.grain = remaining_grain;
     p.supply.food = resulting_food;
+    // B029 料理教室: baking bread is the pot-improvement half of the printed
+    // same-turn pair (the printed definition lists パンを焼く). This is the
+    // single conversion choke point, so every bake route — sow/buy/renovate
+    // work details, granted bake actions, harvest-feeding A061 bakes and the
+    // non-harvest round-end bake — records here; the non-turn routes are dead
+    // for the award because the per-turn flags are cleared at
+    // `prepare_pre_harvest` and every turn boundary.
+    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
     Ok(())
 }
 

@@ -36,6 +36,13 @@ impl FeedSource {
     ];
 }
 
+/// Serde skip helper: a declined (0) `FeedingPlan::c070_cook` stays out of
+/// the save JSON so pending decisions stamped before the field existed keep
+/// byte-identical serialization (the `breeding.rs::is_zero_u32` pattern).
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -59,6 +66,21 @@ pub struct FeedingPlan {
     /// PR #385 review finding (c).
     #[serde(default)]
     pub a118_wood_buys: u32,
+    /// C070 レタス畑 (Lettuce Patch): during each harvest field phase the
+    /// owner may turn each vegetable harvested from this card field into
+    /// 4 food, one at a time (`harvested_this_card_at_least` n=1,
+    /// 「このカードから収穫した野菜を、すぐに食料4に変換してもよい」).
+    /// The plan carries how many of this field phase's C070 vegetables to
+    /// convert; execution clamps the count to the vegetables actually
+    /// harvested from the card this phase, so a stale or tampered plan can
+    /// never convert more than was harvested. 0 declines. Frozen with the
+    /// other field-phase choices in `continue_harvest_replan` (A118 shape).
+    /// Skipped while 0 (the `breeding.rs::is_zero_u32` pattern) so saves and
+    /// fixtures stamped before this field existed keep byte-identical
+    /// pending decisions and their stamped `integrity_hash` still verifies
+    /// on load (the PR #327 / #2863 byte-identical pattern).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub c070_cook: u32,
     /// A061 箕 (Winnowing Fan): after the field phase of each harvest the
     /// owner with a bread-marked (baking) improvement in play may exchange
     /// exactly 1 grain for 2 food. `false` declines. The printed effect is a
@@ -199,6 +221,7 @@ impl Default for FeedingPlan {
             extra_crafting: vec![],
             c066_take_food_instead: false,
             a118_wood_buys: 0,
+            c070_cook: 0,
             a061_bake: false,
             a062_grain: 0,
             c055_convert: None,
@@ -889,6 +912,39 @@ impl Game {
                     .any(|event| event.card_id == "E072" && event.amount > 0)
             {
                 p.supply.gain(Good::Food, 1);
+            }
+            // C070 レタス畑 (Lettuce Patch): each vegetable harvested from
+            // THIS card field during this field phase may immediately be
+            // turned into 4 food, one at a time, at the owner's choice (spec
+            // `data/bga-card-specs/C070.json`, `harvested_this_card_at_least`
+            // n=1, 「このカードから収穫した野菜を、すぐに食料4に変換してもよ
+            // い」). Plan-driven like the A118 exchange; the count is clamped
+            // to the vegetables actually harvested from the card this phase
+            // (and to the supply), so a stale or tampered plan can never
+            // convert more than was harvested. Harvesting from any OTHER card
+            // field grants nothing; declining (plan 0) keeps the vegetables.
+            if self.card_set.enabled() {
+                let harvested_from_c070: u32 = card_field_events
+                    .iter()
+                    .filter(|event| {
+                        event.card_id == "C070"
+                            && event.crop == crate::card_field::CardFieldCrop::Vegetable
+                            && event.amount > 0
+                    })
+                    .map(|event| event.amount)
+                    .sum();
+                let wanted = plans.get(seat).map_or(0, |plan| plan.c070_cook);
+                if wanted > 0
+                    && !(p.played_cards.iter().any(|id| id == "C070")
+                        && self.card_set.definition("C070").is_some())
+                {
+                    return Err("c070 conversion requires a played C070".into());
+                }
+                let conversions = wanted.min(harvested_from_c070).min(p.supply.vegetable);
+                for _ in 0..conversions {
+                    p.supply.pay(Good::Vegetable, 1)?;
+                    p.supply.gain(Good::Food, 4);
+                }
             }
         }
         Ok(())
@@ -1703,6 +1759,7 @@ impl Game {
                 for (frozen, plan) in state.feeding.iter().zip(plans) {
                     plan.validate()?;
                     if frozen.a118_wood_buys != plan.a118_wood_buys
+                        || frozen.c070_cook != plan.c070_cook
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.e112_leave_crop_fields != plan.e112_leave_crop_fields
                         || frozen.d070_fields != plan.d070_fields
@@ -1818,7 +1875,13 @@ impl Game {
                 decision.clone(),
             )));
         }
-        self.run_post_harvest_round_end_stage()?;
+        // A029 ビールベンチ: a card-declared optional payment at the RoundEnd
+        // stage pauses here; the pause propagates and the resolution finishes
+        // the round tail via `finish_round_end_after_pause`.
+        let round_end = self.run_post_harvest_round_end_stage()?;
+        if matches!(round_end, crate::pending::Transition::Paused(_)) {
+            return Ok(round_end);
+        }
         if self.card_set.enabled() {
             self.dispatch_round_end()?;
         }

@@ -463,6 +463,10 @@ pub fn pay_animal_play_cost(
         // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
         // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
+        // B029 料理教室: cooking an animal to pay a card's animal play cost is
+        // the pot-improvement half of the printed same-turn pair (this runs
+        // inside the owner's own work turn).
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(player);
     }
     Ok(food_gained)
 }

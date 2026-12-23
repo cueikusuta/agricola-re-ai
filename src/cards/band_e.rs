@@ -6,6 +6,69 @@ use super::{
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
+/// E146 転売人 (Reseller): occupation, no play cost, 0 points. Once this
+/// game, immediately after playing or building an improvement, the owner
+/// may gain that improvement's printed cost from the general supply (BGA
+/// card wiki E146 and compendium v4.1). The typed
+/// effect carries no fields: the offered goods are derived at trigger time
+/// from the triggering improvement's printed cost, with grain, vegetable
+/// and animal components withheld while their printed-cost handling stays
+/// unresolved in the spec record (PR #859); the once-per-game use is held
+/// in the per-game card-use ledger at offer time. No player-count
+/// prerequisite: the ledger eligibility is unknown (kept out of the
+/// two-player preset like the rest of band E).
+pub fn e146_reseller() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E146".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::AfterImprovementGainPrintedCost],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
+/// On play, place unbuilt stables from personal supply onto any subset of
+/// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
+/// cannot be built elsewhere, and when another player uses one of those spaces
+/// the owner immediately places that stable onto their farm for free (or
+/// returns it to their unbuilt supply if no legal site exists).
+pub fn e148_lazybones() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E148".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::LazybonesReserveStables {
+                spaces: vec![
+                    Space::GrainSeeds,
+                    Space::Farmland,
+                    Space::DayLaborer,
+                    Space::FarmExpansion,
+                ],
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E-deck 3+/4+ player cards gated by table size so `verified_band_e_cards()`
+/// and 2/3-player pools never project a 4-player-only card to empty effects.
+pub fn verified_band_e_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+    if players >= 4 {
+        cards.push(e148_lazybones());
+    }
+    cards
+}
+
 /// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
@@ -17,6 +80,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        e146_reseller(),
         CardDefinition {
             use_limit: None,
             id: "E165".into(),
@@ -1716,3 +1780,7 @@ mod tier_2;
 #[cfg(test)]
 #[path = "band_e_tests.rs"]
 mod band_e_tests;
+
+#[cfg(test)]
+#[path = "e148_lazybones_tests.rs"]
+mod e148_lazybones_tests;

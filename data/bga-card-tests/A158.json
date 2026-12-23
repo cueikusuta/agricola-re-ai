@@ -3,33 +3,113 @@
   "card_id": "A158",
   "cases": [
     {
-      "id": "A158-normal",
+      "id": "A158-wheat",
       "scope": "effect_only",
       "setup": {
-        "other_player_uses": "forest",
-        "food": 4
+        "other_player_uses": "traveling_players",
+        "grain": 1
       },
       "action": {
-        "exchange": true
+        "exchange": "grain"
       },
       "expected": {
-        "food_delta": -4,
-        "wood_delta": 1
+        "grain_delta": -1,
+        "food_delta": 4
       }
+    },
+    {
+      "id": "A158-sheep",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "sheep": 1
+      },
+      "action": {
+        "exchange": "sheep"
+      },
+      "expected": {
+        "sheep_delta": -1,
+        "food_delta": 5
+      }
+    },
+    {
+      "id": "A158-vegetable",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "vegetable": 1
+      },
+      "action": {
+        "exchange": "vegetable"
+      },
+      "expected": {
+        "vegetable_delta": -1,
+        "food_delta": 7
+      }
+    },
+    {
+      "id": "A158-declined",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "grain": 1
+      },
+      "action": {
+        "exchange": null
+      },
+      "expected": {
+        "grain_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "Optional (〜できる): declining is a choice, not a failure."
+    },
+    {
+      "id": "A158-missing-good",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "traveling_players",
+        "sheep": 0
+      },
+      "action": {
+        "exchange": "sheep"
+      },
+      "expected": {
+        "legal": false,
+        "food_delta": 0
+      },
+      "notes": "Without the chosen good the exchange refuses atomically."
     },
     {
       "id": "A158-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "owner_uses": "forest",
-        "food": 4
+        "owner_uses": "traveling_players",
+        "grain": 1
       },
       "action": {
-        "exchange": true
+        "exchange": "grain"
       },
       "expected": {
-        "wood_delta": 0
-      }
+        "grain_delta": 0,
+        "food_delta": 0
+      },
+      "notes": "The owner's own use does not trigger (ほかのプレイヤー)."
+    },
+    {
+      "id": "A158-other-space",
+      "scope": "effect_only",
+      "setup": {
+        "other_player_uses": "forest",
+        "grain": 1
+      },
+      "action": {
+        "exchange": "grain"
+      },
+      "expected": {
+        "legal": false,
+        "food_delta": 0
+      },
+      "notes": "Only the 小劇場 (traveling_players) accumulation space triggers."
     }
   ]
 }
