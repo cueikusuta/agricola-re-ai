@@ -19,6 +19,7 @@
     "bonus_points",
     "animal_acquisition_bonus_points",
     "animal_acquisition_bonus_fired",
+    "cookery_lesson_turn",
     "pasture_capacity_bonus",
     "free_fence_wood",
     "improvement_wood_discount",
