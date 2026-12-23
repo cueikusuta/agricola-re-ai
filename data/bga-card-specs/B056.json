@@ -142,7 +142,7 @@
     ],
     "checked_by": "Lane-C C1-2 primary-source cross-check (Rules p.2, Compendium v4.1, BGA forum)",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved: the four spaces above Fishing on the standard main board are the Round 1 action space card (whichever Stage 1 card is dealt to round slot 1), Forest, Clay Pit, and Reed Bank; BGA agrees with printed rules. Implemented in src/cards/band_b.rs as the WorkerOnSpace(fishing) play prerequisite, three fixed AfterWorkerGain rows (forest, clay_pit, reed_bank) and the AfterWorkerGainIfRevealedInRounds rounds=[1] dynamic row; ledger card_text matches the effect wording. Kept needs_resolution strictly for the unregistered spec-level round-slot predicate (V03)."
   }
 }

@@ -106,6 +106,7 @@ impl CardSet {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        CardEffect::LazybonesReserveStables { spaces } => spaces.len() as u32,
                         CardEffect::AfterWorkerGainBundle { spaces, goods } => {
                             if spaces.is_empty() || goods.iter().any(|(_, n)| *n == 0 || *n > 30) {
                                 return true;
@@ -157,6 +158,7 @@ impl CardSet {
                             give_amount: amount,
                             ..
                         }
+                        | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { amount }
                         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { amount, .. } => {
                             *amount
                         }
@@ -174,6 +176,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
                         | CardEffect::OnPlayBuildFences
+                        | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
                         | CardEffect::AfterWorkerScheduleFood { .. }
                         | CardEffect::HarvestBreedingOptionalBuy { .. }
                         | CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
@@ -184,6 +187,19 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | CardEffect::AfterWorkerPairTakeOther { .. }
+                        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
                         | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -197,6 +213,7 @@ impl CardSet {
                         }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. }
                         | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                         // E140: the printed value is the per-resource food
@@ -218,6 +235,12 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
+                        // C081: the dedicated after-worker scan grants at most
+                        // one token per good per action, so the per-kind
+                        // threshold list bounds the ceiling.
+                        CardEffect::AfterAnyTakeGainFromCardStack { thresholds } => {
+                            thresholds.len() as u32
+                        }
                         CardEffect::AfterWorkerGainByOtherAccumulation { tiers } => tiers
                             .iter()
                             .map(|tier| tier.reward_amount)
@@ -232,6 +255,10 @@ impl CardSet {
                         | CardEffect::AfterReedBankExchangeReedForVegetable
                         | CardEffect::BeforeFinalHarvestCollectAllBoardGoods
                         | CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => 1,
+                        // End-of-work-phase offers (E026) are actions and
+                        // report the neutral unit for the sanity check
+                        // (PR #919 chapter convention).
+                        CardEffect::WorkPhaseEndOfferSow { .. } => 1,
                         #[cfg(test)]
                         CardEffect::PendingProbe { .. } => 1,
                         CardEffect::OnPlayGainPerStored { amount, .. }
@@ -261,9 +288,18 @@ impl CardSet {
                         | CardEffect::OnPlayGainIfPlayerCount { amount, .. }
                         | CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
+                        | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
+                        | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
+                        // C090/C091/D090: the per-use optional plow reports
+                        // its printed plow amount like A018; D112's sow
+                        // grant is an extra action and reports the neutral
+                        // unit for the sanity check.
+                        CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => *amount,
+                        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
                         CardEffect::AfterWorkerSpaceFamilyGrowth { food_amount, .. } => {
                             *food_amount
                         }
@@ -275,6 +311,12 @@ impl CardSet {
                             *amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        // B015: the printed free fence segment bounds the
+                        // validation check (a single printed segment).
+                        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood {
+                            free_fence_segments,
+                            ..
+                        } => *free_fence_segments,
                         CardEffect::AfterWorkerSpaceBuildRooms {
                             reed_discount_per_room,
                             ..
@@ -312,12 +354,24 @@ impl CardSet {
                         CardEffect::AfterOccupationBuildStableAtCounts { counts, .. } => {
                             counts.len().max(1) as u32
                         }
+                        // B025: the bake grant carries no good amount; the
+                        // sanity bound reports the neutral unit.
+                        CardEffect::AfterOccupationBakeBread => 1,
+                        CardEffect::ConvertAnimalToFoodBoar
+                        | CardEffect::ConvertAnimalToFoodCattle
+                        | CardEffect::CheckCardBecomesRoom
+                        | CardEffect::HarvestFeedingExchange => 1,
                         CardEffect::OnPlayBuildMajorImprovement { .. }
                         | CardEffect::OnPlayBuildFireplace
                         | CardEffect::OnPlaySiteManagerPurchase
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
+                        // Issue #573: immediate on-play actions/exchanges/
+                        // purchases/constructions are actions, not direct
+                        // supply grants; the neutral unit applies (same
+                        // convention as the other OnPlay action variants).
+                        CardEffect::OnPlayImmediateAction { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -343,12 +397,31 @@ impl CardSet {
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
+                        // A035 水泳教室: the printed per-newborn points bound
+                        // the gain; negative printed values are rejected by
+                        // the same `== 0` bound below.
+                        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace {
+                            points_per_newborn,
+                            ..
+                        } => u32::try_from(*points_per_newborn).unwrap_or(0),
+                        // A029 ビールベンチ: the printed payment, bonus point
+                        // and per-player grant are each 1; the payment bounds
+                        // the bounded quantity (twin of the registry builder's
+                        // amount arm).
+                        CardEffect::ReturningHomeOptionalPayment { cost, .. } => {
+                            cost.values().copied().max().unwrap_or(1)
+                        }
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
                             food_rounds_1_4,
                             food_round_5_plus,
                         } => (*food_rounds_1_4).max(*food_round_5_plus),
+                        // D079: the printed unit is one good per counted
+                        // field/vegetable, so the dynamic total is
+                        // state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::RoundEndGainFromVegetables { .. } => 1,
                         // E071/E079: fixed printed amounts (1) on the
                         // after-sow variants (E071 places crop tokens, not
                         // supply goods, but reports the same fixed amount).
@@ -370,6 +443,7 @@ impl CardSet {
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
@@ -388,6 +462,8 @@ impl CardSet {
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. }
                         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
@@ -427,6 +503,18 @@ impl CardSet {
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        CardEffect::OnPlayEachPlayerChooseGain {
+                            good_options,
+                            animal_option,
+                            owner_extra_amount,
+                            ..
+                        } => good_options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1)
+                            .max(animal_option.map_or(1, |(_, amount)| amount))
+                            .max(*owner_extra_amount),
                         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { amount, .. } => {
                             *amount
                         }
@@ -445,7 +533,13 @@ impl CardSet {
                             all_player_end_game_bonus_points(*rule).max(0) as u32
                         }
                         CardEffect::OnPlayBuildPasture { .. } => 1,
-                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => *food_cost,
+                        // The fee REPLACES the drawn occupation's own play
+                        // cost (A003 ペーパーナイフ prints 「職業コストを払わず
+                        // に出せる」 = fee 0), so it is not a grant amount:
+                        // the bounded quantity is the one drawn occupation.
+                        CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
+                            (*food_cost).max(1)
+                        }
                         CardEffect::OnPlayGainByHandOccupationCount { .. } => 1,
                         CardEffect::OnPlayExchangeGain {
                             give_amount,
@@ -465,9 +559,11 @@ impl CardSet {
                         // accumulations at resolution time, not fixed here.
                         // A137: one item moves from the paired space, so the
                         // per-effect ceiling is the single unit.
+                        // A082: one building resource per qualifying use.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+                        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
@@ -495,6 +591,9 @@ impl CardSet {
                             amount(first).max(amount(second))
                         }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads, ..
+                        }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
@@ -539,7 +638,13 @@ impl CardSet {
                             .unwrap_or(1)
                             .clamp(1, 30),
                         CardEffect::NonHarvestRoundEndBakeBread
-                        | CardEffect::NonHarvestRoundEndFoodDebt => 1,
+                        | CardEffect::NonHarvestRoundEndFoodDebt
+                        // A070: the move lifts a printed single vegetable.
+                        | CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => 1,
+                        // A058 アスパラガスナイフ: the printed exchange grants
+                        // 3 food (the 1 bonus point is not a supply resource);
+                        // the taken vegetable leaves a field, not the supply.
+                        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => 3,
                         // A041 キッチンスライサー: two goods are granted per
                         // upgrade; the larger printed amount bounds the check.
                         CardEffect::AfterFireplaceUpgradeGain { wood, vegetable } => {
@@ -549,7 +654,22 @@ impl CardSet {
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
-                        | CardEffect::AfterWorkerSpaceBakeBread { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | CardEffect::GrantActionAfterSpace { .. }
+                        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        // B026 耕地の垣根: the granted Build Fences action
+                        // grants no good by itself (the fences' wood is paid
+                        // by the canonical builder), so the neutral unit
+                        // applies.
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+                        // B027 工具箱: the post-turn workshop build grants
+                        // no good by itself (the workshop's normal cost is
+                        // paid by the canonical purchase), so the neutral
+                        // unit applies.
+                        | CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        // B028: the printed return is exactly 2 wood.
+                        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
@@ -563,6 +683,11 @@ impl CardSet {
                         // A115 森林官: the granted sow grants no good either;
                         // the same neutral unit applies.
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {
@@ -612,6 +737,10 @@ impl CardSet {
                         }
                         CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                            take_amount,
+                            ..
+                        } => *take_amount,
                         // E099: bonus points are not a supply resource; the
                         // printed 1 point still bounds the value used here.
                         CardEffect::AfterHarvestGainPointsIfHouse { points, .. } => *points,
@@ -642,6 +771,7 @@ impl CardSet {
                         | CardEffect::AfterAnyImprovementPlaceOnCard { amount, .. }
                         | CardEffect::PlowField { amount, .. }
                         | CardEffect::AfterImprovementGain { amount, .. }
+                        | CardEffect::AfterImprovementGainIfPrintedCost { amount, .. }
                         | CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
                         CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
@@ -661,6 +791,7 @@ impl CardSet {
                         }
                         CardEffect::OtherPlayerReactionCard { .. } => 1,
                         CardEffect::SkipNextHarvest
+                        | CardEffect::NextHarvestFamilyGrowthWithRoom
                         | CardEffect::ReplantLastCropAfterHarvest
                         | CardEffect::StableFertilizerExtraHarvest => 1,
                         CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
@@ -716,7 +847,17 @@ impl CardSet {
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
-                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
+                        // E146 転売人: gains the triggering improvement's
+                        // printed cost, unknown at definition time; report
+                        // the neutral unit like other non-resource effects
+                        // (0 would fail the sanity range below).
+                        CardEffect::AfterImprovementGainPrintedCost => 1,
+                        // check the same way a grant amount would. The
+                        // multiset sibling (C081) behaves identically.
+                        CardEffect::CardStackLoad { tokens }
+                        | CardEffect::CardStackLoadMultiset { tokens } => {
+                            tokens.len().max(1) as u32
+                        }
                         CardEffect::SpendResource { options, .. } => options
                             .iter()
                             .map(|opt| {
@@ -744,7 +885,8 @@ impl CardSet {
                             | CardEffect::AfterRenovationInRounds { rounds: filter, .. }
                             | CardEffect::OnPlayGainInRounds { rounds: filter, .. }
                             | CardEffect::StartRoundGainInRounds { rounds: filter, .. }
-                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. } => {
+                            | CardEffect::AfterWorkerGainInRounds { rounds: filter, .. }
+                            | CardEffect::RoundEndGainFromVegetables { rounds: filter } => {
                                 filter.validate().is_err()
                             }
                             _ => false,
@@ -1031,6 +1173,15 @@ impl CardState {
             }
             undealt.extend(pool);
         }
+        // MultiType cards never sit in a starting hand, but every implemented
+        // card must still occupy exactly one zone (validate_location_invariant),
+        // so the undistributed remainder starts as undealt.
+        undealt.extend(
+            set.definitions
+                .iter()
+                .filter(|c| c.kind == CardKind::MultiType)
+                .map(|c| c.id.clone()),
+        );
         Self {
             hands,
             undealt,
@@ -1075,6 +1226,9 @@ impl CardState {
                         match kind {
                             CardKind::Occupation => "occupations",
                             CardKind::MinorImprovement => "minor improvements",
+                            // MultiType cards never sit in a starting hand
+                            // (from_hands counts only the two printed kinds).
+                            CardKind::MultiType => "multi type",
                         }
                     ));
                 }

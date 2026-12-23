@@ -6,7 +6,7 @@
 //! chosen species plus available housing capacity) while marking `counts_as_breeding_phase = false`
 //! so breeding-phase-only triggers do not fire.
 
-use crate::model::{Animal, Cell, Crop, Supply, Tile};
+use crate::model::{Animal, Cell, Crop, Good, Supply, Tile};
 
 /// Returns `true` iff `round` is a non-harvest round in Agricola Revised (R1,2,3,5,6,8,10,12).
 pub fn is_non_harvest_round(round: u8) -> bool {
@@ -221,7 +221,7 @@ pub fn apply_d064_baking_course(
 
 /// D167 (純血種の育成者 / Pure Breeder) on-play immediate effect: gain 1 wood.
 pub fn apply_d167_pure_breeder_on_play(supply: &mut Supply) -> u32 {
-    supply.wood += 1;
+    supply.gain(Good::Wood, 1);
     1
 }
 

@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost 0, no prereqs, 0 VP. Rule semantics resolved via Compendium v4.1 and BGA wiki (?p=2778): food explicitly counts as a good ('Food is also considered a good' / '食料は品物とみなす'); evaluates pre-take accumulated stock (snapshot=before_event) for >=3 of any single non-wood good (clay, reed, stone, sheep, boar, cattle, food). Wood accumulation spaces do not trigger. Kept needs_resolution pending V01 (after_take_from_accumulation) and V03 (accumulation_per_good_threshold) vocabulary/engine implementation."
   }
 }

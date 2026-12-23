@@ -122,6 +122,7 @@ fn chapter_cards_use_their_actual_phase_vocabulary() {
                     | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                     | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                     | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    | CardEffect::StartRoundCollectOwnRoundSpace
             );
             assert!(
                 is_start_round || matches!(effect, CardEffect::Prerequisite { .. }),
@@ -364,9 +365,9 @@ fn b106_applies_food_gain_from_round_space_goods_only() {
     assert!(game.pending.is_none(), "B106 applies inline, no pause");
 }
 
-/// The optional round-start cards (A090/B097/B135/C064) each need a
+/// The remaining dormant optional round-start cards (A090/B097/B135) each need a
 /// player-decision channel (which field to plow, which hand card to play,
-/// which animal to give, whether to spend grain) that the round-start
+/// which animal to give) that the round-start
 /// dispatcher cannot represent: `GameState::start_round` discards the
 /// dispatch Transition, so a pause created there has no resolution window
 /// and the next round boundary would hard-error on a carried pending (the
@@ -381,9 +382,9 @@ fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     let set = std::sync::Arc::make_mut(&mut game.card_set);
     set.definitions.extend(
         defs.into_iter()
-            .filter(|card| matches!(card.id.as_str(), "A090" | "B097" | "C064")),
+            .filter(|card| matches!(card.id.as_str(), "A090" | "B097")),
     );
-    for id in ["A090", "B097", "C064"] {
+    for id in ["A090", "B097"] {
         game.public.players[0].played_cards.push(id.to_string());
     }
     // Afford every condition so only the (missing) decision channel stands
