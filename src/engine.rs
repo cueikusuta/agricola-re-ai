@@ -2461,6 +2461,7 @@ impl Game {
                 };
                 if matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
+                        || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some())
                 {
                     return Ok(current);
@@ -2497,7 +2498,7 @@ impl Game {
                 return Ok(step);
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
-                && (crate::returning_home::is_night_school_offer(pending)
+                && (crate::returning_home::keep_live_web_home_offer(pending)
                     || pending.asset_value_options().is_some())
             {
                 return Ok(step);
