@@ -135,6 +135,11 @@ impl CardSet {
                             }
                             u32::from(*maximum)
                         }
+                        // A113 異端教師: the placed under-crop vegetable
+                        // grants no good by itself, so the resource-amount
+                        // sanity check has nothing to measure and reports
+                        // the neutral unit (same as A095/A115 above).
+                        CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         CardEffect::OnPlayGain { amount, .. }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }

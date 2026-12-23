@@ -864,6 +864,14 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// Virtual field slots represent separate fields. They cannot store a
+    /// second crop under the top crop of a specific physical farm cell.
+    /// A113 vegetables waiting beneath grain.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::field_crop_batch2_ops::UnderCropFieldOverlay::is_empty"
+    )]
+    pub under_crop_overlay: crate::field_crop_batch2_ops::UnderCropFieldOverlay,
     /// E148 怠け者 (Lazybones): action spaces currently holding one of the
     /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
     /// stables are isolated from the owner's unbuilt stable supply

@@ -554,6 +554,26 @@ pub(crate) fn payer_before_card_cost<'a>(
     Ok(Cow::Owned(payer))
 }
 
+/// The payer a card's payment starts from: mandatory pre-cost income credited
+/// (improvement-channel gains such as B075 木工作業場, occupation food credits).
+/// MultiType (D025) rides the minor-improvement channel, so it projects from
+/// the improvement payer like minors do.
+fn pre_cost_income_payer<'a>(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &'a Player,
+    context: CardPlayContext<'_>,
+) -> Result<std::borrow::Cow<'a, Player>, String> {
+    Ok(match card.kind {
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            payer_before_improvement_cost(definitions, player)?
+        }
+        CardKind::Occupation => {
+            payer_before_card_cost(definitions, card, player, context.card_counters)?
+        }
+    })
+}
+
 /// Legality, policy detail selection and commit use the same post-payment supply.
 /// The full fee still reaches the cost resolver and after-play effects.
 pub(crate) fn projected_card_supply(
@@ -564,16 +584,7 @@ pub(crate) fn projected_card_supply(
     context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
-    let payer = match card.kind {
-        // MultiType (D025) rides the minor-improvement channel, so the supply
-        // projection starts from the improvement payer like minors do.
-        CardKind::MinorImprovement | CardKind::MultiType => {
-            payer_before_improvement_cost(definitions, player)?
-        }
-        CardKind::Occupation => {
-            payer_before_card_cost(definitions, card, player, context.card_counters)?
-        }
-    };
+    let payer = pre_cost_income_payer(definitions, card, player, context)?;
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
         let can_cook = crate::field_sow_occ_ops::can_pay_animal_play_cost(
@@ -816,6 +827,33 @@ pub(crate) fn validate_minor_choice(
         }
     }
     Err("card does not offer an on-play choice".into())
+}
+
+/// Validate an on-play choice where `apply_minor_choice` will pay it: against
+/// the supply with mandatory pre-cost income credited and the printed base
+/// cost paid. The same projection backs legality (`can_play_in_context`) and
+/// the detail policies' option selection, so engine-side validation can never
+/// be stricter than the payment it guards — B075 木工作業場 credits 1 wood
+/// before improvement costs, and that wood funds B043 料理店's 2-wood branch.
+/// Chosen-option diagnostics (`cannot pay chosen alternative cost`) stay, even
+/// when no option is payable at all.
+pub(crate) fn validate_minor_choice_in_context(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    option: usize,
+) -> Result<(), String> {
+    if !has_minor_choice(card) {
+        return Err("card does not offer an on-play choice".into());
+    }
+    let mut projected = pre_cost_income_payer(definitions, card, player, context)?.into_owned();
+    for (good, amount) in payable_costs_with_plan(card, &projected, 0, Some(context.round()), plan)?
+    {
+        projected.supply.pay(good, amount)?;
+    }
+    validate_minor_choice(card, &projected, option)
 }
 
 pub(crate) fn apply_minor_choice(
