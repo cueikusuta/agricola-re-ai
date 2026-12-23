@@ -1,0 +1,41 @@
+name: Card and player audits
+
+on:
+  pull_request:
+    paths:
+      - 'src/**/*.rs'
+      - 'scripts/**'
+      - 'data/player-model-allowlist.json'
+      - 'data/card-reachability-known-conflicts.json'
+      - 'data/bga-card-base-ledger.csv'
+      - 'tests/**/*.rs'
+      - 'tests/test_player_model_growth.py'
+      - 'tests/test_card_reachability.py'
+      - '.github/workflows/card-audits.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: player-field-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  player-field-audit:
+    name: Player fields must match the allowlist
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/check_player_model_growth.py --strict
+      - run: python3 -m unittest discover -s tests -p test_player_model_growth.py -v
+
+  card-reachability:
+    name: Card reachability has no new duplicate definitions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: python3 scripts/audit_card_reachability.py --check
+      - run: python3 -m unittest discover -s tests -p test_card_reachability.py -v

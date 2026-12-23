@@ -87,3 +87,25 @@ pub fn unplayed_rounds(current_round: u8) -> u32 {
 pub fn can_play_sculpture(current_round: u8, unused_farm_spaces: u32) -> bool {
     unplayed_rounds(current_round) > unused_farm_spaces
 }
+
+#[cfg(test)]
+mod c119_audit_tests {
+    use super::{apply_skilled_renovator_after_renovation, apply_skilled_renovator_on_play};
+    use crate::model::{Good, Supply};
+
+    // Audits the current-main helper against C119's printed on-play and
+    // after-renovation payouts. A zero placement count is not a valid trigger.
+    #[test]
+    fn c119_pays_on_play_and_uses_current_round_worker_count() {
+        let mut supply = Supply::default();
+        apply_skilled_renovator_on_play(&mut supply);
+        assert_eq!(supply.get(Good::Wood), 1);
+        assert_eq!(supply.get(Good::Clay), 1);
+
+        assert_eq!(apply_skilled_renovator_after_renovation(&mut supply, 0), 0);
+        assert_eq!(supply.get(Good::Wood), 1, "zero workers adds no wood");
+        assert_eq!(apply_skilled_renovator_after_renovation(&mut supply, 2), 2);
+        assert_eq!(supply.get(Good::Wood), 3, "two placements add two wood");
+        assert_eq!(supply.get(Good::Clay), 1, "renovation payout is wood only");
+    }
+}

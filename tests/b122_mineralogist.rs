@@ -9,7 +9,7 @@ fn normally_dealt_b122_to_first_player(players: usize) -> Game {
     // Try a known deal first, but require the late Stage 4 order. Adding
     // cards can change both the selected seed and when the quarry appears.
     let preferred = [19, 31, 7][players - 2];
-    for seed in std::iter::once(preferred).chain(1..=256) {
+    for seed in std::iter::once(preferred).chain(1..=2048) {
         let game = Game::with_cards(
             Config {
                 players,

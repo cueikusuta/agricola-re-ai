@@ -106,12 +106,15 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A062-one",
+      "A062-two",
       "A062-three",
-      "A062-not-enough"
+      "A062-not-enough",
+      "A062-insufficient-selected-amount",
+      "A062-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Feeding phase: exchange 1/2/3 grain for exactly 3 food and 0/1/2 points."
   }
 }

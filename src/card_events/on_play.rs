@@ -13,6 +13,16 @@ pub(super) fn handle_on_play_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    if *good == Good::Grain {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -45,6 +55,16 @@ pub(super) fn handle_on_play_build_major_improvement(
             .expect("market presence checked above");
         ctx.improvement_market.remove(pos);
         ctx.player.improvements.push(item);
+        crate::engine::grant_after_improvement_printed_cost_gain(
+            ctx.player,
+            &ctx.card_set.definitions,
+            &item.cost(),
+        )?;
+        crate::engine::schedule_after_major_improvement(
+            ctx.player,
+            &ctx.card_set.definitions,
+            ctx.round,
+        );
     }
     Ok(EffectResult::Resolved)
 }
@@ -296,6 +316,16 @@ pub(super) fn handle_on_play_exchange(
             }
         }
     }
+    if receive.contains(&crate::cards::ExchangeResource::Good(Good::Grain)) {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            round,
+            exchange_amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -319,6 +349,34 @@ pub(super) fn handle_on_play_gain_if_remaining_rounds(
         remaining_rounds,
         "handler must only run for the row matching the remaining rounds"
     );
+    let next = p
+        .supply
+        .get(*good)
+        .checked_add(amount)
+        .ok_or("resource overflow")?;
+    p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+// A136 監督官 (Drudgery Reeve): on play, gain `good` for the highest
+// `(min_remaining, amount)` row whose threshold is at or below the
+// unstarted-rounds count (`14 - round`; printed 3/6/9 -> 2/3/4 wood).
+// Printed tiers are cumulative "at least" tiers, so one play grants at
+// most one amount and below every threshold nothing is granted; the
+// condition scan reports the effect triggerable for every CardPlayed
+// event and this handler performs the tier lookup itself.
+pub(super) fn handle_on_play_gain_by_remaining_rounds(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    rows: &[(u8, u32)],
+) -> Result<EffectResult, String> {
+    let remaining = crate::bureaucrat_scoring_ops::unstarted_rounds_remaining(ctx.round);
+    let amount = crate::cards::resolve_threshold_tier(usize::from(remaining), rows);
+    if amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let p = &mut ctx.player;
     let next = p
         .supply
         .get(*good)
@@ -429,6 +487,7 @@ pub(super) fn handle_on_play_gain_per_count(
         crate::cards::CountKind::Improvements => {
             crate::cards::improvement_count_in_front(ctx.card_set, ctx.player)
         }
+        crate::cards::CountKind::MajorImprovements => ctx.player.improvements.len() as u32,
         crate::cards::CountKind::FamilyMembers => ctx.player.family as u32,
         crate::cards::CountKind::MajorImprovementsBottomRow => {
             crate::cards::major_improvements_bottom_row(ctx.player) as u32
@@ -528,6 +587,19 @@ pub(super) fn handle_on_play_renovate(
     Ok(EffectResult::Resolved)
 }
 
+// E094 預言者 (Prophet): the granted Build Fences action at the normal
+// cost (printed: 「その後、『柵の建設』アクションを行うことができる」). The
+// deterministic first-cell policy and the trial-clone commit live in
+// `cards::grant_on_play_build_fences` (shared with the play projection);
+// no legal or affordable site resolves as a no-op so the play itself
+// always succeeds.
+pub(super) fn handle_on_play_build_fences(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    crate::cards::grant_on_play_build_fences(ctx.player);
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_on_play_build_stable(
     ctx: &mut DispatchContext<'_>,
     _player: usize,
@@ -574,8 +646,8 @@ pub(super) fn handle_on_play_build_pasture(
     Ok(EffectResult::Resolved)
 }
 
-/// E136 畜産労働者 (Animal Husbandry Worker): on play, the unstarted-rounds
-/// table grants wood AND free pasture fences. `unstarted_rounds = 14 -
+/// C135/E136 shared unstarted-rounds table: on play, grant the highest
+/// resource tier and optionally free pasture fences. `unstarted_rounds = 14 -
 /// current_round` (the current round has already started, so it is not
 /// unstarted). The HIGHEST tier whose `min_unstarted_rounds` is at or below
 /// the unstarted count fires (non-cumulative; below all thresholds nothing is
@@ -698,17 +770,43 @@ pub fn handle_moonshine(
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
-        crate::cards::apply_on_play_effects_at_round(
+        let accumulations = &mut *ctx.card_accumulations;
+        let uses = &mut *ctx.card_uses_game;
+        let round = ctx.round;
+        crate::cards::apply_on_play_with_receipts(
             ctx.card_set,
             ctx.player,
             &chosen,
-            Some(ctx.round),
+            Some(round),
+            |recipient, good, amount| {
+                if good == Good::Grain {
+                    settle_grain_receipt(
+                        recipient,
+                        accumulations,
+                        uses,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            },
         )?;
+        let prior_grain = ctx.player.supply.grain;
         crate::cards::apply_player_count_play_gains(
             ctx.card_set,
             ctx.player,
             &chosen,
             num_players,
+        )?;
+        let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
+        settle_grain_receipt(
+            ctx.player,
+            accumulations,
+            uses,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::CardEffect,
         )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
@@ -820,6 +918,16 @@ pub(super) fn handle_on_play_exchange_gain(
             .checked_add(receive_amount)
             .ok_or("on-play exchange overflow")?;
         p.supply.set(*receive, next);
+        if *receive == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                receive_amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -912,7 +1020,37 @@ pub(super) fn handle_on_play_place_on_round_spaces(
         return Err("round-space placement requires an explicit play-time selection".into());
     }
     let mut player = ctx.player.clone();
-    let rounds = targets.resolve(ctx.round, &player);
+    let rounds = {
+        // B018 草地鍬: the play transaction (printed cost payment +
+        // hand->played zone move) is applied before this Before-phase
+        // handler runs, so a stock-counting target counts the play-time
+        // stock — the committed stock plus the printed cost's building
+        // materials (「あなたのストックにある建設資材の数を、現在のラウンドに
+        // 足す」). The adjusted stock feeds ONLY the target resolution and
+        // is never committed (`*ctx.player = player` below keeps the
+        // post-payment supply). Cards without a printed building-material
+        // cost are unaffected.
+        let mut at_play = player.clone();
+        if matches!(
+            targets,
+            crate::cards::RoundSpaceTargets::ConstructionMaterialsInStock
+        ) {
+            if let Some(card) = ctx.card_set.definition(card_id) {
+                for &(good, amount) in &card.cost {
+                    if crate::predicate_expr::BUILDING_RESOURCES.contains(&good) {
+                        // `Supply::gain` panics on u32 overflow; the snapshot
+                        // only feeds the u64 target math in `resolve`, so a
+                        // saturated stock (u32::MAX fixture / hostile state)
+                        // must not abort the play — it just stays past round
+                        // 14 and schedules nothing.
+                        let next = at_play.supply.get(good).saturating_add(amount);
+                        at_play.supply.set(good, next);
+                    }
+                }
+            }
+        }
+        targets.resolve(ctx.round, &at_play)
+    };
     for (index, round) in rounds.into_iter().enumerate() {
         let Some(round) = round else { continue };
         let payload = if payloads.len() == 1 {
@@ -949,5 +1087,45 @@ pub(super) fn handle_on_play_place_on_round_spaces(
         }
     }
     *ctx.player = player;
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_register_board_space_occ_payment(
+    ctx: &mut DispatchContext<'_>,
+    rule: &crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
+) -> Result<EffectResult, String> {
+    crate::field_sow_occ_ops::register_board_space_occupation_payment(ctx.player, rule.clone());
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_add_animal_to_space_and_gain_per_space_animal(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    animal: Animal,
+    add_amount: u32,
+    gain_grain: u32,
+    gain_food_per_animal: u32,
+) -> Result<EffectResult, String> {
+    let mut total_on_space = add_amount;
+    if let Some(animal_accums) = ctx.animal_accumulations_mut.as_deref_mut() {
+        let expected = match space {
+            Space::SheepMarket => Some(Animal::Sheep),
+            Space::PigMarket => Some(Animal::Boar),
+            Space::CattleMarket => Some(Animal::Cattle),
+            _ => None,
+        };
+        if expected == Some(animal) {
+            let entry = animal_accums.entry(space).or_insert(0);
+            *entry = entry.saturating_add(add_amount);
+            total_on_space = *entry;
+        }
+    }
+    if gain_grain > 0 {
+        ctx.player.supply.gain(Good::Grain, gain_grain);
+    }
+    let food = total_on_space.saturating_mul(gain_food_per_animal);
+    if food > 0 {
+        ctx.player.supply.gain(Good::Food, food);
+    }
     Ok(EffectResult::Resolved)
 }

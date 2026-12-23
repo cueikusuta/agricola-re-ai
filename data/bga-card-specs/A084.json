@@ -91,11 +91,12 @@
       "A084-normal",
       "A084-from-field",
       "A084-not-triggered",
-      "A084-boundary"
+      "A084-boundary",
+      "A084-priority-and-repeat"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "In each returning-home phase of a harvest-free round, pay exactly 1 grain to breed exactly one animal type."
   }
 }

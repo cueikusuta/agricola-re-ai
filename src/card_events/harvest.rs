@@ -194,6 +194,16 @@ pub(super) fn handle_harvest_field_gain(
                 _ => 3,
             }
         }
+        // B039 機織り機 (Loom): 1/4/7+ sheep -> 1/2/3 food, single
+        // highest tier (the printed card pays once per field phase).
+        crate::cards::HarvestFieldRule::SheepThresholds => {
+            match p.animal_count(crate::model::Animal::Sheep) {
+                0 => 0,
+                1..=3 => 1,
+                4..=6 => 2,
+                _ => 3,
+            }
+        }
     };
     let gain = multiplier
         .checked_mul(amount)
@@ -418,4 +428,42 @@ pub(super) fn handle_harvest_field_optional_exchange(
     } else {
         Ok(EffectResult::Resolved)
     }
+}
+
+pub(super) fn handle_before_final_harvest_take_board_building_resources(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    if ctx.round != 14 {
+        return Ok(EffectResult::Resolved);
+    }
+    let is_building_res = |g: Good| matches!(g, Good::Wood | Good::Clay | Good::Reed | Good::Stone);
+    if let Some(accums) = ctx.accumulations.as_deref_mut() {
+        let mut to_take: Vec<(Space, Good, u32)> = Vec::new();
+        for (&space, &amount) in accums.iter() {
+            if amount > 0 {
+                if let Some((good, _)) = space.accumulation_for(ctx.player_count) {
+                    if is_building_res(good) {
+                        to_take.push((space, good, amount));
+                    }
+                }
+            }
+        }
+        for (space, good, amount) in to_take {
+            accums.remove(&space);
+            ctx.player.supply.gain(good, amount);
+        }
+    }
+    if let Some(extra) = ctx.space_extra_goods.as_deref_mut() {
+        for goods_map in extra.values_mut() {
+            for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+                if let Some(amount) = goods_map.remove(&good) {
+                    if amount > 0 {
+                        ctx.player.supply.gain(good, amount);
+                    }
+                }
+            }
+        }
+        extra.retain(|_, m| !m.is_empty());
+    }
+    Ok(EffectResult::Resolved)
 }

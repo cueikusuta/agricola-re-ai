@@ -21,7 +21,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 ## 2. 新しいIssueを作る
 
 ```sh
-python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 --accept "重複費用で過少払いしない" --allow src/cards/mod.rs --deny "保存形式、UI" --check "cargo test --locked --lib card_prerequisite_tests" --context "docs/design.md、依存なし"
+python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 --accept "重複費用で過少払いしない" --allow src/cards/mod.rs --deny "保存形式、UI" --check "GitHub Actions の CI required と card_prerequisite_tests を確認" --context "docs/design.md、依存なし"
 ```
 
 これは記入例。既存の #1104 を再登録しない。`--accept`、`--allow`、`--deny`、`--check` は繰り返せる。対象はリポジトリ相対の具体的なパスで指定する。新規カード実装では同じ仕組みの複数枚を `--cards A001 B002` のように渡す。仕組み・典拠・依存は context に書く。難易度と共通ファイルの serial 候補を確認する。広いディレクトリやglobは手動でも確認する。

@@ -33,29 +33,43 @@
   },
   "play": {
     "action": "minor_improvement",
-    "cost": [
-      {
-        "good": "wood",
-        "amount": 1
-      },
-      {
-        "good": "food",
-        "amount": 1
-      }
-    ],
+    "cost": null,
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "OR cost: pay 1 wood OR 1 food (player chooses)"
+    "alternative_cost_notes": null,
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 1
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "food",
+            "amount": 1
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
       "trigger": "after_improvement",
       "conditions": [
         {
-          "predicate": "raw_text",
+          "predicate": "improvement_matches",
           "params": {
-            "text": "improvement costs 2 or more clay"
-          }
+            "cost_includes_good": "clay",
+            "cost_min_amount": 2
+          },
+          "negate": false
         }
       ],
       "steps": [
@@ -83,18 +97,22 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "the wiki reports 1 wood / 1 food as an alternative cost; the printed base resource cost is not stated",
-      "effects[0].conditions: predicate for 'improvement costs 2+ clay' not in vocabulary",
-      "effects[0].trigger: after_improvement includes this card itself? needs clarification"
+      "effects[0].conditions: V02 predicate 'improvement_matches(cost_includes_good, cost_min_amount)' is a proposal in docs/bga-card-effect-vocabulary.md, not yet a registered core predicate"
     ],
     "test_case_ids": [
-      "D080-pay-wood-build-clay-improvement",
-      "D080-pay-food-build-clay-improvement",
-      "D080-build-non-clay-improvement-no-stone"
+      "D080-pay-wood",
+      "D080-pay-food",
+      "D080-pay-unpayable-rejected",
+      "D080-minor-two-clay-stone",
+      "D080-minor-one-clay-no-stone",
+      "D080-choice-cost-clay-branch-stone",
+      "D080-major-fireplace-stone",
+      "D080-major-stone-oven-no-stone",
+      "D080-opponent-build-no-stone"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 wood OR 1 food (OR cost, Stage 1). Effect: When building an improvement costing 2+ clay, gain 1 stone. Ledger has cost=unknown and cost_alternative='1 木/1 飯'."
+    "checked_on": "2026-12-22",
+    "implementation_status": "tested",
+    "notes": "Cost resolved (Issue #2583): the printed play cost is 1 wood OR 1 food with no separate base resource cost, recorded in play.cost_expr (docs/rule-decisions.md, E030 precedent). Effect resolved as PRINTED-cost judgment: each time the OWNER plays a minor improvement or builds a major improvement whose printed cost contains at least 2 clay, the owner gains 1 stone (not what was actually paid; Issue #2584). Choice-cost minors count through their clay branch. Kept needs_resolution because the V02 improvement_matches predicate is still a proposal in the vocabulary (same gate as E054/E062/E128)."
   }
 }

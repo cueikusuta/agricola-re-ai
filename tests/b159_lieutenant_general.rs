@@ -49,6 +49,16 @@ fn game_with_a105(
     second_owner: bool,
     barrow: Option<usize>,
 ) -> Game {
+    game_with_a105_or_b021(minors, extra, second_owner, barrow, false)
+}
+
+fn game_with_a105_or_b021(
+    minors: &[&str],
+    extra: Option<RoundSpaceAction>,
+    second_owner: bool,
+    barrow: Option<usize>,
+    b021_for_b159: bool,
+) -> Game {
     let mut set = card_set_for_game(4, true);
     // One real B159 plus an optional second independent listener for the
     // multiple-owner test. Only the fixture uses a second copy of the rule.
@@ -110,7 +120,11 @@ fn game_with_a105(
         let k = o.iter().position(|x| x == "A105").unwrap();
         o.swap(seat * 7 + 2, k);
     }
-    let m = deal(CardKind::MinorImprovement, minors);
+    let mut m = deal(CardKind::MinorImprovement, minors);
+    if b021_for_b159 {
+        let index = m.iter().position(|id| id == "B021").unwrap();
+        m.swap(7, index);
+    }
     let hands = (0..4)
         .map(|seat| {
             let i = seat * 7;
@@ -438,6 +452,64 @@ fn each_active_owner_receives_one_reward() {
 }
 
 #[test]
+fn b159_final_grain_is_one_b021_receipt_but_earlier_food_is_not() {
+    use agricola_re_ai::model::Good;
+    let mut g = game_with_a105_or_b021(&[], None, false, None, true);
+    act(&mut g, collect(GrainSeeds));
+    other_seats(&mut g, false); // seat 1 legally plays B159 at Lessons
+    act(&mut g, field(14));
+    for space in [Forest, Grove, Hollow] {
+        act(&mut g, collect(space));
+    }
+    assert_eq!(g.public.round, 2);
+    act(&mut g, collect(Forest));
+    assert_eq!(g.public.active_player, 1);
+    act(&mut g, minor("B021")); // the Forest wood pays, B159 meets occupation 1
+    for space in [ReedBank, Fishing, GrainSeeds, DayLaborer, Grove, Hollow] {
+        act(&mut g, collect(space));
+    }
+    assert_eq!((g.public.round, g.public.active_player), (3, 1));
+    // Take Meeting Place from seat 1 to return to the usual seat order.
+    for space in [
+        ClayPit,
+        ReedBank,
+        Fishing,
+        MeetingPlace,
+        DayLaborer,
+        Grove,
+        Hollow,
+        Forest,
+    ] {
+        act(&mut g, collect(space));
+    }
+    let left = |g: &Game| g.public.card_accumulations[&1]["B021"][&Good::Food];
+    for _ in 4..13 {
+        play_round(&mut g, collect(Forest), collect(GrainSeeds));
+    }
+    assert_eq!((g.public.round, g.public.active_player), (13, 0));
+    assert_eq!(left(&g), 4);
+    expect_food(&mut g, 1, |g| act(g, field(9)));
+    assert_eq!(left(&g), 4, "ordinary B159 food is not a grain event");
+    other_seats(&mut g, false);
+    act(&mut g, collect(GrainSeeds));
+    other_seats(&mut g, true);
+    assert_eq!((g.public.round, g.public.active_player), (14, 0));
+    g = Game::load_json(&g.save_json().unwrap()).unwrap();
+    let before = (food(&g, 1), grain(&g, 1));
+    let save = g.save_json().unwrap();
+    g.validate_action(&field(4)).unwrap();
+    assert_eq!(
+        g.save_json().unwrap(),
+        save,
+        "preview must not consume B021"
+    );
+    act(&mut g, field(4));
+    assert_eq!((food(&g, 1), grain(&g, 1)), (before.0 + 1, before.1 + 1));
+    assert_eq!(left(&g), 3, "the other-seat grain reward is one receipt");
+    check_replay(&g, "B159 final grain -> B021");
+}
+
+#[test]
 fn ordinary_food_and_final_grain_match_preview_and_score() {
     let mut g = game(&[], None, false);
     for r in 1..=14 {
@@ -604,7 +676,7 @@ fn only_the_four_player_experimental_pool_contains_b159() {
             .unwrap()
             .definitions
             .len(),
-        59
+        58
     );
 }
 

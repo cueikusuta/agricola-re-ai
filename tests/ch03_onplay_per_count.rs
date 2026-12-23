@@ -958,20 +958,32 @@ fn c005_cost_food_1_pinned() {
 }
 
 #[test]
-fn d005_cost_food_1_pinned() {
+fn d005_requires_one_food_and_a_cultivated_field() {
     let defs = real_defs();
     let set = new_set(defs.clone());
     let card = real_card(&defs, "D005");
-    assert_eq!(card.cost, vec![(Good::Food, 1)], "D005 cost must be food 1");
+    assert_eq!(card.cost, vec![(Good::Food, 1)]);
     let mut player = player_with_food(1);
+    player.farm[2].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+    assert!(
+        !can_play(&set, card, &player, 1, 0),
+        "an empty field is insufficient"
+    );
+    player.farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
     assert!(
         can_play(&set, card, &player, 1, 0),
-        "food 1 -> D005 playable"
+        "one cultivated field is sufficient"
     );
     player.supply.food = 0;
     assert!(
         !can_play(&set, card, &player, 1, 0),
-        "food 0 -> D005 unplayable"
+        "the food cost still applies"
     );
 }
 
@@ -1080,6 +1092,19 @@ fn spec_cost_prereq_parity_with_verified_cards() {
                     rule: CardRequirement::MinimumOccupations(1)
                 }
             )));
+        } else if id == "D005" {
+            assert_eq!(
+                prerequisites,
+                &[serde_json::json!({
+                    "predicate": "cultivated_fields_at_least", "params": {"n": 1}
+                })]
+            );
+            assert!(card.effects.iter().any(|e| matches!(
+                e,
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumSownFields(1)
+                }
+            )));
         } else if id == "B037" {
             // The spec's play prerequisites (field_count n=6 +
             // all_animal_types) are deliberately unenforced: the
@@ -1132,8 +1157,13 @@ fn b004_present_in_verified_cards_after_pass_left_implementation() {
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // Effects are now defined (spec resolved), but implementation is blocked on
-    // DispatchContext exposing person_on_accumulation_space counts (Issue #347).
+    // Effects are now defined (spec resolved), but the printed wording stays
+    // held open on DispatchContext exposing person_on_accumulation_space
+    // counts (Issue #347), so review.status remains needs_resolution.
+    // implementation_status is mechanical (scripts/sync_card_ledger.py):
+    // definition + registry + wiring + owning tests (this file) => tested.
+    // Spec resolution and implementation state are separate axes, as with
+    // other tested cards whose review.status is needs_resolution.
     assert!(
         spec["effects"].is_array(),
         "B004 spec effects should be an array"
@@ -1144,6 +1174,6 @@ fn b004_present_in_verified_cards_after_pass_left_implementation() {
     );
     assert_eq!(
         spec["review"]["implementation_status"].as_str().unwrap(),
-        "not_started"
+        "tested"
     );
 }
