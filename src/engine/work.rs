@@ -77,6 +77,16 @@ impl Game {
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
                 supply.set(good, total);
+                if good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        &mut self.public.players[player],
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        amount,
+                        crate::trigger_phase::GainSource::Other,
+                    )?;
+                }
             }
             RoundSpacePayload::Animal { animal, amount } => {
                 let plan = crate::card_events::auto_animal_plan(
@@ -185,6 +195,7 @@ impl Game {
                             None,
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         return Ok(());
                     }
@@ -454,14 +465,7 @@ impl Game {
             _ => FieldGainSource::CardPlow,
         };
         let chosen = action.detail.chosen_field_order().unwrap_or_default();
-        settle_field_gains(
-            &self.card_set,
-            &mut self.public.players,
-            before,
-            self.public.round,
-            source,
-            chosen,
-        )
+        settle_field_gains(self, before, source, chosen)
     }
 
     /// Pay, move and dispatch one occupation without committing a worker placement.
@@ -541,6 +545,7 @@ impl Game {
             played_on_space,
             &self.public.accumulations,
             &mut self.public.card_stacks,
+            &mut self.public.card_uses_game,
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -602,6 +607,53 @@ impl Game {
                 activate_card_ids: Some(vec!["B103".to_string()]),
             },
         )?;
+        Ok(())
+    }
+
+    /// Execute a card-provided action space (A039, A162, D116, E161).
+    fn execute_card_action_space(&mut self, actor_seat: usize, card_id: &str) -> Result<()> {
+        use crate::card_action_space_ops::BoardOccupancySnapshot;
+
+        // Build the board occupancy snapshot for A162's conditional availability.
+        let board = BoardOccupancySnapshot {
+            forest_occupied: self.public.used.contains(&Space::Forest),
+            clay_pit_occupied: self.public.used.contains(&Space::ClayPit),
+        };
+
+        // The registry API works on seat-indexed supply/bonus slices, which
+        // cannot be projected out of `Vec<Player>` directly. Snapshot the
+        // seat-indexed values, let `use_space` mutate the snapshot, then
+        // write the whole snapshot back (use_space only touches the actor
+        // and, for non-owner tolls, the owner seat).
+        let mut supplies: Vec<crate::model::Supply> = self
+            .public
+            .players
+            .iter()
+            .map(|p| p.supply.clone())
+            .collect();
+        let mut bonus_points: Vec<i32> =
+            self.public.players.iter().map(|p| p.bonus_points).collect();
+
+        // Use the card action space. The registry records occupancy and tolls
+        // internally; the outcome details need no further engine bookkeeping.
+        self.public
+            .card_action_spaces
+            .use_space(
+                card_id,
+                actor_seat,
+                &mut supplies,
+                &mut bonus_points,
+                &board,
+            )
+            .map_err(|e| format!("{e:?}"))?;
+
+        for (player, supply) in self.public.players.iter_mut().zip(supplies) {
+            player.supply = supply;
+        }
+        for (player, bonus) in self.public.players.iter_mut().zip(bonus_points) {
+            player.bonus_points = bonus;
+        }
+
         Ok(())
     }
 
@@ -717,6 +769,10 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
+        // Handle card action spaces (A039, A162, D116, E161) before space-specific logic.
+        if let Detail::UseCardActionSpace { card_id } = detail {
+            return self.execute_card_action_space(id, card_id);
+        }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
         }
@@ -1007,6 +1063,7 @@ impl Game {
                             Some(space),
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
                     }
@@ -1099,6 +1156,7 @@ impl Game {
                             Some(space),
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -1326,7 +1384,19 @@ impl Game {
             }
             Space::GrainSeeds => {
                 require_none(detail)?;
-                p.supply.grain += 1;
+                p.supply.gain(Good::Grain, 1);
+                if crate::card_events::react_to_stock_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    crate::trigger_phase::PhaseEvent::AfterGoodGain {
+                        good: Good::Grain,
+                        amount: 1,
+                        source: crate::trigger_phase::GainSource::ActionSpace,
+                    },
+                )? {
+                    let _ = grow(p, false, self.public.round);
+                }
             }
             Space::VegetableSeeds => {
                 require_none(detail)?;
@@ -1435,13 +1505,13 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "B046" | "C044") =>
                     {
                         Some((card_id, Some(*option)))
                     }
@@ -1504,6 +1574,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
@@ -1826,6 +1897,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }
@@ -1924,6 +1996,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     // Apply the chosen on-play gain or stable-return option
                     // (C007/E076), after any explicit alternative payment that

@@ -227,6 +227,7 @@ PREREQ = {
         }
     ],
     "B006": [cond("occupation_count", n=1)],
+    "B021": [cond("occupation_count", n=1)],
     # B018 草地鍬: 条件「職業2とストックに建設資材1」 (base ledger
     # `prerequisite` column and the referenced BGA wiki page ?p=3239).
     # 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone
@@ -2842,12 +2843,13 @@ CARDS = {
     },
     "E013": {
         "post": "played_area",
+        "implementation_status": "in_progress",
         "effects": [
             effect("passive", [action("renovation", requires_person=False,
                                       house_from="clay", house_to="stone")],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost).",
+        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost). The current Web implementation opens the option on the owner's normal anytime action window. The free renovation has its own ordered continuation; verify the interaction and test results before marking it tested.",
         "tests": [
             case("E013-normal", {"house": "clay", "stone": 2, "people": 0},
                  {"play": "E013", "renovate": True},
@@ -6373,26 +6375,37 @@ CARDS = {
     },
     "B021": {
         "implementation_status": "in_progress",
-            "post": "played_area",
-            "effects": [
-                effect("on_play", [special("place_food_on_card", amount=4)]),
-                effect("after_wood_gain", [gain("food", 1, source="card")],
-                       cond=[cond("resource_at_least", good="wood", n=1)],
-                       freq="every_use", dur="permanent", order=1),
-                effect("after_wood_gain", [action("family_growth", without_room=True)],
-                       cond=[cond("card_food_empty")],
-                       freq="once_per_game", dur="permanent", order=2),
-            ],
-            "notes": "4 food on the card; gaining wood takes 1 card food; once the card is empty: Family Growth without room.",
-            "tests": [
-                case("B021-normal", {"food_on_card": 4, "wood": 0}, {"play": "B021"},
-                     {"food_on_card": 4}),
-                case("B021-gain", {"food_on_card": 4, "wood": 1}, {"gain_wood": 1},
-                     {"food_on_card": 3, "food_delta": 1}),
-                case("B021-family", {"food_on_card": 0}, {"gain_wood": 1},
-                     {"family_growth_granted": True}),
-            ],
-        },
+        "status": "needs_resolution",
+        "unresolved": [
+            "Formal replay/coverage validation of all registered runtime stock sources remains pending.",
+        ],
+        "post": "played_area",
+        "effects": [
+            effect("on_play", [special("place_food_on_card", amount=4)]),
+            effect("after_good_gain", [gain("food", 1, source="card")],
+                   cond=[cond("acquired_good", good="grain", n=1)],
+                   freq="every_use", dur="permanent", order=1),
+            effect("after_good_gain", [action("family_growth", without_room=True)],
+                   cond=[cond("acquired_good", good="grain", n=1),
+                         cond("card_food_just_emptied", **{"from": 1, "to": 0})],
+                   freq="once_per_game", dur="permanent", order=2),
+        ],
+        "notes": "On play put 4 food on this card. For each acquisition of at least one grain into personal stock, take one food from the card, not one per grain. When the last food is removed, grow the family without needing room. Seed payment alone is not an acquisition.",
+        "tests": [
+            case("B021-normal", {"occupations": 1, "wood": 3}, {"play": "B021"},
+                 {"food_on_card": 4, "wood_delta": -3}),
+            case("B021-prerequisite", {"occupations": 0, "wood": 3}, {"play": "B021"},
+                 {"play_rejected": True, "wood_delta": 0}),
+            case("B021-gain", {"food_on_card": 4, "grain": 0},
+                 {"gain_grain": 3, "acquisitions": 1},
+                 {"food_on_card": 3, "food_delta": 1}),
+            case("B021-family", {"food_on_card": 1, "family": 2},
+                 {"gain_grain": 1, "acquisitions": 1},
+                 {"food_on_card": 0, "food_delta": 1, "family_growth_granted": True}),
+            case("B021-spend", {"food_on_card": 4, "grain": 1}, {"sow_grain": 1},
+                 {"food_on_card": 4, "food_delta": 0, "family_growth_granted": False}),
+        ],
+    },
         "C023": {
             "post": "played_area",
             "effects": [
