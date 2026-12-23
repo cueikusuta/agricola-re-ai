@@ -5376,8 +5376,10 @@ mod c070_lettuce_patch_tests {
         p.card_fields[0].slots[0].as_mut().unwrap().remaining = 1;
         let (food_before, vegetable_before) = (p.supply.food, p.supply.vegetable);
 
-        let mut plan = FeedingPlan::default();
-        plan.c070_cook = 1;
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
         game.harvest_fields_with_plan(&plans_for_two(plan)).unwrap();
 
         let p = &game.public.players[0];
@@ -5417,8 +5419,10 @@ mod c070_lettuce_patch_tests {
         resow_card_field_free(p, "C070", 0, CardFieldCrop::Vegetable).unwrap();
         let (food_before, _) = (p.supply.food, p.supply.vegetable);
 
-        let mut plan = FeedingPlan::default();
-        plan.c070_cook = 1;
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
         let plans = plans_for_two(plan.clone());
         game.harvest_fields_with_plan(&plans).unwrap();
         game.harvest_fields_with_plan(&plans).unwrap();
@@ -5428,8 +5432,10 @@ mod c070_lettuce_patch_tests {
         assert_eq!(p.card_fields[0].slots, vec![None]);
         // A plan that wants more than this phase harvested stays clamped: the
         // emptied field yields nothing, so a third phase converts nothing.
-        let mut greedy = FeedingPlan::default();
-        greedy.c070_cook = 5;
+        let greedy = FeedingPlan {
+            c070_cook: 5,
+            ..FeedingPlan::default()
+        };
         game.harvest_fields_with_plan(&plans_for_two(greedy))
             .unwrap();
         assert_eq!(game.public.players[0].supply.food, food_before + 8);
@@ -5472,8 +5478,10 @@ mod c070_lettuce_patch_tests {
             crop: Some(Crop::Vegetable),
             remaining: 1,
         };
-        let mut plan = FeedingPlan::default();
-        plan.c070_cook = 1;
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
         let error = game
             .harvest_fields_with_plan(&plans_for_two(plan))
             .expect_err("conversion requires a played C070");
