@@ -232,6 +232,8 @@ PREREQ = {
     # 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone
     # combined count); that combined count has no dedicated predicate yet,
     # so the half stays raw_text like D022's own prerequisite.
+    # Lookout Revised Edition Appendix p. 3 reproduces B019 with 1 Occupation.
+    "B019": [cond("occupation_count", n=1)],
     "B018": [cond("occupation_count", n=2),
              cond("raw_text",
                   text="ストックに建設資材1: 木材・レンガ・葦・石の合計が1以上（D022 労働許可証と同じ読み）")],
@@ -6334,10 +6336,10 @@ CARDS = {
             effect("on_play", [special("place_field_tiles_on_card", amount=2)]),
             effect("after_worker_space", [special("plow_extra_from_card", max=1)],
                    cond=[cond("worker_space_used", space="farmland")],
-                   optional=True, freq="once_per_game", dur="permanent", order=1,
+                   optional=True, freq="every_use", dur="permanent", order=1,
                    decision="owner"),
         ],
-        "notes": "2 field tiles on the card; twice per game, Farmland also plows 1 from the card.",
+        "notes": "Requires 1 occupation (Lookout Revised Edition Appendix p. 3). After Farmland, optionally plow one extra field; each successful placement spends one of the two field tiles on the card.",
         "tests": [
             case("B019-normal", {"card_fields": 2}, {"use_space": "farmland", "use_card": True},
                  {"fields_delta": 1, "card_fields": 1}),
