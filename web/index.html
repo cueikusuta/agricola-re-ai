@@ -952,7 +952,7 @@ if(choosingCubeCutter){
 }
 if(decision){
 if(decision.type==="a019_plow"){
- $("notice").textContent="手押し鋤：予約した畑1つを無料で置けます。";
+ $("notice").textContent=`${decision.card_name}：予約した畑1つを無料で置けます。`;
  for(const cell of [...decision.cells,null]){
   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}に畑`;
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a019_cell:cell});
@@ -995,6 +995,19 @@ if(decision.type==="a019_plow"){
    const b=document.createElement("button");b.type="button";
    b.textContent=take?"木材1を食料2に交換する":"辞退する";
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a108_exchange:take});
+   $("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="a164_exchange"){
+  const {plan}=decision;
+  const place=plan.pet?"家":plan.to_stables.length?`厩（マス${plan.to_stables[0]}）`:plan.to_pastures.length?`牧場${plan.to_pastures[0][0]}`:"";
+  $("notice").textContent="柴刈り：この場所に木材1を戻し、羊1頭を受け取りますか？"+(place?`羊は${place}に入ります。`:"羊を置く場所がないため、交換しても羊は失われます。");
+  for(const take of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=take?"木材1を羊1頭に交換する"+(place?"":"（羊は失われる）"):"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a164_exchange:take});
    $("actions").append(b);
   }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
@@ -1252,6 +1265,67 @@ if(decision.type==="a019_plow"){
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:null});
   $("actions").append(b,d);
+ }else if(decision.type==="a003_granted_purchase"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：建設・プレイする進歩を選んでください。";
+  decision.options.forEach((option,index)=>{
+   const cost=Object.entries(option.cost).map(([good,n])=>(goods[good]??good)+n).join("＋");
+   const b=document.createElement("button");b.textContent=cardLabel(option.card_id??option.improvement_id)+(cost?"："+cost:"");
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:index});
+   $("actions").append(b);
+  });
+  if(decision.declinable){
+   const b=document.createElement("button");b.textContent="辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,option:null});$("actions").append(b);
+  }
+ }else if(decision.type==="a003_grant_order"){
+  $("notice").textContent="効果の処理順を選んでください。";
+  const order=[],buttons=[];
+  decision.cards.forEach((card,index)=>{
+   const b=document.createElement("button");b.textContent=cardLabel(card);
+   b.onclick=()=>{order.push(index);b.disabled=true;submit.disabled=order.length!==decision.cards.length;};
+   buttons.push(b);$("actions").append(b);
+  });
+  const submit=document.createElement("button");submit.textContent="順番を確定";submit.disabled=true;
+  submit.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,order});
+  const reset=document.createElement("button");reset.textContent="順番を選び直す";
+  reset.onclick=()=>{order.length=0;submit.disabled=true;buttons.forEach(b=>b.disabled=false);};
+  $("actions").append(submit,reset);
+ }else if(decision.type==="a003_select"){
+  $("notice").textContent=`ペーパーナイフ：職業を${decision.count}枚選び、1枚を抽選してください。`;
+  const checked=[];
+  for(const card of decision.eligible){
+   const row=document.createElement("label"),box=document.createElement("input");
+   box.type="checkbox";box.value=card;
+   row.append(box,document.createTextNode(cardLabel(card)));$("actions").append(row);checked.push(box);
+  }
+  const button=document.createElement("button");button.textContent="抽選する";
+  const selected=()=>checked.filter(box=>box.checked).map(box=>box.value);
+  const update=()=>{button.disabled=selected().length!==decision.count;};
+  for(const box of checked)box.onchange=update;
+  button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,paper_knife:{answer:"select",cards:selected()}});
+  update();$("actions").append(button);
+ }else if(decision.type==="a003_drawn"){
+  $("notice").textContent="抽選された職業："+cardLabel(decision.card);
+  const printed=decision.printed_cost.map(([good,n])=>(goods[good]??good)+n).join("＋");
+  if(printed)$("notice").textContent+="。授業料なし。カード記載の費用："+printed;
+  const answer=(label, body)=>{
+   const button=document.createElement("button");button.textContent=label;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,paper_knife:{answer:"play",...body}});
+   $("actions").append(button);
+  };
+  decision.options.forEach((item,index)=>{
+   const label=item.kind==="double_supply"?(goods[item.good]??item.good)+"を倍にする":
+    item.kind==="future_round"?"ラウンド"+item.round+"に食料を置く":printed?"記載の費用で出す":"無料で出す";
+   answer(label,{play:true,option:index});
+  });
+  answer("手札に残す",{play:false});
+ }else if(decision.type==="a003_gain"){
+  $("notice").textContent="小作農：受け取る品物を選んでください。";
+  decision.options.forEach(({good,amount},i)=>{
+   const button=document.createElement("button");button.textContent=(goods[good]??good)+amount;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,gain_index:i});
+   $("actions").append(button);
+  });
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
@@ -1449,7 +1523,7 @@ case "meeting_place":{
 case "family_growth_with_room":case "modest_family_growth":minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)));break;
 default:throw Error("未対応アクション: "+space);
 }}
-function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop}));}
+function parsePlant(){return pairs("plants").map(([cell,crop])=>({cell:Number(cell),crop:crop==="小麦"?"grain":crop==="野菜"?"vegetable":crop==="木材"?"wood":crop}));}
 function parseBaking(id="baking"){return pairs(id).map(([improvement,grain])=>({improvement:Object.entries(improvements).find(([,ja])=>ja===improvement)?.[0]||improvement,grain:Number(grain)}));}
 function parseOccupancy(){return val("fenceAnimals").split(";").map(x=>x.trim()).filter(Boolean).map(x=>{const [animal,quantity]=x.split(":").map(y=>y.trim());return {animal:animal==="none"||animal==="なし"?null:animalId(animal),quantity:Number(quantity)};});}
 function purchaseMode(id="mode"){const m=val(id);return m.startsWith("exchange_")?{"Exchange":m.slice(9)}:m;}
@@ -1777,7 +1851,7 @@ const parts=[];if(!(state.legal||[]).includes(space))parts.push("このスペー
 if(hints.plow_cells&&hints.plow_cells.length)parts.push("耕せるマス: "+hints.plow_cells.join(","));
 if(hints.room_cells&&hints.room_cells.length)parts.push("部屋を建てられるマス: "+hints.room_cells.join(","));
 if(hints.stable_cells&&hints.stable_cells.length)parts.push("厩を建てられるマス: "+hints.stable_cells.join(","));
-if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.join(","));
+if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.map(cell=>cell>=15?cell+":木材":cell).join(","));
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
 function openWork(space){const hints=(state.detail_hints&&state.detail_hints[space])||{};openEditor(names[space]||space,"各選択は任意ではなく、エンジンにそのまま渡されます。","work",space);appendHint(space,hints);workFields(space,hints);

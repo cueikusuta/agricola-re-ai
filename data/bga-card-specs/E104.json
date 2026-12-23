@@ -87,7 +87,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-30",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "If played in round 4 or before, place 3 vegetables on the round 11 space and take them at the start of round 11; played later, no effect. Stays in played area."
   }
 }

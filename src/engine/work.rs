@@ -236,6 +236,16 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        if card_id == "B113" {
+                            return self.play_occupation_with_fee(
+                                player,
+                                card_id,
+                                Some(*option),
+                                0,
+                                None,
+                                None,
+                            );
+                        }
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
                         let double_spec: Option<(u8, Vec<Good>)> =
                             card.effects.iter().find_map(|e| {
@@ -407,6 +417,41 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        // B024 投げ縄: consecutive placement. If the player who just placed
+        // still has a consecutive bonus remaining and workers left this round,
+        // they place again immediately instead of yielding to the next player.
+        let current = self.public.active_player;
+        let bonus = self
+            .public
+            .consecutive_bonus_remaining
+            .get(current)
+            .copied()
+            .unwrap_or(0);
+        if bonus > 0
+            && self
+                .public
+                .workers_placed
+                .get(current)
+                .copied()
+                .unwrap_or(0)
+                < self.public.work_quota.get(current).copied().unwrap_or(0)
+        {
+            self.public.consecutive_bonus_remaining[current] -= 1;
+            self.free_actions_this_turn = 0;
+            self.card_uses_turn.clear();
+            self.public.players[current].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
+            return Ok(());
+        }
+
+        if let Some(extra_player) = self.immediate_extra_worker_player.take() {
+            if extra_player < n
+                && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+            {
+                self.public.active_player = extra_player;
+                return Ok(());
+            }
+        }
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -420,6 +465,11 @@ impl Game {
             // printed 「同じ手番中に」 pair can never span two turns.
             self.public.players[next].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            // B024 投げ縄: when the owner's work turn starts, grant a
+            // consecutive-placement bonus if they hold the card, have at
+            // least two unplaced workers, and a livestock market space is
+            // available.
+            self.grant_b024_consecutive_bonus(next);
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -442,6 +492,39 @@ impl Game {
         }
         self.finish_round_end_after_pause()
     }
+
+    /// B024 投げ縄 (Lasso): grant a consecutive-placement bonus to `player`
+    /// when their work turn starts, if they hold the card, have at least two
+    /// unplaced workers remaining this round, and an unoccupied livestock
+    /// market space (Sheep/Pig/Cattle Market) is available. The bonus lets
+    /// the owner place one extra worker immediately after their current
+    /// placement (two consecutive placements total).
+    pub(crate) fn grant_b024_consecutive_bonus(&mut self, player: usize) {
+        let has_card = self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "B024");
+        if !has_card {
+            return;
+        }
+        let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
+        let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
+        if quota.saturating_sub(placed) < 2 {
+            return;
+        }
+        let market_available = [Space::SheepMarket, Space::PigMarket, Space::CattleMarket]
+            .iter()
+            .any(|&s| !self.public.used.contains(&s));
+        if !market_available {
+            return;
+        }
+        if self.public.consecutive_bonus_remaining.len() <= player {
+            self.public
+                .consecutive_bonus_remaining
+                .resize(player + 1, 0);
+        }
+        self.public.consecutive_bonus_remaining[player] = 1;
+    }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
     pub(crate) fn execute_worker_with_field_gains(
@@ -449,6 +532,8 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         crate::card_events::grant_placement_income(
             &self.card_set,
@@ -498,17 +583,51 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() {
+            } else if chosen_option.is_some() && card_id != "B113" {
                 return Err("card does not offer an occupation choice".into());
             }
+        }
+        let mut remaining_fee = fee;
+        let mut board_space_paid = Vec::new();
+        if fee > 0
+            && !self.public.players[id]
+                .board_space_occ_payment_rules
+                .is_empty()
+            && substitution_plan.is_none_or(|p| p.is_empty())
+        {
+            let mut avail_accum = self.public.accumulations.clone();
+            crate::field_sow_occ_ops::spend_board_space_food(
+                &self.public.players[id].board_space_occ_payment_rules,
+                &mut avail_accum,
+                &mut remaining_fee,
+                &mut board_space_paid,
+            );
         }
         self.pay_for_card_play(
             id,
             card_id,
             crate::cards::CardKind::Occupation,
-            fee,
+            remaining_fee,
             substitution_plan,
         )?;
+        for &(pay_space, amount) in &board_space_paid {
+            if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
+                *entry = entry.saturating_sub(amount);
+            }
+        }
+        // Charge the optional purchase after Lessons, before any play triggers.
+        if card_id == "B113" {
+            use crate::threshold_and_cache_ops::{
+                apply_b113_seedbed_caretaker_on_play, SeedbedCaretakerChoice,
+            };
+            let choice = match chosen_option {
+                Some(0) => SeedbedCaretakerChoice::BuyGrainFor1Food,
+                Some(1) => SeedbedCaretakerChoice::BuyVegetableFor3Food,
+                None | Some(2) => SeedbedCaretakerChoice::Skip,
+                _ => return Err("occupation choice index out of range".into()),
+            };
+            apply_b113_seedbed_caretaker_on_play(choice, &mut self.public.players[id].supply)?;
+        }
         // Canonical zone move: hand -> played (2016 Lookout p.6)
         let mut ctx = CardMoveCtx {
             cards: &mut self.cards,
@@ -519,7 +638,7 @@ impl Game {
         self.load_played_card_stacks(id, card_id);
         // Dispatch Replace/Before phases for the new card only
         // Lessons/ExtraLessons + PlayOccupation is an occupation action → NOT improvement action path
-        dispatch_play_with_accumulations_and_space(
+        crate::card_events::dispatch_play_with_board_spaces(
             &self.card_set,
             id,
             card_id,
@@ -546,6 +665,8 @@ impl Game {
             &self.public.accumulations,
             &mut self.public.card_stacks,
             &mut self.public.card_uses_game,
+            Some(&mut self.public.animal_accumulations),
+            Some(&mut self.public.space_extra_goods),
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -659,6 +780,98 @@ impl Game {
 
     pub(crate) fn execute_work(&mut self, id: usize, act: &Action) -> Result<()> {
         self.execute_work_with_action_flag(id, act, true)
+    }
+
+    /// Play a minor improvement from the active player's hand after a House
+    /// Redevelopment renovation. This is a "Major or Minor Improvement"
+    /// action, so `is_improvement_action` is `true` and A109 小商人 fires.
+    /// The market-purchase path (`bonus_improvement`) intentionally does not
+    /// fire A109 because buying from the supply board is not playing from
+    /// hand (Issue #390 decision in docs/rule-decisions.md).
+    fn play_minor_after_renovation(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        space: Option<Space>,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+    ) -> Result<()> {
+        // Fail closed: choice-requiring cards must be played through a choice
+        // detail, never auto-resolved here.
+        if let Some(card) = self.card_set.definition(card_id) {
+            let choice_effects =
+                card.effects
+                    .iter()
+                    .filter(|e| {
+                        matches!(
+                        e,
+                        crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                            | crate::cards::CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                            | crate::cards::CardEffect::OnPlayReturnStablesForGood { .. }
+                            | crate::cards::CardEffect::OnPlayPayAlternativeCost { .. }
+                            | crate::cards::CardEffect::OnPlayBuyAnimalWithFood { .. }
+                            | crate::cards::CardEffect::OnPlayExchangeUpTo { .. }
+                            | crate::cards::CardEffect::OnPlayBarterBuildingResourcesForAnimals {
+                                ..
+                            }
+                        )
+                    })
+                    .count();
+            if choice_effects > 0 {
+                return Err(
+                    "card requires a choice: use PlayMinorChoice with the chosen option".into(),
+                );
+            }
+        }
+        // Validate and pay costs (the minor's cost is paid before A109 grants
+        // its reward, so the reward cannot subsidize its own cost).
+        self.pay_for_card_play_with_cost_option(
+            id,
+            card_id,
+            crate::cards::CardKind::MinorImprovement,
+            0,
+            substitution_plan,
+            None,
+        )?;
+        // Move card from hand to played.
+        let mut ctx = CardMoveCtx {
+            cards: &mut self.cards,
+            players: &mut self.public.players,
+            improvement_market: &mut self.public.improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, id, card_id, self.public.round)?;
+        self.load_played_card_stacks(id, card_id);
+        // Dispatch Replace/Before phases. This is a "Major or Minor
+        // Improvement" action, so Phase 4b fires A109.
+        dispatch_play_with_accumulations_and_space(
+            &self.card_set,
+            id,
+            card_id,
+            0,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            crate::model::owned_card_play_spaces(
+                &self.public.used_by_player,
+                &self.public.space_occupancy_ledger,
+                id,
+                card_id,
+                None,
+            ),
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &self.card_use_limits,
+            &mut self.pending,
+            true, // is_improvement_action
+            space,
+            &self.public.accumulations,
+            &mut self.public.card_stacks,
+            &mut self.public.card_uses_game,
+        )?;
+        self.apply_post_play_engine_effects(id, card_id)?;
+        Ok(())
     }
 
     fn execute_work_with_action_flag(
@@ -930,6 +1143,9 @@ impl Game {
                     || self.a162_bassinet_share_allowed(id)))
         {
             return Err("Forest Tallyman gap is not available".into());
+        }
+        if space == Space::HardworkingMan && !self.can_use_hardworking_man(id) {
+            return Err("Hardworking Man (D127) condition not met".into());
         }
         let p = &mut self.public.players[id];
         match space {
@@ -1357,6 +1573,103 @@ impl Game {
                     Some(space),
                 )?;
             }
+            Space::HardworkingMan => match detail {
+                Detail::None => {
+                    p.supply.food += 2;
+                }
+                Detail::HardworkingMan {
+                    rooms,
+                    improvement,
+                    instant_bake,
+                    mode,
+                } => {
+                    if improvement.is_none() && *instant_bake > 0 {
+                        return Err("instant_bake requires a major improvement".into());
+                    }
+                    // Room-build counter cards (E052): rooms built through
+                    // D127's Build Room sub-action count as room builds.
+                    let room_counter_cards: Vec<(String, Good, u32)> = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|effect| match effect {
+                                    crate::cards::CardEffect::AfterRoomBuildPlaceOnCard {
+                                        good,
+                                        amount,
+                                    } => Some((card_id.clone(), *good, *amount)),
+                                    _ => None,
+                                })
+                            })
+                        })
+                        .collect();
+                    // 1. Day Laborer (+2 food; does not trigger Space::DayLaborer
+                    //    combos because the used space is Space::HardworkingMan).
+                    p.supply.food += 2;
+                    // 2. Build Room (optional; 0 or more rooms). The rooms
+                    // follow the ordinary Farm Expansion rules: the
+                    // round-based cost (including C128 木の家増築士 staircase)
+                    // and A123 batch planning apply. D127 grants no stables,
+                    // so no wood is reserved for them.
+                    for (idx, &cell) in rooms.iter().enumerate() {
+                        build_room_for_batch(
+                            p,
+                            cell,
+                            rooms.len() - idx,
+                            0,
+                            Some(self.public.round),
+                        )?;
+                    }
+                    if !rooms.is_empty() {
+                        for (card_id, good, amount) in room_counter_cards {
+                            crate::card_events::apply_room_build_counter(
+                                &mut self.public.card_accumulations,
+                                id,
+                                &card_id,
+                                good,
+                                amount,
+                                rooms.len() as u32,
+                            )?;
+                        }
+                    }
+                    // 3. Major Improvement (optional; major only, not minor).
+                    // The purchase follows the ordinary Major Improvement buy
+                    // path: B067 手押し台車 fires its mandatory before-bake
+                    // gains BEFORE the purchase (the gained grain can fund the
+                    // instant bake), and E144 セールスマン fires after it.
+                    if let Some(imp) = improvement {
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *imp,
+                            PurchaseArgs {
+                                instant_bake: *instant_bake,
+                                allocation: None,
+                                mode: *mode,
+                                substitution_plan,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
+                            },
+                        )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *imp,
+                            ),
+                            None,
+                        );
+                    }
+                }
+                _ => return Err("Hardworking Man (D127) rejects this detail".into()),
+            },
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
                     // Validate against actual played cards before changing the
@@ -2118,6 +2431,20 @@ impl Game {
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
+                }
+                Detail::RenovateAndPlayMinor { card_id, pastures } => {
+                    if !pastures.is_empty() {
+                        return Err("no fences on house redevelopment".into());
+                    }
+                    renovate_for_action(p, &self.card_set, wood_renovation, renovation_target)?;
+                    // Playing a hand minor after the renovation is a "Major or
+                    // Minor Improvement" action, so A109 fires (Issue #390).
+                    self.play_minor_after_renovation(
+                        id,
+                        card_id,
+                        Some(Space::HouseRedevelopment),
+                        substitution_plan,
+                    )?;
                 }
                 Detail::RenovateDetailed {
                     bonus_improvement,

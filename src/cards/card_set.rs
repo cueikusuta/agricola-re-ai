@@ -187,6 +187,19 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+                        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+                        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+                        | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+                        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+                        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+                        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+                        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+                        | CardEffect::AfterWorkerPairTakeOther { .. }
+                        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+                        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
                         | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
@@ -200,6 +213,7 @@ impl CardSet {
                         }
                         | CardEffect::AnimalHolding { .. }
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
+                        | CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. }
                         | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
                         // E140: the printed value is the per-resource food
@@ -297,6 +311,12 @@ impl CardSet {
                             *amount
                         }
                         CardEffect::AfterWorkerSpaceBuildStable { wood_cost, .. } => *wood_cost,
+                        // B015: the printed free fence segment bounds the
+                        // validation check (a single printed segment).
+                        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood {
+                            free_fence_segments,
+                            ..
+                        } => *free_fence_segments,
                         CardEffect::AfterWorkerSpaceBuildRooms {
                             reed_discount_per_room,
                             ..
@@ -347,6 +367,11 @@ impl CardSet {
                         | CardEffect::OnPlayFurrows
                         | CardEffect::OnPlayCarriageTrip
                         | CardEffect::OnPlayRenovate { .. } => 1,
+                        // Issue #573: immediate on-play actions/exchanges/
+                        // purchases/constructions are actions, not direct
+                        // supply grants; the neutral unit applies (same
+                        // convention as the other OnPlay action variants).
+                        CardEffect::OnPlayImmediateAction { .. } => 1,
                         CardEffect::OnPlayGainEachWithAtLeast { amount, .. } => *amount,
                         // A006 納屋: every matching pair grants one unit, so
                         // the per-effect ceiling is 1 (same convention as the
@@ -478,6 +503,18 @@ impl CardSet {
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        CardEffect::OnPlayEachPlayerChooseGain {
+                            good_options,
+                            animal_option,
+                            owner_extra_amount,
+                            ..
+                        } => good_options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1)
+                            .max(animal_option.map_or(1, |(_, amount)| amount))
+                            .max(*owner_extra_amount),
                         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { amount, .. } => {
                             *amount
                         }
@@ -620,12 +657,19 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
                         // applies.
-                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+                        // B027 工具箱: the post-turn workshop build grants
+                        // no good by itself (the workshop's normal cost is
+                        // paid by the canonical purchase), so the neutral
+                        // unit applies.
+                        | CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        // B028: the printed return is exactly 2 wood.
+                        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

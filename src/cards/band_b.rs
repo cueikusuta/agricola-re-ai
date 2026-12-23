@@ -27,6 +27,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B113 苗床の管理人. The two gains cost 1/3 food respectively.
+        // Plain occupation play declines both. The zone move grants the field.
+        CardDefinition {
+            use_limit: None,
+            id: "B113".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChoiceGain {
+                options: vec![
+                    super::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                    super::ChoiceGainOption {
+                        good: Good::Vegetable,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                ],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
         // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
         // The decline half (declining a Minor/Major improvement action gives
@@ -533,6 +557,16 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 other_amount: 2,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B072 農業愛: the first sow registers one card field per pasture.
+        CardDefinition {
+            use_limit: None,
+            id: "B072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
         // least 3 occupations played. On play, if the owner has exactly
@@ -1046,12 +1080,17 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
-        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
-        // and plow one field for each when those rounds start. Source:
+        // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9);
+        // when each of those rounds starts the owner chooses a legal farm
+        // cell to plow for free or declines, and that round's reservation is
+        // consumed exactly once either way. Source:
         // agricola.cloudfree.jp ?p=3237 (referenced by
         // data/bga-card-specs/B020.json): 「現在のラウンドに7、8、9を足す。
         // それらのラウンドスペースに畑1ずつ置く。各ラウンドのはじめにその畑を
-        // 耕せる。」 The planning document's card table (wood 1 /
+        // 耕せる。」 The spec records the round-start half as `optional: true`
+        // / `decision_owner: owner`, so each tile carries the same free
+        // `RoundSpaceAction::Plow` reservation as A019 手押し鋤 (Issue #2610).
+        // The planning document's card table (wood 1 /
         // rounds=remaining) disagrees with the spec JSON; the spec JSON is the
         // source of truth (recorded human decision, 2026-11-30).
         CardDefinition {
@@ -1063,12 +1102,36 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![
                 CardEffect::OnPlayPlaceOnRoundSpaces {
                     targets: crate::cards::RoundSpaceTargets::Offsets(vec![7, 8, 9]),
-                    action: None,
+                    action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B024 投げ縄 (Lasso): minor improvement, cost 1 reed, 0 printed
+        // points. Permanent optional ability on the owner's own work turn:
+        // place 2 family members on two consecutive turns (not three), with
+        // at least 1 on Sheep/Boar/Cattle Market; needs 2 remaining family
+        // members and an available livestock market. Playing the card is one
+        // ordinary turn and does not start the ability. Stays in the played
+        // area (not a traveling card). Sources: ledger card_text row B024 and
+        // data/bga-card-specs/B024.json (Lookout official Appendix confirms
+        // only deck numbers 001-009 pass left). Turn-scoped state follows the
+        // same pattern as boardgame.io's turn-order docs
+        // (https://boardgame.io/documentation/turn-order.html): per-turn
+        // bookkeeping resets on the turn/round boundary rather than being
+        // hand-managed per move. The consecutive-placement mechanism is wired
+        // in `src/engine/work.rs` (`consecutive_bonus_remaining` and
+        // `grant_b024_consecutive_bonus`).
+        CardDefinition {
+            use_limit: None,
+            id: "B024".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
@@ -1337,6 +1400,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            use_limit: None,
+            id: "B155".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Reed,
+                    amount: 1,
+                },
+                CardEffect::OnPlayRegisterBoardSpaceOccPayment {
+                    rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule::b155_art_teacher(),
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B052 成育農場 (Growing Farm): minor improvement, cost 2 clay + 1 reed, 2 points;
         // playable only when pasture space count >= completed rounds; on play gain food = current round.
         CardDefinition {
@@ -1495,6 +1582,50 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B123 屋根付け (Roofer): occupation, no cost, 0 points. On play, optionally
+        // pay 1 food to gain `rooms()` stone. Implemented in
+        // `on_play_immediate_batch_ops::apply_b123_roofer`.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B127 女たらし (Lothario): occupation, no cost, 0 points. On play, if
+        // round >= 5 and family < 5, pay 1 stone + 1 grain + 1 veg + 1 sheep
+        // to grow family without room. Implemented in
+        // `on_play_immediate_batch_ops::apply_b127_lothario`.
+        CardDefinition {
+            use_limit: None,
+            id: "B127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B167 厩舎長 (Stable Master): occupation, no cost, 0 points. On play,
+        // pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be
+        // housed simultaneously (strict all-or-nothing). Implemented in
+        // `on_play_immediate_batch_ops::apply_b167_stable_master`.
+        CardDefinition {
+            use_limit: None,
+            id: "B167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B136 執事 (House Steward): free occupation, 0 printed points, only

@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Resource Market used: gain clay 1 or grain 1. The space id is resource_market (engine Space::ResourceMarket, cf. A163), not material_market, and the resource name is clay, not brick. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

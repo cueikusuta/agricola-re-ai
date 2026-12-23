@@ -2,6 +2,7 @@
 mod construction;
 pub(crate) use construction::{affordable_room_bundle, build_room_bundle};
 
+pub(crate) use construction::available_field;
 use construction::*;
 pub(crate) use construction::{
     action_renovation_payment, build_free_stable, build_room_with_payment,
@@ -14,12 +15,14 @@ pub(crate) use construction::{
 };
 mod fencing;
 use fencing::*;
-pub(crate) use fencing::{
-    build_free_single_cell_pasture, build_pastures_with_plan, build_pastures_with_plan_on_space,
-    build_specified_pasture, can_fence, fence_edges, free_single_cell_pasture_candidates,
-};
 pub use fencing::{
-    general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
+    boundary, find_free_fence_site_for_e149, general_split_candidate, single_cell_pasture,
+    split_candidate, split_occupied_candidate,
+};
+pub(crate) use fencing::{
+    build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
+    build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
+    can_fence, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;
@@ -33,6 +36,7 @@ mod anytime;
 mod card_hooks;
 mod improvements;
 mod replay;
+mod swagman;
 mod types;
 mod work;
 pub(crate) use improvements::{
@@ -67,10 +71,16 @@ mod future_round_reservation_tests;
 #[cfg(test)]
 mod a019_handplow_tests;
 
+#[cfg(test)]
+mod b020_chain_float_tests;
+
 pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     match detail {
         Detail::Sow { bake, .. }
         | Detail::Buy {
+            instant_bake: bake, ..
+        }
+        | Detail::HardworkingMan {
             instant_bake: bake, ..
         }
         | Detail::Renovate {
@@ -100,7 +110,30 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
 
+pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
+    p.card_fields
+        .iter()
+        .enumerate()
+        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .flat_map(|(index, field)| {
+            field
+                .slots
+                .iter()
+                .enumerate()
+                .filter(|(_, slot)| slot.is_none())
+                .map(move |(slot, _)| card_field_sow_cell(index, slot))
+        })
+}
+
 pub(crate) fn can_sow(p: &Player) -> bool {
+    if wood_sow_cells(p).next().is_some() {
+        return true;
+    }
+    if (p.supply.grain > 0 || p.supply.vegetable > 0)
+        && p.pastures.iter().any(|pasture| p.can_sow_b072(pasture))
+    {
+        return true;
+    }
     p.farm.iter().enumerate().any(|(i, cell)| {
         matches!(
             cell.tile,
@@ -409,11 +442,12 @@ impl PostWorkStamp {
     fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
-        } else if pending
-            .context
-            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
-            == Some(&serde_json::Value::Bool(true))
-            && pending.headless_default_resolution().is_some()
+        } else if crate::paper_knife::web_offer(pending).is_some()
+            || (pending
+                .context
+                .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+                == Some(&serde_json::Value::Bool(true))
+                && pending.headless_default_resolution().is_some())
         {
             Self::Default
         } else {
@@ -432,6 +466,27 @@ impl PostWorkStamp {
 }
 
 impl Game {
+    fn can_use_hardworking_man(&self, player: usize) -> bool {
+        let me = &self.public.players[player];
+        me.played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|def| {
+                def.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::HardworkingManPersonalSpace
+                        }
+                    )
+                })
+            })
+        }) && self
+            .public
+            .players
+            .iter()
+            .enumerate()
+            .all(|(i, other)| i == player || other.rooms() > me.rooms())
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -441,6 +496,9 @@ impl Game {
             list.push(Space::Lessons);
             if players >= 3 {
                 list.push(Space::ExtraLessons);
+                if self.can_use_hardworking_man(self.public.active_player) {
+                    list.push(Space::HardworkingMan);
+                }
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
@@ -532,12 +590,21 @@ impl Game {
             })
         };
         let round_space_payer = |space| {
-            placement_payer(
+            let mut payer = placement_payer(
                 &self.card_set.definitions,
                 &self.public.players[self.public.active_player],
                 &self.public,
                 Some(space),
-            )
+            );
+            // C112 can supply the first grain for the action being selected.
+            if matches!(space, Space::GrainUtilization | Space::Cultivation)
+                && me.supply.food > 0
+                && payer.supply.grain == 0
+                && me.played_cards.iter().any(|id| id == "C112")
+            {
+                payer.to_mut().supply.grain = 1;
+            }
+            payer
         };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -1161,8 +1228,9 @@ impl Game {
         if self.config.players != 4
             || self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || !(0..self.public.players.len())
-                .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
+            || (crate::returning_home::copy_offers(self).is_empty()
+                && !(0..self.public.players.len())
+                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()))
             || self
                 .public
                 .returning_home
@@ -1271,6 +1339,11 @@ impl Game {
                 "Night-School Student declined before the returning-home queue finished".into(),
             );
         }
+        if crate::returning_home::is_copy_offer(pending)
+            && projected.pause_at_night_school()?.is_some()
+        {
+            return Ok(crate::returning_home::night_school_decline());
+        }
         projected.prepare_pre_harvest()?;
         let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
         Ok(crate::pending::PendingResolution::Custom {
@@ -1328,7 +1401,7 @@ impl Game {
         self.run_returning_home_stages(false)
     }
 
-    fn run_returning_home_stages(&mut self, allow_night_school: bool) -> Result<()> {
+    fn run_returning_home_stages(&mut self, allow_offers: bool) -> Result<()> {
         use crate::returning_home::{execute_returning_home_queue, ReturningHomeStage};
         // The work phase is over: later gains no longer count for A053.
         self.public.count_work_phase_building_gains(false);
@@ -1342,14 +1415,20 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+            let mut effects = if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 crate::returning_home::night_school_effects(self)
             } else {
                 crate::returning_home::scheduled_gains(self, stage)
             };
+            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+                effects.extend(crate::returning_home::copy_offers(self));
+            }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school && crate::returning_home::is_night_school_offer(&pending) {
+                if allow_offers
+                    && (crate::returning_home::is_night_school_offer(&pending)
+                        || crate::returning_home::is_copy_offer(&pending))
+                {
                     return Ok(());
                 }
                 return Err(format!(
@@ -1931,6 +2010,7 @@ impl Game {
                         }
                     )
                 })
+                .chain(wood_sow_cells(me))
                 .collect();
         }
         let occupations = me
@@ -2433,7 +2513,7 @@ impl Game {
             // the shared-entry exception, then run the shared space/worker
             // bookkeeping (chronological-first record, occupants, used set).
             next.consume_bassinet_share(player, action.space);
-            next.commit_worker_placement(player, action.space);
+            next.commit_work_action(player, &action)?;
             next.record_work_phase_commit(player, action.space, &self.public.players[player]);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
@@ -2641,13 +2721,16 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
+                    || (pending.player == 0
+                        && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
             }
-            let default = if crate::returning_home::is_night_school_offer(pending)
+            let default = if (crate::returning_home::is_night_school_offer(pending)
+                || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
@@ -3067,7 +3150,7 @@ impl Game {
             next.commit_card_action_space_placement(player, card_id);
         } else {
             next.consume_bassinet_share(player, completion.action.space);
-            next.commit_worker_placement(player, completion.action.space);
+            next.commit_work_action(player, &completion.action)?;
             next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
@@ -3352,7 +3435,10 @@ impl Game {
             } else {
                 None
             };
-            let Some(resolution) = choice.or_else(|| pending.kind.default_resolution()) else {
+            let Some(resolution) = choice.or_else(|| {
+                crate::paper_knife::cpu_child_default(pending)
+                    .or_else(|| pending.kind.default_resolution())
+            }) else {
                 return Err("preview cannot handle paused decision".into());
             };
             let hash = next.state_hash();
@@ -3377,7 +3463,7 @@ impl Game {
         } else {
             // A025 Bassinet: same shared logic as in apply_with_plans_impl.
             next.consume_bassinet_share(id, action.space);
-            next.commit_worker_placement(id, action.space);
+            next.commit_work_action(id, action)?;
             next.record_work_phase_commit(id, action.space, &self.public.players[id]);
         }
         Ok(next)
@@ -3621,7 +3707,7 @@ pub fn auto_plow_fields(
 
 /// Up-to variant of [`auto_plow_fields`] for 「畑2つまで耕せる」-style
 /// effects (A020) and the action-less round-start field deliveries
-/// (A019/B020, `RoundSpacePayload::FieldTile`): places fields in farm
+/// (B018, `RoundSpacePayload::FieldTile`): places fields in farm
 /// order while legal cells remain and stops early instead of failing
 /// when the farm cannot take all `fields`. The printed cards are
 /// permissive (置ける / 耕せる), so a full farm simply places fewer
@@ -3683,6 +3769,34 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     let mut card_field_visited = BTreeSet::new();
     for a in assignments {
+        if a.cell < FARM_CELLS && matches!(p.farm[a.cell].tile, Tile::Pasture { .. }) {
+            use crate::card_field::{
+                register_card_field, sow_card_field, CardFieldCrop, CardFieldSpec,
+            };
+
+            let pasture = p
+                .pastures
+                .iter()
+                .find(|pasture| pasture.cells.contains(&a.cell))
+                .filter(|pasture| p.can_sow_b072(pasture))
+                .ok_or("invalid B072 pasture")?;
+            let key = format!("B072-pasture-{}", pasture.id);
+            let first = p.b072_field(pasture).is_none();
+            if first {
+                register_card_field(p, CardFieldSpec::standard(&key))?;
+            }
+            let crop = match a.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
+            if let Err(err) = sow_card_field(p, &key, 0, crop, a.extra) {
+                if first {
+                    p.card_fields.pop();
+                }
+                return Err(err);
+            }
+            continue;
+        }
         // E072 アーティチョーク畑: cells at or above `CARD_FIELD_CELL_BASE`
         // address a slot of a played card's virtual field (`card_as_field`,
         // `data/bga-card-specs/E072.json`). The card field sows exactly like a
@@ -3690,10 +3804,13 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
         // (3 grain / 2 vegetables) — through the shared `card_field` stack
         // rules, including the B115 extra crop.
         if let Some((field_index, slot)) = parse_card_field_sow_cell(a.cell) {
+            let slot = if a.is_wood() { slot - WOOD_SLOT } else { slot };
             if !card_field_visited.insert((field_index, slot)) {
                 return Err("invalid empty field".into());
             }
             let good = match a.crop {
+                Crop::Grain if a.is_wood() => Good::Wood,
+                Crop::Vegetable if a.is_wood() => return Err("invalid wood planting".into()),
                 Crop::Grain => Good::Grain,
                 Crop::Vegetable => Good::Vegetable,
             };
@@ -3954,6 +4071,13 @@ mod explicit_cost_substitution_tests;
 #[cfg(test)]
 mod d126_field_cultivator_tests;
 
+// D127 稼ぎ頭 (Hardworking Man) regression tests through the real engine
+// paths: the C128 round-based room cost, the B067 before-bake gain ordering
+// and the E144 wares-salesman trigger. In-src module (the `tests/` tree is a
+// protected path for this change).
+#[cfg(test)]
+mod d127_hardworking_man_tests;
+
 // A065 Seed Pellets scenario coverage must stay in src/ because the external
 // tests/ tree is protected for this task.
 #[cfg(test)]
@@ -3980,4 +4104,54 @@ pub(crate) fn action_accommodated_all_accumulated_animals(action: &Action) -> bo
                     + u32::from(plan.pet))
                     > 0
     )
+}
+
+#[test]
+fn b072_pasture_sowing_capacity_and_harvest() {
+    let mut p = Player::new(0, 0);
+    for (id, cells) in [(0, vec![1usize]), (1, vec![2, 3]), (2, vec![6, 7, 8])] {
+        for &cell in &cells {
+            p.farm[cell].tile = Tile::Pasture { id };
+        }
+        p.pastures.push(Pasture {
+            id,
+            cells,
+            animal: None,
+            quantity: 0,
+        });
+    }
+    let grain = |cell| Plant {
+        cell,
+        crop: Crop::Grain,
+        extra: false,
+    };
+    p.supply.grain = 2;
+    assert!(!can_sow(&p));
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    p.played_cards.push("B072".into());
+    assert!(can_sow(&p));
+    assert_eq!(p.fields(), 0);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 4);
+    assert!(sow(&mut p, &[grain(6)]).is_err());
+    sow(&mut p, &[grain(3)]).unwrap();
+    assert!(sow(&mut p, &[grain(2)]).is_err());
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 2);
+    p.supply.grain = 0;
+    assert!(sow(&mut p, &[grain(1)]).is_err());
+    assert_eq!(p.fields(), 1);
+    p.supply.grain = 1;
+    sow(&mut p, &[grain(1)]).unwrap();
+    assert_eq!(p.supply.grain, 0);
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pastures.len(), 3);
+    assert_eq!(p.pasture_capacity(&p.pastures[0]), 1);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[2]), 6);
+    for _ in 0..3 {
+        crate::card_field::harvest_card_fields(&mut p);
+    }
+    assert_eq!(p.supply.grain, 6);
+    sow(&mut p, &[grain(2)]).unwrap();
+    assert_eq!(p.fields(), 2);
+    assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
 }

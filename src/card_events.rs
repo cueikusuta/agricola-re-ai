@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{
@@ -84,6 +85,11 @@ pub use dispatch::{
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
 };
+pub use dispatch::{
+    dispatch_after_worker_with_board_spaces_and_accumulations,
+    dispatch_harvest_field_with_board_spaces, dispatch_play_with_board_spaces,
+    dispatch_work_phase_start_with_board_spaces,
+};
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions, wares_salesman_work_offer,
@@ -121,6 +127,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 pub struct CardPlaySpaces<'a> {
     spaces: &'a std::collections::BTreeSet<Space>,
     accumulation_people: Option<u32>,
+    granted_paper_knife: bool,
 }
 
 impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
@@ -128,6 +135,7 @@ impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: None,
+            granted_paper_knife: false,
         }
     }
 }
@@ -140,7 +148,13 @@ impl<'a> CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: Some(accumulation_people),
+            granted_paper_knife: false,
         }
+    }
+
+    pub(crate) fn with_granted_paper_knife(mut self) -> Self {
+        self.granted_paper_knife = true;
+        self
     }
 }
 
@@ -179,6 +193,10 @@ pub struct DispatchContext<'a> {
     // count). `None` on every other dispatch path, and a missing entry or
     // zero count grants nothing. Runtime-only borrow, never serialized.
     pub animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    pub animal_accumulations_mut: Option<&'a mut std::collections::BTreeMap<Space, u32>>,
+    pub space_extra_goods:
+        Option<&'a mut std::collections::BTreeMap<Space, std::collections::BTreeMap<Good, u32>>>,
+    pub player_count: usize,
     pub event_budget: &'a mut u32,
     pub card_uses: &'a mut BTreeMap<String, u32>,
     // Per-game card use counts for "once_per_game" effects.
@@ -706,6 +724,9 @@ fn resolve_phase_scan(
                 accumulations: ctx.accumulations.as_deref_mut(),
                 well_food_schedule: ctx.well_food_schedule.as_deref_mut(),
                 animal_accumulations: ctx.animal_accumulations,
+                animal_accumulations_mut: ctx.animal_accumulations_mut.as_deref_mut(),
+                space_extra_goods: ctx.space_extra_goods.as_deref_mut(),
+                player_count: ctx.player_count,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,
                 card_uses_game: ctx.card_uses_game,
@@ -1339,6 +1360,13 @@ pub(crate) mod b082_asset_value_scenario_tests;
 #[cfg(test)]
 pub(crate) mod d132_unused_space_exemption_scenario_tests;
 
+// E167 酪農家 (Dairy Crier) scenario tests (Issue #2321): every player
+// independently chooses 2 sheep or 2 food in affected-player turn order
+// through per-player decisions, and the owner gains the printed extra
+// cattle only after the queue empties.
+#[cfg(test)]
+mod e167_dairy_crier_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
@@ -1378,6 +1406,12 @@ pub(crate) mod a168_animal_teacher_scenario_tests;
 // timing (no instant grant, once-only collection, owner-only scope).
 #[cfg(test)]
 mod b041_hauberg_scenario_tests;
+// C064 穀物蒸留酒製造所 (Corn Schnapps Distillery) scenario tests: the
+// round-start plan channel driving the optional grain payment (pay -> 1 food
+// on each of the next 4 round spaces, collected at those rounds' starts), the
+// no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
+#[cfg(test)]
+mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
 // `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
@@ -1386,6 +1420,10 @@ mod b041_hauberg_scenario_tests;
 #[cfg(test)]
 mod other_player_stone_construction_tests;
 
+// E149 真夜中の柵作り: harvest-start effect taking unbuilt fences from
+// other players and building them for free, allowing over 15 fences.
+#[cfg(test)]
+mod e149_midnight_fence_tests;
 /// What a taken E146 offer carries: the source card id plus the confirmed
 /// printed-cost components granted from the general supply.
 pub(crate) type PrintedCostOffer = (String, Vec<(Good, u32)>);

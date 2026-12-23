@@ -24,6 +24,100 @@ mod verified_band_b_tests {
         player
     }
 
+    fn b113_game(food: u32) -> crate::model::Game {
+        use crate::model::{Config, Game};
+
+        let b113 = verified_band_b_cards()
+            .into_iter()
+            .find(|card| card.id == "B113")
+            .unwrap();
+        let mut definitions = vec![b113];
+        let mut hands = vec![vec!["B113".to_owned()], vec![]];
+        for index in 1..28 {
+            let id = format!("Filler{index}");
+            hands[index % 2].push(id.clone());
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id,
+                kind: if index < 14 {
+                    CardKind::Occupation
+                } else {
+                    CardKind::MinorImprovement
+                },
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 11,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+        game.public.players[0].supply.set(Good::Food, food);
+        game
+    }
+
+    fn b113_action(option: Option<usize>) -> crate::engine::Action {
+        use crate::engine::{Action, Detail};
+
+        let card_id = "B113".to_owned();
+        Action {
+            space: Space::Lessons,
+            detail: match option {
+                Some(option) => Detail::PlayOccupationChoice { card_id, option },
+                None => Detail::PlayOccupation { card_id },
+            },
+        }
+    }
+
+    #[test]
+    fn b113_purchase_or_decline_always_registers_one_standard_field() {
+        use crate::card_field::CardFieldSpec;
+
+        for (choice, food, remaining, grain, vegetable) in [
+            (Some(0), 4, 3, 1, 0),
+            (Some(1), 4, 1, 0, 1),
+            (Some(2), 4, 4, 0, 0),
+            (None, 0, 0, 0, 0),
+        ] {
+            let mut game = b113_game(food);
+            game.apply(b113_action(choice)).unwrap();
+            let player = &game.public.players[0];
+            assert_eq!(player.supply.get(Good::Food), remaining);
+            assert_eq!(player.supply.get(Good::Grain), grain);
+            assert_eq!(player.supply.get(Good::Vegetable), vegetable);
+            assert_eq!(player.card_fields.len(), 1);
+            assert_eq!(player.card_fields[0].spec, CardFieldSpec::standard("B113"));
+            assert!(game.public.players[1].card_fields.is_empty());
+        }
+    }
+
+    #[test]
+    fn b113_rejects_unaffordable_or_unknown_purchase() {
+        for (food, option) in [(0, 0), (2, 1), (4, 3)] {
+            let mut game = b113_game(food);
+            assert!(game.apply(b113_action(Some(option))).is_err());
+            assert!(game.public.players[0].card_fields.is_empty());
+            assert_eq!(game.public.players[0].supply.get(Good::Food), food);
+        }
+    }
+
+    #[test]
+    fn b113_lessons_fee_is_unavailable_for_purchase() {
+        let mut game = b113_game(3);
+        let result = game.play_occupation_with_fee(0, "B113", Some(1), 1, None, None);
+        assert!(result.is_err());
+        assert!(game.public.players[0].card_fields.is_empty());
+    }
+
     #[test]
     fn b122_stone_from_clay_spaces_clay_from_stone_spaces() {
         // B122: clay_pit/hollow -> stone; western/eastern_quarry -> clay
@@ -4203,6 +4297,143 @@ mod b092_little_stick_knitter_tests {
         let public = &scenario.game().public;
         assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
         assert_eq!(public.work_quota, vec![3, 2]);
+    }
+}
+
+/// Tests for B024 投げ縄 (Lasso) (Issue #2678): the owner may place a second
+/// family member in the same work phase when at least one of the consecutive
+/// placements is the livestock market. The grant rides the engine-side
+/// consecutive-placement vocabulary (`consecutive_bonus_remaining`) instead of
+/// a card effect.
+#[cfg(test)]
+mod b024_lasso_tests {
+    use super::super::super::*;
+    use crate::model::{Config, Game};
+
+    #[test]
+    fn b024_definition_matches_spec() {
+        let cards = verified_band_b_cards();
+        let card = cards
+            .iter()
+            .find(|c| c.id == "B024")
+            .expect("B024 in band B");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            card.effects.is_empty(),
+            "B024's grant is wired in the engine"
+        );
+        assert_eq!(
+            card.post_play,
+            PostPlayDestination::PlayedArea,
+            "not a traveling card"
+        );
+    }
+
+    #[test]
+    fn b024_grants_consecutive_bonus_when_conditions_met() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.grant_b024_consecutive_bonus(0);
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 1,
+            "2 workers + market available -> bonus granted"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_with_only_one_worker_left() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed[0] = 1; // only 1 of 2 workers remains
+        game.grant_b024_consecutive_bonus(0);
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
+            "need 2 remaining workers for the ability"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_without_livestock_market() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        // Occupy every livestock market.
+        for s in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
+            game.public.used.insert(s);
+        }
+        game.grant_b024_consecutive_bonus(0);
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
+            "need an available livestock market"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_without_the_card() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        // No B024 in played_cards.
+        game.grant_b024_consecutive_bonus(0);
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
+            "no card, no bonus"
+        );
+    }
+
+    #[test]
+    fn b024_consecutive_bonus_keeps_owner_turn() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed[0] = 1; // first of the pair already placed
+        game.public.consecutive_bonus_remaining.resize(1, 0);
+        game.public.consecutive_bonus_remaining[0] = 1; // bonus active
+        game.public.active_player = 0;
+
+        game.next_worker_or_round(None, None)
+            .expect("consecutive turn advances");
+        assert_eq!(game.public.active_player, 0, "owner places again");
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 0,
+            "bonus consumed by the second placement"
+        );
+    }
+
+    #[test]
+    fn b024_consecutive_bonus_consumed_passes_turn() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed = vec![2, 0]; // player 0 done, player 1 pending
+        game.public.work_quota = vec![2, 2];
+        // no bonus active: an empty ledger reads as 0 for every seat
+        game.public.active_player = 0;
+
+        game.next_worker_or_round(None, None)
+            .expect("turn advances");
+        assert_eq!(game.public.active_player, 1, "turn passes to next player");
     }
 }
 

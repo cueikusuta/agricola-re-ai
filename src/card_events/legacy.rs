@@ -170,7 +170,8 @@ pub fn apply_on_play_effects_legacy(
                     player.feeding_discount_per_person =
                         player.feeding_discount_per_person.saturating_add(*n)
                 }
-                crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                crate::cards::PassiveRule::Swagman
+                | crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -281,6 +282,13 @@ pub fn apply_on_play_effects_legacy(
                     }),
                 crate::cards::PassiveRule::ForbidRenovation => {
                     player.renovation_forbidden = true;
+                    crate::persistent_effects::register_action_prohibition(
+                        player,
+                        crate::persistent_effects::ActionProhibition::new(
+                            id,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                        ),
+                    );
                 }
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
@@ -333,6 +341,12 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B027 工具箱: the post-turn workshop build offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
+            // projection intentionally does nothing here (the legacy
+            // `cards::play` helper never re-scans after-worker effects).
+            CardEffect::AfterTurnBuildWorkshopGrant => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.

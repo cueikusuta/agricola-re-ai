@@ -67,7 +67,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "基本解釈確定（BGA wiki ?p=2756・Compendium v4.1 一致、BGA 4+ weak banlist 確認済み）: 家畜の累積スペース（sheep_market / pig_market / cattle_market）を使用したとき、その直上または直下のアクションスペースの少なくとも一方を自分の人物が占有していれば猪1（boar）を追加で得る（上下両方を占有していても追加は1頭のみ、他プレイヤーの占有は無効）。残課題は V03（adjacent_vertical_spaces）と2次元盤面トポロジ（BGA準拠の上下隣接テーブル）の基盤不足。"
   }
 }
