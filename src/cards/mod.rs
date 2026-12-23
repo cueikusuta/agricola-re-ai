@@ -3095,6 +3095,24 @@ pub enum CardEffect {
         stone_min: u32,
         take_amount: u32,
     },
+    /// B079 荷揚げかご (Corf): each time any player (the owner included) takes
+    /// at least `min_taken` stone from a quarry accumulation space, the card
+    /// owner gains `amount` of `good` from the general supply. The taken
+    /// amount is the pre-placement pile of the used space. Appended at the
+    /// enum tail so existing serde bytes stay unchanged.
+    AfterAnyWorkerQuarryGain {
+        min_taken: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// C164 黒羊飼い (German Heath Keeper): each time any player (the owner
+    /// included) uses the Pig Market, the card owner receives `amount` of
+    /// `animal`, accommodated by the shared deterministic placement plan
+    /// (overflow is discarded).
+    AfterAnyWorkerPigMarketGainAnimal {
+        animal: Animal,
+        amount: u32,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
