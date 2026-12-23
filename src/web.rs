@@ -8764,7 +8764,10 @@ mod tests {
                 };
             }
         }
-        assert_eq!(crate::sow_hooks::valid_plow_sites_for_player(player), [cell]);
+        assert_eq!(
+            crate::sow_hooks::valid_plow_sites_for_player(player),
+            [cell]
+        );
         let result = trial
             .apply_with_decisions(Action {
                 space: Space::Farmland,
