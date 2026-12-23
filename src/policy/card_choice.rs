@@ -944,6 +944,7 @@ fn card_priority(
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 // E167: the owner gains the printed extra
                                 // animal plus one chosen gain at play time;
