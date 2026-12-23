@@ -162,6 +162,16 @@ pub enum Detail {
         instant_bake: u32,
         pastures: Vec<Vec<usize>>,
     },
+    /// House Redevelopment renovation followed by playing a minor improvement
+    /// from hand. The hand play is a "Major or Minor Improvement" action, so
+    /// `is_improvement_action` is `true` for this path and A109 小商人 fires.
+    /// The market-purchase path (`bonus_improvement`) intentionally does NOT
+    /// fire A109 because buying from the supply board is not playing from
+    /// hand (Issue #390 decision in docs/rule-decisions.md).
+    RenovateAndPlayMinor {
+        card_id: String,
+        pastures: Vec<Vec<usize>>,
+    },
     /// Explicit detail policy for the mandatory renovation followed by a
     /// distinct optional follow-up action on the correct card.
     RenovateDetailed {
