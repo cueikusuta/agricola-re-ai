@@ -1201,6 +1201,9 @@ fn dispatch_after_worker_any_player(
                         | CardEffect::OtherPlayerInterruptCard {
                             kind: OtherPlayerInterruptCardKind::A142CordMaker,
                         }
+                        | CardEffect::OtherPlayerInterruptCard {
+                            kind: OtherPlayerInterruptCardKind::A160LutePlayer,
+                        }
                 );
                 if immediate_only != is_immediate {
                     continue;
@@ -1240,6 +1243,19 @@ fn dispatch_after_worker_any_player(
                             continue;
                         }
                         Space::ReedBank
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A160LutePlayer,
+                    } => {
+                        // A160 リュート奏者 (Lutenist): the printed trigger is
+                        // "ほかのプレイヤーが累積スペース「小劇場」を使うたび"
+                        // — other players only, so the owner's own placement
+                        // never fires it. 小劇場 is Space::TravelingPlayers
+                        // (docs/bga-card-effect-vocabulary.md).
+                        if card_owner == actor {
+                            continue;
+                        }
+                        Space::TravelingPlayers
                     }
                     _ => continue,
                 };
@@ -1308,6 +1324,26 @@ fn dispatch_after_worker_any_player(
                                 .ok_or("resource overflow")?;
                             owner.supply.set(Good::Grain, grain);
                         }
+                    }
+                    CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A160LutePlayer,
+                    } => {
+                        // A160 grants 1 Food + 1 Wood (forced, printed "得る")
+                        // and then resolves the printed "その後すぐに食料2で野菜1
+                        // （だけ）を購入できる" with the shared deterministic
+                        // policy: buy when affordable right after the forced
+                        // gain (the A142 policy precedent). The other-player
+                        // and 小劇場 conditions are already enforced by the
+                        // effect-space arm above; the helper re-checks them.
+                        let owner = &mut players[card_owner];
+                        let buy_vegetable = owner.supply.get(Good::Food) >= 1;
+                        crate::other_player_interrupt_t3_ops::a160_on_other_traveling_players(
+                            owner,
+                            actor,
+                            card_owner,
+                            space,
+                            buy_vegetable,
+                        )?;
                     }
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                         base_good,
@@ -1661,7 +1697,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     if matches!(
         space,
-        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank
+        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank | Space::TravelingPlayers
     ) {
         dispatch_after_worker_any_player(
             card_set,
