@@ -365,6 +365,15 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
         break;
       }
     }
+    // The chosen proposal fits in wood. D088 can make the tender an explicit
+    // UI choice; leaving it blank prevents the submission from reaching the server.
+    if (chosen) {
+      const tender = page.locator("#fenceTender");
+      if (await tender.count() && (await tender.inputValue()) === "") {
+        await tender.selectOption("wood");
+        note("fence:explicit-wood");
+      }
+    }
     if (chosen && await submitOrCancel(page, "manual fence")) {
       coverage.manualFence++;
       return true;

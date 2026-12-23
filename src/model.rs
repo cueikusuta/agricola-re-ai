@@ -866,6 +866,84 @@ pub struct RoundSpaceDelivery {
     pub action: Option<RoundSpaceAction>,
 }
 
+/// How payloads map onto resolved future round slots in
+/// [`schedule_round_space_deliveries`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundSpacePayloads {
+    /// Place the same payload on every resolved future round (`Some(r)`).
+    Uniform(RoundSpacePayload),
+    /// Positional 1-to-1 mapping against `targets.resolve(...)`: any `None`
+    /// slot (e.g., round > 14 overflow) discards its paired payload without
+    /// shifting later payloads into earlier rounds.
+    Positional(Vec<RoundSpacePayload>),
+    /// Cycle through `sequence` in fixed order (`index % sequence.len()`)
+    /// across resolved target slots, discarding any `None` overflow.
+    Alternating(Vec<RoundSpacePayload>),
+}
+
+impl RoundSpacePayloads {
+    /// Convert a raw payload slice into the standard placement pattern:
+    /// single element -> [`Self::Uniform`], multiple elements -> [`Self::Positional`].
+    pub fn from_slice(payloads: &[RoundSpacePayload]) -> Option<Self> {
+        match payloads {
+            [] => None,
+            [single] => Some(Self::Uniform(*single)),
+            many => Some(Self::Positional(many.to_vec())),
+        }
+    }
+}
+
+/// Unified multi-use stacking placement helper (V09 foundation).
+///
+/// Resolves `targets` at `current_round` for `player`, maps `payloads` using
+/// uniform, positional (with `None` overflow discard and no shifting), or
+/// fixed-order alternating patterns, and **appends** each valid future
+/// delivery (`current_round < r <= 14`) to `player.round_space_deliveries` so
+/// repeated triggers stack cleanly on the same future round.
+pub fn schedule_round_space_deliveries(
+    player: &mut Player,
+    current_round: u8,
+    source_card: &str,
+    targets: &crate::cards::RoundSpaceTargets,
+    payloads: &RoundSpacePayloads,
+) -> usize {
+    let resolved = targets.resolve(current_round, player);
+    let mut scheduled = 0usize;
+    for (index, target) in resolved.into_iter().enumerate() {
+        let Some(round) = target else { continue };
+        if round <= current_round || round > 14 {
+            continue;
+        }
+        let payload = match payloads {
+            RoundSpacePayloads::Uniform(payload) => *payload,
+            RoundSpacePayloads::Positional(list) => match list.get(index) {
+                Some(payload) => *payload,
+                None => continue,
+            },
+            RoundSpacePayloads::Alternating(sequence) => {
+                if sequence.is_empty() {
+                    continue;
+                }
+                sequence[index % sequence.len()]
+            }
+        };
+        let before = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        player.schedule_round_space_delivery(round, source_card, payload);
+        let after = player
+            .round_space_deliveries
+            .get(&round)
+            .map_or(0, Vec::len);
+        if after > before {
+            scheduled += 1;
+        }
+    }
+    scheduled
+}
+
 /// Layer 0: the single canonical structure of public game state.
 ///
 /// Every path that reads or writes public state (engine, dispatcher, apply,
@@ -1994,6 +2072,37 @@ impl Game {
         entries
     }
 
+    /// Stacking reservations earned by using a matching worker action space.
+    /// Read their source from the saved definitions, just like the rule that
+    /// produces the reservation. Leave unrelated legacy grants alone.
+    fn worker_round_deliveries(&self) -> Vec<(usize, u8, &RoundSpaceDelivery)> {
+        use crate::cards::CardEffect;
+
+        let mut entries = Vec::new();
+        for (seat, player) in self.public.players.iter().enumerate() {
+            for (&round, deliveries) in &player.round_space_deliveries {
+                for entry in deliveries {
+                    if entry.action.is_none()
+                        && self
+                            .card_set
+                            .definition(&entry.card_id)
+                            .is_some_and(|card| {
+                                card.effects.iter().any(|effect| {
+                                    matches!(
+                                        effect,
+                                        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
+                                    )
+                                })
+                            })
+                    {
+                        entries.push((seat, round, entry));
+                    }
+                }
+            }
+        }
+        entries
+    }
+
     /// Create a lightweight clone for search (MCTS/PUCT).
     /// This avoids cloning the event log and shares the card definitions via Arc.
     /// The returned game has `record_events = false` and an empty event log.
@@ -2129,6 +2238,7 @@ impl Game {
             value.as_object_mut().unwrap().remove("card_uses");
         }
 
+        let omitted_home_ledger = value["public"].get("returning_home").is_none();
         let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
@@ -2187,17 +2297,31 @@ impl Game {
         }
         // A152 uses data outside the legacy V5 hash. The saved data must
         // reproduce normal play; a valid snapshot stamp alone is not enough.
-        if result.config.players == 4
+        let is_home_choice = |game: &Game| {
+            game.pending().is_some_and(|pending| {
+                matches!(
+                    pending.continuation,
+                    crate::pending::Continuation::ReturningHome(_)
+                )
+            })
+        };
+        let home_continuation_differs = (is_home_choice(&result) || is_home_choice(&replayed))
+            && result.pending != replayed.pending;
+        let uses_night_school = result.config.players == 4
             && (0..result.public.players.len()).any(|owner| {
                 crate::returning_home::night_school_cost(&result, owner).is_some()
                     || crate::returning_home::night_school_cost(&replayed, owner).is_some()
-            })
+            });
+        if uses_night_school
             && (result.public.returning_home != replayed.public.returning_home
                 || result.pending != replayed.pending)
         {
             return Err(
                 "saved Night-School Student state differs from logged action replay".into(),
             );
+        }
+        if home_continuation_differs {
+            return Err("saved returning-home decision differs from logged action replay".into());
         }
         if (result
             .pending()
@@ -2388,6 +2512,13 @@ impl Game {
         {
             return Err("saved material deliveries differ from logged action replay".into());
         }
+        if schedules_differ
+            && result.worker_round_deliveries() != replayed.worker_round_deliveries()
+        {
+            return Err(
+                "saved worker-triggered deliveries differ from logged action replay".into(),
+            );
+        }
         // A restriction changes future legal crops even when the field is empty.
         // Check each seat's markers against the recorded actions, not the save stamp.
         if result
@@ -2427,6 +2558,30 @@ impl Game {
                 "saved placement newborn attribution differs from logged action replay".into(),
             );
         }
+        // The count alone does not identify the returning person: owner,
+        // origin, ordering, and completed stages also drive later home effects.
+        // Accept the existing pre-attribution shape only when replacing those
+        // absent counts makes the *whole* ledger agree with canonical replay.
+        let saved_home = &result.public.returning_home;
+        let replayed_home = &replayed.public.returning_home;
+        if !omitted_home_ledger && saved_home != replayed_home {
+            let old_shape_matches = if saved_attribution.iter().all(|&count| count == 0) {
+                let mut restored = saved_home.clone();
+                for (saved, actual) in restored
+                    .placements
+                    .iter_mut()
+                    .zip(&replayed_home.placements)
+                {
+                    saved.newborns_created = actual.newborns_created;
+                }
+                restored == *replayed_home
+            } else {
+                false
+            };
+            if !old_shape_matches {
+                return Err("saved returning-home ledger differs from logged action replay".into());
+            }
+        }
         // C024's one-shot reservation changes the next harvest even when
         // the saved board and the v5 state hash are otherwise identical.
         if result
@@ -2464,7 +2619,12 @@ impl Game {
         // Re-derive it from the logged action replay, but only now — after
         // the original saved integrity stamp and event chain have been
         // validated — so the reconstruction cannot launder a forged save.
-        if saved_attribution != replayed_attribution
+        if omitted_home_ledger {
+            // An older snapshot may omit this derived value entirely. Rebuild
+            // it from the same validated replay, rather than accepting an
+            // empty ledger that changes the rest of this round.
+            result.public.returning_home = replayed.public.returning_home.clone();
+        } else if saved_attribution != replayed_attribution
             && saved_attribution.iter().all(|&count| count == 0)
         {
             for (record, replayed_record) in result
@@ -2603,6 +2763,16 @@ impl Game {
                 debug_assert!(false, "round-start card reward failed: {err}");
                 Transition::Completed
             });
+            // Drain automatic deliveries left by sources without a collection hook.
+            for offset in 0..players {
+                let seat = (self.public.start_player + offset) % players;
+                crate::card_events::collect_round_deliveries(
+                    &mut self.public.players[seat],
+                    self.public.round,
+                    None,
+                    &self.card_set,
+                )?;
+            }
             // Keep pre-round stock checks (e.g. C111) ahead of field income.
             for before in &due_fields {
                 crate::field_sow_occ_ops::settle_field_gains(

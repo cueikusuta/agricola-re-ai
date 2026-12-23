@@ -1028,6 +1028,38 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E132 野菜愛好家: spend one stock pair to feed, or up to three
+        // remaining pairs in the separate final-scoring window.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 6,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::HarvestFinalBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                        card_id: "E132".into(),
+                        phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                        cost_per_exchange: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        points_per_exchange: 2,
+                        cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                        max_play_round: None,
+                        other_players_gain: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
         // the Grain Seeds action space grants 2 clay; each use of the
         // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
@@ -1692,6 +1724,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
                 spaces: vec![Space::Forest, Space::Copse, Space::Grove],
             }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
+        // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
+        // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る
+        // ことができる。」) is resolved entirely through the harvest field
+        // phase: the owner picks standing grain fields via
+        // `FeedingPlan::e112_leave_crop_fields`, each selected field keeps its
+        // grain token and grants 1 grain from the general supply instead
+        // (data/bga-card-specs/E112.json, per-field granularity confirmed by
+        // BGA bug #100442).
+        CardDefinition {
+            use_limit: None,
+            id: "E112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
