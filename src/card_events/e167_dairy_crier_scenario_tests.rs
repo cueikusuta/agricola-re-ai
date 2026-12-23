@@ -140,8 +140,8 @@ fn pending_offers(game: &Game) -> (Vec<(Good, u32)>, Option<(Animal, u32)>) {
                     )
                 })
                 .collect();
-            let animal_option = payload["animal_option"]
-                .as_ref()
+            let animal_option = payload
+                .get("animal_option")
                 .filter(|value| !value.is_null())
                 .map(|item| {
                     (

@@ -1961,7 +1961,10 @@ impl Game {
         // Validate the pick against the offers stamped into the decision
         // BEFORE granting anything: an unoffered choice is a hard error
         // and leaves both the state and this decision untouched.
-        let PendingKind::Custom { payload: offers, .. } = &pending.kind else {
+        let PendingKind::Custom {
+            payload: offers, ..
+        } = &pending.kind
+        else {
             return Err("E167 decision must carry its offers".into());
         };
         let good_options: Vec<(Good, u32)> = offers

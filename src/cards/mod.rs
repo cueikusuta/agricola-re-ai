@@ -5105,4 +5105,3 @@ pub fn card_id_to_external(card_id: CardId) -> Option<String> {
         .external_id(card_id)
         .map(|s| s.to_string())
 }
-

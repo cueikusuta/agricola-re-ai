@@ -939,9 +939,9 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     // against them before granting anything.
                     let good_offers = good_options
                         .iter()
-                        .map(|&(good, amount)| {
-                            serde_json::json!({ "good": good, "amount": amount })
-                        })
+                        .map(
+                            |&(good, amount)| serde_json::json!({ "good": good, "amount": amount }),
+                        )
                         .collect::<Vec<_>>();
                     let animal_offer = animal_option.map(|(animal, amount)| {
                         serde_json::json!({ "animal": animal, "amount": amount })
