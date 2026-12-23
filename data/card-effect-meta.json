@@ -1605,6 +1605,11 @@
       "variant": "WorkPhaseStartOptionalExchange",
       "phase": "after",
       "tag": "work_phase_start_optional_exchange"
+    },
+    {
+      "variant": "OnPlayOptionalPayFoodForThreeAnimals",
+      "phase": "before",
+      "tag": "on_play_optional_pay_food_for_three_animals"
     }
   ]
 }

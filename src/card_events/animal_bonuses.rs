@@ -156,6 +156,101 @@ pub(crate) fn build_choose_animal_double_decision(
         continuation: crate::pending::Continuation::None,
     })
 }
+
+/// Every placement order of `gains` in deterministic lexicographic order.
+/// B167's all-or-nothing housing check is order-sensitive (a species can
+/// claim the last empty pasture before a same-species pasture would have
+/// been needed), so the feasibility scan tries all of them (Issue #2194).
+fn bundle_orders(gains: &[(Animal, u32)]) -> Vec<Vec<(Animal, u32)>> {
+    if gains.len() <= 1 {
+        return vec![gains.to_vec()];
+    }
+    let mut orders = Vec::new();
+    for index in 0..gains.len() {
+        let mut rest = gains.to_vec();
+        let head = rest.remove(index);
+        for mut tail in bundle_orders(&rest) {
+            tail.insert(0, head);
+            orders.push(tail);
+        }
+    }
+    orders
+}
+
+/// B167 厩舎長 (Stable Sergeant): automatic placement plans for one head of
+/// every species in `gains`, trying each placement order with
+/// [`auto_animal_plan`] on a clone. Returns the plans of the first order
+/// that houses EVERY animal (`discard == 0`, auto plans never cook) — the
+/// printed all-or-nothing 「3頭をすべて農場に飼えなければ得られない」 — or
+/// `None` when no order fits. Automatic placement only ever uses pastures,
+/// empty unfenced stables and the pet slot: on-card animal slots are
+/// reserved for explicit placement plans (asserted by the B167 scenario
+/// tests).
+pub(crate) fn b167_auto_bundle_plans(
+    player: &Player,
+    gains: &[(Animal, u32)],
+) -> Option<Vec<crate::engine::AnimalPlan>> {
+    if gains.is_empty() || gains.len() > 4 {
+        return None;
+    }
+    for order in bundle_orders(gains) {
+        let mut probe = player.clone();
+        let mut plans = Vec::with_capacity(order.len());
+        let mut feasible = true;
+        for (animal, amount) in &order {
+            let plan = auto_animal_plan(&probe, *animal, *amount);
+            if plan.discard > 0 || plan.cook > 0 {
+                // Overflow would be discarded (and auto plans never cook):
+                // this order cannot keep every head, so it fails closed.
+                feasible = false;
+                break;
+            }
+            if crate::engine::place_animals(&mut probe, &plan, *amount, &[]).is_err() {
+                feasible = false;
+                break;
+            }
+            plans.push(plan);
+        }
+        if feasible {
+            return Some(plans);
+        }
+    }
+    None
+}
+
+/// Build the B167 厩舎長 optional bundle decision (Issue #2194) when the
+/// owner can pay `food_cost` AND every species in `gains` can be housed at
+/// the same time (per-species homes, every placement order tried by
+/// [`b167_auto_bundle_plans`]). Returns `None` when the printed offer does
+/// not exist — food short or some animal would have nowhere to live — in
+/// which case no decision is queued and nothing is gained.
+pub(crate) fn build_b167_decision(
+    player: &Player,
+    owner: usize,
+    card_id: &str,
+    food_cost: u32,
+    gains: &[(Animal, u32)],
+) -> Option<crate::pending::PendingDecision> {
+    if player.supply.get(crate::model::Good::Food) < food_cost {
+        return None;
+    }
+    b167_auto_bundle_plans(player, gains)?;
+    Some(crate::pending::PendingDecision {
+        id: 0,
+        player: owner,
+        kind: crate::pending::PendingKind::Custom {
+            source_card: card_id.to_owned(),
+            payload: serde_json::json!({
+                "type": "on_play_optional_pay_food_for_three_animals",
+                "food_cost": food_cost,
+                "gains": gains,
+            }),
+        },
+        state_hash_before: String::new(),
+        context: serde_json::Value::Null,
+        continuation: crate::pending::Continuation::None,
+    })
+}
 // E083 牧人の笛 (Shepherd's Whistle), breeding-phase-start half — the
 /// condition check.
 ///

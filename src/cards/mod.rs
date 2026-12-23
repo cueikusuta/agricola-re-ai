@@ -3241,6 +3241,26 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
     },
+    /// B167 厩舎長 (Stable Sergeant): on play the owner MAY pay `food_cost`
+    /// (printed: 2 food) to gain one head of every species in `gains`
+    /// (printed: 1 sheep + 1 wild boar + 1 cattle) — but only when all of
+    /// them can be housed at the same time. The printed 「3頭をすべて農場に
+    /// 飼えなければ得られない」 is an all-or-nothing per-species homes
+    /// check, not a total-slot count: every placement order is tried
+    /// (`card_events::b167_auto_bundle_plans`). The optional decision is
+    /// queued by the engine's post-work `AfterCardPlay` scan and its
+    /// resume-side twin (the E138 pattern, Issue #2194); the one-shot
+    /// headless path declines it (B017 "never spend without a decision").
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    OnPlayOptionalPayFoodForThreeAnimals {
+        /// Food the owner may pay when accepting (printed: 2).
+        food_cost: u32,
+        /// Animals granted on acceptance (printed: 1 of each species),
+        /// in canonical species order.
+        gains: Vec<(Animal, u32)>,
+    },
 }
 
 impl CardEffect {
@@ -3877,6 +3897,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // AfterCardPlay scan (the play executor cannot pause); this
             // hand-less projection has no round context and no-ops.
             CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {}
+            // B167 厩舎長: the optional pay-2-food bundle is queued by the
+            // engine's post-work AfterCardPlay scan (E138 pattern), never
+            // applied here. This projection declines the printed 「～すれば」
+            // offer, matching `PendingKind::default_resolution`'s headless
+            // decline, so AI projections never spend food unasked.
+            CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => {}
             CardEffect::OnPlayPayAlternativeCost { options } => {
                 let chosen = options
                     .iter()

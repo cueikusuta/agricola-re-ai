@@ -59,8 +59,8 @@ pub use animal_bonuses::{
     breeding_phase_start_grants, MoonshineDecision,
 };
 pub(crate) use animal_bonuses::{
-    auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
-    build_choose_animal_double_decision,
+    auto_animal_plan, award_animal_acquisition_bonuses_with_definitions, b167_auto_bundle_plans,
+    build_b167_decision, build_choose_animal_double_decision,
 };
 pub use dispatch::{
     building_resources_converted_to_food_by_card,

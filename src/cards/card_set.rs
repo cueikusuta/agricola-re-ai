@@ -202,6 +202,19 @@ impl CardSet {
                         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. }
                         | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => 1,
+                        CardEffect::OnPlayOptionalPayFoodForThreeAnimals { food_cost, gains } => {
+                            // B167: bound the printed payment (2 food) and
+                            // the three 1-head gains like other bundle
+                            // grants; an out-of-range payload fails closed.
+                            if *food_cost == 0
+                                || *food_cost > 30
+                                || gains.is_empty()
+                                || gains.iter().any(|(_, n)| *n == 0 || *n > 30)
+                            {
+                                return true;
+                            }
+                            1
+                        }
                         // E140: the printed value is the per-resource food
                         // multiplier; the total depends on the space use.
                         CardEffect::AfterWorkerGainPerBuildingResourceTaken {

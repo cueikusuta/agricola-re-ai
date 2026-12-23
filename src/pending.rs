@@ -914,6 +914,28 @@ impl PendingDecision {
         Some((cost, options))
     }
 
+    /// B167 厩舎長 (Stable Sergeant): the optional pay-2-food bundle offer.
+    /// Returns `(food_cost, gains)` only for B167's own payload, so an
+    /// unrelated custom decision still has no bundle semantics (the B166
+    /// `b166_purchase` helper pattern, Issue #2194).
+    pub(crate) fn b167_bundle(&self) -> Option<(u32, Vec<(crate::model::Animal, u32)>)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card != "B167"
+            || payload.get("type")?.as_str()? != "on_play_optional_pay_food_for_three_animals"
+        {
+            return None;
+        }
+        let food_cost = u32::try_from(payload.get("food_cost")?.as_u64()?).ok()?;
+        let gains = serde_json::from_value(payload.get("gains")?.clone()).ok()?;
+        Some((food_cost, gains))
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1216,6 +1238,13 @@ impl PendingKind {
                     | ("E166", Some("e166_roastmaster"))
                     | ("D125", Some("buy_building_resource"))
                     | ("A168" | "A147", Some("optional_buy_animal"))
+                    // B167 厩舎長: the printed 「食料2を払えば」 bundle is an
+                    // optional payment, so the one-shot headless path (and
+                    // every web preview/followup that resolves without the
+                    // owner) DECLINES it — the B017/D125 "never spend without
+                    // a decision" precedent (Issue #2194). Interactive callers
+                    // still receive the offer and may accept.
+                    | ("B167", Some("on_play_optional_pay_food_for_three_animals"))
             ) =>
             {
                 Some(PendingResolution::Custom {

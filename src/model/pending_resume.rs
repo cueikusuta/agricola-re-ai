@@ -922,6 +922,56 @@ impl Game {
                                         return Ok(Transition::Paused(Box::new(dec)));
                                     }
                                 }
+                                // B167 厩舎長: the optional pay-2-food bundle is
+                                // re-derived on the resume side with the exact
+                                // queue condition of the engine-side scan (food
+                                // >= cost AND all three species housed at once).
+                                // The `after` skip above already excluded the
+                                // position this decision was answered at, so a
+                                // settled B167 is never re-offered (Issue #2194).
+                                if let crate::cards::CardEffect::OnPlayOptionalPayFoodForThreeAnimals {
+                                    food_cost,
+                                    gains,
+                                } = effect
+                                {
+                                    if let Some(mut dec) = crate::card_events::build_b167_decision(
+                                        &players[player],
+                                        player,
+                                        card_id,
+                                        *food_cost,
+                                        gains,
+                                    ) {
+                                        dec.id = next.next_decision_id;
+                                        dec.context = serde_json::json!({
+                                            "card_index": card_index,
+                                            "effect_index": effect_index,
+                                            "phase": "After",
+                                        });
+                                        next.next_decision_id += 1;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        dec.state_hash_before = next.state_hash();
+                                        dec.continuation = crate::pending::Continuation::PostWork {
+                                            player,
+                                            resume: crate::pending::PostWorkResume {
+                                                step: crate::pending::ChainStep::AfterCardPlay,
+                                                phase: crate::card_events::TriggerPhase::After,
+                                                after: pos,
+                                                space_applied: true,
+                                            },
+                                            completion: Box::new(completion),
+                                        };
+                                        next.pending = Some(dec.clone());
+                                        *self = next;
+                                        return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
                             }
                         }
                     }
@@ -2067,6 +2117,76 @@ impl Game {
                             &mut settled,
                         )?;
                     }
+                    *player = settled;
+                    return Ok(());
+                }
+
+                // B167 厩舎長 (Stable Sergeant): the optional pay-2-food bundle
+                // (Issue #2194). Decline is a no-op; accept resolves the
+                // payment, every placement and the animal-acquisition bonuses
+                // on a clone and commits only when all of them succeed (the
+                // B166 clone-then-commit shape), so an invalid plan — cook,
+                // discard, wrong species/count or an unhouseable animal —
+                // errors out with the state untouched. Explicit plans may use
+                // on-card animal slots; the automatic plans never do.
+                if let Some((food_cost, gains)) = pending.b167_bundle() {
+                    let accept = payload
+                        .get("confirmed")
+                        .and_then(serde_json::Value::as_bool)
+                        .ok_or("b167 bundle needs a confirmed accept or decline")?;
+                    if !accept {
+                        return Ok(());
+                    }
+                    let explicit = b167_explicit_plans(payload)?;
+                    let plan_count = |plan: &crate::engine::AnimalPlan| -> u32 {
+                        let mut total: u32 = plan.to_pastures.iter().map(|(_, n)| *n).sum();
+                        total += plan.to_stables.len() as u32;
+                        total += u32::from(plan.pet);
+                        total += plan.cook;
+                        total += plan.discard;
+                        total += plan.to_cards.iter().map(|m| m.quantity).sum::<u32>();
+                        total
+                    };
+                    if let Some(plans) = &explicit {
+                        if plans.len() != gains.len() {
+                            return Err("b167 placement plan count mismatch".into());
+                        }
+                        for (plan, (animal, amount)) in plans.iter().zip(gains.iter()) {
+                            if plan.animal != *animal {
+                                return Err("b167 placement plan species mismatch".into());
+                            }
+                            // The printed bundle only ever ADDS the three
+                            // animals to the farm: cooking or discarding any
+                            // of them is not an answer to this decision, and
+                            // is rejected before anything is applied.
+                            if plan.cook > 0 || plan.discard > 0 {
+                                return Err("b167 placement plan must not cook or discard".into());
+                            }
+                            if plan_count(plan) != *amount {
+                                return Err("b167 placement plan count mismatch".into());
+                            }
+                        }
+                    }
+                    let player = &mut self.public.players[pending.player];
+                    let mut settled = player.clone();
+                    let plans = match explicit {
+                        Some(plans) => plans,
+                        None => crate::card_events::b167_auto_bundle_plans(&settled, &gains)
+                            .ok_or("b167 animals cannot all be housed at once")?,
+                    };
+                    settled.supply.pay(Good::Food, food_cost)?;
+                    for plan in &plans {
+                        crate::engine::place_animals(
+                            &mut settled,
+                            plan,
+                            plan_count(plan),
+                            &self.card_set.definitions,
+                        )?;
+                    }
+                    crate::card_events::award_animal_acquisition_bonuses(
+                        &self.card_set,
+                        &mut settled,
+                    )?;
                     *player = settled;
                     return Ok(());
                 }
@@ -4211,5 +4331,23 @@ impl Game {
             after: self.state_hash(),
         });
         Ok(())
+    }
+}
+
+/// Parse B167's optional explicit placement plans out of a custom
+/// resolution payload: absent/`null` means "use the automatic plans",
+/// anything else must deserialize into exactly one `AnimalPlan` per gained
+/// animal (Issue #2194). Called from the B167 bundle arm of
+/// `apply_pending_resolution`.
+fn b167_explicit_plans(
+    payload: &serde_json::Value,
+) -> Result<Option<Vec<crate::engine::AnimalPlan>>, String> {
+    match payload.get("plans") {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => {
+            let plans = serde_json::from_value(value.clone())
+                .map_err(|error| format!("b167 invalid placement plan: {error}"))?;
+            Ok(Some(plans))
+        }
     }
 }

@@ -1427,6 +1427,14 @@ fn card_priority(
                                 CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { max_round } => {
                                     on_play_animal_double_priority(player, round, *max_round)
                                 }
+                                // B167 (Issue #2194): the optional pay-2-food
+                                // bundle, valued only while the automatic
+                                // all-or-nothing housing scan can place every
+                                // species (otherwise the offer never exists).
+                                CardEffect::OnPlayOptionalPayFoodForThreeAnimals {
+                                    food_cost,
+                                    gains,
+                                } => b167_bundle_priority(player, *food_cost, gains, horizon),
                                 CardEffect::SkipNextHarvest
                                 | CardEffect::NextHarvestFamilyGrowthWithRoom
                                 | CardEffect::ReplantLastCropAfterHarvest
@@ -1471,6 +1479,29 @@ fn card_priority(
                             };
     }
     Some(value)
+}
+
+/// B167 heuristic (Issue #2194): the optional pay-2-food bundle is worth the
+/// gained animals' fair value minus the food paid — but only while the
+/// automatic all-or-nothing housing scan (`b167_auto_bundle_plans`) can
+/// place every species at once, because the printed offer does not exist
+/// otherwise. `horizon` is the remaining-round discount shared by the other
+/// one-shot arms.
+fn b167_bundle_priority(
+    player: &crate::model::Player,
+    food_cost: u32,
+    gains: &[(Animal, u32)],
+    horizon: i64,
+) -> i64 {
+    if gains.is_empty() || crate::card_events::b167_auto_bundle_plans(player, gains).is_none() {
+        return 0;
+    }
+    let gained: i64 = gains
+        .iter()
+        .map(|(animal, amount)| card_animal_value(*animal) * i64::from(*amount))
+        .sum();
+    let paid = card_good_value(Good::Food) * i64::from(food_cost);
+    (gained - paid).max(0) * horizon.min(4) / 4
 }
 
 /// E138 heuristic: value of the best species choice — animals that would

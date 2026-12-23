@@ -156,7 +156,8 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
         | CardEffect::OnPlayGainBySpace { .. }
         | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
-        | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => resolve_on_play(
+        | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. }
+        | CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => resolve_on_play(
             ctx,
             player,
             card_id,
@@ -928,6 +929,10 @@ fn resolve_on_play(
         // E138: queued by the engine's post-work AfterCardPlay scan; the
         // generic resolve path must not queue a second decision.
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectResult::Resolved,
+        // B167: likewise queued only by the post-work AfterCardPlay scans
+        // (engine-side and resume-side); the generic resolve path resolves
+        // it as a no-op so a stray dispatch cannot double the offer.
+        CardEffect::OnPlayOptionalPayFoodForThreeAnimals { .. } => EffectResult::Resolved,
         _ => {
             return Err(format!(
                 "internal error: unexpected effect routed to resolve_on_play: {effect:?}"

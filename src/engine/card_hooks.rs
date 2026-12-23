@@ -715,6 +715,40 @@ impl Game {
                                 ));
                             }
                         }
+                        // B167 厩舎長 (Stable Sergeant): the optional pay-2-food
+                        // bundle (1 sheep + 1 boar + 1 cattle) is offered here
+                        // (post-work) with the E138 pattern: only while the
+                        // owner can pay AND every species can be housed at the
+                        // same time (per-species homes, every placement order
+                        // tried). The one-shot headless path declines through
+                        // `PendingKind::default_resolution` (Issue #2194).
+                        if let crate::cards::CardEffect::OnPlayOptionalPayFoodForThreeAnimals {
+                            food_cost,
+                            gains,
+                        } = effect
+                        {
+                            if let Some(mut decision) = crate::card_events::build_b167_decision(
+                                &self.public.players[player],
+                                player,
+                                card_id,
+                                *food_cost,
+                                gains,
+                            ) {
+                                // Same context contract as E138: the resume
+                                // position derives from these fields, so the
+                                // resume-side scan skips this effect after the
+                                // decision is answered.
+                                decision.context = serde_json::json!({
+                                    "card_index": card_index,
+                                    "effect_index": effect_index,
+                                    "phase": "After",
+                                });
+                                return Ok((
+                                    Transition::Paused(Box::new(decision)),
+                                    Some(crate::pending::ChainStep::AfterCardPlay),
+                                ));
+                            }
+                        }
                         if let crate::cards::CardEffect::OnPlayRenovate {
                             cost,
                             optional: true,
