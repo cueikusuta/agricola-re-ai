@@ -29,6 +29,26 @@ pub fn e146_reseller() -> CardDefinition {
     }
 }
 
+/// E149 真夜中の柵作り (Midnight Fencer): no-cost, 0 VP occupation.
+/// At the start of the final harvest (round 14 only), the owner may once per
+/// game take up to 2 unbuilt fence materials from each other player and
+/// immediately build them on their own farmyard at no cost; the farmyard may
+/// exceed the 15-fence limit (spec: data/bga-card-specs/E149.json).
+pub fn e149_midnight_fencer() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E149".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::HarvestStartTakeUnbuiltFencesAndBuild {
+            max_per_other_player: 2,
+            allow_over_15_fences: true,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 /// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
 /// On play, place unbuilt stables from personal supply onto any subset of
 /// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
@@ -81,6 +101,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     };
     vec![
         e146_reseller(),
+        e149_midnight_fencer(),
         // E013 Stone House Reconstruction: one stone to play, one printed point.
         CardDefinition {
             use_limit: None,

@@ -907,6 +907,12 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                                     horizon * 5
                                 }
+                                // B027 工具箱: a post-turn workshop build
+                                // offer. It is worth an improvement the
+                                // owner still has to pay for, so it is
+                                // valued like the granted improvement
+                                // actions above (no stone requirement).
+                                CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
@@ -1358,6 +1364,7 @@ fn card_priority(
                                     best_gain * horizon / 3
                                 }
                                 CardEffect::HarvestStartBasketCarrierPurchase { .. } => 0,
+                                CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => 0,
                                 CardEffect::AfterImprovementGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon
                                 }

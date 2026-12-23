@@ -1414,6 +1414,10 @@ mod b041_hauberg_scenario_tests;
 #[cfg(test)]
 mod other_player_stone_construction_tests;
 
+// E149 真夜中の柵作り: harvest-start effect taking unbuilt fences from
+// other players and building them for free, allowing over 15 fences.
+#[cfg(test)]
+mod e149_midnight_fence_tests;
 /// What a taken E146 offer carries: the source card id plus the confirmed
 /// printed-cost components granted from the general supply.
 pub(crate) type PrintedCostOffer = (String, Vec<(Good, u32)>);

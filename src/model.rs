@@ -668,6 +668,16 @@ pub struct Player {
     /// B115 板金工の親方: extra crops placed on each sown field.
     #[serde(default)]
     pub extra_sow_crop_per_field: u32,
+    /// C151 種まきの指導者 (Sowing Director): number of Sow actions the owner
+    /// has earned because another player used `GrainUtilization`. Each grant is
+    /// recorded here until the owner consumes one (the consumption rule is the
+    /// companion C151 card task). Zero is skipped in serialization so existing
+    /// saves and the LOG_VERSION=5 state hash stay byte-identical; the field is
+    /// deliberately absent from `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension slot
+    /// models earned extra-action counts.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub granted_sow_actions: u32,
     /// E084 ドリーの母: sheep breed with this many animals (None = base rule 2).
     #[serde(default)]
     pub sheep_breeding_requirement: Option<u32>,
@@ -1088,6 +1098,16 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-player remaining consecutive (extra) worker placements granted by
+    /// B024 投げ縄 (Lasso). When nonzero, the player who just placed may
+    /// place again immediately instead of yielding to the next player.
+    /// Empty unless a bonus is active: entries are created on grant (readers
+    /// treat a short or empty vector as 0) and cleared at each round
+    /// boundary. Skipped when empty so pre-existing saves, the
+    /// `initial_public_state` snapshot and `LOG_VERSION=5` `state_hash`
+    /// stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consecutive_bonus_remaining: Vec<u8>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1705,6 +1725,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            consecutive_bonus_remaining: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -2875,6 +2896,11 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.consecutive_bonus_remaining = Vec::new();
+        // Grant B024 投げ縄's consecutive-placement bonus to the starting
+        // player when conditions are met; subsequent turns are covered by
+        // `next_worker_or_round` in `src/engine/work.rs`.
+        self.grant_b024_consecutive_bonus(self.public.start_player);
         for p in &mut self.public.players {
             p.newborns = 0;
         }

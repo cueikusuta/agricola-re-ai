@@ -718,7 +718,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
-        | CardEffect::AfterStableOrdinalGain { .. } => {
+        | CardEffect::AfterStableOrdinalGain { .. }
+        | CardEffect::AfterTurnBuildWorkshopGrant => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
@@ -761,6 +762,9 @@ pub(super) fn effect_condition_holds(
         // reservation and other-player trigger), never the generic scan.
         CardEffect::LazybonesReserveStables { .. } => false,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
+            harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {
@@ -1521,6 +1525,7 @@ fn harvest_condition_holds(
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => false,
         CardEffect::ConvertAnimalToFoodBoar
         | CardEffect::ConvertAnimalToFoodCattle
         | CardEffect::CheckCardBecomesRoom
@@ -1882,6 +1887,22 @@ fn farm_and_other_condition_holds(
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id)
                         && player.occupied_stables() > prev.occupied_stables()
+                })
+        }
+        // B027 工具箱: the offer opens only on the owner's OWN work turn
+        // whose after-worker snapshot shows at least one new room, committed
+        // stable or fence edge (the printed 「1つ以上建設するたびに」 —
+        // several builds inside one action are a single per-turn offer, and
+        // renovation/plowing/family growth/improvement purchases move none of
+        // the three counters).
+        CardEffect::AfterTurnBuildWorkshopGrant => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && (player.rooms() > prev.rooms()
+                            || player.stables_committed() > prev.stables_committed()
+                            || player.fences.len() > prev.fences.len())
                 })
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {

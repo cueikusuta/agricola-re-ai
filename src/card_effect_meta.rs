@@ -530,6 +530,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
+        // B027 工具箱: the post-turn workshop build offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnBuildWorkshopGrant => {
+            EffectMeta::new(TriggerPhase::After, "after_turn_build_workshop_grant")
+        }
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_build_fences_replacement",
@@ -746,6 +751,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartGainIfFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_gain_if_fields")
         }
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "harvest_start_take_unbuilt_fences_and_build",
+        ),
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             EffectMeta::new(TriggerPhase::After, "major_improvement_free_from_card")
         }
