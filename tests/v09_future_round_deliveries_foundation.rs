@@ -489,6 +489,116 @@ fn ledger_driven_auto_collection_works_without_played_card_and_never_double_coll
 }
 
 #[test]
+fn c045_ordinary_deliveries_stack_and_match_logged_replay() {
+    use agricola_re_ai::cards::card_set_for_game;
+
+    let cards = card_set_for_game(2, true);
+    let mut hands = vec![vec!["C045".to_owned()], Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut remaining = cards
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C045");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let filled = if seat == 0 && kind == CardKind::MinorImprovement {
+                1
+            } else {
+                0
+            };
+            hand.extend(
+                remaining
+                    .by_ref()
+                    .take(7 - filled)
+                    .map(|card| card.id.clone()),
+            );
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            seed: 45,
+            ..Config::default()
+        },
+        cards.clone(),
+        hands.clone(),
+        0,
+    )
+    .unwrap();
+    let work = |game: &mut Game, actor, space, detail| {
+        assert_eq!(game.public.active_player, actor);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let due_food = |game: &Game, round| -> u32 {
+        game.public.players[0]
+            .round_space_deliveries
+            .get(&round)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| match entry.payload {
+                RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount,
+                } if entry.card_id == "C045" && entry.action.is_none() => Some(amount),
+                _ => None,
+            })
+            .sum()
+    };
+    let check_replay = |game: &Game| {
+        let replayed = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            cards.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(replayed.public, game.public);
+        assert_eq!(restored.public, game.public);
+        assert_eq!(replayed.integrity_hash(), game.integrity_hash());
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+    };
+
+    work(&mut game, 0, Space::ClayPit, Detail::None);
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "C045".to_owned(),
+        },
+    );
+    work(&mut game, 1, Space::Fishing, Detail::None);
+
+    for (round, arriving) in [(2, 1), (3, 2)] {
+        assert_eq!(game.public.round, round);
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+        assert_eq!(due_food(&game, round + 1), arriving);
+        check_replay(&game);
+
+        let mut inconsistent = game.clone();
+        inconsistent.public.players[0]
+            .round_space_deliveries
+            .remove(&(round + 1));
+        let error = Game::load_json(&inconsistent.save_json().unwrap())
+            .expect_err("a reservation missing from the snapshot must not load");
+        assert_eq!(
+            error,
+            "saved worker-triggered deliveries differ from logged action replay"
+        );
+
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::ReedBank, Detail::None);
+        let food_before = game.public.players[0].supply.food;
+        work(&mut game, 1, Space::ClayPit, Detail::None);
+        assert_eq!(game.public.round, round + 1);
+        assert_eq!(due_food(&game, round + 1), 0);
+        assert_eq!(game.public.players[0].supply.food, food_before + arriving);
+        check_replay(&game);
+    }
+}
+
+#[test]
 fn save_load_replay_and_v5_state_hash_invariance() {
     let trapper = CardDefinition {
         id: "FIX_D147".to_owned(),
