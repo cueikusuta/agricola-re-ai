@@ -50,6 +50,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
         AllPlayerScoreBonusRule::MostPastureCapacity(points) => points,
+        AllPlayerScoreBonusRule::MostRooms(points) => points,
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
@@ -229,6 +230,13 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     // `require_positive` awards nothing.
                     AllPlayerScoreBonusRule::MostPastureCapacity(points) => {
                         award_most_metric(players, points, true, best_single_pasture_capacity)
+                    }
+                    // B136 執事: the printed body reads 「部屋が一番多いプレイヤーは
+                    // 全員」 — every player tied for the most Room tiles scores,
+                    // holder or not. `rooms()` counts only the farm's Room tiles
+                    // (the same metric as the standard rooms scoring category).
+                    AllPlayerScoreBonusRule::MostRooms(points) => {
+                        award_most_metric(players, points, false, |p| p.rooms() as u32)
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
