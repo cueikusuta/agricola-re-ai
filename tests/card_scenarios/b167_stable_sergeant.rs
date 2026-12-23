@@ -66,13 +66,23 @@ fn play_b167() -> Detail {
 }
 
 fn assert_b167_bundle(kind: &PendingKind) {
-    let PendingKind::Custom { source_card, payload } = kind else {
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = kind
+    else {
         panic!("expected a Custom bundle decision, got {kind:?}");
     };
     assert_eq!(source_card, "B167");
-    assert_eq!(payload["type"], "on_play_optional_pay_food_for_three_animals");
+    assert_eq!(
+        payload["type"],
+        "on_play_optional_pay_food_for_three_animals"
+    );
     assert_eq!(payload["food_cost"], 2);
-    assert_eq!(payload["gains"], json!([["sheep", 1], ["boar", 1], ["cattle", 1]]));
+    assert_eq!(
+        payload["gains"],
+        json!([["sheep", 1], ["boar", 1], ["cattle", 1]])
+    );
 }
 
 /// B167 definition metadata plus the 4-player-only pool gate: the card is
@@ -89,7 +99,12 @@ fn b167_definition_and_four_player_gate() {
     assert_eq!(card.points, 0);
     assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     assert!(card.effects.iter().any(|effect| {
-        matches!(effect, CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) })
+        matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4)
+            }
+        )
     }));
 
     assert!(card_set_for_game(2, true).definition("B167").is_none());
@@ -213,7 +228,9 @@ fn b167_skips_offer_without_food_or_housing() {
     assert!(s.game.pending().is_none());
     assert_eq!(s.good(0, Good::Food), 6);
     assert_eq!(s.player(0).animal_count(Animal::Boar), 0);
-    s.game.validate().expect("state valid after the untriggered play");
+    s.game
+        .validate()
+        .expect("state valid after the untriggered play");
 }
 
 /// B167-headless-and-replay: the one-shot `Game::apply` path auto-declines
@@ -231,7 +248,10 @@ fn b167_headless_apply_auto_declines_and_replays() {
     assert!(matches!(transition, Transition::Paused(_)));
     let before = s.game.save_json().expect("paused save_json");
     // The paused save itself round-trips before anything is answered.
-    assert_eq!(Game::load_json(&before).unwrap().save_json().unwrap(), before);
+    assert_eq!(
+        Game::load_json(&before).unwrap().save_json().unwrap(),
+        before
+    );
 
     let mut declined = Game::load_json(&before).expect("reload paused save");
     declined
@@ -249,7 +269,10 @@ fn b167_headless_apply_auto_declines_and_replays() {
         })
         .expect("headless B167 applies without stalling");
     assert!(headless.pending().is_none());
-    assert!(headless.public.players[0].played_cards.iter().any(|id| id == "B167"));
+    assert!(headless.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "B167"));
     assert_eq!(headless.public.players[0].animal_count(Animal::Sheep), 0);
     assert_eq!(headless.public.players[0].animal_count(Animal::Boar), 0);
     assert_eq!(headless.public.players[0].animal_count(Animal::Cattle), 0);
@@ -387,7 +410,9 @@ fn b167_auto_ignores_on_card_slots_but_explicit_plans_may_use_them() {
     assert_eq!(p0.pet, Some(Animal::Cattle));
     assert_eq!(p0.card_animal_holdings[0].animals, vec![Animal::Boar]);
     assert_eq!(p0.animal_count(Animal::Boar), 1);
-    s.game.validate().expect("state valid after on-card placement");
+    s.game
+        .validate()
+        .expect("state valid after on-card placement");
 }
 
 /// B167-invalid-plan: explicit plans that cook or discard any gained animal,
