@@ -202,6 +202,7 @@ fn c136_band_definition_matches_printed_table() {
                 good,
                 thresholds,
                 fence_spaces,
+                build_fences_action: false,
             } => {
                 assert_eq!(
                     effect.public_tag(),

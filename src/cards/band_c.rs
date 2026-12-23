@@ -1117,6 +1117,7 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     good: Good::Wood,
                     thresholds: vec![(3, 2), (6, 3), (9, 4)],
                     fence_spaces: 0,
+                    build_fences_action: false,
                 },
                 CardEffect::AllPlayerEndGameBonus {
                     rule: super::AllPlayerScoreBonusRule::MostPastureCapacity(3),
