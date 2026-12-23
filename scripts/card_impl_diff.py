@@ -187,6 +187,11 @@ ENGINE_WIRED_EFFECTS = {
         "execute_work grants the fixed reward through the ordinary worker path "
         "(src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)"
     ),
+    "B101": (
+        "owned Joinery is checked across seats; the optional paid point uses "
+        "the native post-feeding harvest continuation (src/harvest.rs and "
+        "src/model/pending_resume.rs)"
+    ),
     "B029": (
         "commit_worker_placement records the 授業 (Lessons) half and the "
         "cooking-conversion sites record the pot-improvement half "

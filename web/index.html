@@ -1171,6 +1171,13 @@ if(decision.type==="a019_plow"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase:option?.good??null});
    $("actions").append(b);
   }
+ }else if(decision.type==="b101_joinery_point"){
+  $("notice").textContent="建具大工：食料2でボーナス1点を購入しますか？";
+  for(const [label,confirmed] of [["購入する",true],["辞退する",false]]){
+   const button=document.createElement("button");button.textContent=label;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});
+   $("actions").append(button);
+  }
  }else if(decision.type==="d132_exemption"){
   $("notice").textContent="隠れ農夫：食料1につき、未使用スペース1マスの減点を免除できます。";
   const selected=new Set(),choices=[];

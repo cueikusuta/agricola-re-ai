@@ -2552,7 +2552,8 @@ impl Game {
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.is_b101_joinery_offer())
                 {
                     return Ok(current);
                 }
@@ -2590,7 +2591,8 @@ impl Game {
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::keep_live_web_home_offer(pending)
                     || pending.asset_value_options().is_some()
-                    || pending.is_d132_exemption_offer())
+                    || pending.is_d132_exemption_offer()
+                        || pending.is_b101_joinery_offer())
             {
                 return Ok(step);
             }

@@ -3753,6 +3753,29 @@ impl Game {
                 self.apply_harvest_breeding_buy_offer(pending, payload, *choice)
             }
             (
+                PendingKind::HarvestDecisionWindow(_),
+                PendingResolution::HarvestDecisionWindow { choice, chosen_follow_up, sites },
+            ) if pending.is_b101_joinery_offer() => {
+                use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+                if chosen_follow_up.is_some() || !sites.is_empty() {
+                    return Err("B101 requires a point purchase or a decline".into());
+                }
+                if *choice == HarvestDecisionChoice::Decline {
+                    return Ok(());
+                }
+                if !matches!(&pending.continuation, crate::pending::Continuation::HarvestWindow(state)
+                    if state.round == self.public.round)
+                    || !self.b101_joinery_purchase_available(pending.player)
+                {
+                    return Err("B101 purchase is no longer available".into());
+                }
+                let owner = &mut self.public.players[pending.player];
+                let bonus = owner.bonus_points.checked_add(1).ok_or("bonus point overflow")?;
+                owner.supply.pay(Good::Food, 2)?;
+                owner.bonus_points = bonus;
+                Ok(())
+            }
+            (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestDecisionWindow { choice, sites, .. },
             ) if payload.offer.stage

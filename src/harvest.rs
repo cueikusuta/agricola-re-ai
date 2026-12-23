@@ -1113,6 +1113,18 @@ impl Game {
         )
     }
 
+    pub(crate) fn b101_joinery_purchase_available(&self, seat: usize) -> bool {
+        self.public.players.get(seat).is_some_and(|owner| {
+            !owner.c108_next_harvest_skip.armed
+                && owner.supply.food >= 2
+                && self.card_set.definition("B101").is_some()
+                && owner.played_cards.iter().any(|id| id == "B101")
+                && self.public.players.iter().any(|holder| {
+                    holder.improvements.contains(&Improvement::Joinery)
+                })
+        })
+    }
+
     fn maybe_pause_harvest_window(
         &mut self,
         stage: crate::harvest_window_and_adjacency::HarvestSubStage,
@@ -1141,7 +1153,7 @@ impl Game {
                 HarvestFollowUpAction::BonusPointExchange
                     | HarvestFollowUpAction::FinalBonusPointExchange
                     | HarvestFollowUpAction::AssetValuePurchase
-            )
+            ) || matches!(action, HarvestFollowUpAction::Custom(tag) if tag == "b101_joinery_point")
         };
         if due.iter().any(|offer| {
             offer.offer.follow_up.as_ref().is_some_and(is_bonus)
@@ -1234,6 +1246,23 @@ impl Game {
         }
         if stage == HarvestSubStage::PostHarvestPurchase {
             for player in &self.public.players {
+                if self.b101_joinery_purchase_available(player.id) {
+                    due.push(QueuedHarvestOffer {
+                        offer: HarvestDecisionOffer {
+                            offer_id: format!("B101:{round}:{}", player.id),
+                            card_id: "B101".into(),
+                            player: player.id,
+                            stage,
+                            discard_down_to: vec![],
+                            follow_up: Some(HarvestFollowUpAction::Custom(
+                                "b101_joinery_point".into(),
+                            )),
+                            optional: true,
+                        },
+                        follow_up_choices: vec![],
+                    });
+                }
+
                 if player.c108_next_harvest_skip.armed
                     || !asset_value_is_played(&self.card_set, player)
                     || asset_value_choices(&player.supply).is_empty()

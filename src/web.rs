@@ -1240,7 +1240,7 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
             PendingResolution::Custom {
                 payload: json!({"purchase":null}),
             }
-        } else if pending.is_d132_exemption_offer() {
+        } else if pending.is_d132_exemption_offer() || pending.is_b101_joinery_offer() {
             pending
                 .headless_default_resolution()
                 .ok_or("missing D132 decline")?
@@ -1295,6 +1295,7 @@ fn finish_ordinary_harvest_before_final_bonus(
             || pending.asset_value_options().is_some()
             || crate::returning_home::is_ale_benches_offer(pending)
             || pending.is_d132_exemption_offer()
+            || pending.is_b101_joinery_offer()
         {
             return Ok(transition);
         }
@@ -1318,6 +1319,7 @@ pub(crate) fn finish_web_followups(
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || pending.is_d132_exemption_offer()
+            || pending.is_b101_joinery_offer()
         {
             return finish_cpu_final_bonus(game);
         }
@@ -2010,6 +2012,11 @@ impl Session {
                     json!({"type":"asset_value_purchase", "decision_id":pending.id,
                         "options":pending.asset_value_options()})
                 },
+                PendingKind::HarvestDecisionWindow(_)
+                    if pending.player == 0 && pending.is_b101_joinery_offer() =>
+                {
+                    json!({"type":"b101_joinery_point","decision_id":pending.id})
+                }
                 PendingKind::HarvestDecisionWindow(_)
                     if pending.player == 0 && pending.is_d132_exemption_offer() =>
                 {
@@ -3969,6 +3976,25 @@ impl Session {
             return Err("no card decision can be resolved right now".into());
         }
         let pending = self.game.pending().ok_or("no card decision is pending")?;
+        if pending.is_b101_joinery_offer() {
+            use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の建具大工の選択ではありません。".into());
+            }
+            let choice = if input["confirmed"].as_bool().ok_or("購入するか辞退してください。")? {
+                HarvestDecisionChoice::Accept
+            } else {
+                HarvestDecisionChoice::Decline
+            };
+            let mut next = self.clone();
+            next.game.resolve_pending_and_resume(PendingResolution::HarvestDecisionWindow {
+                choice, chosen_follow_up: None, sites: vec![],
+            })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if pending.is_d132_exemption_offer() {
             use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
@@ -6694,6 +6720,154 @@ mod tests {
                 .unwrap_or_else(|| panic!("no headless default for {:?}", pending.kind));
             session.game.resolve_pending_and_resume(default).unwrap();
             session.advance_cpu().unwrap();
+        }
+    }
+
+    #[test]
+    fn b101_r7_normal_opponent_joinery_owner_choice_and_replay() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::model::RoundCard;
+
+        let cards = card_set_for_game(2, true);
+        let mut hands: Vec<Vec<String>> = vec![vec!["B101".into()], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut pool = cards.definitions.iter().filter(|card|
+                card.kind == kind && card.id != "B101");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend(pool.by_ref()
+                    .take(if seat == 0 && kind == CardKind::Occupation { 6 } else { 7 })
+                    .map(|card| card.id.clone()));
+            }
+        }
+        let initial = (1..=64).find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config { players: 2, seed, additional_action_space_enabled: false },
+                cards.clone(), hands.clone(), 0,
+            ).unwrap();
+            (game.hidden_round_deck.iter().rev().nth(3) == Some(&RoundCard::WesternQuarry))
+                .then_some(game)
+        }).expect("ordinary R5 quarry reveal");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        // No Joinery, other-seat owner, self owner, and other-seat owner
+        // with no food left after the ordinary meal.
+        for (holder, low_food) in [(None, false), (Some(1), false), (Some(0), false), (Some(1), true)] {
+            let mut game = initial.clone();
+            for round in 1..=7 {
+                assert_eq!(game.public.round, round);
+                let (space0, detail0) = match round {
+                    1 => (Space::Lessons, Detail::PlayOccupation { card_id: "B101".into() }),
+                    2..=4 if holder == Some(0) => (Space::Forest, Detail::None),
+                    5 | 6 if holder == Some(0) => (Space::WesternQuarry, Detail::None),
+                    7 if holder == Some(0) => (Space::MajorImprovement, Detail::Buy {
+                        improvement: Improvement::Joinery, instant_bake: 0,
+                    }),
+                    _ => (Space::ReedBank, Detail::None),
+                };
+                work(&mut game, 0, space0, detail0);
+                let (space, detail) = match round {
+                    5 | 6 if holder != Some(0) => (Space::WesternQuarry, Detail::None),
+                    7 if holder == Some(1) => (Space::MajorImprovement, Detail::Buy {
+                        improvement: Improvement::Joinery, instant_bake: 0,
+                    }),
+                    _ if holder == Some(0) => (Space::ClayPit, Detail::None),
+                    _ => (Space::Forest, Detail::None),
+                };
+                work(&mut game, 1, space, detail);
+                work(&mut game, 0, if low_food && !matches!(round, 1 | 5 | 6) {
+                    Space::GrainSeeds
+                } else {
+                    Space::DayLaborer
+                }, Detail::None);
+                if round < 7 {
+                    work(&mut game, 1, Space::Fishing, Detail::None);
+                }
+            }
+            for (seat, owner) in game.public.players.iter().enumerate() {
+                assert_eq!(owner.improvements.contains(&Improvement::Joinery), holder == Some(seat));
+            }
+            let mut session = Session::new(game.config.clone()).unwrap();
+            session.game = game;
+            assert!(session.try_cpu_candidate(&Action { space: Space::Fishing, detail: Detail::None }));
+            session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+                panic!("ordinary manual feeding leads to breeding");
+            };
+            let fed = work.preview(&session.game, Some(feeding)).unwrap();
+            session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+            if holder.is_none() || low_food {
+                assert_eq!(session.game.public.round, 8);
+                assert!(session.game.pending().is_none());
+                if low_food {
+                    assert!(session.game.public.players[0].supply.food < 2);
+                }
+                continue;
+            }
+            assert_eq!(session.game.public.round, 7);
+            let before = session.game.public.players[0].clone();
+            assert!(before.supply.food >= 2);
+            let held = session.export_save().unwrap();
+            session.import_save(&held).unwrap();
+            let choice = session.view()["decision"].clone();
+            assert_eq!(choice["type"], "b101_joinery_point");
+            assert!(session.resolve_decision(&json!({
+                "decision_id":choice["decision_id"].as_u64().unwrap()+1,"confirmed":true
+            })).is_err());
+            assert_eq!(session.export_save().unwrap(), held);
+            for pay in [false, true] {
+                let mut branch = session.clone();
+                branch.resolve_decision(&json!({
+                    "decision_id":choice["decision_id"],"confirmed":pay
+                })).unwrap();
+                assert_eq!(branch.game.public.round, 8);
+                let owner = &branch.game.public.players[0];
+                assert_eq!(owner.supply.food, before.supply.food - 2*u32::from(pay));
+                assert_eq!(owner.bonus_points, before.bonus_points + i32::from(pay));
+                let saved = branch.export_save().unwrap();
+                branch.import_save(&saved).unwrap();
+                let replay = Game::replay_with_setup_and_start_player(
+                    branch.game.config.clone(), cards.clone(), Some(hands.clone()), Some(0),
+                    &branch.game.log.events,
+                ).unwrap();
+                assert_eq!(replay.public, branch.game.public);
+                assert_eq!(replay.cards.hands, branch.game.cards.hands);
+                if holder == Some(1) && pay {
+                    let prior_id = choice["decision_id"].as_u64().unwrap();
+                    let old_score = branch.game.public.players[0].bonus_points;
+                    for round in [8, 9] {
+                        assert_eq!(branch.game.public.round, round);
+                        work(&mut branch.game, 0, Space::ReedBank, Detail::None);
+                        work(&mut branch.game, 1, Space::ClayPit, Detail::None);
+                        work(&mut branch.game, 0, Space::DayLaborer, Detail::None);
+                        if round == 8 {
+                            work(&mut branch.game, 1, Space::Fishing, Detail::None);
+                        }
+                    }
+                    assert!(branch.try_cpu_candidate(&Action { space: Space::Fishing, detail: Detail::None }));
+                    branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+                    let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+                        panic!("ordinary second harvest reaches manual breeding");
+                    };
+                    let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+                    branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+                    let next = branch.view()["decision"].clone();
+                    assert_eq!(next["type"], "b101_joinery_point");
+                    assert_ne!(next["decision_id"].as_u64(), Some(prior_id));
+                    assert!(branch.resolve_decision(&json!({"decision_id":prior_id,"confirmed":true})).is_err());
+                    branch.resolve_decision(&json!({"decision_id":next["decision_id"],"confirmed":true})).unwrap();
+                    assert_eq!(branch.game.public.round, 10);
+                    assert_eq!(branch.game.public.players[0].bonus_points, old_score + 1);
+                    let saved = branch.export_save().unwrap();
+                    branch.import_save(&saved).unwrap();
+                    let replay = Game::replay_with_setup_and_start_player(
+                        branch.game.config.clone(), cards.clone(), Some(hands.clone()), Some(0),
+                        &branch.game.log.events,
+                    ).unwrap();
+                    assert_eq!(replay.public, branch.game.public);
+                }
+            }
         }
     }
 

@@ -27,6 +27,16 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B101: the optional point purchase uses the post-feeding harvest window.
+        CardDefinition {
+            use_limit: None,
+            id: "B101".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
         // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
         // The decline half (declining a Minor/Major improvement action gives
