@@ -247,7 +247,7 @@ mod tests {
             game.public.space_extra_goods.get(&Space::Copse),
             Some(&BTreeMap::from([(Good::Wood, 5)]))
         );
-        assert!(game.public.accumulations.get(&Space::Copse).is_none());
+        assert!(!game.public.accumulations.contains_key(&Space::Copse));
     }
 
     /// At most one space is used, with the fixed priority stone > reed >
