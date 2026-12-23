@@ -294,7 +294,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AllPlayerEndGameBonus { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
-        | CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
+        | CardEffect::AfterOccupationBuildStableAtCounts { .. }
+        | CardEffect::AfterOccupationBakeBread => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => {
@@ -1424,6 +1425,9 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         CardEffect::AfterOccupationGain { .. } => false,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
+        // B025: dispatch_play's occupation-play scan owns the bake grant
+        // (PendingKind::BakeBread), so the generic phase scan never fires it.
+        CardEffect::AfterOccupationBakeBread => false,
         CardEffect::AfterRoomBuildGain { house, .. } => {
             trigger.site == EventKind::ClayConstruction
                 && trigger

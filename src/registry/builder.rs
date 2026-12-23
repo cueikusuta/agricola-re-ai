@@ -265,6 +265,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                     EventKind::CardPlayed
                 }
+                // B025 パン焼き棒: the bake grant follows the occupation play.
+                crate::cards::CardEffect::AfterOccupationBakeBread => EventKind::CardPlayed,
                 // B049 fires from dispatch_play's two after-play scans when an
                 // occupation or an improvement is placed, so it is indexed under
                 // the card-play event.
@@ -1405,6 +1407,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
+                        | crate::cards::CardEffect::AfterOccupationBakeBread
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
                         | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {

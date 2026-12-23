@@ -3113,6 +3113,19 @@ pub enum CardEffect {
         animal: Animal,
         amount: u32,
     },
+    /// B025 パン焼き棒 (Baking Peel): each time the owner plays an
+    /// occupation card, the owner may immediately take 1 Bake Bread action
+    /// (printed 「職業カードを出すたびに、続けて「パンを焼く」のアクションが1回できる」,
+    /// ledger `data/bga-card-base-ledger.csv` row B025). The grant rides the
+    /// shared bake machinery (`PendingKind::BakeBread`, the A024 decision
+    /// kind) and is only offered while the shared `engine::can_bake_bread`
+    /// gate holds (grain in stock AND a baking improvement); declining is
+    /// the printed "may" (`PendingResolution::BakeBread { confirmed: false }`).
+    /// Fired from `dispatch_play`'s occupation-play scan like the sibling
+    /// `AfterOccupation*` effects. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterOccupationBakeBread,
     /// Card-stacking vocabulary: on play, load `tokens` on this card as an
     /// unordered multiset (`CardStackMode::Multiset`; order irrelevant,
     /// counts per token type — the C081 資源拠点 shape, vs the ordered LIFO
