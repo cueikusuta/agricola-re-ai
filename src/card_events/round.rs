@@ -763,31 +763,38 @@ pub(super) fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
 ) -> Result<EffectResult, String> {
-    let round = ctx.round;
-    let entries = ctx
-        .player
+    collect_round_deliveries(ctx.player, ctx.round, Some(card_id), ctx.card_set)?;
+    Ok(EffectResult::Resolved)
+}
+
+pub(crate) fn collect_round_deliveries(
+    player: &mut crate::model::Player,
+    round: u8,
+    card_id: Option<&str>,
+    card_set: &crate::cards::CardSet,
+) -> Result<(), String> {
+    let entries = player
         .round_space_deliveries
         .remove(&round)
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if delivery.card_id != card_id || delivery.action.is_some() {
+        if card_id.is_some_and(|id| delivery.card_id != id) || delivery.action.is_some() {
             others.push(delivery);
             continue;
         }
         match delivery.payload {
             crate::model::RoundSpacePayload::Good { good, amount } => {
-                let next = ctx
-                    .player
+                let next = player
                     .supply
                     .get(good)
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
-                ctx.player.supply.set(good, next);
+                player.supply.set(good, next);
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
-                let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
+                let plan = auto_animal_plan(player, animal, amount);
+                crate::engine::place_animals(player, &plan, amount, &card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
@@ -800,7 +807,7 @@ pub(super) fn handle_start_round_collect_own_round_space(
                 // up-to helper with A020 (PR #813) so placement follows the
                 // same legal-cell and adjacency rules as the other plow
                 // placements.
-                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
+                let _ = crate::engine::auto_plow_up_to_fields(player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -810,13 +817,13 @@ pub(super) fn handle_start_round_collect_own_round_space(
         }
     }
     if !others.is_empty() {
-        ctx.player
+        player
             .round_space_deliveries
             .entry(round)
             .or_default()
             .extend(others);
     }
-    Ok(EffectResult::Resolved)
+    Ok(())
 }
 
 /// B049 天秤 (Scales): grant `amount` of `good` when the owner's

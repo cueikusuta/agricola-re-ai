@@ -622,6 +622,11 @@
       "tag": "after_worker_schedule_food"
     },
     {
+      "variant": "AfterWorkerSpaceAddCropToSingleCropTypeFields",
+      "phase": "after",
+      "tag": "after_worker_space_add_crop_to_single_crop_type_fields"
+    },
+    {
       "variant": "AfterWorkerSpaceBakeBread",
       "phase": "after",
       "tag": "after_worker_space_bake_bread"

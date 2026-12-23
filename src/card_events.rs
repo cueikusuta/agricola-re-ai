@@ -29,9 +29,9 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
-pub use worker::apply_after_worker_optional_decision_with_board;
 pub use worker::{
     apply_after_worker_optional_decision, apply_resolved_spend_option, decide_hand_discard,
     resolve_discard_for_building_resource,
@@ -39,6 +39,7 @@ pub use worker::{
 mod harvest;
 use harvest::*;
 mod round;
+pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;
@@ -63,11 +64,6 @@ pub(crate) use animal_bonuses::{
     build_choose_animal_double_decision,
 };
 pub use dispatch::{
-    dispatch_after_worker_with_board_spaces_and_accumulations,
-    dispatch_harvest_field_with_board_spaces, dispatch_play_with_board_spaces,
-    dispatch_work_phase_start_with_board_spaces,
-};
-pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
     dispatch_after_clay_construction, dispatch_after_clay_construction_with_accumulations,
@@ -84,6 +80,11 @@ pub use dispatch::{
     dispatch_start_round_with_accumulations, dispatch_work_phase_end,
     dispatch_work_phase_end_with_accumulations, dispatch_work_phase_start_with_accumulations,
     trigger_wares_salesman_for_building_resources,
+};
+pub use dispatch::{
+    dispatch_after_worker_with_board_spaces_and_accumulations,
+    dispatch_harvest_field_with_board_spaces, dispatch_play_with_board_spaces,
+    dispatch_work_phase_start_with_board_spaces,
 };
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
