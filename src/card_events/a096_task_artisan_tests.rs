@@ -281,11 +281,11 @@ fn a096_minor_action_pays_and_resumes_on_play_and_quarry_reveal() {
             deck.swap(pos, last);
         }
         for hand in &mut game.cards.hands {
-            hand.retain(|id| id != "A005");
+            hand.retain(|id| id != "A077");
         }
-        game.cards.undealt.retain(|id| id != "A005");
-        game.cards.hands[0].push("A005".into());
-        game.public.players[0].supply.food = 1;
+        game.cards.undealt.retain(|id| id != "A077");
+        game.cards.hands[0].push("A077".into());
+        game.public.players[0].supply.wood = 0;
         let wood = game.public.players[0].supply.wood;
         if on_play {
             play_a096(&mut game);
@@ -297,14 +297,14 @@ fn a096_minor_action_pays_and_resumes_on_play_and_quarry_reveal() {
         game.resolve_pending_and_resume(PendingResolution::RoundSpace {
             entry: 0,
             detail: Some(Detail::PlayMinor {
-                card_id: "A005".into(),
+                card_id: "A077".into(),
             }),
         })
         .unwrap();
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.food, 0);
-        assert_eq!(owner.supply.wood, wood + 1);
-        assert!(owner.played_cards.iter().any(|id| id == "A005"));
+        assert_eq!(owner.supply.clay, 1);
+        assert_eq!(owner.supply.wood, wood);
+        assert!(owner.played_cards.iter().any(|id| id == "A077"));
         assert!(game.pending.is_none());
         game.validate().unwrap();
     }
