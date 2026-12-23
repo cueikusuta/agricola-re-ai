@@ -4473,6 +4473,10 @@ mod b024_lasso_tests {
         )
         .unwrap();
         game.public.players[0].played_cards.push("B024".to_string());
+        use crate::model::RoundCard;
+        if !game.public.revealed.contains(&RoundCard::SheepMarket) {
+            game.public.revealed.push(RoundCard::SheepMarket);
+        }
         game.grant_b024_consecutive_bonus(0);
         assert_eq!(
             game.public.consecutive_bonus_remaining[0], 1,
@@ -4531,7 +4535,7 @@ mod b024_lasso_tests {
     }
 
     #[test]
-    fn b024_consecutive_bonus_keeps_owner_turn() {
+    fn b024_consecutive_bonus_offer_can_be_declined() {
         let mut game = Game::with_cards(
             Config::default(),
             verified_basic_card_set(2).expect("two-player base set"),
@@ -4540,15 +4544,15 @@ mod b024_lasso_tests {
         game.public.players[0].played_cards.push("B024".to_string());
         game.public.workers_placed[0] = 1; // first of the pair already placed
         game.public.consecutive_bonus_remaining.resize(1, 0);
-        game.public.consecutive_bonus_remaining[0] = 1; // bonus active
+        game.public.consecutive_bonus_remaining[0] = 1; // offer only
         game.public.active_player = 0;
 
         game.next_worker_or_round(None, None)
             .expect("consecutive turn advances");
-        assert_eq!(game.public.active_player, 0, "owner places again");
+        assert_eq!(game.public.active_player, 1, "ordinary rotation");
         assert_eq!(
             game.public.consecutive_bonus_remaining[0], 0,
-            "bonus consumed by the second placement"
+            "unused offer expires"
         );
     }
 
