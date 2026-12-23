@@ -1697,9 +1697,11 @@ pub enum ScoreBonusRule {
     /// added to the printed `card_points`.
     FullPastures,
     /// C059 シュナップス蒸留所 (Schnapps Distillery): at end scoring, 1 bonus
-    /// point for the 5th vegetable in supply and 1 more for the 6th (1 at 5+,
-    /// 2 at 6+). Appended at the enum tail so existing serde variants and
-    /// saved-game bytes are unchanged.
+    /// point for the owner's 5th vegetable and 1 more for the 6th (1 at 5+,
+    /// 2 at 6+). Counts the same vegetables as the ordinary vegetable category:
+    /// supply, farm fields and card fields, plus B133's scoring-time gain.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
     VegetablesFifthSixth,
     /// E135 ピクルス作り (Pickler): when at least one copy is in play, every
     /// player tied for most total vegetables receives 3 bonus points. All seats
