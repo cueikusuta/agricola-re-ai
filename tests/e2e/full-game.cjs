@@ -673,19 +673,28 @@ async function runGame(page, options) {
     }
     if (turn === "追加アクションの選択") {
       const notice = (await page.locator("#notice").innerText()).trim();
-      if (notice.startsWith("建具大工：")) {
+      const actions = page.locator("#actions");
+      const b101 = notice.startsWith("建具大工：");
+      if (b101 || /^鋤手：食料[0-9]+で畑1つを耕せます。$/.test(notice)) {
+        const card = b101 ? "B101" : "D091-plow";
         const response = page.waitForResponse(item =>
           new URL(item.url()).pathname === "/api/decision"
-          && item.request().method() === "POST");
+          && item.request().method() === "POST", { timeout: 15000 });
         traffic.submits++;
-        noteAction("confirm:B101-decline");
-        await page.locator("#actions").getByRole("button", { name: "辞退する", exact: true }).click();
-        assert.ok((await response).ok(), "B101 decline was accepted by the server");
+        noteAction("confirm:" + card + "-decline");
+        await actions.getByRole("button", { name: "辞退する", exact: true }).click();
+        const result = await response;
+        const answer = result.request().postDataJSON();
+        if (b101) assert.equal(answer.confirmed, false);
+        else assert.equal(answer.d091_cell, null);
+        assert.ok(result.ok(), card + " decline was accepted by the server");
         await page.waitForFunction(before =>
           document.querySelector("#notice")?.textContent.trim() !== before, notice);
         continue;
       }
-      assert.fail("Unsupported explicitly displayed decision: " + notice);
+      const buttons = await actions.getByRole("button").allTextContents();
+      assert.fail("Unsupported explicitly displayed decision: " + notice
+        + "; controls: " + buttons.join(", "));
     }
     assert.match(turn, /^ラウンド \d+\/14・1Pの手番$/, "UI remains on human turn");
     if (await attemptManualOperations(page, coverage, options.roomAndHearthFallback)) {
