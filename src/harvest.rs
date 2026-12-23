@@ -1124,7 +1124,7 @@ impl Game {
                             .public
                             .players
                             .iter()
-                            .any(|other| other.improvements.contains(required))
+                            .any(|other| other.improvements.contains(&required))
                         {
                             continue;
                         }
