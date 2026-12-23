@@ -1129,6 +1129,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                         cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
                         max_play_round: None,
                         other_players_gain: None,
+                        require_any_player_improvement: None,
                     },
                 },
             ],
