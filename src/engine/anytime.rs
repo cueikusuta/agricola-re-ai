@@ -133,6 +133,13 @@ impl Game {
             return Vec::new();
         };
         let mut out = Vec::new();
+        if self.can_declare_lasso(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "B024".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -833,6 +840,9 @@ impl Game {
         effect_index: u8,
         payload: &AnytimePayload,
     ) -> Result<()> {
+        if card_id == "B024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_lasso(id);
+        }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
