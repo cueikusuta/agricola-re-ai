@@ -95,6 +95,7 @@
     "action_timing_rules",
     "played_card_rounds",
     "field_sow_special",
+    "e148_reserved_spaces",
     "frame_builder_substitution"
   ]
 }
