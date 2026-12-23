@@ -177,9 +177,22 @@ pub(crate) fn c112_requested_grain(
     };
     match detail {
         Detail::Sow { plantings, bake } => seed_cost(plantings).saturating_add(*bake),
-        Detail::SowDetailed { plantings, baking } => baking.iter()
+        Detail::SowDetailed { plantings, baking }
+        | Detail::AgrarianFences { plantings, baking, .. } => baking
+            .iter()
             .map(|entry| entry.grain)
             .fold(seed_cost(plantings), u32::saturating_add),
+        Detail::WithCostSubstitution { detail, plan } => {
+            let requested = c112_requested_grain(detail, player);
+            if matches!(detail.as_ref(), Detail::AgrarianFences { .. }) {
+                plan.substitutions.iter()
+                    .filter(|payment| payment.material_to == crate::model::Good::Grain)
+                    .map(|payment| payment.amount)
+                    .fold(requested, u32::saturating_add)
+            } else {
+                requested
+            }
+        }
         Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. } => {
             seed_cost(plantings)
         }
