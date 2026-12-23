@@ -773,9 +773,7 @@ impl Game {
                             )
                     })
                 }
-                Space::FamilyGrowthWithRoom => {
-                    crate::persistent_effects::can_grow_family_with_room(me, self.public.round)
-                }
+                Space::FamilyGrowthWithRoom => self.can_grow_on_room_space(me),
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
                         && !crate::persistent_effects::is_action_prohibited(
@@ -784,11 +782,7 @@ impl Game {
                         )
                 }
                 Space::ModestFamilyGrowth => {
-                    self.public.round >= 5
-                        && crate::persistent_effects::can_grow_family_with_room(
-                            me,
-                            self.public.round,
-                        )
+                    self.public.round >= 5 && self.can_grow_on_room_space(me)
                 }
                 Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
@@ -998,6 +992,28 @@ impl Game {
             return;
         }
         self.public.players[player].bassinet_first_occupied_used = true;
+    }
+
+    fn can_grow_on_room_space(&self, p: &Player) -> bool {
+        crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+            || (!self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p))
+    }
+
+    // Regular, resumed and preview placements all operate on a speculative copy.
+    fn execute_growth_checked_worker(&mut self, before: &Player, action: &Action) -> Result<()> {
+        if matches!(
+            action.space,
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
+        ) {
+            let p = &self.public.players[before.id];
+            if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
+                if !self.can_grow_on_room_space(p) {
+                    return Err("family growth not permitted".into());
+                }
+                self.public.card_uses_game.insert("E092".into(), 1);
+            }
+        }
+        self.execute_worker_with_field_gains(before, action)
     }
 
     /// Space/worker bookkeeping shared by every worker-placement commit site
@@ -2044,6 +2060,7 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         )
         .then(|| me.clone())
+        .filter(|p| self.can_grow_on_room_space(p))
         .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
@@ -2435,7 +2452,7 @@ impl Game {
                 );
             }
         }
-        next.execute_worker_with_field_gains(&self.public.players[player], &action)?;
+        next.execute_growth_checked_worker(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
                 Transition::Paused(Box::new(play_pending)),
@@ -3106,7 +3123,7 @@ impl Game {
         let pre_work_player = next.public.players[player].clone();
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
-        next.execute_worker_with_field_gains(&pre_work_player, &completion.action)?;
+        next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
         let (card_transition, pause_step) = next.apply_post_work_card_effects(
             player,
             &completion.action,
@@ -3342,7 +3359,7 @@ impl Game {
         let mut next = self.clone();
         let id = next.public.active_player;
         let action = &action.clone().canonical_market_detail();
-        next.execute_worker_with_field_gains(&self.public.players[id], action)?;
+        next.execute_growth_checked_worker(&self.public.players[id], action)?;
         // The D002 renovation or decline must precede harvest. Preserve the
         // old headless default only when no explicit Web choice was supplied.
         let has_dwelling_plan = |p: &Player| p.played_cards.iter().any(|id| id == "D002");
@@ -3861,6 +3878,25 @@ pub(crate) fn place_auto_fields(p: &mut Player, fields: u32, adjacent: bool) -> 
     Ok(planned_cells)
 }
 
+fn field_doctor_allows(p: &Player) -> bool {
+    if !p.played_cards.iter().any(|id| id == "E092")
+        || p.family >= 5
+        || crate::persistent_effects::is_action_prohibited(
+            p,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        )
+    {
+        return false;
+    }
+    // Rooms 0 and 5 border 1, 6 and 10. Cell 11 closes the corner.
+    let surrounded = [1, 6, 10, 11]
+        .iter()
+        .all(|&cell| matches!(p.farm[cell].tile, Tile::Field { .. }));
+    crate::housing_family_exceptions_ops::E092FieldDoctorState::new()
+        .try_use_family_growth_without_room(p.rooms() as u32, surrounded)
+        .is_ok()
+}
+
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     if p.family >= 5
         || crate::persistent_effects::is_action_prohibited(
@@ -3868,7 +3904,8 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
             crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
         )
         || (room_only
-            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize)
+            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize
+            && !field_doctor_allows(p))
     {
         return Err("family growth not permitted".into());
     }
