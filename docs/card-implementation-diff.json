@@ -9,11 +9,11 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 487,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 473,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 474,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "cost-modelled-as-requirement": 2,
       "effect-hook-differs-from-spec": 180,
       "effect-hook-not-modelled-in-parser": 1,
@@ -29,7 +29,7 @@
       "spec-cost-not-comparable": 10
     },
     "hard_finding_counts": {
-      "cost-differs-from-spec": 9,
+      "cost-differs-from-spec": 8,
       "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -549,8 +549,8 @@
       "C011",
       "C001",
       "D158",
-      "D020",
-      "D012"
+      "D012",
+      "D001"
     ],
     "with_findings": [
       "A001",
@@ -563,8 +563,8 @@
       "C001",
       "C011",
       "C075",
-      "D012",
-      "D020"
+      "D001",
+      "D012"
     ],
     "without_findings": [
       "A005",
@@ -20905,12 +20905,8 @@
       "kind_spec": "minor_improvement",
       "cost_code": [
         {
-          "good": "stone",
-          "amount": 1
-        },
-        {
           "good": "wood",
-          "amount": 2
+          "amount": 3
         }
       ],
       "cost_spec": [
@@ -20924,40 +20920,43 @@
       "points_spec": 0,
       "hooks_code": [
         "after_worker_space",
-        "on_play"
+        "on_play",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
       "players_code": null,
       "players_spec": [
         2,
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
-        "verified_band_d_counter_cards"
+        "verified_band_d_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_counter_cards"
+        "verified_band_d_cards"
       ],
       "implemented": true,
       "files": [
-        "src/cards/counter_cards.rs"
+        "src/cards/band_d.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "cost-differs-from-spec"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
-        "hard": [
-          "cost-differs-from-spec"
-        ],
+        "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
         ],
