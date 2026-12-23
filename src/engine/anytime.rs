@@ -15,8 +15,10 @@ impl Game {
 
     /// Current V10 action window for `player`.
     ///
-    /// Deterministic and observation-independent: depends only on public phase,
-    /// active player, and pending state.
+    /// An ordinary turn starts before work even when rotation skips players
+    /// who have no people left and returns to the same seat. Only an explicit
+    /// continuation of the just-committed placement opens the after-work window.
+    /// This does not add new placement stops or harvest windows (#2636).
     pub fn current_action_window(&self, player: usize) -> ActionWindow {
         if self.public.finished || player >= self.public.players.len() {
             return ActionWindow::Closed;
@@ -24,10 +26,13 @@ impl Game {
         if self.pending.is_some() {
             return ActionWindow::Closed;
         }
-        if self.public.active_player == player {
-            ActionWindow::OwnTurnBeforeWork
+        if self.public.active_player != player {
+            return ActionWindow::Closed;
+        }
+        if self.public.round_placement_history.retained_work_turn_for == Some(player) {
+            ActionWindow::OwnTurnAfterWork
         } else {
-            ActionWindow::Closed
+            ActionWindow::OwnTurnBeforeWork
         }
     }
 
@@ -125,6 +130,29 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ExchangeWithPoints { rates, .. } => {
+                        for (rate_idx, rate) in rates.iter().enumerate() {
+                            let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
+                                continue;
+                            };
+                            if rate
+                                .cost
+                                .iter()
+                                .all(|(good, amt)| p.supply.get(*good) >= *amt)
+                            {
+                                let payload = if rates.len() == 1 {
+                                    AnytimePayload::Quantity(1)
+                                } else {
+                                    AnytimePayload::RateMix(vec![(rate_idx_u8, 1)])
+                                };
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload,
+                                });
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::DepositToCard { good, .. } => {
                         if p.supply.get(*good) >= 1 {
                             out.push(FreeAction::CardAnytime {
@@ -168,6 +196,16 @@ impl Game {
                                 effect_index,
                                 payload: AnytimePayload::Simple,
                             });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::RenovateClayToStone => {
+                        let action = FreeAction::CardAnytime {
+                            card_id: card_id.clone(),
+                            effect_index,
+                            payload: AnytimePayload::Simple,
+                        };
+                        if p.house == House::Clay && self.validate_free(player, &action).is_ok() {
+                            out.push(action);
                         }
                     }
                     crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
@@ -374,14 +412,41 @@ impl Game {
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
+        let normal_stone_renovation = match &free {
+            FreeAction::CardAnytime {
+                card_id,
+                effect_index,
+                ..
+            } => next
+                .card_set
+                .definition(card_id)
+                .and_then(|card| card.effects.get(usize::from(*effect_index)))
+                .is_some_and(|effect| {
+                    matches!(effect, crate::cards::CardEffect::Anytime(spec)
+                    if matches!(&spec.action, crate::cards::AnytimeActionKind::RenovateClayToStone))
+                }),
+            _ => false,
+        };
         next.execute_free(player, &free)?;
         if is_card_anytime {
+            crate::card_events::settle_family_growth(
+                &mut next,
+                player,
+                self.public.players[player].family,
+            )?;
             next.dispatch_room_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
             .free_actions_this_turn
             .checked_add(1)
             .ok_or("free action counter overflow")?;
+        if normal_stone_renovation {
+            next.advance_free_renovation(
+                player,
+                &self.public.players[player],
+                crate::card_effect_meta::TriggerPhase::After,
+            )?;
+        }
         if is_card_anytime {
             crate::validation::check_card_anytime_or_full(&next, self, player)?;
         } else {
@@ -409,6 +474,66 @@ impl Game {
         Ok(transition)
     }
 
+    pub(crate) fn advance_free_renovation(
+        &mut self,
+        player: usize,
+        previous: &Player,
+        phase: crate::card_effect_meta::TriggerPhase,
+    ) -> Result<crate::pending::Transition> {
+        use crate::pending::{Continuation, PendingKind, Transition};
+        let transition = crate::card_events::dispatch_clay_construction_phases(
+            &self.card_set,
+            player,
+            previous,
+            None,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            true,
+            Some(phase),
+        )?;
+        let Transition::Paused(mut child) = transition else {
+            return Ok(transition);
+        };
+        let can_resume = match &child.kind {
+            PendingKind::AfterRenovationBuildStable { .. } => true,
+            // The canonical ordered resolver handles ordinary non-pausing
+            // renovation effects and rejects an unsupported actual child
+            // without committing the order. Do not restrict the effect list
+            // to particular cards: stock refills and round deliveries are
+            // valid siblings of the player's optional stable decision.
+            PendingKind::ChooseTriggerOrder {
+                site: crate::registry::EventKind::ClayConstruction,
+                triggers,
+                ..
+            } => !triggers.is_empty(),
+            _ => false,
+        };
+        if child.player != player || self.pending.is_some() || !can_resume {
+            return Err("unsupported non-worker renovation decision".into());
+        }
+        let resume_interrupt = child.context["free_renovation_next_phase"] == true;
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        child.continuation = Continuation::FreeRenovation {
+            player,
+            previous: Box::new(previous.clone()),
+            resume_interrupt,
+        };
+        self.pending = Some((*child).clone());
+        Ok(Transition::Paused(child))
+    }
+
     pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
         self.apply_free_with_transition(player, free).map(|_| ())
     }
@@ -432,8 +557,27 @@ impl Game {
     }
 
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        // B029 料理教室: computed before the `p` borrow so the arm below can
+        // scope the pot-improvement record to the owner's own work turn.
+        let own_work_turn_window = matches!(
+            self.current_action_window(id),
+            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+        );
         let p = &mut self.public.players[id];
         match act {
+            FreeAction::Sow { plantings } => {
+                let Some(idx) = p.granted_actions.iter().position(|a| a.kind == "sow") else {
+                    return Err("no granted sow action available".into());
+                };
+                if plantings.is_empty() || !can_sow(p) {
+                    return Err("cannot sow".into());
+                }
+                sow(p, plantings)?;
+                p.granted_actions.remove(idx);
+                let payload =
+                    crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
+                self.dispatch_after_sow_with_payload(id, payload)?;
+            }
             FreeAction::ConvertCrop { good, quantity } => {
                 if !matches!(good, Good::Grain | Good::Vegetable) || *quantity == 0 {
                     return Err("invalid crop conversion".into());
@@ -462,6 +606,18 @@ impl Game {
                     Good::Food,
                     quantity.checked_mul(food_per_good).ok_or("food overflow")?,
                 );
+                // B029 料理教室: converting vegetables at a rate above 1 is a
+                // cooking conversion THROUGH the fireplace/hearth (raw
+                // vegetables convert 1:1 without one), so it is the
+                // pot-improvement half of the printed same-turn pair (the
+                // printed 「…家畜を食料にする、パンを焼くなど」 lists cooking
+                // conversions; C053 調理上手's recorded reading treats goods
+                // conversions on cooking improvements the same way). Grain
+                // always converts 1:1, so it can never count. Same own-turn
+                // scoping as the animal cook above.
+                if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -498,6 +654,18 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle
+                // lets the owner place 1 of that food on the card (best-effort
+                // from the yield that just landed in the supply).
+                crate::d_round_and_cooking_ops::place_e085_food_from_supply(p, *animal, *quantity);
+                // B029 料理教室: cooking an animal with a cooking improvement
+                // is the pot-improvement half of the printed same-turn pair.
+                // Scoped to the owner's own work-turn window so an
+                // out-of-turn cook (validation permits actor != active_player)
+                // can never complete the pair outside 「同じ手番中に」.
+                if own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,
@@ -678,9 +846,111 @@ impl Game {
                 for (good, amt) in total_cost {
                     p.supply.pay(good, amt)?;
                 }
+                let grain = total_gain.get(&Good::Grain).copied().unwrap_or(0);
                 for (good, amt) in total_gain {
                     p.supply.gain(good, amt);
                 }
+                crate::card_events::settle_grain_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    self.public.round,
+                    grain,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::ExchangeWithPoints {
+                rates,
+                allow_batch_quantity,
+            } => {
+                if rates.is_empty() {
+                    return Err("anytime exchange with points has no configured rates".into());
+                }
+                let selections: Vec<(usize, u32)> = match payload {
+                    AnytimePayload::Simple => vec![(0, 1)],
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("anytime exchange quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch quantity not allowed for this anytime exchange".into()
+                            );
+                        }
+                        vec![(0, *q)]
+                    }
+                    AnytimePayload::RateMix(entries) => {
+                        if entries.is_empty() {
+                            return Err("anytime exchange rate_mix must not be empty".into());
+                        }
+                        let mut seen = BTreeSet::new();
+                        let mut total_count: u32 = 0;
+                        let mut parsed = Vec::with_capacity(entries.len());
+                        for &(rate_idx, count) in entries {
+                            if count == 0 {
+                                return Err("anytime exchange rate count must be positive".into());
+                            }
+                            if !seen.insert(rate_idx) {
+                                return Err("duplicate rate index in anytime rate_mix".into());
+                            }
+                            let idx = usize::from(rate_idx);
+                            if idx >= rates.len() {
+                                return Err("rate index out of range for anytime exchange".into());
+                            }
+                            total_count = total_count
+                                .checked_add(count)
+                                .ok_or("anytime exchange count overflow")?;
+                            parsed.push((idx, count));
+                        }
+                        if total_count > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch rate_mix not allowed for this anytime exchange".into()
+                            );
+                        }
+                        parsed
+                    }
+                    _ => return Err("unsupported payload for anytime exchange".into()),
+                };
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_points: u32 = 0;
+                for (rate_idx, count) in selections {
+                    let rate = &rates[rate_idx];
+                    for &(good, amt) in &rate.cost {
+                        let scaled = amt.checked_mul(count).ok_or("cost overflow")?;
+                        let entry = total_cost.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                    }
+                    for &(good, amt) in &rate.gain {
+                        let scaled = amt.checked_mul(count).ok_or("gain overflow")?;
+                        let entry = total_gain.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("gain overflow")?;
+                    }
+                    let scaled_points = rate
+                        .points
+                        .checked_mul(count)
+                        .ok_or("bonus points overflow")?;
+                    total_points = total_points
+                        .checked_add(scaled_points)
+                        .ok_or("bonus points overflow")?;
+                }
+                let p = &mut self.public.players[id];
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime exchange"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                for (good, amt) in total_gain {
+                    p.supply.gain(good, amt);
+                }
+                let points = i32::try_from(total_points).map_err(|_| "bonus points overflow")?;
+                p.bonus_points = p
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("bonus points overflow")?;
             }
             crate::cards::AnytimeActionKind::DepositToCard {
                 good,
@@ -760,6 +1030,11 @@ impl Game {
                 }
                 self.public.improvement_market.remove(market_pos);
                 self.public.players[id].improvements.push(imp);
+                grant_after_improvement_printed_cost_gain(
+                    &mut self.public.players[id],
+                    &self.card_set.definitions,
+                    &imp.cost(),
+                )?;
                 schedule_after_major_improvement(
                     &mut self.public.players[id],
                     &self.card_set.definitions,
@@ -949,6 +1224,22 @@ impl Game {
                     *field,
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::RenovateClayToStone => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err(
+                        "expected Simple payload for anytime clay-to-stone renovation".into(),
+                    );
+                }
+                let player = &mut self.public.players[id];
+                if player.house != House::Clay {
+                    return Err("anytime stone renovation requires a clay house".into());
+                }
+                crate::engine::renovate_with_cost(
+                    player,
+                    crate::cards::RenovateCost::Normal,
+                    Some(House::Stone),
                 )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {

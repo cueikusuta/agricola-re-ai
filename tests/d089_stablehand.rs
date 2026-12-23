@@ -49,6 +49,9 @@ fn new_game_with_d089(round: u8) -> Game {
                     min1 += 1;
                 }
             }
+            // MultiType cards (D025) never sit in a starting hand and stay
+            // out of the deal pool via the registry gate.
+            CardKind::MultiType => {}
         }
     }
 

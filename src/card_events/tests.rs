@@ -6378,8 +6378,8 @@ fn e117_harvest_field_gain_does_not_fire_on_after_harvest_bake() {
 }
 
 // Reproduction test for Audit P0-1 Finding 1: EndGameBonus should not trigger
-// ChooseTriggerOrder pause during post-work chain. A099 and A101 both have
-// EndGameBonus effects (in verified_band_a_cards). When a worker action triggers
+// ChooseTriggerOrder pause during post-work chain. A101 (band A) and A099
+// (per_card, Issue #2772) both have EndGameBonus effects. When a worker action triggers
 // dispatch_after_worker with allow_pause=true, the two EndGameBonus effects are
 // collected as triggerable (since effect_condition_holds returns true), causing a
 // ChooseTriggerOrder pause. On resume, this fails with "unexpected pause
@@ -7887,4 +7887,118 @@ fn a043_stable_build_places_food_once_and_collects_at_round_start() {
     assert_eq!(c.players[0].supply.food, food_before + 1);
     assert!(!c.players[0].round_space_deliveries.contains_key(&6));
     assert!(c.players[0].round_space_deliveries.contains_key(&7));
+}
+
+// --- E026 日時計 (Sundial) — PR #919 split port ---------------------------
+//
+// The printed card (and the ledger card_text) restrict E026 to rounds 7 and
+// 9 ONLY — not the range [7,9]. These tests drive the real gate path
+// (`effect_condition_holds` with an `EventKind::WorkPhaseEnd` trigger), so a
+// regression to a range check (`round_min..=round_max` collapsing 8 into the
+// window) fails here instead of only drifting in the card data.
+
+fn e026_gate_holds(round: u8) -> bool {
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    let definition = set.definition("E026").expect("E026 definition");
+    let effect = definition.effects.first().expect("E026 effect").clone();
+    let trigger: PhaseTriggerData = serde_json::from_value(serde_json::json!({
+        "baked": false,
+        "used_spaces": [],
+        "site": "work_phase_end",
+    }))
+    .expect("WorkPhaseEnd trigger data");
+    let mut player = Player::new(0, 0);
+    let mut cards = crate::cards::CardState::default();
+    let mut card_accumulations = BTreeMap::new();
+    let mut improvement_market = Vec::new();
+    let mut delayed_well = BTreeMap::new();
+    let mut event_budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let mut pending = None;
+    let ctx = DispatchContext {
+        card_set: &set,
+        player: &mut player,
+        card_accumulations: &mut card_accumulations,
+        cards: &mut cards,
+        improvement_market: &mut improvement_market,
+        delayed_well: &mut delayed_well,
+        round,
+        start_player: 0,
+        used_spaces: &used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        event_budget: &mut event_budget,
+        card_uses: &mut card_uses,
+        card_uses_game: &mut card_uses_game,
+        card_use_limits: &card_use_limits,
+        pending: &mut pending,
+        actor: 0,
+        card_owner: 0,
+        beneficiary: 0,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    effect_condition_holds(&effect, &trigger, &ctx, "E026", 4)
+}
+
+#[test]
+fn e026_definition_matches_print_text() {
+    let set = CardSet {
+        definitions: crate::cards::verified_band_e_cards(),
+    };
+    let card = set.definition("E026").expect("E026 registered");
+    // Printed: minor improvement, cost 1 wood, 0 points, played area.
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(card.cost, vec![(Good::Wood, 1)]);
+    assert_eq!(card.points, 0);
+    assert_eq!(card.effects.len(), 1);
+    match &card.effects[0] {
+        CardEffect::WorkPhaseEndOfferSow {
+            max_plantings,
+            allow_bake,
+            round_min,
+            round_max,
+            allowed_rounds,
+        } => {
+            // The printed 「種をまく」 action is the full sow action: up to
+            // two plantings with the optional Bake Bread.
+            assert_eq!(*max_plantings, 2);
+            assert!(*allow_bake);
+            assert!(round_min.is_none());
+            assert!(round_max.is_none());
+            // Printed rounds 7 and 9 ONLY — the set, never the range.
+            assert_eq!(allowed_rounds.as_deref(), Some(&[7u8, 9][..]));
+        }
+        other => panic!("unexpected E026 effect: {other:?}"),
+    }
+}
+
+#[test]
+fn e026_offers_sow_on_rounds_7_and_9() {
+    assert!(
+        e026_gate_holds(7),
+        "E026 must fire at the end of round 7's work phase"
+    );
+    assert!(
+        e026_gate_holds(9),
+        "E026 must fire at the end of round 9's work phase"
+    );
+}
+
+#[test]
+fn e026_does_not_trigger_on_round_8() {
+    assert!(
+        !e026_gate_holds(8),
+        "E026 日時計 is rounds 7 and 9 only; round 8 must not fire"
+    );
+    assert!(!e026_gate_holds(6), "round 6 must not fire");
+    assert!(!e026_gate_holds(10), "round 10 must not fire");
 }
