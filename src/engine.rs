@@ -1517,6 +1517,13 @@ impl Game {
         if self.card_set.enabled() && self.pending.is_none() {
             self.resolve_round_end_extra_breeds_for_owners()?;
         }
+        // A127 間借り人 (Lodger): temporary card housing (registered on play
+        // through `PassiveRule::TemporaryHousing`) expires at the returning-home
+        // phase of its deadline round (9). The shared resolver clamps the
+        // owner's family down to the remaining housing when no other room
+        // exists. A no-op for games without temporary housing rules, so
+        // existing state hashes and replays stay byte-identical.
+        self.resolve_temporary_housing_expiries(self.public.round);
         if self.public.round == 14 {
             self.public.finished = true;
         } else {

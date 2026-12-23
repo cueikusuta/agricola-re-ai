@@ -690,8 +690,13 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // complete grain+vegetable pair across stock and fields.
                     // The pair count and ceiling arithmetic live in the B6
                     // scoring foundation (`player_targeting`) so the formula
-                    // stays testable next to the other V06 helpers.
-                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(player)
+                    // stays testable next to the other V06 helpers. B133's
+                    // vegetables arrive before scoring, so they pair up too,
+                    // as they already count for C059 and D100.
+                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(
+                        player,
+                        end_scoring_bonus_vegetables_from(definitions, player),
+                    )
                 }
             },
             _ => 0,

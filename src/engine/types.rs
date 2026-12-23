@@ -598,6 +598,12 @@ pub enum AnytimePayload {
     PlaceOnFutureRoundSpacesAnimalCost {
         animal: Animal,
     },
+    /// C094 厩掃除人 (Stable Cleaner): how many stables to build and on which
+    /// farm cells.
+    BuildStables {
+        count: u8,
+        cells: Vec<usize>,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {

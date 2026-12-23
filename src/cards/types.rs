@@ -402,6 +402,17 @@ pub enum AnytimeActionKind {
         #[serde(default)]
         clay_per_room: Vec<(Good, u32)>,
     },
+    /// C094 厩掃除人 (Stable Cleaner): anytime Build Stables without placing a
+    /// person. Each stable costs `cost_per_stable` (printed 1 wood + 1 food)
+    /// and up to `max_stables_per_use` (printed 4) may be built in one use,
+    /// each on a legal stable site (`stable_site_available`: empty cell or
+    /// pasture cell within the 4-stable farm limit). Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    BuildStablesWithoutPerson {
+        cost_per_stable: Vec<(Good, u32)>,
+        max_stables_per_use: u8,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -1189,6 +1200,15 @@ pub enum PassiveRule {
     /// C010: four physical rooms let the house fit five people. Derived from
     /// the played area at the housing check, rather than copied into Player.
     BunkBeds,
+    /// A127 間借り人 (Lodger): the card itself houses 1 person until the
+    /// returning-home phase of `until_round` (round 9). On play at or before
+    /// that round, a `TemporaryHousingRule` is registered on the owner;
+    /// expiry at the shared round-end boundary removes 1 excess family
+    /// member when no other housing remains. Appended at the enum tail for
+    /// serde stability.
+    TemporaryHousing {
+        until_round: u8,
+    },
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1848,7 +1868,8 @@ pub enum ScoreBonusRule {
     /// (rounded up) per complete grain+vegetable pair, counting all crops in
     /// stock and on fields. Both totals reuse `Player::total_crop` (the same
     /// supply + planted-field + card-field total the standard grain/vegetable
-    /// categories read) and the pair count plus ceiling arithmetic live in
+    /// categories read), B133's scoring-time vegetables join the vegetable
+    /// total, and the pair count plus ceiling arithmetic live in
     /// `player_targeting::storeroom_grain_vegetable_pair_bonus` (BGA wiki
     /// ?p=2890: 4 grain + 4 vegetable -> +2 points; odd pair counts round up).
     /// Appended at the enum tail so existing serde variants and saved-game

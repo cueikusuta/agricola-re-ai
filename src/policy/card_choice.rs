@@ -1133,6 +1133,14 @@ fn card_priority(
                                     gain_points,
                                     ..
                                 } => i64::from(*gain_points).max(0) * horizon,
+                                // D010 コウノトリの巣: optional family growth
+                                // once per round while a room stands empty;
+                                // value it like the other optional family
+                                // growth arms (conservative: the family cap
+                                // and room count bound how often it fires).
+                                CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional

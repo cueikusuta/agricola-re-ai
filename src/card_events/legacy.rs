@@ -293,6 +293,10 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                // A127 間借り人: the temporary housing rule and its round-9
+                // returning-home expiry are round-aware and registered by the
+                // live `card_events::passive_handlers::handle_passive` route.
+                crate::cards::PassiveRule::TemporaryHousing { .. } => {}
                 crate::cards::PassiveRule::StrawThatchedRoof => {
                     crate::persistent_effects::register_cost_waiver(
                         player,

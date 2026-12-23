@@ -6,6 +6,14 @@ on:
       - 'scripts/**'
       - 'tests/**'
       - '.github/workflows/**'
+      # Card definitions and data feed the committed audit reports, so a
+      # card-only PR can make docs/card-implementation-diff.* stale.
+      - 'src/cards/**'
+      - 'src/registry.rs'
+      - 'src/registry/**'
+      - 'data/**'
+      - 'docs/card-catalog-ae-*.csv'
+      - 'docs/card-implementation-diff.*'
   workflow_dispatch:
 
 permissions:

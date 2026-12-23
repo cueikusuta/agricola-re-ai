@@ -3642,6 +3642,7 @@ pub(super) fn handle_after_turn_build_workshop_grant(
         prev.played_cards.iter().any(|id| id == card_id)
             && (ctx.player.rooms() > prev.rooms()
                 || ctx.player.stables_committed() > prev.stables_committed()
+                || prev.special_ops.free_action_stables_this_turn > 0
                 || ctx.player.fences.len() > prev.fences.len())
     });
     if !built {
