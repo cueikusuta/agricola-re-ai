@@ -60,6 +60,8 @@ DEFINITION = re.compile(r'(?:^\s+|\{\s*)id:\s*"([A-E]\d{3})"', re.M)
 FUNCTION = re.compile(r"\bfn (\w+)")
 COLLECTOR_CALL = re.compile(r"crate::cards::(verified_\w+)\s*\(")
 COLLECTOR_DEF = re.compile(r"\bfn (verified_\w+)\s*\(")
+TOP_LEVEL_FN = re.compile(r"^(?:pub )?fn (\w+)\s*\(", re.M)
+FN_CALL = re.compile(r"\b([a-z_]\w+)\s*\(")
 
 KNOWN_CONFLICTS = ROOT / "data" / "card-reachability-known-conflicts.json"
 LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
@@ -68,6 +70,34 @@ PRODUCTION_DRIVERS = ("Game::apply", "start_round", "Action {")
 
 def _production(files: dict[str, str]) -> dict[str, str]:
     return {name: strip_cfg_test_and_comments(text) for name, text in files.items()}
+
+
+def _rust_function_body(source: str, name: str) -> str | None:
+    """Body of one top-level (pub or private) rustfmt-formatted Rust function."""
+    function = re.search(
+        rf"^(?:pub )?fn {re.escape(name)}\([^\n]*\)[^\n{{]*\{{(.*?)^\}}",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    return function[1] if function else None
+
+
+def _delegated_builder_bodies(registry: str, builder: str) -> list[str]:
+    """Bodies of same-file functions the registry builder delegates to.
+
+    The OnceLock-memoized ``build_default_registry`` checks the cache and
+    delegates the collector calls to a private uncached helper; follow that
+    indirection so the registered source set stays the same.
+    """
+    top_level = set(TOP_LEVEL_FN.findall(registry))
+    names = {name for name in FN_CALL.findall(builder) if name in top_level}
+    names.discard("build_default_registry")
+    bodies = []
+    for name in sorted(names):
+        body = _rust_function_body(registry, name)
+        if body is not None:
+            bodies.append(body)
+    return bodies
 
 
 def registry_collectors(production: dict[str, str]) -> dict[str, str]:
@@ -79,6 +109,14 @@ def registry_collectors(production: dict[str, str]) -> dict[str, str]:
     if builder is None:
         raise ValueError("build_default_registry not found in src/registry.rs")
     called = sorted(set(COLLECTOR_CALL.findall(builder)))
+    if not called:
+        called = sorted(
+            {
+                name
+                for body in _delegated_builder_bodies(registry, builder)
+                for name in COLLECTOR_CALL.findall(body)
+            }
+        )
     if not called:
         raise ValueError("build_default_registry calls no verified_* collector")
     located: dict[str, str] = {}
