@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 621,
-    "default_registry_cards": 610,
-    "code_definitions": 623,
+    "code_cards": 624,
+    "default_registry_cards": 613,
+    "code_definitions": 626,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 590,
+    "cards_with_findings": 593,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 577,
+    "cards_with_informational_findings_only": 580,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 221,
+      "effect-hook-differs-from-spec": 223,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 9,
+      "effect-wired-outside-definition": 10,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 569,
+      "preliminary-says-unimplemented": 572,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -192,6 +192,7 @@
       "B017",
       "B018",
       "B020",
+      "B024",
       "B025",
       "B026",
       "B028",
@@ -244,6 +245,7 @@
       "B094",
       "B097",
       "B100",
+      "B101",
       "B103",
       "B104",
       "B105",
@@ -564,6 +566,7 @@
       "E085",
       "E086",
       "E089",
+      "E091",
       "E094",
       "E096",
       "E098",
@@ -10738,6 +10741,68 @@
       }
     },
     {
+      "card_id": "B024",
+      "name_ja": "投げ縄",
+      "name_en": "Lasso",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "your_turn_in_work_phase"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B025",
       "name_ja": "パン焼き棒",
       "name_en": "Bread Paddle",
@@ -14450,6 +14515,60 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B101",
+      "name_ja": "建具大工",
+      "name_en": "Furniture Carpenter",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_field_phase"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b101"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b101.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -34039,6 +34158,57 @@
       }
     },
     {
+      "card_id": "E091",
+      "name_ja": "畑作り",
+      "name_en": "Plow Builder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_use_joinery",
+        "play_minor_improvement"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e091"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e091.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E094",
       "name_ja": "預言者",
       "name_en": "Prophet",
@@ -36508,12 +36678,14 @@
       "per_card_b044",
       "per_card_b046",
       "per_card_b081",
+      "per_card_b101",
       "per_card_c010",
       "per_card_c069",
       "per_card_c125",
       "per_card_d009",
       "per_card_d036",
       "per_card_e085",
+      "per_card_e091",
       "per_card_e142",
       "per_card_e167",
       "scoring",
