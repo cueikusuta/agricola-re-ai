@@ -143,6 +143,16 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let Passive {
+                rule: crate::cards::PassiveRule::ActionTiming(rule),
+            } = effect
+            {
+                // The live before-work dispatcher handles exactly Thresher's
+                // declared payment. Other timing helpers (such as B092) stay
+                // out of normal games until their own event path is wired.
+                return self.external_id != "C112"
+                    || rule != &crate::action_timing_ops::ActionTimingRule::c112_thresher();
+            }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
@@ -151,9 +161,6 @@ impl RegisteredCard {
                     | OnPlayCarriageTrip
                     // D127's helper is not an actual worker placement yet.
                     | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
-                    // B092's timing rule is not read by live worker dispatch yet
-                    // (split 2/2 of Issue #2197).
-                    | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
