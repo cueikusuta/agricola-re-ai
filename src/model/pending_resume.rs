@@ -405,6 +405,7 @@ impl Game {
                 next_owner,
                 next_card_index,
                 *completion,
+                matches!(room_source, RoomEventSource::PostWorkBeforeHarvest(_)),
             ) {
                 Err(err) => {
                     *self = state_snapshot;

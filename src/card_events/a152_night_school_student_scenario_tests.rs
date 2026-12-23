@@ -1298,6 +1298,68 @@ fn a152_resolves_beer_table_and_cube_cutter_in_both_seat_orders_before_feeding()
 }
 
 #[test]
+fn c112_actual_final_worker_returns_home_before_a152_and_manual_harvest() {
+    use crate::pending::{PendingKind, PendingResolution};
+    let mut game = night_school_game_with(&[(1, "C112")]);
+    night_school_work(&mut game, Space::Lessons, Detail::PlayOccupation { card_id: CARD.into() });
+    for space in [Space::MeetingPlace, Space::ReedBank, Space::GrainSeeds] {
+        assert!(matches!(night_school_work(&mut game, space, Detail::None), Transition::Completed));
+    }
+    night_school_work(&mut game, Space::ExtraLessons, Detail::PlayOccupation { card_id: "C112".into() });
+    for space in [Space::Forest, Space::Copse, Space::Grove] {
+        assert!(matches!(night_school_work(&mut game, space, Detail::None), Transition::Completed));
+    }
+    for round in 2..=4 {
+        assert_eq!(game.public.round, round);
+        assert_eq!(game.public.start_player, 1);
+        for space in [
+            Space::Fishing, Space::ClayPit, Space::ReedBank, Space::DayLaborer,
+            Space::Forest, Space::Copse, Space::Grove,
+        ] {
+            assert!(matches!(night_school_work(&mut game, space, Detail::None), Transition::Completed));
+        }
+        assert_eq!(game.public.active_player, 0);
+        if round < 4 {
+            assert!(matches!(night_school_work(&mut game, Space::GrainSeeds, Detail::None), Transition::Paused(_)));
+            answer_night_school(&mut game, serde_json::json!({"action":"decline"}));
+        }
+    }
+    assert!(game.will_harvest_after_work());
+    let food = game.public.players[0].supply.food;
+    let grain = game.public.players[0].supply.grain;
+    assert!(food >= 2);
+    let step = night_school_work(&mut game, Space::Farmland, Detail::Plow { cell: 2 });
+    assert!(matches!(step, Transition::Paused(ref p) if matches!(&p.kind,
+        PendingKind::BeforeWorkerExchange { source_card, .. } if source_card == "C112")));
+    let step = game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true }).unwrap();
+    assert!(matches!(step, Transition::Paused(ref p)
+        if p.player == 0 && crate::returning_home::is_night_school_offer(p)));
+    assert_eq!(game.public.round, 4);
+    assert_eq!(game.public.players[0].supply.food, food - 1);
+    assert_eq!(game.public.players[0].supply.grain, grain + 1);
+    let paused = game.save_json().unwrap();
+    game = Game::load_json(&paused).unwrap();
+    answer_night_school(&mut game, serde_json::json!({"action":"decline","manual_harvest":true}));
+    assert!(game.pending().is_some_and(crate::returning_home::is_night_school_harvest));
+    let feeding = vec![crate::harvest::FeedingPlan::default(); 4];
+    let mut projected = game.search_clone();
+    projected.pending = None;
+    let fed = projected.project_harvest_after_final_work(Some(&feeding)).unwrap();
+    let breeding: Vec<_> = fed.players.iter().map(crate::breeding::BreedingPlan::simple).collect();
+    let step = game.resolve_pending_and_resume(PendingResolution::Custom {
+        payload: serde_json::json!({"feeding":feeding,"breeding":breeding}),
+    }).unwrap();
+    crate::web::finish_web_followups(&mut game, step).unwrap();
+    assert_eq!(game.public.round, 5);
+    let replay = Game::replay_with_setup_and_start_player(
+        game.config.clone(), (*game.card_set).clone(), game.log.initial_hands.clone(),
+        game.log.initial_start_player_override, &game.log.events,
+    ).unwrap();
+    assert_eq!(replay.public, game.public);
+    assert_eq!(replay.public.returning_home, game.public.returning_home);
+}
+
+#[test]
 fn a152_manual_harvest_uses_the_existing_c124_web_default_after_breeding() {
     use crate::pending::{PendingKind, PendingResolution};
 

@@ -510,6 +510,17 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 amount: 1,
             }],
         ),
+        // C112: owner may buy one grain before using one of three farm spaces.
+        card(
+            "C112",
+            occupation,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: super::PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::c112_thresher(),
+                ),
+            }],
+        ),
         // C113 冬場の管理人 (Winter Caretaker): occupation, no cost, 0 points.
         // On play, immediately gain 1 grain; at the end of each harvest, the
         // owner may pay exactly 2 food to buy 1 vegetable (once per harvest).
@@ -1604,3 +1615,147 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
 #[cfg(test)]
 #[path = "band_c_tests.rs"]
 mod band_c_tests;
+
+#[cfg(test)]
+mod c112_real_game {
+    use super::*;
+    use crate::engine::{Action, Detail, Plant};
+    use crate::model::{Config, Crop, Game, RoundCard, Space, Tile};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+
+    #[test]
+    fn thresher_headless_adds_only_the_one_missing_grain_to_a_real_two_seed_action() {
+        let cards = crate::cards::card_set_for_game(2, true);
+        let mut hands = vec![vec!["C112".to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards.definitions.iter().filter(|card| {
+                card.kind == kind && card.id != "C112"
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let kept = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(pool.by_ref().take(7 - kept).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128).find_map(|seed| {
+            let game = Game::with_cards_and_hands_with_start_player(
+                Config { players: 2, seed, additional_action_space_enabled: false },
+                cards.clone(), hands.clone(), 0,
+            ).unwrap();
+            let revealed = game.public.revealed.contains(&RoundCard::GrainUtilization)
+                || game.hidden_round_deck.iter().rev().take(2).any(|card| *card == RoundCard::GrainUtilization);
+            revealed.then_some(game)
+        }).expect("Grain Utilization revealed by R3");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "C112".into() });
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 3 });
+        work(&mut game, 1, Space::Forest, Detail::None);
+        work(&mut game, 0, Space::GrainSeeds, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        assert_eq!(game.public.round, 3);
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        let before = game.public.players[0].supply.food;
+        assert!(before > 0);
+        for required in [1, 2] {
+            let mut branch = game.clone();
+            let plantings = (2..2 + required).map(|cell| Plant { cell, crop: Crop::Grain, extra: false }).collect();
+            work(&mut branch, 0, Space::GrainUtilization, Detail::SowDetailed { plantings, baking: vec![] });
+            let player = &branch.public.players[0];
+            assert_eq!(player.supply.grain, 0);
+            assert_eq!(player.supply.food, before - u32::from(required == 2));
+            for cell in 2..2 + required {
+                assert_eq!(player.farm[cell].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 3 });
+            }
+            let replay = Game::replay_with_setup_and_start_player(
+                branch.config.clone(), cards.clone(), Some(hands.clone()), Some(0), &branch.log.events,
+            ).unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
+    fn thresher_resolves_before_worker_and_sows_the_seed_it_buys() {
+        let cards = crate::cards::card_set_for_game(2, true);
+        assert!(cards.definition("C112").is_some());
+        let mut hands = vec![vec!["C112".to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards.definitions.iter().filter(|card| {
+                card.kind == kind && card.id != "C112"
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let kept = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(pool.by_ref().take(7 - kept).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config { players: 2, seed, additional_action_space_enabled: false },
+                    cards.clone(), hands.clone(), 0,
+                ).unwrap();
+                (game.public.revealed.contains(&RoundCard::GrainUtilization)
+                    || game.hidden_round_deck.last() == Some(&RoundCard::GrainUtilization))
+                    .then_some(game)
+            })
+            .expect("Grain Utilization revealed by R2");
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "C112".into() });
+        work(&mut game, 1, Space::Forest, Detail::None);
+        let food = game.public.players[0].supply.food;
+        let mut plow = game.clone();
+        let space = Space::Farmland;
+        let detail = Detail::Plow { cell: 2 };
+        assert!(matches!(
+            plow.apply_with_decisions(Action { space, detail }).unwrap(),
+            Transition::Paused(ref decision) if matches!(&decision.kind,
+                PendingKind::BeforeWorkerExchange { source_card, .. } if source_card == "C112")
+        ));
+        for take in [true, false] {
+            let mut branch = plow.clone();
+            branch.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take })
+                .unwrap();
+            assert_eq!(branch.public.players[0].supply.food, food - u32::from(take));
+            assert_eq!(branch.public.players[0].supply.grain, u32::from(take));
+            assert!(matches!(branch.public.players[0].farm[2].tile, Tile::Field { crop: None, .. }));
+        }
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        assert_eq!(game.public.round, 2);
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let action = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::SowDetailed {
+                plantings: vec![Plant { cell: 2, crop: Crop::Grain, extra: false }],
+                baking: vec![],
+            },
+        };
+        assert!(matches!(game.apply_with_decisions(action).unwrap(), Transition::Paused(_)));
+        let pending = game.save_json().unwrap();
+        let mut game = Game::load_json(&pending).unwrap();
+        let mut rejected = game.clone();
+        assert!(rejected.resolve_pending_and_resume(
+            PendingResolution::BeforeWorkerExchange { take: false }
+        ).is_err());
+        assert_eq!(rejected.save_json().unwrap(), pending);
+        let food = game.public.players[0].supply.food;
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
+            .unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, food - 1);
+        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.farm[2].tile, Tile::Field { crop: Some(Crop::Grain), remaining: 3 });
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(), cards, Some(hands), Some(0), &game.log.events,
+        ).unwrap();
+        assert_eq!(replay.public, game.public);
+    }
+}

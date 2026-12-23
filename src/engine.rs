@@ -651,6 +651,9 @@ impl Game {
                     can_sow(&payer)
                         || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
+                        || self.c112_grain_payer(&payer, s).is_some_and(|projected| {
+                            can_sow(&projected) || can_bake(&projected)
+                        })
                 }
                 Space::MajorImprovement => {
                     let payer = round_space_payer(s);
@@ -704,7 +707,12 @@ impl Game {
                             self.public.round,
                         )
                 }
-                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
+                Space::Cultivation => {
+                    let payer = round_space_payer(s);
+                    available_field(me)
+                        || can_sow(&payer)
+                        || self.c112_grain_payer(&payer, s).is_some_and(|projected| can_sow(&projected))
+                }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
                         &self.card_set.definitions,
@@ -2377,6 +2385,23 @@ impl Game {
         }
     }
 
+    pub(crate) fn c112_grain_payer(
+        &self,
+        player: &crate::model::Player,
+        space: Space,
+    ) -> Option<crate::model::Player> {
+        let card = self.card_set.definition("C112")?;
+        if !player.played_cards.iter().any(|id| id == &card.id) {
+            return None;
+        }
+        let (pay, cost, gain, amount) = crate::action_timing_ops::c112_exchange(player, card, space)?;
+        let mut projected = player.clone();
+        projected.supply.pay(pay, cost).ok()?;
+        let total = projected.supply.get(gain).checked_add(amount)?;
+        projected.supply.set(gain, total);
+        Some(projected)
+    }
+
     /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
     /// D066 陶磁器) that can supply grain before baking AND the player owns a
     /// baking improvement, unlocking `Space::GrainUtilization` even with 0 grain.
@@ -2655,6 +2680,7 @@ impl Game {
         next_owner: usize,
         next_card_index: usize,
         completion: crate::pending::WorkCompletion,
+        preview_before_harvest: bool,
     ) -> Result<Transition> {
         let mut next = self.clone();
         if next.card_set.enabled() {
@@ -2757,6 +2783,18 @@ impl Game {
         next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if will_harvest && preview_before_harvest {
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+        if let Some(transition) = next.pause_at_night_school()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the Night-School Student decision".into());
+            }
+            *self = next;
+            return Ok(transition);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
