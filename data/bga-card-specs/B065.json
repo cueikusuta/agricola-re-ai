@@ -46,6 +46,35 @@
   "play": {
     "action": "minor_improvement",
     "cost": null,
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "stone",
+            "amount": 2
+          }
+        }
+      ]
+    },
     "prerequisites": [],
     "printed_points": 0,
     "alternative_cost_notes": "2 木/2 レンガ/2 石",
