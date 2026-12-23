@@ -51,10 +51,12 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "pick_random_from_hand",
+            "kind": "owner_choose_subset_then_draw_one",
             "pool": "occupation",
-            "sample_size": 3,
-            "then": "play_free"
+            "choose_count": 3,
+            "when_fewer": "use_all",
+            "draw_count": 1,
+            "then": "may_play_without_occupation_fee"
           }
         }
       ],
@@ -63,8 +65,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "random",
-      "notes": "random selection; the drawn occupation is played without paying its cost"
+      "decision_owner": "owner",
+      "notes": "Choose three held occupations and randomly draw one of them. You may play the drawn occupation immediately without the occupation fee. Pass only Paper Knife left. When fewer than three are held, the existing game fallback considers all held occupations."
     }
   ],
   "post_play": {
@@ -75,11 +77,12 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A003-normal",
-      "A003-few-cards"
+      "A003-few-cards",
+      "A003-decline"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
     "implementation_status": "not_started",
-    "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left."
+    "notes": "The owner chooses the candidates and whether to play the drawn occupation. Only Paper Knife passes left; printed non-tuition costs still apply."
   }
 }

@@ -712,6 +712,9 @@ fn resolve_on_play(
             thresholds,
             *fence_spaces,
         )?,
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
             handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
         }
