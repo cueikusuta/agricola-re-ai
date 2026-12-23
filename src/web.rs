@@ -1361,9 +1361,8 @@ fn finish_ordinary_harvest_before_final_bonus(
         {
             return Ok(transition);
         }
-        let default = pending
-            .kind
-            .default_resolution()
+        let default = crate::paper_knife::cpu_child_default(pending)
+            .or_else(|| pending.kind.default_resolution())
             .ok_or("the card decision before this harvest requires a choice")?;
         transition = game.resolve_pending_and_resume(default)?;
     }
@@ -1402,7 +1401,9 @@ pub(crate) fn finish_web_followups(
         if matches!(pending.kind, PendingKind::ChooseTriggerOrder { .. }) {
             return Err("効果順の選択にはまだ対応していません。この手を取り消せます。".into());
         }
-        let Some(default) = pending.kind.default_resolution() else {
+        let Some(default) = crate::paper_knife::cpu_child_default(&pending)
+            .or_else(|| pending.kind.default_resolution())
+        else {
             return Err("改築後の追加選択にはまだ対応していません。この手を取り消せます。".into());
         };
         transition = game.resolve_pending_and_resume(default)?;
@@ -6354,18 +6355,29 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a095_final_fishing_offers_paper_knife_before_ordinary_feeding_and_reloads() {
+    fn a095_r4_fishing_fixture(owner: usize) -> (Game, crate::cards::CardSet, Vec<Vec<String>>) {
         use crate::cards::{CardDefinition, CardKind, CardSet, PostPlayDestination};
 
         let mut definitions: Vec<_> = crate::cards::verified_band_a_cards()
             .into_iter()
             .filter(|card| matches!(card.id.as_str(), "A003" | "A095"))
             .collect();
-        let mut hands = vec![vec!["A095".into(), "A003".into()], Vec::new()];
+        let mut hands = vec![Vec::new(), Vec::new()];
+        hands[owner] = vec!["A095".into(), "A003".into()];
+        if owner != 0 {
+            definitions.push(
+                crate::cards::verified_band_e_cards()
+                    .into_iter()
+                    .find(|card| card.id == "E122")
+                    .unwrap(),
+            );
+            hands[owner].push("E122".into());
+        }
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             for (seat, hand) in hands.iter_mut().enumerate() {
-                for index in 0..7 - usize::from(seat == 0) {
+                let reserved = usize::from(seat == owner)
+                    + usize::from(seat == owner && owner != 0 && kind == CardKind::Occupation);
+                for index in 0..7 - reserved {
                     let id = format!("A095_WEB_{}_{seat}_{index}", kind as u8);
                     hand.push(id.clone());
                     definitions.push(CardDefinition {
@@ -6390,7 +6402,7 @@ mod tests {
             config.clone(),
             cards.clone(),
             hands.clone(),
-            0,
+            owner,
         )
         .unwrap();
         game.apply(Action {
@@ -6416,15 +6428,32 @@ mod tests {
             Space::ReedBank,
             Space::ClayPit, // R4, seat 0 still has the last worker
         ] {
+            let e122 = owner != 0
+                && game.public.round == 3
+                && game.public.active_player == owner
+                && space == Space::Forest;
             game.apply(Action {
-                space,
-                detail: Detail::None,
+                space: if e122 { Space::Lessons } else { space },
+                detail: if e122 {
+                    Detail::PlayOccupation {
+                        card_id: "E122".into(),
+                    }
+                } else {
+                    Detail::None
+                },
             })
             .unwrap();
         }
         assert_eq!(game.public.round, 4);
-        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.public.active_player, owner);
         assert!(game.will_harvest_after_work());
+        (game, cards, hands)
+    }
+
+    #[test]
+    fn a095_final_fishing_offers_paper_knife_before_ordinary_feeding_and_reloads() {
+        let (game, cards, hands) = a095_r4_fishing_fixture(0);
+        let config = game.config.clone();
         let stock = game.public.players[0].supply.clone();
         let fishing = game.public.accumulations[&Space::Fishing];
         let mut session = Session::new(config.clone()).unwrap();
@@ -6499,6 +6528,66 @@ mod tests {
         assert_eq!(replay.public, session.game.public);
         assert_eq!(replay.cards.hands, session.game.cards.hands);
         assert!(session.game.cards.hands[1].iter().any(|id| id == "A003"));
+    }
+
+    #[test]
+    fn cpu_final_fishing_completes_paper_knife_and_cottar_without_stranding_harvest() {
+        let (game, cards, hands) = a095_r4_fishing_fixture(1);
+        let config = game.config.clone();
+        let wood_before = game.public.players[1].supply.wood;
+        let action = Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        };
+        let mut probe = game.clone();
+        let Transition::Paused(pending) = probe.apply_with_decisions(action.clone()).unwrap()
+        else {
+            panic!("CPU must reach a real Angler offer");
+        };
+        assert!(probe.public.players[1]
+            .played_cards
+            .iter()
+            .any(|id| id == "E122"));
+        assert!(
+            matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { options, .. }
+            if matches!(options.first(), Some(crate::pending::MajorOrMinorOption::Minor {card_id, ..}) if card_id == "A003"))
+        );
+        let mut session = Session::new(config.clone()).unwrap();
+        session.game = game;
+        session.queue_or_apply(action).unwrap();
+        session
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("CPU Paper Knife must finish the feeding projection");
+        };
+        let fed = work.preview(&session.game, Some(feeding)).unwrap();
+        session
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_ne!(session.game.public.round, 4);
+        assert!(session.game.pending().is_none());
+        assert!(session.game.cards.hands[0]
+            .iter()
+            .any(|card| card == "A003"));
+        assert_eq!(session.game.public.players[1].supply.wood, wood_before);
+        assert!(session.game.log.events.iter().any(|event| {
+            let answer = &event.payload["PendingResolution"]["resolution"];
+            event.kind == "pending_resolution"
+                && event.player == Some(1)
+                && answer["kind"] == "choose_gain"
+                && answer["chosen"]["good"] == "wood"
+        }));
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            cards,
+            Some(hands),
+            Some(1),
+            &session.game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, session.game.public);
+        assert_eq!(replay.cards.hands, session.game.cards.hands);
     }
 
     fn a073_web_before_real_r4_fence(final_worker: bool) -> Session {

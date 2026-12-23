@@ -2592,7 +2592,6 @@ impl Game {
                 && (crate::returning_home::keep_live_web_home_offer(pending)
                     || (pending.player == 0
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
-                    || crate::paper_knife::web_offer(pending).is_some()
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer())
             {
@@ -3298,11 +3297,8 @@ impl Game {
                 None
             };
             let Some(resolution) = choice.or_else(|| {
-                if pending.player != 0 && crate::paper_knife::is_child(pending) {
-                    pending.headless_default_resolution()
-                } else {
-                    pending.kind.default_resolution()
-                }
+                crate::paper_knife::cpu_child_default(pending)
+                    .or_else(|| pending.kind.default_resolution())
             }) else {
                 return Err("preview cannot handle paused decision".into());
             };

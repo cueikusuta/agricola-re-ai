@@ -434,6 +434,16 @@ pub(crate) fn answer(
     }
 }
 
+pub(crate) fn cpu_child_default(
+    pending: &PendingDecision,
+) -> Option<crate::pending::PendingResolution> {
+    if pending.player != 0 && is_child(pending) {
+        pending.headless_default_resolution()
+    } else {
+        None
+    }
+}
+
 pub(crate) fn default_answer(pending: &PendingDecision) -> Option<serde_json::Value> {
     match stage(pending)? {
         Stage::Choose { offer } => Some(serde_json::json!({
