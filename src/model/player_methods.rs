@@ -1000,6 +1000,7 @@ impl Player {
             )
         });
         let card_crop = match kind {
+            Crop::Wood => crate::card_field::CardFieldCrop::Wood,
             Crop::Grain => crate::card_field::CardFieldCrop::Grain,
             Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
         };
@@ -1013,6 +1014,7 @@ impl Player {
 
     pub fn total_crop(&self, kind: Crop) -> u32 {
         let in_supply = match kind {
+            Crop::Wood => self.supply.wood,
             Crop::Grain => self.supply.grain,
             Crop::Vegetable => self.supply.vegetable,
         };
@@ -1033,6 +1035,7 @@ impl Player {
                 .iter()
                 .map(|cf| {
                     let target = match kind {
+                        Crop::Wood => crate::card_field::CardFieldCrop::Wood,
                         Crop::Grain => crate::card_field::CardFieldCrop::Grain,
                         Crop::Vegetable => crate::card_field::CardFieldCrop::Vegetable,
                     };

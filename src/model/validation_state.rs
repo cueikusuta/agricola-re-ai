@@ -313,6 +313,7 @@ pub fn validate_player_state(
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
+                Some(Crop::Wood) => return Err("wood requires a card field".into()),
                 Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
                     return Err("invalid grain stack".into());
                 }

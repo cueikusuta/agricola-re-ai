@@ -235,6 +235,13 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             ve -= 1
         }
     }
+    for cell in crate::engine::wood_sow_cells(p).take(p.supply.wood as usize) {
+        result.push(Plant {
+            cell,
+            crop: Crop::Wood,
+            extra: false,
+        });
+    }
     result
 }
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {

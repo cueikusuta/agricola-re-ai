@@ -218,6 +218,8 @@ pub enum House {
 pub enum Crop {
     Grain,
     Vegetable,
+    /// Only for sowing on wood card fields. Never stored on a farm tile.
+    Wood,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

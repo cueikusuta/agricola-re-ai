@@ -462,6 +462,7 @@ pub fn fields_with_exact_remaining(player: &Player, remaining: u8) -> Vec<usize>
 
 fn crop_good(crop: Crop) -> Good {
     match crop {
+        Crop::Wood => Good::Wood,
         Crop::Grain => Good::Grain,
         Crop::Vegetable => Good::Vegetable,
     }
@@ -469,7 +470,7 @@ fn crop_good(crop: Crop) -> Good {
 
 fn base_sow_amount(crop: Crop) -> u8 {
     match crop {
-        Crop::Grain => 3,
+        Crop::Grain | Crop::Wood => 3,
         Crop::Vegetable => 2,
     }
 }
@@ -488,6 +489,9 @@ pub fn sow_into_specific_field(player: &mut Player, cell: usize, crop: Crop) -> 
     }
     if crop == Crop::Grain && player.vegetable_only_fields.contains(&cell) {
         return Err(format!("cell {cell} only accepts vegetables"));
+    }
+    if crop == Crop::Wood {
+        return Err("wood requires a card field".into());
     }
     player.supply.pay(crop_good(crop), 1)?;
     player.farm[cell].tile = Tile::Field {
@@ -526,6 +530,9 @@ pub fn discard_last_crop_and_sow(
     };
     if new_crop == Crop::Grain && player.vegetable_only_fields.contains(&cell) {
         return Err(format!("cell {cell} only accepts vegetables"));
+    }
+    if new_crop == Crop::Wood {
+        return Err("wood requires a card field".into());
     }
     player.supply.pay(crop_good(new_crop), 1)?;
     player.farm[cell].tile = Tile::Field {
@@ -581,6 +588,7 @@ pub fn harvest_fields_without_depleting(
     let mut yield_out = HarvestYield::default();
     for (_cell, crop) in targets {
         match crop {
+            Crop::Wood => continue,
             Crop::Grain => {
                 player.supply.gain(Good::Grain, 1);
                 yield_out.grain += 1;

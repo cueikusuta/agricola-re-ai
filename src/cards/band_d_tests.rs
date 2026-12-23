@@ -7,6 +7,73 @@ mod verified_band_d_tests {
     use crate::model::Config;
     use crate::Game;
 
+    #[test]
+    fn d075_normal_sow_and_harvest() {
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::engine::{can_sow, card_field_sow_cell, sow, Plant};
+        use crate::model::Crop;
+
+        let card = crate::cards::card_definition("D075").unwrap();
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1)
+            }]
+        ));
+        for count in [1, 2] {
+            let mut game = Game::new(Config::default());
+            game.card_set = std::sync::Arc::new(set());
+            game.cards.hands[0] = vec!["D075".into()];
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut Vec::new(),
+            };
+            play_from_hand_in_round(&mut ctx, 0, "D075", 1).unwrap();
+            let p = &mut game.public.players[0];
+            assert_eq!(p.fields(), 1);
+            assert_eq!(p.card_fields[0].empty_slots(), 2);
+            p.supply.grain = 1;
+            let grain = Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            };
+            assert!(sow(p, &[grain]).is_err());
+            assert_eq!(p.supply.grain, 1);
+            assert!(!can_sow(p));
+            p.supply.wood = count;
+            assert!(can_sow(p));
+            let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
+            assert_eq!(cells, vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]);
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant {
+                    cell,
+                    crop: Crop::Wood,
+                    extra: false,
+                })
+                .collect();
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow { plantings, bake: 0 },
+            };
+            game.execute_work(0, &action).unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            for turn in 1..=3 {
+                game.harvest_fields().unwrap();
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.wood, turn * count);
+                assert_eq!(p.total_card_field_goods(), (3 - turn) * count);
+                assert_eq!(p.supply.grain, 1);
+            }
+            assert!(can_sow(&game.public.players[0]));
+        }
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),

@@ -149,7 +149,7 @@ pub struct SowPayload {
     pub sown_grain_fields: usize,
     /// Number of fields planted with vegetables.
     pub sown_vegetable_fields: usize,
-    /// Number of distinct crop types sown (0, 1, or 2).
+    /// Number of distinct crop types sown (0 to 3).
     pub distinct_crop_types: usize,
     /// True when at least one vegetable was planted (A079 Garden Hoe).
     pub planted_vegetable: bool,
@@ -180,6 +180,7 @@ impl SowPayload {
         let mut sown_grain_fields = 0usize;
         let mut sown_vegetable_fields = 0usize;
         let mut pasture_adjacent_sown_count = 0usize;
+        let mut sown_wood = false;
         let mut any_card_field_sown = false;
         let mut any_newly_plowed_sown = false;
         let mut sown_coords = Vec::with_capacity(plantings.len());
@@ -187,15 +188,19 @@ impl SowPayload {
 
         for plant in plantings {
             match plant.crop {
+                Crop::Wood => sown_wood = true,
                 Crop::Grain => sown_grain_fields += 1,
                 Crop::Vegetable => sown_vegetable_fields += 1,
             }
             let coord = cell_to_coord(plant.cell);
-            let adjacent_to_pasture = is_cell_adjacent_to_pasture(player, plant.cell);
+            let virtual_field = plant.cell >= player.farm.len();
+            let adjacent_to_pasture =
+                !virtual_field && is_cell_adjacent_to_pasture(player, plant.cell);
             if adjacent_to_pasture {
                 pasture_adjacent_sown_count += 1;
             }
-            let is_card_field = player.vegetable_only_fields.contains(&plant.cell);
+            let is_card_field =
+                virtual_field || player.vegetable_only_fields.contains(&plant.cell);
             if is_card_field {
                 any_card_field_sown = true;
             }
@@ -215,8 +220,9 @@ impl SowPayload {
             });
         }
 
-        let distinct_crop_types =
-            usize::from(sown_grain_fields > 0) + usize::from(sown_vegetable_fields > 0);
+        let distinct_crop_types = usize::from(sown_grain_fields > 0)
+            + usize::from(sown_vegetable_fields > 0)
+            + usize::from(sown_wood);
 
         Self {
             action_space,

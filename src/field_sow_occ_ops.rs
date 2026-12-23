@@ -913,7 +913,7 @@ pub fn pay_flexible_cost(
 /// Clamped to a minimum of `1` token.
 pub fn sow_yield_per_field(crop: Crop, extra_from_player: u32, yield_delta: i32) -> u8 {
     let base: i32 = match crop {
-        Crop::Grain => 3,
+        Crop::Grain | Crop::Wood => 3,
         Crop::Vegetable => 2,
     };
     let total = base
@@ -950,6 +950,7 @@ pub fn sow_with_yield_delta(
             return Err("only vegetables may be planted on this field".to_string());
         }
         let good = match a.crop {
+            Crop::Wood => return Err("wood requires a card field".into()),
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };

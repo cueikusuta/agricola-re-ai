@@ -293,7 +293,12 @@ fn add_accumulation(obs: &Observation, p: &mut Player, space: Space) {
 
 fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
     for planting in plantings {
+        if planting.cell >= p.farm.len() {
+            let _ = crate::engine::sow(p, std::slice::from_ref(planting));
+            continue;
+        }
         let good = match planting.crop {
+            Crop::Wood => continue,
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
