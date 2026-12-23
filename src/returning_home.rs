@@ -1524,7 +1524,14 @@ fn execute_sorted_queue(
                 already_applied_count += 1;
             }
             ReturningHomeOp::ExtraAction { action } => {
+                // An extra family-growth action is an actual Family Growth
+                // action for listeners such as E113 教母, even though it does
+                // not come from a growth action space. Settle before moving
+                // on to the next queued effect, mirroring the GainIf grain
+                // receipt above.
+                let before_family = game.public.players[effect.owner].family;
                 apply_extra_action(&mut game.public, effect.owner, action)?;
+                crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
                 game.public
                     .returning_home
                     .increment_stage_use(&effect.card_id, effect.stage);
@@ -1735,7 +1742,9 @@ pub fn apply_returning_home_resolution(
                 apply_grant_to_others(&mut game.public, effect.owner, filter, *good, *amount);
             }
             if let Some(action) = extra_action {
+                let before_family = game.public.players[effect.owner].family;
                 apply_extra_action(&mut game.public, effect.owner, action)?;
+                crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
             }
             if let Some((space, ws_effect)) = workerless_space {
                 apply_workerless_space_use(
@@ -1771,7 +1780,9 @@ pub fn apply_returning_home_resolution(
                 p.bonus_points += opt.gain_points;
             }
             if let Some(action) = &opt.extra_action {
+                let before_family = game.public.players[effect.owner].family;
                 apply_extra_action(&mut game.public, effect.owner, action)?;
+                crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
             }
             if let Some((space, ws_effect)) = &opt.workerless_space {
                 apply_workerless_space_use(
@@ -2266,6 +2277,66 @@ mod tests {
             ReturningHomeContext::from_game(&game, ReturningHomeStage::ReturningHomeStart, None);
         assert!(!ctx_next.card_played_this_round(0, "C155"));
         assert_eq!(ctx_next.card_play_round(0, "C155"), Some(3));
+    }
+
+    #[test]
+    fn e113_godmother_rewards_returning_home_extra_family_growth() {
+        // E113 教母 (Godmother): the owner gains 1 vegetable for each actual
+        // own Family Growth action, including one granted as a returning-home
+        // extra action rather than taken on a growth action space
+        // (data/bga-card-tests/E113.json:
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth).
+        let mut game = test_game(2);
+        game.card_set = crate::cards::CardSet {
+            definitions: crate::cards::verified_band_e_cards(),
+        }
+        .into();
+        game.public.players[0].played_cards.push("E113".into());
+        // Default two rooms plus these two give the empty rooms both growths
+        // require (family 2 -> 3 -> 4).
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.set(Good::Vegetable, 0);
+
+        let growth = |effect_order| ScheduledHomeEffect {
+            stage: ReturningHomeStage::AfterReturningHome,
+            owner: 0,
+            card_id: "D010".into(),
+            effect_order,
+            max_per_round: None,
+            worker_index: None,
+            op: ReturningHomeOp::ExtraAction {
+                action: ExtraHomeAction::FamilyGrowth {
+                    requires_room: true,
+                },
+            },
+        };
+        // A non-growth extra action in the same queue must not reward E113
+        // (E113-not-triggered-on-other-spaces).
+        let non_growth = ScheduledHomeEffect {
+            stage: ReturningHomeStage::AfterReturningHome,
+            owner: 0,
+            card_id: "D010".into(),
+            effect_order: 2,
+            max_per_round: None,
+            worker_index: None,
+            op: ReturningHomeOp::ExtraAction {
+                action: ExtraHomeAction::PlayMinorImprovement,
+            },
+        };
+        let t = execute_returning_home_queue(
+            &mut game,
+            ReturningHomeStage::AfterReturningHome,
+            vec![growth(0), growth(1), non_growth],
+        )
+        .unwrap();
+        assert_eq!(t, Transition::Completed);
+        assert_eq!(game.public.players[0].family, 4);
+        assert_eq!(game.public.players[0].newborns, 2);
+        // One mandatory vegetable per actual own growth, and no more.
+        assert_eq!(game.public.players[0].supply.get(Good::Vegetable), 2);
+        assert_eq!(game.public.players[1].family, 2);
+        assert_eq!(game.public.players[1].supply.get(Good::Vegetable), 0);
     }
 
     #[test]
