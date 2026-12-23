@@ -3,7 +3,6 @@
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
-use crate::model::Good;
 
 /// Returns the CardDefinition for E142 密輸業者 (Smuggler).
 ///
@@ -36,7 +35,6 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
-    use crate::model::Good;
 
     const CARD: &str = "E142";
     const SPEC: &str = include_str!(concat!(
@@ -71,7 +69,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effects = &spec["effects"];
-        assert_eq!(effects.len(), 1, "E142 should have 1 effect");
+        assert_eq!(effects.as_array().map(|a| a.len()), Some(1), "E142 should have 1 effect");
         assert_eq!(effects[0]["trigger"], "harvest_feeding_phase");
         assert_eq!(effects[0]["optional"], true);
         assert_eq!(effects[0]["frequency"], "once_per_round");

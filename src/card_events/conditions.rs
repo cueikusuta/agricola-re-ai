@@ -520,6 +520,14 @@ pub(super) fn effect_condition_holds(
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
+        // E085 皮なめし職人 (Master Tanner): convert animal to food and check
+        // card becomes room are executed by the engine's harvest step.
+        | CardEffect::ConvertAnimalToFoodBoar
+        | CardEffect::ConvertAnimalToFoodCattle
+        | CardEffect::CheckCardBecomesRoom
+        // E142 密輸業者 (Smuggler): harvest feeding exchange executed by
+        // the engine's harvest step.
+        | CardEffect::HarvestFeedingExchange
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

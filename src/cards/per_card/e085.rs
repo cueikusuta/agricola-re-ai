@@ -3,7 +3,6 @@
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
-use crate::model::Good;
 
 /// Returns the CardDefinition for E085 皮なめし職人 (Master Tanner).
 ///
@@ -38,7 +37,6 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
-    use crate::model::Good;
 
     const CARD: &str = "E085";
     const SPEC: &str = include_str!(concat!(
@@ -73,7 +71,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effects = &spec["effects"];
-        assert_eq!(effects.len(), 3, "E085 should have 3 effects");
+        assert_eq!(effects.as_array().map(|a| a.len()), Some(3), "E085 should have 3 effects");
         assert_eq!(effects[0]["trigger"], "convert_animal_to_food");
         assert_eq!(effects[0]["conditions"][0]["predicate"], "animal_is");
         assert_eq!(effects[0]["conditions"][0]["params"]["type"], "boar");

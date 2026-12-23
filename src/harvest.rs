@@ -235,6 +235,7 @@ impl Default for FeedingPlan {
             d084_animal: None,
             a166_cattle_buy: None,
             c105_basket_carrier_purchase: false,
+            e142_exchanges: 0,
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,

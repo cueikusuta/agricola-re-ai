@@ -589,6 +589,14 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
+                // E085 皮なめし職人 (Master Tanner): convert animal to food and check
+                // card becomes room are executed by the engine's harvest step.
+                | crate::cards::CardEffect::ConvertAnimalToFoodBoar
+                | crate::cards::CardEffect::ConvertAnimalToFoodCattle
+                | crate::cards::CardEffect::CheckCardBecomesRoom
+                // E142 密輸業者 (Smuggler): harvest feeding exchange executed by
+                // the engine's harvest step.
+                | crate::cards::CardEffect::HarvestFeedingExchange
                 | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
                     ..
                 }
@@ -1362,6 +1370,13 @@ impl CardRegistryBuilder {
                             stone_amount,
                             ..
                         } => (*clay_amount).max(*stone_amount),
+                        // E085 皮なめし職人 (Master Tanner): 1 food per conversion
+                        crate::cards::CardEffect::ConvertAnimalToFoodBoar => 1,
+                        crate::cards::CardEffect::ConvertAnimalToFoodCattle => 1,
+                        // E085: card becomes room - no resource amount to validate
+                        crate::cards::CardEffect::CheckCardBecomesRoom => 0,
+                        // E142 密輸業者 (Smuggler): up to 2 exchanges
+                        crate::cards::CardEffect::HarvestFeedingExchange => 2,
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                     options
                                                         .iter()
