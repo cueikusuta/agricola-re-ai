@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 603 |
-| 同・定義の総数（人数別バリアントを含む） | 605 |
-| 既定レジストリに登録されたID | 592 |
+| `src/cards/*.rs` が定義するカードID | 604 |
+| 同・定義の総数（人数別バリアントを含む） | 606 |
+| 既定レジストリに登録されたID | 593 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 572 |
+| 差分が1件以上あるカード | 573 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 559 |
+| 情報提供の差分だけのカード | 560 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 551 件
+- コードにあるが一次台帳が未実装と主張するID: 552 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 11 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 551 |
+| `preliminary-says-unimplemented` | 情報提供 | 552 |
 | `spec-cost-not-comparable` | 情報提供 | 13 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -290,6 +290,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B012 | 家畜収容所 | Stockyard | minor_improvement/minor_improvement/minor_improvement | stone1 wood1/stone1 wood1 | 1/1 | other/on_play | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B013 | 家具職人小屋 | Carpenter's Parlor | minor_improvement/minor_improvement/minor_improvement | stone1 wood1/stone1 wood1 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | — |
 | B014 | 鷹の塔 | Hawktower | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | B014.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| B015 | 工作台 | Carpenter's Bench | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | B015.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B016 | 解体ハンマー | Mining Hammer | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_renovation, on_play/after_renovation, on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | `preliminary-says-unimplemented` |
 | B017 | 森林鋤 | Forest Plow | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_b_afterworker_simple_cards | `preliminary-says-unimplemented` |
 | B018 | 草地鍬 | Grassland Harrow | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | on_play, prerequisite, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | b018.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |

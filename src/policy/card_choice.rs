@@ -871,6 +871,15 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                                     (horizon * 5).saturating_sub(card_good_value(Good::Stone))
                                 }
+                                // B015 工作台: a fence-discounted new
+                                // pasture funded by the wood the space use
+                                // just paid out; value it like the sibling
+                                // granted Build Fences action above (the
+                                // payment comes out of wood the owner would
+                                // otherwise keep, not out of an extra cost).
+                                CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {
+                                    horizon * 5
+                                }
                                 // B026 耕地の垣根: a granted Build Fences
                                 // action after Grain Utilization with no
                                 // resource payment beyond the fences'
