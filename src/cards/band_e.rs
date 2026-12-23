@@ -2,7 +2,7 @@
 use super::{
     AccumulationCountMode, AccumulationMatcher, AllPlayerScoreBonusRule, CardDefinition,
     CardEffect, CardKind, CardRequirement, FeedingExchangeOption, HarvestFieldRule, PassiveRule,
-    ScoreBonusRule,
+    ResourceAmount, ScoreBonusRule, SpendResourceOption, SpendResourceTrigger,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -902,9 +902,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E132 野菜愛好家 (Veggie Lover): occupation, no cost, 0 printed points.
-        // Harvest: optionally convert 1 grain + 1 vegetable to 6 food once per harvest.
-        // End scoring: convert 1/2/3 grain+vegetable pairs to 2/4/6 bonus points
-        // (non-cumulative). Source: BGA wiki, agricola.cloudfree.jp ?p=2621.
+        // Harvest: at the start of each harvest the owner may optionally pay
+        // 1 grain + 1 vegetable to gain 6 food (once per harvest).
+        // End scoring: after the final harvest the owner may convert 1/2/3
+        // grain+vegetable pairs to 2/4/6 bonus points (non-cumulative; the
+        // spent crops cannot be scored again). Source: BGA wiki,
+        // agricola.cloudfree.jp ?p=2621.
         CardDefinition {
             use_limit: None,
             id: "E132".to_owned(),
@@ -912,14 +915,30 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::OnPlayGain { good: Good::Food, amount: 0 },
-                CardEffect::AfterHarvestOptionalExchange {
-                    cost: Good::Grain,
-                    cost_amount: 1,
-                    gain: Good::Food,
-                    gain_amount: 6,
+                CardEffect::SpendResource {
+                    trigger: SpendResourceTrigger::HarvestStart,
+                    options: vec![SpendResourceOption {
+                        costs: vec![
+                            (Good::Grain, ResourceAmount::Fixed(1)),
+                            (Good::Vegetable, ResourceAmount::Fixed(1)),
+                        ],
+                        gain_goods: vec![(Good::Food, ResourceAmount::Fixed(6))],
+                        gain_animal: None,
+                        gain_points: 0,
+                    }],
+                    optional: true,
                 },
-                CardEffect::EndScoringGainVegetablesByCardSets,
+                CardEffect::HarvestFinalBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                        card_id: "E132".to_owned(),
+                        phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                        cost_per_exchange: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        points_per_exchange: 2,
+                        cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                        max_play_round: None,
+                        other_players_gain: None,
+                    },
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
