@@ -1048,6 +1048,9 @@ pub fn execute_chosen_triggers(
     if chosen_order.iter().any(|&i| i >= triggerable.len()) {
         return Err("invalid trigger index".into());
     }
+    // Preserve the legacy immediate contract. The resumable E013 caller
+    // constructs its own context and explicitly permits a typed child.
+    ctx.pause_permitted = false;
     if let Some((_, child)) = execute_ordered_effects(
         ctx,
         player,
@@ -1105,9 +1108,9 @@ fn execute_ordered_effects_with_card_play<'a>(
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
-    // Keep the existing opt-out of handlers gated by pause_permitted (B016).
-    ctx.pause_permitted = false;
-    // Map card_id to its definition for quick lookup
+    // Respect the caller's pause policy. Legacy workers expect an immediate
+    // scan, while E013's saved ordered suffix can resume a typed B016 child.
+    // Map card_id to its definition for quick lookup.
     let mut card_defs: std::collections::BTreeMap<String, &crate::cards::CardDefinition> =
         std::collections::BTreeMap::new();
     for card_id in &ctx.player.played_cards {

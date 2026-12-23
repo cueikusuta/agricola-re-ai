@@ -501,21 +501,16 @@ impl Game {
         };
         let can_resume = match &child.kind {
             PendingKind::AfterRenovationBuildStable { .. } => true,
-            PendingKind::ChooseTriggerOrder { .. } => {
-                let entries: Vec<crate::card_events::TriggerableEffect> =
-                    serde_json::from_value(child.context["triggerable_effects"].clone())
-                        .map_err(|error| error.to_string())?;
-                !entries.is_empty() && entries.iter().all(|entry| {
-                    self.card_set.definition(&entry.card_id)
-                        .and_then(|card| card.effects.get(entry.effect_index))
-                        .is_some_and(|effect| matches!(effect,
-                            crate::cards::CardEffect::AfterRenovationGain { .. }
-                                | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
-                                | crate::cards::CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
-                        ))
-                })
-            }
+            // The canonical ordered resolver handles ordinary non-pausing
+            // renovation effects and rejects an unsupported actual child
+            // without committing the order. Do not restrict the effect list
+            // to particular cards: stock refills and round deliveries are
+            // valid siblings of the player's optional stable decision.
+            PendingKind::ChooseTriggerOrder {
+                site: crate::registry::EventKind::ClayConstruction,
+                triggers,
+                ..
+            } => !triggers.is_empty(),
             _ => false,
         };
         if child.player != player || self.pending.is_some() || !can_resume {
