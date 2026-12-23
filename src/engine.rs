@@ -407,13 +407,12 @@ impl PostWorkStamp {
     fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
-        } else if crate::paper_knife::web_offer(pending).is_some() {
-            Self::Default
-        } else if pending
-            .context
-            .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
-            == Some(&serde_json::Value::Bool(true))
-            && pending.headless_default_resolution().is_some()
+        } else if crate::paper_knife::web_offer(pending).is_some()
+            || (pending
+                .context
+                .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
+                == Some(&serde_json::Value::Bool(true))
+                && pending.headless_default_resolution().is_some())
         {
             Self::Default
         } else {

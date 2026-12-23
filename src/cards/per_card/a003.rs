@@ -76,7 +76,7 @@ mod tests {
             [CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost }] => {
                 assert_eq!(
                     *food_cost, 0,
-                    "the drawn occupation must be played without paying its cost"
+                    "the optional occupation play waives its occupation fee"
                 );
             }
             other => panic!("unexpected A003 effects: {other:?}"),
@@ -94,12 +94,14 @@ mod tests {
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "on_play");
         assert_eq!(effect["frequency"], "once_per_play");
-        assert_eq!(effect["decision_owner"], "random");
+        assert_eq!(effect["decision_owner"], "owner");
         let step = &effect["steps"][0]["params"];
-        assert_eq!(step["kind"], "pick_random_from_hand");
+        assert_eq!(step["kind"], "owner_choose_subset_then_draw_one");
         assert_eq!(step["pool"], "occupation");
-        assert_eq!(step["sample_size"], 3);
-        assert_eq!(step["then"], "play_free");
+        assert_eq!(step["choose_count"], 3);
+        assert_eq!(step["when_fewer"], "use_all");
+        assert_eq!(step["draw_count"], 1);
+        assert_eq!(step["then"], "may_play_without_occupation_fee");
         for players in ["2", "3", "4"] {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }
@@ -118,7 +120,7 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
-        for required in ["A003-normal", "A003-few-cards"] {
+        for required in ["A003-normal", "A003-few-cards", "A003-decline"] {
             assert!(contract.contains(&required), "{required} must stay");
         }
     }
