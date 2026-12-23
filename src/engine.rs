@@ -2532,6 +2532,42 @@ impl Game {
         Ok(transition)
     }
 
+    /// Preserve the second E144 question when a CPU's same converter play
+    /// first opens E122. Only this actual worker/choice pair has an automatic
+    /// first answer here; a human's E122 and unrelated gain choices do not.
+    pub(crate) fn wares_salesman_cpu_prefix_default(
+        &self,
+        pending: &crate::pending::PendingDecision,
+    ) -> Option<crate::pending::PendingResolution> {
+        use crate::pending::{Continuation, PendingKind, PendingResolution};
+        let (
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            },
+            Continuation::PostWork {
+                player, completion, ..
+            },
+        ) = (&pending.kind, &pending.continuation)
+        else {
+            return None;
+        };
+        if pending.player == 0 || pending.player != *player || source_card != "E122" {
+            return None;
+        }
+        crate::card_events::wares_salesman_work_offer(
+            &self.card_set,
+            &self.public.players,
+            *player,
+            &completion.previous_player,
+            &completion.action,
+        )?;
+        options
+            .first()
+            .cloned()
+            .map(|chosen| PendingResolution::ChooseGain { chosen })
+    }
+
     /// Drain deterministic decisions as part of the staged work transaction.
     /// The caller commits the complete result, or restores the pre-work state.
     fn finish_automatic_work_choices(
@@ -2557,7 +2593,13 @@ impl Game {
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
             } else {
-                pending.headless_default_resolution().ok_or(
+                pending.headless_default_resolution().or_else(|| {
+                    if matches!(mode, WorkResolution::LiveWebRoundBoundary) {
+                        self.wares_salesman_cpu_prefix_default(pending)
+                    } else {
+                        None
+                    }
+                }).ok_or(
                     "action paused on a pending decision; apply cannot represent an interrupt — use apply_with_plans and Game::resolve_pending_and_resume",
                 )?
             };

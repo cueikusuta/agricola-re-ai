@@ -374,6 +374,7 @@ impl Game {
                     }
                     let expected = pending
                         .headless_default_resolution()
+                        .or_else(|| self.wares_salesman_cpu_prefix_default(pending))
                         .filter(|_| !pending.is_b060_fishing_offer())
                         .ok_or("recorded post-work choice has no supported default")?;
                     let following =

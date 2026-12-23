@@ -1437,19 +1437,6 @@ fn web_furrows_resolution(input: &Value, decision_id: u64) -> Result<Option<Plan
     .map_err(|_| "種まきの指定が不正です。".into())
 }
 
-/// E122 already resolves automatically in ordinary Web work. Follow the
-/// same value choice when it precedes a live E144 harvest offer.
-fn wares_salesman_prefix_default(
-    pending: &crate::pending::PendingDecision,
-) -> Option<PendingResolution> {
-    match &pending.kind {
-        PendingKind::ChooseGain { source_card, .. } if source_card == "E122" => {
-            pending.headless_default_resolution()
-        }
-        _ => None,
-    }
-}
-
 fn replay_wares_salesman_prefix(
     game: &mut Game,
     mut step: Transition,
@@ -1457,7 +1444,7 @@ fn replay_wares_salesman_prefix(
 ) -> Result<Transition, String> {
     for answer in answers {
         if !matches!(&step, Transition::Paused(pending)
-            if wares_salesman_prefix_default(pending).as_ref() == Some(answer))
+            if game.wares_salesman_cpu_prefix_default(pending).as_ref() == Some(answer))
         {
             return Err("the earlier Wares Salesman choice path changed".into());
         }
@@ -1534,7 +1521,7 @@ impl Session {
                         self.bind_stage_id();
                         return Ok(());
                     }
-                    let Some(answer) = wares_salesman_prefix_default(&offer) else {
+                    let Some(answer) = probe.wares_salesman_cpu_prefix_default(&offer) else {
                         break;
                     };
                     // This probe does not commit work; preserve the existing
@@ -5036,12 +5023,17 @@ mod tests {
             session.game = game;
             let initial_stone = session.game.public.players[0].supply.stone;
             let before_reed = session.game.public.players[0].supply.reed;
-            assert!(session.try_cpu_candidate(&Action {
+            let action = Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
-                    card_id: "B053".to_owned()
+                    card_id: "B053".to_owned(),
                 },
-            }));
+            };
+            assert!(
+                session.try_cpu_candidate(&action),
+                "ordinary CPU path: harvesting={harvesting}, queue result={:?}",
+                session.clone().queue_or_apply(action),
+            );
             let offered = session.view();
             assert_eq!(offered["decision"]["type"], "wares_salesman");
             assert!(offered["harvest"].is_null());
