@@ -86,6 +86,7 @@ KIND_EXPRESSIONS = {
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
     ("AfterOtherPlayerRenovation", "after_renovation"),
+    ("AfterAnyPlayerRenovation", "after_renovation"),
     ("AfterOtherPlayerRoomBuildGain", "after_room_construction"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
