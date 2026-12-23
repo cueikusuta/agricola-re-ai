@@ -182,6 +182,15 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "B029": (
+        "commit_worker_placement records the 授業 (Lessons) half and the "
+        "cooking-conversion sites record the pot-improvement half "
+        "(src/engine.rs commit_worker_placement; src/engine/anytime.rs "
+        "CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; "
+        "src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs "
+        "pay_animal_play_cost; src/special_rule_cards_ops.rs award; "
+        "src/cards/per_card/b029.rs)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
