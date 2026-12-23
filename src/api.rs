@@ -411,8 +411,7 @@ impl Episode {
     ) -> Result<ActionDetailPreview, String> {
         self.require_turn(player)?;
         Ok(ActionDetailPreview::from(dry_run_work_action(
-            &self.game,
-            action,
+            &self.game, action,
         )))
     }
 
@@ -433,7 +432,9 @@ impl Episode {
         if player >= self.game.public.players.len() {
             return Err("invalid player".into());
         }
-        Ok(ActionDetailPreview::from(dry_run_free_action(&self.game, player, free)))
+        Ok(ActionDetailPreview::from(dry_run_free_action(
+            &self.game, player, free,
+        )))
     }
 
     /// `commit` step for a worker placement. Replays of the same
@@ -760,16 +761,23 @@ mod tests {
             .describe_action_details(active, Space::Farmland)
             .unwrap();
         assert_eq!(desc.player, active);
-        assert_eq!(desc.category, crate::legal_action_api::ActionCategory::Fields);
+        assert_eq!(
+            desc.category,
+            crate::legal_action_api::ActionCategory::Fields
+        );
         assert!(desc.structurally_available);
         assert!(desc.allow_non_simple_details);
         assert_eq!(
             desc.observation_version,
             episode.action_detail_observation_version()
         );
-        assert!(episode.describe_action_details(other, Space::Farmland).is_err());
+        assert!(episode
+            .describe_action_details(other, Space::Farmland)
+            .is_err());
         let observation = episode.observe(active).unwrap();
-        let proposed = SimpleDetails.produce(&observation, Space::Farmland).unwrap();
+        let proposed = SimpleDetails
+            .produce(&observation, Space::Farmland)
+            .unwrap();
         let proposed_cell = match &proposed.detail {
             crate::engine::Detail::Plow { cell } => Some(*cell),
             _ => None,
@@ -790,7 +798,10 @@ mod tests {
         // cell, without mutating anything.
         let before = episode.state_hash();
         let preview = episode.preview_action_details(active, &action).unwrap();
-        assert!(preview.legal, "non-default legal detail previewed: {preview:?}");
+        assert!(
+            preview.legal,
+            "non-default legal detail previewed: {preview:?}"
+        );
         assert_eq!(episode.state_hash(), before);
         let illegal = Action {
             space: Space::Farmland,
@@ -805,7 +816,12 @@ mod tests {
 
         // A stale version is rejected before anything is applied.
         assert!(episode
-            .commit_action_details(active, "req-stale", "round0:active0:events0", action.clone())
+            .commit_action_details(
+                active,
+                "req-stale",
+                "round0:active0:events0",
+                action.clone()
+            )
             .is_err());
         assert_eq!(episode.state_hash(), before);
 
@@ -872,10 +888,12 @@ mod tests {
             crate::legal_action_api::ActionCategory::FreeAction
         );
         assert_eq!(preview.projected_supply.unwrap().grain, 1);
-        assert!(!episode
-            .preview_free_action_details(active, &illegal)
-            .unwrap()
-            .legal);
+        assert!(
+            !episode
+                .preview_free_action_details(active, &illegal)
+                .unwrap()
+                .legal
+        );
         assert_eq!(episode.state_hash(), before);
         assert_eq!(episode.game.public.players[active].supply.grain, 2);
 
@@ -911,11 +929,7 @@ mod tests {
         let desc = episode
             .describe_action_details(active, Space::Lessons)
             .unwrap();
-        assert!(desc
-            .hints
-            .occupations
-            .iter()
-            .all(|id| own.contains(id)));
+        assert!(desc.hints.occupations.iter().all(|id| own.contains(id)));
         // The version token must not be the private state hash.
         assert_ne!(desc.observation_version, episode.state_hash());
     }

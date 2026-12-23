@@ -6141,15 +6141,16 @@ mod tests {
             .is_some_and(|cells| cells.contains(&json!(2))));
 
         let before = session.export_save().unwrap();
-        let payload =
-            json!({"kind": "work", "space": "farmland", "detail": {"Plow": {"cell": 2}}});
+        let payload = json!({"kind": "work", "space": "farmland", "detail": {"Plow": {"cell": 2}}});
         assert_eq!(
             session.preview_action(&payload).unwrap(),
             json!({"legal": true})
         );
         assert_eq!(session.export_save().unwrap(), before);
 
-        session.commit_action_details(&payload, now_millis()).unwrap();
+        session
+            .commit_action_details(&payload, now_millis())
+            .unwrap();
         let after = session.export_save().unwrap();
         assert_ne!(after, before);
         assert!(session
