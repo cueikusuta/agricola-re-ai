@@ -468,6 +468,19 @@ impl Game {
         );
         let p = &mut self.public.players[id];
         match act {
+            FreeAction::Sow { plantings } => {
+                let Some(idx) = p.granted_actions.iter().position(|a| a.kind == "sow") else {
+                    return Err("no granted sow action available".into());
+                };
+                if plantings.is_empty() || !can_sow(p) {
+                    return Err("cannot sow".into());
+                }
+                sow(p, plantings)?;
+                p.granted_actions.remove(idx);
+                let payload =
+                    crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
+                self.dispatch_after_sow_with_payload(id, payload)?;
+            }
             FreeAction::ConvertCrop { good, quantity } => {
                 if !matches!(good, Good::Grain | Good::Vegetable) || *quantity == 0 {
                     return Err("invalid crop conversion".into());
