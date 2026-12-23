@@ -426,8 +426,8 @@ mod tests {
     /// 7 occupations + 7 minor improvements.
     fn c149_game(players: usize, owner: usize) -> Game {
         let set = card_set_for_game(players, true);
-        let mut hands = vec![vec![]; players];
-        hands[owner].push(C149.into());
+        let mut hands: Vec<Vec<String>> = vec![vec![]; players];
+        hands[owner].push(C149.to_owned());
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut deck: Vec<_> = set
                 .definitions
