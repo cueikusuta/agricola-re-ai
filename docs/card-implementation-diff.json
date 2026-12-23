@@ -102,6 +102,7 @@
       "A069",
       "A070",
       "A071",
+      "A072",
       "A073",
       "A074",
       "A076",
@@ -4730,6 +4731,58 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/a071.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A072",
+      "name_ja": "石灰肥料",
+      "name_en": "Calcium Fertilizers",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a072"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a072.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -33537,6 +33590,7 @@
       "per_card_a061",
       "per_card_a070",
       "per_card_a071",
+      "per_card_a072",
       "per_card_a073",
       "per_card_a074",
       "per_card_a099",
