@@ -73,7 +73,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Each turn building at least 1 stable places 1 food on each of the next 3 round spaces."
+    "implementation_status": "tested",
+    "notes": "Whenever the owner builds at least 1 stable during their own turn, place 1 food on each of the next 3 round spaces; collect each food at the start of its round. Several stables built in one action trigger only once."
   }
 }

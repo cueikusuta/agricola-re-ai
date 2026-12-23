@@ -8,8 +8,8 @@ while the ledger records 292 implemented/tested cards and the source only holds
 card id:
 
 ``defined``
-    an ``id:`` line exists in a file that defines a ``verified_*`` collector
-    called by ``build_default_registry()`` (the registry sources).
+    an ``id:`` line exists in a registered collector's source file, or in
+    a per-card definition reached through the build.rs collector.
 ``orphan_definition``
     an ``id:`` line exists, but only outside the registry sources (for example
     a test helper such as ``post_play_destination.rs``).
@@ -48,6 +48,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+from scripts.per_card_audit_sources import (  # noqa: E402
+    PER_CARD_DEFINITION,
+    is_per_card_source,
+    registered_per_card_routes,
+    rustfmt_public_function_body,
+)
 
 CARD_ID = re.compile(r'"([A-E]\d{3})"')
 DEFINITION = re.compile(r'(?:^\s+|\{\s*)id:\s*"([A-E]\d{3})"', re.M)
@@ -69,7 +75,10 @@ def registry_collectors(production: dict[str, str]) -> dict[str, str]:
     registry = production.get("src/registry.rs")
     if registry is None:
         raise ValueError("src/registry.rs not found")
-    called = sorted(set(COLLECTOR_CALL.findall(registry)))
+    builder = rustfmt_public_function_body(registry, "build_default_registry")
+    if builder is None:
+        raise ValueError("build_default_registry not found in src/registry.rs")
+    called = sorted(set(COLLECTOR_CALL.findall(builder)))
     if not called:
         raise ValueError("build_default_registry calls no verified_* collector")
     located: dict[str, str] = {}
@@ -89,6 +98,14 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
     """Classify card ids. ``sources`` are already comment/test stripped."""
     collectors = registry_collectors(sources)
     registry_files = set(collectors.values())
+    per_card_routes = registered_per_card_routes(sources, collectors)
+
+    def is_registered(path: str, owner: str, card_id: str) -> bool:
+        return path in registry_files or (
+            is_per_card_source(path)
+            and owner == PER_CARD_DEFINITION
+            and any(route.covers(card_id) for route in per_card_routes)
+        )
 
     definition_sites: dict[str, list[tuple[str, str]]] = {}
     for path, text in sources.items():
@@ -100,20 +117,15 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
                     break
                 owner = name
             definition_sites.setdefault(match.group(1), []).append((path, owner))
-    definition_locations = {
-        cid: [path for path, _ in sites] for cid, sites in definition_sites.items()
+    defined = {
+        cid for cid, sites in definition_sites.items()
+        if any(is_registered(path, owner, cid) for path, owner in sites)
     }
-
-    defined = {cid for cid, where in definition_locations.items() if set(where) & registry_files}
-    orphan = {
-        cid
-        for cid, where in definition_locations.items()
-        if cid not in defined and any(p not in registry_files for p in where)
-    }
+    orphan = set(definition_sites) - defined
     all_ids = set()
     for text in sources.values():
         all_ids.update(CARD_ID.findall(text))
-    all_ids.update(definition_locations)
+    all_ids.update(definition_sites)
     all_ids.update(ledger)
     reference_only = all_ids - defined - orphan
 
@@ -139,8 +151,14 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
         ids[cid] = {
             "state": state,
             "integration_tested": cid in tested,
-            "defined_in": sorted({p for p in definition_locations.get(cid, []) if p in registry_files}),
-            "orphan_in": sorted({p for p in definition_locations.get(cid, []) if p not in registry_files}),
+            "defined_in": sorted({
+                path for path, owner in definition_sites.get(cid, [])
+                if is_registered(path, owner, cid)
+            }),
+            "orphan_in": sorted({
+                path for path, owner in definition_sites.get(cid, [])
+                if not is_registered(path, owner, cid)
+            }),
         }
 
     status_counts: dict[str, int] = {}

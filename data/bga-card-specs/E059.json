@@ -109,7 +109,7 @@
     ],
     "checked_by": "AI source comparison vs Compendium v4.1 and BGA wiki",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved via Compendium v4.1 and BGA wiki (no prerequisite; Day Laborer trigger normalized to after_worker_space + worker_space_used; counts sheep on Sheep Market capped at 4). Remains needs_resolution solely due to V03 expression vocabulary gap; not official Lookout verification."
   }
 }

@@ -118,7 +118,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost confirmed as fixed 3 clay + 1 reed (base ledger had unknown due to formatting of '3 レンガ, 1_葦', not an alternative cost). Prereq: wood house. Immediately renovate to a clay house at no renovation cost regardless of room count; pass left. Verified against BGA wiki (?p=2751) and Compendium v4.1."
   }
 }

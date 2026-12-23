@@ -114,11 +114,18 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A036-normal",
-      "A036-capped"
+      "A036-capped",
+      "A036-timing-before-first-harvest",
+      "A036-timing-after-first-harvest",
+      "A036-boundary-equal",
+      "A036-boundary-cap-plus-one",
+      "A036-declined",
+      "A036-owner-only",
+      "A036-play-cost"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Exchange any number of food for points, capped at the number of completed harvests. Implemented as CardEffect::OnPlayExchange (give Food, receive Points, optional) in src/cards/presets.rs verified_exchange_cards(); the completed-harvest cap is derived from DispatchContext.round + model::HARVEST_ROUNDS in card_events::handle_on_play_exchange — no new saved field. Dispatcher contract tests: tests/ch06_onplay_exchange.rs (A036-normal / A036-capped)."
   }
 }

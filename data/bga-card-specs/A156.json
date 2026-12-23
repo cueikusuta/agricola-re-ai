@@ -45,11 +45,11 @@
           "predicate": "other_player_uses",
           "params": {
             "spaces": [
-              "forest",
-              "clay_pit",
               "reed_bank",
               "western_quarry",
-              "eastern_quarry"
+              "eastern_quarry",
+              "sheep_market",
+              "pig_market"
             ]
           }
         }
@@ -69,7 +69,14 @@
           "operation": "other",
           "target": "owner",
           "params": {
-            "kind": "gain_from_other_supply"
+            "kind": "gain_from_common_stock",
+            "items_by_space": {
+              "reed_bank": "reed",
+              "western_quarry": "stone",
+              "eastern_quarry": "stone",
+              "sheep_market": "sheep",
+              "pig_market": "boar"
+            }
           }
         }
       ],
@@ -89,11 +96,18 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A156-normal",
-      "A156-declined"
+      "A156-stone",
+      "A156-sheep",
+      "A156-pig",
+      "A156-declined",
+      "A156-no-food",
+      "A156-self",
+      "A156-not-scoped",
+      "A156-every-use"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Another player's building-resource accumulation: may give them 1 food to take 1 of that resource."
+    "implementation_status": "in_progress",
+    "notes": "Printed text (BGA reference): another player uses an accumulation space that holds reed (reed_bank), stone (western_quarry / eastern_quarry), sheep (sheep_market) or pig (pig_market); the owner may give that player 1 of their food, and then gains 1 of the same item from the common stock. Animals are placed per the standard housing path (pastures, stables, pet, overflow discarded) — the animal never enters the supply. Spec JSON spaces corrected from forest/clay_pit/reed_bank/quarry to the printed set; item source corrected from actor to common stock. Not wired into live dispatch (helper-only definition, not dealt into pools)."
   }
 }

@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki (?p=3159) and Rust CardDefinition (EndGameBonus SparePastureCapacity: 1 bonus point per pasture with >= 1 animal and spare capacity >= 3)."
   }
 }

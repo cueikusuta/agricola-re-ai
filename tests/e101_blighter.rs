@@ -183,7 +183,7 @@ fn printed_player_count_leaves_the_standard_pool_unchanged() {
             .definition(BLIGHTER)
             .is_none());
     }
-    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 59);
+    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 58);
 }
 
 #[test]
@@ -341,6 +341,9 @@ fn resolve_moonshine(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 1,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: 2,
         },
         2,
         seats,

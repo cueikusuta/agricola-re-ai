@@ -9,12 +9,17 @@
         "hand_occupations": 5
       },
       "action": {
-        "play": "A003"
+        "play": "A003",
+        "drawn_occupation_answer": "play"
       },
       "expected": {
-        "occupations_sampled": 3,
+        "occupations_chosen_by_owner": 3,
+        "randomly_drawn_from_chosen": 1,
         "occupation_played": 1,
-        "occupation_cost_paid": 0
+        "occupation_fee_paid": 0,
+        "passed_left": [
+          "A003"
+        ]
       }
     },
     {
@@ -27,7 +32,26 @@
         "play": "A003"
       },
       "expected": {
-        "occupations_sampled": 2
+        "occupations_considered": 2,
+        "randomly_drawn_from_chosen": 1
+      }
+    },
+    {
+      "id": "A003-decline",
+      "scope": "effect_only",
+      "setup": {
+        "hand_occupations": 5
+      },
+      "action": {
+        "play": "A003",
+        "drawn_occupation_answer": "decline"
+      },
+      "expected": {
+        "occupation_played": 0,
+        "drawn_occupation_kept_in_hand": true,
+        "passed_left": [
+          "A003"
+        ]
       }
     }
   ]

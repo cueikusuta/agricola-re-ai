@@ -64,7 +64,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
         for id in [
-            "A090", "A151", "A152", "B097", "B135", "C064", "C003", "D160", "E160",
+            "A090", "A151", "B097", "B135", "C064", "C003", "D160", "E160",
         ] {
             assert!(
                 registry.get_by_external(id).is_some(),
@@ -79,11 +79,17 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
             set.definition("B106").is_some(),
             "keep the live round-start card"
         );
+        assert!(registry.get_by_external("A152").is_some());
+        assert_eq!(
+            set.definition("A152").is_some(),
+            players == 4,
+            "the implemented returning-home card is dealt only at 4p"
+        );
     }
 }
 
 #[test]
-fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
+fn d127_is_dealt_only_with_three_or_more_players() {
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
     let card = registry
         .get_by_external("D127")
@@ -98,9 +104,12 @@ fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
                 Eligibility::No
             }),
         );
-        assert!(card_set_for_game(players, true)
-            .definition("D127")
-            .is_none());
+        assert_eq!(
+            card_set_for_game(players, true)
+                .definition("D127")
+                .is_some(),
+            players >= 3
+        );
     }
 }
 

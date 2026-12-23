@@ -36,6 +36,9 @@ fn code_kind(card: &agricola_re_ai::cards::CardDefinition) -> &'static str {
     match card.kind {
         CardKind::Occupation => "occupation",
         CardKind::MinorImprovement => "minor_improvement",
+        // The audit ledger records D025 魔女の踊り場 as `multi_type`
+        // (docs/card-catalog-ae-audit.csv), matching CardKind::MultiType.
+        CardKind::MultiType => "multi_type",
     }
 }
 
