@@ -217,6 +217,8 @@ impl CardRegistryBuilder {
                 // A072 石灰肥料: the field growth fires after the owner's
                 // own Quarry use, like its sibling space-trigger family.
                 | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+                | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -1410,6 +1412,10 @@ impl CardRegistryBuilder {
                             amount, ..
                         } => *amount,
                         // A015/A018/A021/A023/A024 after_worker_space amounts
+                        | crate::cards::CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => 1,
+                        | crate::cards::CardEffect::AfterWorkerSpaceOptionalPlow { amount, .. } => {
+                            *amount
+                        }
                         | crate::cards::CardEffect::AfterWorkerSpacePlowFields { amount, .. } => {
                             *amount
                         }
