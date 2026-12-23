@@ -378,6 +378,13 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
+    if id == "D075" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain(id, 1, 2),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
     // B113 苗床の管理人 and E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
     // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
     // Every engine play path — the action-space arms and the granted-action

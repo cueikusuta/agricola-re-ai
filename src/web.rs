@@ -3172,6 +3172,14 @@ impl Session {
         ))
     }
 
+    fn work_revision_matches(&self, input: &Value) -> bool {
+        let supplied = input.get("work_revision");
+        match self.timed_work_revision() {
+            Some(current) => supplied.and_then(Value::as_str) == Some(current.as_str()),
+            None => supplied.is_none(),
+        }
+    }
+
     fn play_with_match_clock_at(&mut self, input: &Value, now: u64) -> Result<(), String> {
         self.play_with_match_clock_using(input, now, Self::auto_play_timed_out_turn)
     }
@@ -3182,12 +3190,7 @@ impl Session {
         now: u64,
         auto_play: impl FnOnce(&mut Self) -> Result<(), String>,
     ) -> Result<(), String> {
-        let supplied = input.get("work_revision");
-        let valid = match self.timed_work_revision() {
-            Some(current) => supplied.and_then(Value::as_str) == Some(current.as_str()),
-            None => supplied.is_none(),
-        };
-        if !valid {
+        if !self.work_revision_matches(input) {
             return Err(STALE_TIMED_WORK.into());
         }
         let Some(charged_at) = self.expired_work_charge_at(now) else {
@@ -3774,13 +3777,24 @@ impl Session {
     }
 
     fn preview_action(&self, input: &Value) -> Result<Value, String> {
+        self.preview_action_at(input, now_millis())
+    }
+
+    fn preview_action_at(&self, input: &Value, now: u64) -> Result<Value, String> {
         // No candidate sets, projected supplies, errors from the engine, or
         // resulting game state cross this boundary. The probe is discarded
         // even on success; it never runs a following CPU turn.
+        let timed_out_to_autoplay = self.clock.timeout_policy
+            == crate::game_clock::TimeoutPolicy::ProvisionalAutoLegalMove
+            && self.expired_work_charge_at(now).is_some();
         let mut probe = self.clone();
         let legal = match input.get("kind").and_then(Value::as_str) {
-            Some("work") => probe.stage_human_work(input).is_ok(),
-            Some("free") => probe.stage_human_free(input).is_ok(),
+            Some("work") => {
+                self.work_revision_matches(input)
+                    && !timed_out_to_autoplay
+                    && probe.stage_human_work(input).is_ok()
+            }
+            Some("free") => !timed_out_to_autoplay && probe.stage_human_free(input).is_ok(),
             _ => return Err("invalid preview request".into()),
         };
         Ok(json!({ "legal": legal }))
@@ -5108,10 +5122,10 @@ fn handle(
     if method == "GET" && path == "/" {
         return response(&mut stream, "200 OK", "text/html; charset=utf-8", INDEX);
     }
-    // Every request first applies a turn whose time has run out, so an
-    // overdue human turn is auto-played even when no move is sent. The clock is
-    // settled again after the request, which starts the next human turn.
-    if (method, path) != ("POST", "/api/play") {
+    // State polling and actions advance the clock. A preview is strictly
+    // read-only, even if it arrives just after the deadline.
+    let read_only_preview = (method, path) == ("POST", "/api/preview");
+    if !read_only_preview && (method, path) != ("POST", "/api/play") {
         if let Err(error) = session.enforce_match_clock() {
             eprintln!("match clock timeout: {error}");
         }
@@ -5193,8 +5207,10 @@ fn handle(
         }
         _ => Err("endpoint not found".into()),
     })();
-    if let Err(error) = session.settle_match_clock() {
-        eprintln!("match clock settle: {error}");
+    if !read_only_preview {
+        if let Err(error) = session.settle_match_clock() {
+            eprintln!("match clock settle: {error}");
+        }
     }
     match result {
         Ok(value) => response(
@@ -5752,6 +5768,111 @@ mod tests {
             assert_eq!(session.export_save().unwrap(), before);
             assert_eq!(committing.export_save().unwrap() != before, legal);
         }
+    }
+
+    #[test]
+    fn timed_action_preview_uses_current_revision_and_timeout_policy() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1).unwrap();
+        let action = json!({
+            "kind": "work",
+            "space": Space::Farmland,
+            "detail": Detail::Plow { cell: 2 },
+            "work_revision": session.timed_work_revision().unwrap(),
+        });
+        let mut stale = action.clone();
+        stale["work_revision"] = json!("old");
+        assert_eq!(
+            session.preview_action_at(&action, 501).unwrap(),
+            json!({"legal": true})
+        );
+        assert_eq!(
+            session.preview_action_at(&stale, 501).unwrap(),
+            json!({"legal": false})
+        );
+        assert_eq!(
+            session.preview_action_at(&action, 1_002).unwrap(),
+            json!({"legal": false})
+        );
+        let before = session.game.save_json().unwrap();
+        session.clock.timeout_policy = TimeoutPolicy::RecordOnly;
+        let clock = session.clock.clone();
+        assert_eq!(
+            session.preview_action_at(&action, 1_002).unwrap(),
+            json!({"legal": true})
+        );
+        assert_eq!(session.game.save_json().unwrap(), before);
+        assert_eq!(session.clock, clock);
+    }
+
+    #[test]
+    fn expired_http_action_preview_keeps_clock_and_game_unchanged() {
+        use crate::game_clock::{ClockMode, GameClock, TimeoutPolicy};
+
+        let mut session = seeded_session(44);
+        session.clock = GameClock::new(
+            2,
+            ClockMode::FischerIncrement {
+                initial_ms: 1_000,
+                increment_ms: 0,
+                max_ms: None,
+            },
+            TimeoutPolicy::ProvisionalAutoLegalMove,
+            0,
+        )
+        .unwrap();
+        session.settle_match_clock_at(1).unwrap();
+        assert!(session.expired_work_charge_at(now_millis()).is_some());
+        let before_game = session.game.save_json().unwrap();
+        let before_clock = serde_json::to_value(&session.clock).unwrap();
+        let body = json!({
+            "kind": "work",
+            "space": Space::Farmland,
+            "detail": Detail::Plow { cell: 2 },
+            "work_revision": session.timed_work_revision().unwrap(),
+        })
+        .to_string();
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            handle(stream, &mut session, port, None).unwrap();
+            session
+        });
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client
+            .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+            .unwrap();
+        write!(
+            client,
+            "POST /api/preview HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"));
+        let (_, body) = response.split_once("\r\n\r\n").unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(body).unwrap(),
+            json!({"legal": false})
+        );
+        let session = server.join().unwrap();
+        assert_eq!(session.game.save_json().unwrap(), before_game);
+        assert_eq!(serde_json::to_value(&session.clock).unwrap(), before_clock);
     }
 
     #[test]
