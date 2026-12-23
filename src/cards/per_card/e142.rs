@@ -10,6 +10,7 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 /// During each harvest feeding phase, the owner may perform up to 2 exchanges:
 /// - 1 wood -> 1 grain, and/or
 /// - 1 grain -> 1 stone.
+///
 /// Chaining 1 wood -> 1 grain -> 1 stone counts as 2 exchanges.
 /// The 3rd exchange is prohibited, resource shortage stops the exchange,
 /// and the exchange counter resets at the start of the next harvest.
@@ -69,7 +70,11 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effects = &spec["effects"];
-        assert_eq!(effects.as_array().map(|a| a.len()), Some(1), "E142 should have 1 effect");
+        assert_eq!(
+            effects.as_array().map(|a| a.len()),
+            Some(1),
+            "E142 should have 1 effect"
+        );
         assert_eq!(effects[0]["trigger"], "harvest_feeding_phase");
         assert_eq!(effects[0]["optional"], true);
         assert_eq!(effects[0]["frequency"], "once_per_round");
@@ -89,9 +94,7 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
-        for required in ["E142-play"] {
-            assert!(contract.contains(&required), "{required} must stay");
-        }
+        assert!(contract.contains(&"E142-play"), "E142-play must stay");
     }
 
     #[test]

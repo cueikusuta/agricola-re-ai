@@ -1426,6 +1426,10 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::AfterOccupationBakeBread
+                        | crate::cards::CardEffect::ConvertAnimalToFoodBoar
+                        | crate::cards::CardEffect::ConvertAnimalToFoodCattle
+                        | crate::cards::CardEffect::CheckCardBecomesRoom
+                        | crate::cards::CardEffect::HarvestFeedingExchange
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
                         | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
