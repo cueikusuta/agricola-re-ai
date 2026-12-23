@@ -432,6 +432,8 @@ impl Game {
     ) -> Result<()> {
         let n = self.public.players.len();
         let current = self.public.active_player;
+        let turn_state = &mut self.public.players[current].special_ops;
+        turn_state.free_action_stables_this_turn = 0;
         let stage = self.lasso_stage(current);
         let repeat = matches!(stage, MARKET_FIRST | OTHER_FIRST)
             && self.public.workers_placed[current] < self.public.work_quota[current];
