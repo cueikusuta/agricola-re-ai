@@ -1437,7 +1437,10 @@ pub(crate) mod tests {
                 fill_shelter_round(&mut branch);
             }
             assert!(!branch.public.players[0].farm[2].stable);
-            assert_eq!(branch.public.players[0].farm[3].stable, site_index.is_some());
+            assert_eq!(
+                branch.public.players[0].farm[3].stable,
+                site_index.is_some()
+            );
             assert!(branch.cards.hands[1].iter().any(|id| id == "A001"));
             assert!(!branch.has_pending());
             assert_eq!(
