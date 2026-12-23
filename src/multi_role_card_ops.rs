@@ -22,7 +22,9 @@ use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 use crate::model::Player;
 
 /// A role a card can play for counting and prerequisite purposes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CardRole {
     #[default]
