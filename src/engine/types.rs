@@ -246,6 +246,11 @@ pub enum Detail {
         cells: [usize; 2],
         plantings: Vec<Plant>,
     },
+    /// Use a card-provided action space (A039, A162, D116, E161).
+    /// The card must be in play and the space must be available for the actor.
+    UseCardActionSpace {
+        card_id: String,
+    },
     /// D127 稼ぎ頭 (Hardworking Man): personal action space granting Day
     /// Laborer (+2 food, without triggering `Space::DayLaborer` combos),
     /// optional Build Room (`rooms`), and optional Major Improvement
