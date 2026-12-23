@@ -1388,7 +1388,9 @@ pub enum CardRequirement {
     /// must own at least one of the listed improvements (an OR over
     /// `HasImprovement` branches). Appended at the enum tail so existing
     /// variants' serialized representation is unaffected.
-    HasImprovementAnyOf { improvements: Vec<Improvement> },
+    HasImprovementAnyOf {
+        improvements: Vec<Improvement>,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
