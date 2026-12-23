@@ -77,6 +77,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
+        | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
             instant_baking: baking,
             ..
@@ -651,6 +652,7 @@ impl Game {
                     can_sow(&payer)
                         || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
+                        || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
                 }
                 Space::MajorImprovement => {
                     let payer = round_space_payer(s);
