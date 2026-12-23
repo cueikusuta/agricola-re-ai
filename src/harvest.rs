@@ -541,7 +541,7 @@ pub(crate) fn yield_field_phase_for_player(
 ) -> Result<(u32, u32)> {
     let mut grain = 0;
     let mut stack_grain = 0;
-    for cell in &mut player.farm {
+    for (index, cell) in player.farm.iter_mut().enumerate() {
         if let Tile::Field {
             crop: Some(kind),
             remaining,
@@ -574,10 +574,7 @@ pub(crate) fn yield_field_phase_for_player(
                 }
                 *remaining -= 1;
                 if *remaining == 0 {
-                    cell.tile = Tile::Field {
-                        crop: None,
-                        remaining: 0,
-                    };
+                    cell.tile = player.under_crop_overlay.after_last_crop(index);
                 }
             }
         }
@@ -928,10 +925,7 @@ impl Game {
                         }
                         *remaining -= 1;
                         if *remaining == 0 {
-                            cell.tile = Tile::Field {
-                                crop: None,
-                                remaining: 0,
-                            };
+                            cell.tile = p.under_crop_overlay.after_last_crop(index);
                         }
                     }
                 }
