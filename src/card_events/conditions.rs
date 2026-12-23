@@ -679,6 +679,9 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainBySpace { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E148: fired by the engine's dedicated post-work scans (on-play
+        // reservation and other-player trigger), never the generic scan.
+        CardEffect::LazybonesReserveStables { .. } => false,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

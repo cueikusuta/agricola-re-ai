@@ -787,6 +787,16 @@ pub struct Player {
         skip_serializing_if = "crate::field_sow_special_ops::FieldSowSpecialState::is_empty"
     )]
     pub field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState,
+    /// E148 怠け者 (Lazybones): action spaces currently holding one of the
+    /// owner's unbuilt stables. While `k` spaces remain in this set, those `k`
+    /// stables are isolated from the owner's unbuilt stable supply
+    /// (`stables_committed() + k <= 4`, see [`Player::stables_committed`]) and
+    /// cannot be built onto the farm until another player uses the
+    /// corresponding action space. Kept outside `PlayerHashMaterialV5` with
+    /// `skip_serializing_if` so pre-E148 saves and v5 `state_hash` fixtures
+    /// stay byte-identical when unused.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub e148_reserved_spaces: BTreeSet<Space>,
     /// A123 梁打ち (Frame Builder): when building a clay/stone room (once per room)
     /// or renovating to clay/stone (once per action), may replace 2 clay or 2 stone
     /// with 1 wood. Excluded from `PlayerHashMaterialV5` and skipped when false so
