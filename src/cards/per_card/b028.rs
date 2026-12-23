@@ -17,13 +17,18 @@ use crate::model::{Good, Space};
 /// (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`); the returned wood
 /// rejoins the Forest accumulation counter (`place_good_on_space` routes the
 /// space's native good there) for the next visitor, and the occupation goes
-/// through the canonical play helper at fee 0. Sources:
-/// ledger card_text (data/bga-card-base-ledger.csv, 「累積スペース「森林」を
-/// 使うたびに、木材2をそのスペースに戻せば、職業コストなしで職業を1枚
-/// 出せる。」) and data/bga-card-specs/B028.json (Unofficial Compendium v4.1,
-/// BGA wiki ?p=3229 and BGA forum t=27938 cross-check: trigger is strictly
-/// the Forest accumulation space, optional return of 2 wood to Forest,
-/// waiving the occupation cost).
+/// through the canonical play helper at fee 0. The offer only opens when
+/// 2 wood is payable and at least one hand occupation is playable at fee 0
+/// (printed prerequisites included, via the canonical can-play check in
+/// the dispatcher). Sources: ledger card_text
+/// (data/bga-card-base-ledger.csv, 「累積スペース「森林」を使うたびに、
+/// 木材2をそのスペースに戻せば、職業コストなしで職業を1枚出せる。」) and
+/// data/bga-card-specs/B028.json (BGA wiki
+/// https://agricola.cloudfree.jp/?p=3229, BGA forum
+/// https://ca.boardgamearena.com/forum/viewtopic.php?t=27938 and the
+/// Unofficial Compendium v4.1 cross-check: trigger is strictly the Forest
+/// accumulation space, optional return of 2 wood to Forest, waiving the
+/// occupation cost).
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -109,6 +114,79 @@ mod tests {
             })
             .cloned()
             .expect("an occupation without an on-play choice must exist")
+    }
+
+    /// Builds a game like [`b028_game`], but seat 0's hand definitely
+    /// contains `occupation_id` (its registry definition is pushed into
+    /// the set when the 2-player pool projection left it out), so tests
+    /// can isolate one specific occupation.
+    fn b028_game_with_occupation(seed: u64, occupation_id: &str) -> Game {
+        let mut set = card_set_for_game(2, true);
+        assert!(
+            set.definition("B028").is_some(),
+            "B028 joins the pool through the per-card collection"
+        );
+        if set.definition(occupation_id).is_none() {
+            let def = crate::cards::card_definition(occupation_id)
+                .expect("the occupation exists in the default registry");
+            set.definitions.push(def);
+        }
+        let mut minors: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B028")
+            .map(|card| card.id.clone())
+            .collect();
+        minors.sort();
+        let mut occupations: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != occupation_id)
+            .map(|card| card.id.clone())
+            .collect();
+        occupations.sort();
+        let mut hands = vec![Vec::new(); 2];
+        hands[0].push("B028".to_owned());
+        hands[0].extend(minors.iter().take(6).cloned());
+        hands[0].push(occupation_id.to_owned());
+        hands[0].extend(occupations.iter().take(6).cloned());
+        hands[1].extend(minors.iter().skip(6).take(7).cloned());
+        hands[1].extend(occupations.iter().skip(6).take(7).cloned());
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("game setup")
+    }
+
+    /// Seat 0's hand occupation ids, cloned so callers can then mutate the
+    /// hand (the b025 post-setup hand-adjustment shape).
+    fn seat0_occupations(game: &Game) -> Vec<String> {
+        game.cards.hands[0]
+            .iter()
+            .filter(|id| {
+                game.card_set
+                    .definition(id)
+                    .is_some_and(|card| card.kind == CardKind::Occupation)
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Removes every seat-0 occupation except `keep` (`None` removes all):
+    /// the gate tests need hands holding no occupation, or exactly one.
+    fn remove_seat0_occupations(game: &mut Game, keep: Option<&str>) {
+        let mut removals = seat0_occupations(game);
+        if let Some(keep) = keep {
+            removals.retain(|id| id.as_str() != keep);
+        }
+        game.cards.hands[0].retain(|id| !removals.contains(id));
     }
 
     /// Plays B028 at the Meeting Place (the printed 2-food cost is paid).
@@ -415,6 +493,134 @@ mod tests {
             !game.has_pending(),
             "a non-owner's Forest use must not open the offer"
         );
+    }
+
+    /// With no occupation left in hand, the offer never opens: the free
+    /// play has nothing to play, so returning wood would buy nothing.
+    #[test]
+    fn b028_no_occupation_in_hand_never_offers() {
+        let mut game = b028_game(7);
+        play_b028(&mut game);
+        remove_seat0_occupations(&mut game, None);
+        assert!(
+            seat0_occupations(&game).is_empty(),
+            "fixture: seat 0 holds no occupation"
+        );
+
+        assert_eq!(owner_uses_forest(&mut game, 3), 3, "Forest pays out 3 wood");
+        assert!(
+            !game.has_pending(),
+            "no occupation in hand must not open the offer"
+        );
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 3);
+    }
+
+    /// E129 模倣者 needs a person on Day Laborer (WorkerOnSpace
+    /// prerequisite). Holding only that occupation, with nobody on Day
+    /// Laborer, the free play cannot be performed, so Forest use opens no
+    /// offer.
+    #[test]
+    fn b028_unplayable_occupation_only_never_offers() {
+        let mut game = b028_game_with_occupation(7, "E129");
+        play_b028(&mut game);
+        remove_seat0_occupations(&mut game, Some("E129"));
+        assert_eq!(seat0_occupations(&game), vec!["E129".to_owned()]);
+
+        assert_eq!(owner_uses_forest(&mut game, 3), 3, "Forest pays out 3 wood");
+        assert!(
+            !game.has_pending(),
+            "an occupation whose prerequisite is unmet must not open the offer"
+        );
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 3);
+        assert!(game.cards.hands[0].iter().any(|id| id == "E129"));
+    }
+
+    /// The same E129-only hand offers once the owner has a person on Day
+    /// Laborer: the gate's context carries the round's used spaces, and
+    /// accepting returns 2 wood and plays E129 for free.
+    #[test]
+    fn b028_worker_on_space_occupation_offers_after_day_laborer() {
+        let mut game = b028_game_with_occupation(7, "E129");
+        play_b028(&mut game);
+        remove_seat0_occupations(&mut game, Some("E129"));
+
+        // Seat 1 fills, seat 0 takes Day Laborer (E129's prerequisite),
+        // then seat 0 uses Forest on its next turn.
+        fill_one(&mut game);
+        assert_eq!(game.public.active_player, 0);
+        fill_one(&mut game);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+        assert_eq!(owner_uses_forest(&mut game, 3), 3, "Forest pays out 3 wood");
+        let pending = game
+            .pending
+            .as_ref()
+            .expect("B028 must pause once E129 is playable")
+            .clone();
+        assert_eq!(
+            pending.kind,
+            PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                source_card: "B028".to_string(),
+                trigger_space: Space::Forest,
+            }
+        );
+
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+                detail: Some(Detail::PlayOccupation {
+                    card_id: "E129".to_owned(),
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.get(Good::Wood), 1, "3 taken - 2 returned");
+        assert_eq!(
+            game.public.accumulations.get(&Space::Forest),
+            Some(&2),
+            "the returned 2 wood wait on Forest"
+        );
+        assert!(owner.played_cards.iter().any(|id| id == "E129"));
+        assert_eq!(owner.supply.get(Good::Food), food_before);
+        assert!(!game.has_pending());
+    }
+
+    /// E145 成金 doubles a chosen supply good when played in round ≤ 7.
+    /// Through B028 that choice travels as `PlayOccupationChoice`:
+    /// returning 2 wood plays E145 free and doubles the chosen clay.
+    #[test]
+    fn b028_choice_occupation_plays_free_via_choice_detail() {
+        let mut game = b028_game_with_occupation(7, "E145");
+        play_b028(&mut game);
+        remove_seat0_occupations(&mut game, Some("E145"));
+        game.public.players[0].supply.set(Good::Clay, 3);
+        let food_before = game.public.players[0].supply.get(Good::Food);
+
+        assert_eq!(owner_uses_forest(&mut game, 3), 3, "Forest pays out 3 wood");
+        assert!(game.has_pending(), "the choice occupation is playable free");
+        let done = game
+            .resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+                detail: Some(Detail::PlayOccupationChoice {
+                    card_id: "E145".to_owned(),
+                    option: 0,
+                }),
+            })
+            .unwrap();
+        assert_eq!(done, Transition::Completed);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.get(Good::Wood), 1, "3 taken - 2 returned");
+        assert_eq!(owner.supply.get(Good::Clay), 6, "E145 doubles the chosen clay");
+        assert_eq!(
+            game.public.accumulations.get(&Space::Forest),
+            Some(&2),
+            "the returned 2 wood wait on Forest"
+        );
+        assert!(owner.played_cards.iter().any(|id| id == "E145"));
+        assert_eq!(
+            owner.supply.get(Good::Food),
+            food_before,
+            "the free play pays no occupation cost"
+        );
+        assert!(!game.has_pending());
     }
 
     /// The definition keeps the printed cost/points and the single

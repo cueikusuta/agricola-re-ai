@@ -3393,14 +3393,38 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         return Ok(EffectResult::Resolved);
     }
     // The printed cost is 2 wood from the owner's supply, and the granted
-    // free occupation play needs an occupation still in hand (E115's
-    // `can_perform` gate, applied to the fee-0 occupation play).
+    // free occupation play needs an occupation in hand that is actually
+    // playable at fee 0 (E115's `can_perform` gate, applied to the fee-0
+    // occupation play): an occupation whose printed prerequisites are
+    // unmet (e.g. E129's WorkerOnSpace) cannot be played even for free, so
+    // opening the offer for it would only surface a rejected resolution.
+    // The context mirrors the canonical payment path
+    // (`pay_for_card_play_with_cost_option`): the dispatch round, the
+    // dispatcher's used-spaces snapshot and the owner's card counters, at
+    // extra food 0 (the printed occupation-cost waiver). The dispatch
+    // snapshot is the round-global used set, so a WorkerOnSpace
+    // prerequisite can at most over-offer when another seat used the
+    // space; the canonical play helper re-checks against the owner's own
+    // used set at resolution and rolls the wood return back atomically on
+    // rejection.
+    let play_context = crate::cards::CardPlayContext::with_worker_spaces(
+        ctx.round,
+        Some(ctx.used_spaces),
+    )
+    .with_card_counters(ctx.card_accumulations.get(ctx.card_owner));
     let can_perform = ctx.player.supply.wood >= 2
         && ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
             hand.iter().any(|held| {
-                ctx.card_set
-                    .definition(held)
-                    .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+                ctx.card_set.definition(held).is_some_and(|card| {
+                    card.kind == crate::cards::CardKind::Occupation
+                        && crate::cards::can_play_in_context(
+                            ctx.card_set,
+                            card,
+                            ctx.player,
+                            play_context,
+                            0,
+                        )
+                })
             })
         });
     // E115/B016/E015 precedent: when this dispatch cannot represent a pause
