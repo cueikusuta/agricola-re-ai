@@ -1841,7 +1841,7 @@ mod tests {
         game.public.players[1].played_cards.push("A151".into());
         game.public.players[1].supply.set(Good::Clay, 2);
         game.public.revealed = vec![RoundCard::MajorImprovement];
-        game.public.workers_placed = game.public.work_quota;
+        game.public.workers_placed = game.public.work_quota.clone();
         game
     }
 
@@ -1864,7 +1864,7 @@ mod tests {
         use crate::model::Improvement;
         for accept in [false, true] {
             let mut game = minstrel_game();
-            let placed = game.public.workers_placed;
+            let placed = game.public.workers_placed.clone();
             let used = game.public.used.clone();
             let Some(Transition::Paused(pending)) = game.pause_at_night_school().unwrap() else {
                 panic!("expected a copy offer");
