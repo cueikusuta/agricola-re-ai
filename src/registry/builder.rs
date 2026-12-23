@@ -1380,8 +1380,8 @@ impl CardRegistryBuilder {
                         // E085 皮なめし職人 (Master Tanner): 1 food per conversion
                         crate::cards::CardEffect::ConvertAnimalToFoodBoar => 1,
                         crate::cards::CardEffect::ConvertAnimalToFoodCattle => 1,
-                        // E085: card becomes room - no resource amount to validate
-                        crate::cards::CardEffect::CheckCardBecomesRoom => 0,
+                        // E085: card becomes room - no resource amount to validate (1 = valid non-zero sentinel)
+                        crate::cards::CardEffect::CheckCardBecomesRoom => 1,
                         // E142 密輸業者 (Smuggler): up to 2 exchanges
                         crate::cards::CardEffect::HarvestFeedingExchange => 2,
                                                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
@@ -1426,10 +1426,6 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::AfterOccupationBakeBread
-                        | crate::cards::CardEffect::ConvertAnimalToFoodBoar
-                        | crate::cards::CardEffect::ConvertAnimalToFoodCattle
-                        | crate::cards::CardEffect::CheckCardBecomesRoom
-                        | crate::cards::CardEffect::HarvestFeedingExchange
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
                         | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
