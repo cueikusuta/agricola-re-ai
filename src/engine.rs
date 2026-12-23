@@ -948,12 +948,10 @@ impl Game {
         self.public
             .round_placement_history
             .record_placement(player, space);
-        let allow_co_occupancy = self.public.space_occupancy_ledger.is_occupied(space);
-        let _ = self.public.space_occupancy_ledger.place_worker(
+        self.public.space_occupancy_ledger.record_validated_worker(
             space,
             player,
             crate::worker_placement_ops::WorkerTokenKind::RegularFamily,
-            allow_co_occupancy,
         );
     }
 
