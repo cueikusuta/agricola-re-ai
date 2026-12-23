@@ -2,7 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
-use crate::pending::{PendingDecision, PendingKind};
+use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -73,7 +73,7 @@ impl Game {
         matches!(
             self.pending,
             Some(PendingDecision {
-                kind: PendingKind::HarvestFeedingPlans { .. },
+                kind: PendingKind::HarvestFeedingPlans,
                 ..
             })
         )
@@ -84,12 +84,12 @@ impl Game {
     /// A round boundary occurs between rounds, when round-boundary offers
     /// (e.g. `B070`, `E102`) are resolved before the next round's work begins.
     /// In the engine this is signaled exactly by a pending
-    /// [`PendingKind::RoundBoundary`] continuation.
+    /// [`Continuation::RoundBoundary`] continuation.
     fn is_at_round_boundary(&self) -> bool {
         matches!(
             self.pending,
             Some(PendingDecision {
-                kind: PendingKind::RoundBoundary(..),
+                continuation: Continuation::RoundBoundary(..),
                 ..
             })
         )
@@ -1356,7 +1356,7 @@ mod tests {
     use super::*;
     use crate::engine::ActionWindow;
     use crate::model::{Config, Game};
-    use crate::pending::{PendingDecision, PendingKind};
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
     use crate::round_boundary::{RoundBoundaryContinuation, RoundBoundaryStage};
 
     fn fresh_game() -> Game {
@@ -1393,11 +1393,7 @@ mod tests {
     #[test]
     fn current_action_window_feeding_phase_pending_opens_feeding_window() {
         let mut game = fresh_game();
-        with_pending(
-            &mut game,
-            0,
-            PendingKind::HarvestFeedingPlans { plans: vec![] },
-        );
+        with_pending(&mut game, 0, PendingKind::HarvestFeedingPlans);
         assert_eq!(
             game.current_action_window(0),
             ActionWindow::FeedingPhase { player: 0 }
@@ -1413,13 +1409,18 @@ mod tests {
         with_pending(
             &mut game,
             0,
-            PendingKind::RoundBoundary(Box::new(RoundBoundaryContinuation {
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+        );
+        game.pending.as_mut().unwrap().continuation =
+            Continuation::RoundBoundary(Box::new(RoundBoundaryContinuation {
                 round: game.public.round,
                 current_stage: RoundBoundaryStage::BeforeRoundStart,
                 remaining: vec![],
                 next_decision_id: game.next_decision_id,
-            })),
-        );
+            }));
         assert_eq!(
             game.current_action_window(0),
             ActionWindow::RoundBoundary { player: 0 }
