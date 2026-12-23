@@ -502,6 +502,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterStableBuiltGainFood { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
+        | CardEffect::AfterTurnBuildWorkshopGrant
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -2999,6 +3000,11 @@ fn resolve_misc_effects(
                 );
             }
             EffectResult::Resolved
+        }
+        // B027 工具箱 (Toolbox): the post-turn workshop build offer opens as
+        // an optional decision (the B026/E015 decision-creation shape).
+        CardEffect::AfterTurnBuildWorkshopGrant => {
+            handle_after_turn_build_workshop_grant(ctx, card_id, trigger_data)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,
