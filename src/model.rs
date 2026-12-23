@@ -2557,6 +2557,21 @@ impl Game {
         {
             return Err("saved play rounds differ from logged action replay".into());
         }
+        let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|p| {
+                matches!(
+                    &p.continuation,
+                    crate::pending::Continuation::FreeRenovation { .. }
+                )
+            })
+        };
+        if (free_renovation(&result.pending) || free_renovation(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err(
+                "saved non-worker renovation decision differs from logged action replay".into(),
+            );
+        }
         let replay_bonus = field_bonus_enabled
             || final_bonus_enabled
             || fence_exchange_enabled
