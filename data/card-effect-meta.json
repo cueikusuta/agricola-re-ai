@@ -22,6 +22,11 @@
       "tag": "after_any_improvement_place_on_card"
     },
     {
+      "variant": "AfterAnyPlayerRenovationToHouseGainPerRoom",
+      "phase": "after",
+      "tag": "after_any_player_renovation_to_house_gain_per_room"
+    },
+    {
       "variant": "AfterAnyWoodRoomBuildGain",
       "phase": "after",
       "tag": "after_any_wood_room_build_gain"
