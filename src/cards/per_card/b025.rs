@@ -184,7 +184,7 @@ mod tests {
     /// occupation. When `in_play`, B025 starts in seat 0's played area;
     /// otherwise it is out of play (not in any hand or the undealt pool —
     /// the owner test re-homes it to seat 1).
-    fn game_with_b025(in_play: bool) -> (Game, [String; 2]) {
+    fn game_with_b025_in_hand() -> (Game, [String; 2]) {
         let cards = card_set_for_game(2, true);
         assert!(
             cards.definition(CARD).is_some(),
@@ -243,6 +243,10 @@ mod tests {
             0,
         )
         .expect("game setup");
+        (game, [inert[0].clone(), inert[1].clone()])
+    }
+    fn game_with_b025(in_play: bool) -> (Game, [String; 2]) {
+        let (mut game, inert) = game_with_b025_in_hand();
         // B025 leaves seat 0's hand: either into the played area (in play)
         // or out of the game entirely (control fixture).
         game.cards.hands[0].retain(|id| id != CARD);
@@ -250,7 +254,7 @@ mod tests {
         if in_play {
             game.public.players[0].played_cards.push(CARD.to_owned());
         }
-        (game, [inert[0].clone(), inert[1].clone()])
+        (game, inert)
     }
 
     /// Equips seat `seat` for baking: one grain and a fireplace. A major
@@ -317,8 +321,44 @@ mod tests {
     /// the save format.
     #[test]
     fn b025_occupation_play_offers_the_bake_and_confirming_bakes() {
-        let (mut game, inert) = game_with_b025(true);
-        equip_baker(&mut game, 0);
+        let (mut game, inert) = game_with_b025_in_hand();
+        // Reach the B025 + Fireplace2 + 1 grain state through legal actions so
+        // `Game::load_json(&game.save_json())` replays cleanly from turn 0.
+        let work = |game: &mut Game, space: Space, detail: Detail| {
+            game.apply(Action { space, detail })
+                .unwrap_or_else(|e| panic!("setup action {space:?} failed: {e}"));
+        };
+        // Round 1: seat 0 takes wood (3) and clay (1).
+        work(&mut game, Space::Forest, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::Fishing, Detail::None);
+        // Round 2: seat 0 takes clay (total 2) and grain (1).
+        work(&mut game, Space::ClayPit, Detail::None);
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::GrainSeeds, Detail::None);
+        work(&mut game, Space::Fishing, Detail::None);
+        // Round 3: seat 0 plays B025 via MeetingPlace (pays 1 wood, gains 1 food).
+        work(
+            &mut game,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        );
+        work(&mut game, Space::DayLaborer, Detail::None);
+        work(&mut game, Space::ReedBank, Detail::None);
+        work(&mut game, Space::Fishing, Detail::None);
+        // Round 4: all Stage 1 spaces (including MajorImprovement) are revealed.
+        work(
+            &mut game,
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        );
+        work(&mut game, Space::DayLaborer, Detail::None);
 
         let tr = game
             .apply_with_decisions(play_occupation(&inert[0]))

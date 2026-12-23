@@ -209,6 +209,9 @@ impl CardRegistryBuilder {
                 }
                 // A015/A018/A021/A023/A024 after_worker_space effects
                 crate::cards::CardEffect::AfterWorkerSpaceBuildStable { .. }
+                // A072 石灰肥料: the field growth fires after the owner's
+                // own Quarry use, like its sibling space-trigger family.
+                | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpacePlowFields { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
                 | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -231,10 +234,20 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::GrantActionAfterSpace { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A073 農業用肥料: the extra Sow action follows the worker
+                // placement whose action converted the farmyard spaces.
+                crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 // E015 釘入れかご: the stone placement and the granted
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B026 耕地の垣根: the optional Build Fences replacement
+                // follows the worker placement on Grain Utilization.
+                crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
@@ -398,6 +411,7 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterOwnFamilyGrowthGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { .. } => EventKind::AfterFamilyGrowth,
                 crate::cards::CardEffect::AfterOtherPlayerRenovationGain { .. }
+                | crate::cards::CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
@@ -407,6 +421,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterAnyWorkerGain { .. }
                 | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { .. }
+                | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
                 | crate::cards::CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
                     EventKind::WorkerPlaced
                 }
@@ -422,6 +438,11 @@ impl CardRegistryBuilder {
                 }
                 // A137 川辺の羊飼い: after-worker optional take from the paired space.
                 crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // A082 労働証明書: after-worker optional take from any
+                // qualifying building-resource accumulation space (any use).
+                crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                     EventKind::WorkerPlaced
                 }
                 crate::cards::CardEffect::AfterWorkerOptionalBundleGain { .. } => {
@@ -521,7 +542,8 @@ impl CardRegistryBuilder {
                                 // phase and before the first worker placement.
                                 crate::cards::CardEffect::WorkPhaseStartOptionalExchange { .. }
                                 | crate::cards::CardEffect::WorkPhaseStartGain { .. }
-                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
+                                | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { .. }
+                                | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {
                                     EventKind::WorkPhaseStart
                                 }
                                 crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -1071,6 +1093,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterRoomBuildPerRoomFoodPoints { food: amount, .. }
                         | crate::cards::CardEffect::AfterAnyWoodRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
                         | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { amount, .. }
@@ -1081,6 +1104,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | crate::cards::CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | crate::cards::CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | crate::cards::CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount, ..
                         }
@@ -1144,6 +1169,10 @@ impl CardRegistryBuilder {
                         }
                         // A137: one item moves from the paired space.
                         crate::cards::CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => {
+                            1
+                        }
+                        // A082: one building resource per qualifying use.
+                        crate::cards::CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
                             1
                         }
                         crate::cards::CardEffect::OnPlayPlowField { fields, .. } => *fields,
@@ -1361,11 +1390,20 @@ impl CardRegistryBuilder {
                             reed_discount_per_room,
                             ..
                         } => *reed_discount_per_room,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check (twin of `cards::CardSet::validate`).
+                        | crate::cards::CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | crate::cards::CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | crate::cards::CardEffect::AfterOccupationBakeBread
                         | crate::cards::CardEffect::GrantActionAfterSpace { .. }
+                        | crate::cards::CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
                         | crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences {
+                            ..
+                        }
+                        | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
                         } => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
@@ -1392,6 +1430,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { receive_amount, .. } => *receive_amount,
                         | crate::cards::CardEffect::WorkPhaseStartGain { amount, .. } => *amount,
                         | crate::cards::CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => *points,
+                        | crate::cards::CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => *take_amount,
                         crate::cards::CardEffect::OnPlayPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerPlaceOnCard { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGainFromCard { amount, .. }

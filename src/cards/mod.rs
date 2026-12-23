@@ -577,6 +577,20 @@ pub enum CardEffect {
     AfterWorkerSpaceBakeBread {
         spaces: Vec<Space>,
     },
+    /// A072 石灰肥料 (Calcium Fertilizers): after the owner uses one of
+    /// `spaces` (the Quarry accumulation spaces Western/Eastern Quarry),
+    /// every field planted with a single crop type gains 1 more of its own
+    /// crop, bounded by the field stack cap (3 grain / 2 vegetables). The
+    /// printed 「農作物1種類だけ植えてある畑」 is a crop-TYPE
+    /// condition (1種類, not a token count), and the engine's `Tile::Field`
+    /// holds exactly one crop type, so the target set is every planted field
+    /// (`remaining >= 1`). The per-field crop logic lives in
+    /// `crate::field_crop_ops::apply_a072_lime_fertilizer`. Appended after
+    /// its sibling space-trigger family for readability; serde serializes
+    /// enum variants by name, so position does not affect saved-game bytes.
+    AfterWorkerSpaceAddCropToSingleCropTypeFields {
+        spaces: Vec<Space>,
+    },
     /// A109 小商人 (Small Trader): when an improvement is played from hand
     /// via a Major or Minor Improvement action, gain `amount` of `good`.
     /// Fired from the play dispatcher's after-play scan for improvements;
@@ -2956,6 +2970,35 @@ pub enum CardEffect {
     /// bytes and `CardSet::content_hash` stay byte-identical for
     /// unaffected cards.
     NonHarvestRoundEndMoveFieldVegetableToSupply,
+    /// A073 農業用肥料 (Agricultural Fertilizers): each time ONE of the
+    /// owner's own worker actions converts at least `min_spaces`
+    /// previously-unused farmyard spaces into used ones (printed:
+    /// 「アクション1回で未使用の農場スペース2以上を使用済みにするたびに、
+    /// 追加で「種をまく」アクションを得る」, spec
+    /// `farmyard_unused_became_used` n>=2), grant one additional Sow
+    /// action — once per qualifying action (`frequency: every_use`), not
+    /// once per converted space. The conversion is judged per action from
+    /// the pre-action player snapshot the after-worker dispatcher threads
+    /// (`PhaseTriggerData::previous_player`, the A068/E140 pattern), using
+    /// the same used/unused boundary the engine already applies to A040
+    /// 陶工の中庭's clay collection: a cell is unused while it holds neither
+    /// a tile (room / field / pasture) nor a stable, and used once either
+    /// appears (plow / fence / room build / stable on an empty cell). A
+    /// missing snapshot fails closed (B015 guard). The granted action is
+    /// the shared `PendingKind::GrantedAction` sow decision (E115 種の下僕
+    /// executor): the grant itself is automatic (spec `optional: false`
+    /// gates the grant, `decision_owner: none`), while taking the offered
+    /// sow stays the owner's choice as with every granted action, so the
+    /// decision carries `optional: true` and the one-shot headless path
+    /// resolves without pausing (E115/B016 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerGrantSowIfFarmyardSpacesConverted {
+        /// Minimum farmyard spaces the single action must convert
+        /// (printed: 2).
+        min_spaces: u32,
+    },
     /// B025 パン焼き棒 (Baking Peel): each time the owner plays an
     /// occupation card, the owner may immediately take 1 Bake Bread action
     /// (printed 「職業カードを出すたびに、続けて「パンを焼く」のアクションが1回できる」,
@@ -2982,6 +3025,106 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
         rounds: u8,
+    },
+    /// A082 労働証明書 (Work Certificate): after EACH action-space use by the
+    /// owner, the owner MAY take 1 building resource (wood/clay/reed/stone)
+    /// from ONE building-resource accumulation space
+    /// ([`building_resource_accumulation_spaces`]) that still holds at least
+    /// `min_building_resources` (A082: 4) building resources. The threshold
+    /// is evaluated AFTER the ordinary action resolved (「その後で」), so a
+    /// just-used accumulation space — emptied by its own action — never
+    /// qualifies (spec notes and contract A082-normal-action-drains-space).
+    ///
+    /// The printed choice of whether to take, and from which space, pauses
+    /// the after-worker chain through `PendingKind::Custom` (context type
+    /// `after_worker_optional_take_building_resource`); the decision context
+    /// records the qualifying candidates in canonical space order plus the
+    /// deterministic default choice (the fullest pile, canonical-order
+    /// tie-break — the same substitution family as A003's ID-sorted-first
+    /// policy), which the one-shot headless path accepts because the take is
+    /// free (the A137 free-take precedent). Counts read the public native
+    /// accumulations the dispatcher threads (the A137/A140 precedent);
+    /// heterogeneous `space_extra_goods` piles are not counted.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerOptionalTakeBuildingResource {
+        min_building_resources: u32,
+    },
+    /// B026 耕地の垣根 (Agrarian Fences): each time the owner uses Grain
+    /// Utilization, they MAY take a Build Fences action at the normal cost
+    /// in place of one of the space's two printed actions (sow / bake
+    /// bread). The offer opens only when that use did NOT perform both
+    /// printed actions — the replaced action must be one that stayed
+    /// unused (ledger card_text: 「その本来の2つのアクションのうち一方の代わりに
+    /// 「柵の建設」アクションをしてもよい」, data/bga-card-base-ledger.csv;
+    /// data/bga-card-specs/B026.json `grant_action build_fences` with
+    /// `substitute_for: one_of_two_grain_utilization_actions`). The
+    /// accepted fencing runs through the canonical
+    /// `engine::build_pastures_with_plan_on_space`, so the granted action
+    /// and the ordinary Build Fences work action can never disagree, and
+    /// the E015 pending shape is reused without the stone payment
+    /// (substitution `must_pay_cost: true` — fences still cost wood).
+    /// Declines on the one-shot headless path (E115/E015 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceBuildFencesReplacement {
+        space: Space,
+    },
+    /// After an already-played card's owner or any other player renovates to
+    /// the selected house, gain the specified resource for each room that
+    /// was actually renovated, not rooms added later in the same action.
+    AfterAnyPlayerRenovationToHouseGainPerRoom {
+        house: House,
+        good: Good,
+        amount: u32,
+    },
+    /// B081 手引き車 (Handcart): at the start of each work phase (the work
+    /// phase opens after preparation and before the first worker placement),
+    /// the owner MAY take `take_amount` building resources from at most one
+    /// wood/clay/reed/stone accumulation space that holds at least
+    /// `wood_min`/`clay_min`/`reed_min`/`stone_min` of its own building
+    /// resource (data/bga-card-specs/B081.json `trigger: work_phase_start`,
+    /// thresholds 6/5/4/4, max_spaces 1, take_amount 1, optional,
+    /// once_per_round). "Placed" counts the space's native accumulation plus
+    /// any same-good entries in `PublicState::space_extra_goods`; the take
+    /// drains native stock first and then the extra goods, matching
+    /// `accum_hetero_ops::take_good_from_space`.
+    ///
+    /// The work-phase-start dispatcher cannot carry a player decision (no
+    /// resolution window spans into the work phase), so the optional choice
+    /// is a fixed deterministic engine policy: among qualifying spaces pick
+    /// the highest resource priority (stone > reed > clay > wood), then the
+    /// highest stock, then canonical `ALL_SPACES` order. The dedicated pass
+    /// lives in `dispatch_work_phase_start_with_accumulations` because it
+    /// needs both `accumulations` and `space_extra_goods`, which the generic
+    /// `DispatchContext` does not borrow. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay unchanged.
+    WorkPhaseStartTakeFromAccumulationThreshold {
+        wood_min: u32,
+        clay_min: u32,
+        reed_min: u32,
+        stone_min: u32,
+        take_amount: u32,
+    },
+    /// B079 荷揚げかご (Corf): each time any player (the owner included) takes
+    /// at least `min_taken` stone from a quarry accumulation space, the card
+    /// owner gains `amount` of `good` from the general supply. The taken
+    /// amount is the pre-placement pile of the used space. Appended at the
+    /// enum tail so existing serde bytes stay unchanged.
+    AfterAnyWorkerQuarryGain {
+        min_taken: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// C164 黒羊飼い (German Heath Keeper): each time any player (the owner
+    /// included) uses the Pig Market, the card owner receives `amount` of
+    /// `animal`, accommodated by the shared deterministic placement plan
+    /// (overflow is discarded).
+    AfterAnyWorkerPigMarketGainAnimal {
+        animal: Animal,
+        amount: u32,
     },
 }
 
@@ -3203,7 +3346,8 @@ pub(crate) fn apply_on_play_effects_at_round(
             // rewards resolve in the clay-construction dispatch scan, never
             // as on-play effects; listed explicitly so the legacy projection
             // drops them deliberately rather than by catch-all.
-            CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
+            CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
+            | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
             | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
@@ -3549,6 +3693,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 | PassiveRule::WoodenHutExtender
                 | PassiveRule::ClayPlasterer
                 | PassiveRule::ClaySupportsClayRoomCostOverride
+                | PassiveRule::BunkBeds
                 | PassiveRule::ChimneySweep => {}
             },
             CardEffect::OnPlayPlowField {
@@ -3716,12 +3861,21 @@ pub(crate) fn apply_on_play_effects_at_round(
             // after-worker decision (`PendingKind::GrantedAction`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::GrantActionAfterSpace { .. } => {}
+            // A073 農業用肥料: the extra Sow action is an after-worker
+            // decision (`PendingKind::GrantedAction`, the E115 executor),
+            // so the on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => {}
             // E015 釘入れかご: the stone placement and the granted Build
             // Fences action are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
+            // B026 耕地の垣根: the optional Build Fences replacement is an
+            // after-worker decision
+            // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
@@ -3734,12 +3888,19 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
-            // A058 アスパラガスナイフ (NonHarvestRoundEndTakeVegetableFrom
-            // FieldExchange): not an on-play effect. The printed exchange is
-            // dispatched by the non-harvest round-end dispatcher (`card_events`
-            // resolve path), so the legacy on-play projection intentionally
-            // applies nothing here.
-            CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations` (it needs both
+            // `accumulations` and `space_extra_goods`), so the legacy on-play
+            // projection intentionally does nothing here.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
+            // A058 アスパラガスナイフ: not an on-play effect. The printed
+            // exchange is dispatched by the non-harvest round-end dispatcher
+            // (`card_events` resolve path), so both on-play projections
+            // intentionally apply nothing here. Keep the variant unhandled in
+            // this match and in `legacy.rs`: the coverage guard requires the
+            // UNHANDLED_ALLOWLIST entry to stay valid (an explicit no-op arm
+            // anywhere would make it stale).
             _ => {}
         }
     }

@@ -189,6 +189,22 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             })],
             post_play: PostPlayDestination::PlayedArea,
         },
+        // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
+        // included) takes 3+ stone from a quarry, the owner gains 1 stone
+        // from the general supply. Spec: data/bga-card-specs/B079.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B079".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterAnyWorkerQuarryGain {
+                min_taken: 3,
+                good: Good::Stone,
+                amount: 1,
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
         // owner's turn each exchange is a separate, repeatable free action.
         CardDefinition {
@@ -1479,123 +1495,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterHarvestOptionalPurchase],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // B035 装蹄刀 (Hook Knife), minor improvement, cost 1 wood, 0 printed
-        // points (data/bga-card-specs/B035.json). Printed text (the base
-        // ledger `card_text` column is the authoritative wording): as soon as
-        // the owner keeps 9/8/7/6/5/5 or more sheep in a 1/2/3/4/5/6-player
-        // game, gain 2 bonus points once, immediately.
-        //
-        // The player-count-dependent threshold uses the shared guard grammar
-        // (`CardRequirement::MinimumPlayers` / `MaximumPlayers` runs):
-        // `CardSet::projected_for_players` keeps only the run for the game's
-        // player count at the game entry (src/model.rs setup), so the
-        // acquisition scan that fires the effect sees one concrete threshold
-        // and never needs a player count of its own. 5 and 6 players share the
-        // value 5, so a single `MinimumPlayers(5)` run covers both.
-        //
-        // Firing route and the once-per-game guard are the existing
-        // `AfterAnimalAcquisitionBonusPoints` ones (A153 豚持ち / B154
-        // 羊持ち): `card_events::award_animal_acquisition_bonuses` runs after
-        // every acquisition route (animal market and accumulation spaces,
-        // card-granted placement, breeding births) and awards at most once per
-        // game through `Player::animal_acquisition_bonus_fired`. The points
-        // land in `Player::animal_acquisition_bonus_points`, the ledger the
-        // `cards` scoring row sums (kept apart from `card_points`, which must
-        // stay equal to the printed points of played cards).
-        //
-        // Source decision (same as A153/B154): the threshold is evaluated on
-        // an acquisition AFTER the card is in play only. Keeping 9 sheep
-        // before playing the knife does not score retroactively, because the
-        // printed "as soon as" wording starts the observation at play.
-        //
-        // Cross-check against an established open-source Agricola engine
-        // (titanxxh/open-agricola, Apache-2.0, shared/cards/B/B035_HookKnife.ts,
-        // read 2026-12-22):
-        // - Taken: the once-per-game guard is a per-card fired flag on the
-        //   player (their `isCardFlagged` / `set-flag` pair, our
-        //   `Player::animal_acquisition_bonus_fired`), and the printed
-        //   1-6-player table is card data, not code branches (their
-        //   `SHEEP_THRESHOLDS[players - 1]`, our Minimum/Maximum guard runs
-        //   reduced at game entry).
-        // - Not taken: their listener re-evaluates on EVERY action; here the
-        //   documented observation point of this effect family is the
-        //   post-acquisition scan, and a generic any-action hook would need
-        //   engine/dispatch changes outside a card definition
-        //   (docs/agents/card-worker.md §2/§3).
-        // - Not taken: bespoke per-card flow code. This repository keeps
-        //   card definitions declarative on the shared `CardEffect`
-        //   vocabulary.
-        // - Neither implementation reads the two bonus points as an amount
-        //   parameter on the trigger, so no workaround was needed there.
-        CardDefinition {
-            use_limit: None,
-            id: "B035".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                // 1 player: 9 sheep.
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(1),
-                },
-                CardEffect::AfterAnimalAcquisitionBonusPoints {
-                    animal: Animal::Sheep,
-                    threshold: 9,
-                    points: 2,
-                    food: 0,
-                },
-                // 2 players: 8 sheep.
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(2),
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(2),
-                },
-                CardEffect::AfterAnimalAcquisitionBonusPoints {
-                    animal: Animal::Sheep,
-                    threshold: 8,
-                    points: 2,
-                    food: 0,
-                },
-                // 3 players: 7 sheep.
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(3),
-                },
-                CardEffect::AfterAnimalAcquisitionBonusPoints {
-                    animal: Animal::Sheep,
-                    threshold: 7,
-                    points: 2,
-                    food: 0,
-                },
-                // 4 players: 6 sheep.
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumPlayers(4),
-                },
-                CardEffect::AfterAnimalAcquisitionBonusPoints {
-                    animal: Animal::Sheep,
-                    threshold: 6,
-                    points: 2,
-                    food: 0,
-                },
-                // 5 and 6 players: 5 sheep.
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(5),
-                },
-                CardEffect::AfterAnimalAcquisitionBonusPoints {
-                    animal: Animal::Sheep,
-                    threshold: 5,
-                    points: 2,
-                    food: 0,
-                },
-            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

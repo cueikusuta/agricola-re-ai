@@ -1,8 +1,7 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
-    StartRoundPurchaseOffer,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption, StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -1568,6 +1567,48 @@ mod round_and_harvest_card_tests {
         p.house = House::Clay;
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
+    }
+    // B057 食器洗い場: the legacy-path test above covers wood vs clay via
+    // start_round_rewards. This pins the full house-material matrix on the
+    // production dispatcher (card_events::dispatch_start_round) with the real
+    // verified definition: a wooden house pays 1 food, both renovation
+    // materials (clay and stone) must stay silent.
+    #[test]
+    fn b057_round_start_dispatch_pays_only_for_wooden_house() {
+        use crate::card_events::dispatch_start_round;
+        use crate::cards::CardState;
+        use std::collections::BTreeMap;
+
+        for (house, expected_food) in [(House::Wood, 1u32), (House::Clay, 0), (House::Stone, 0)] {
+            let set = set();
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B057".into());
+            players[0].house = house;
+            let mut event_budget = 100u32;
+            let mut pending = None;
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                2u8,
+                &std::collections::BTreeSet::new(),
+                &mut BTreeMap::new(),
+                &mut event_budget,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &BTreeMap::new(),
+                &mut pending,
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "B057 round start {house:?}"
+            );
+        }
     }
     #[test]
     fn b050_printed_point_is_one() {
@@ -3630,37 +3671,32 @@ mod m6_extra_passive_tests {
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
 ///
-/// D009 獲物の交換 (Game Trade) lives in src/cards/per_card/d009.rs since
-/// Issue #2798 and rejoins this pool through the build.rs-collected per-card
-/// definitions, so the protected dispatcher contract tests
-/// (tests/ch06_onplay_exchange.rs) and the scenario fixtures keep seeing it.
-/// The pool is never included in build_default_registry(), so the card stays
-/// unreachable in the shipped card set (spec review.notes); the exact-id
-/// filter keeps the A-deck per-card definitions (A099/A071) out of this pool.
+/// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
+/// #2792) and D009's in `src/cards/per_card/d009.rs` (Issue #2798): build.rs
+/// auto-collects them into `all_per_card_definitions()`, so this pool reuses
+/// those definitions instead of keeping second literals — a second `id:`
+/// literal is a duplicate definition site that fails
+/// `scripts/audit_card_reachability.py --check`.
+/// Protected `tests/` (ch06_onplay_exchange, card_scenarios,
+/// pasture_animal_return) build their exchange dispatcher sets from this
+/// function, so it keeps carrying the A036 definition it historically owned.
+/// The pool is never included in build_default_registry() (spec review.notes);
+/// the exact-id filters keep the other A-deck per-card definitions (A099/A071)
+/// out of this pool.
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    let mut cards = vec![
-        // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
-        // capped at the number of completed harvests. Cost: 2 clay.
-        CardDefinition {
-            use_limit: None,
-            id: "A036".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayExchange {
-                give: vec![ExchangeResource::Good(Good::Food)],
-                receive: vec![ExchangeResource::Points],
-                give_is_cost: false,
-                optional: true,
-                // The cap is dynamic (completed harvests at play time), so it
-                // stays None here: the handler derives it from
-                // DispatchContext.round + model::HARVEST_ROUNDS
-                // (card_events::handle_on_play_exchange) — no new saved field.
-                cap: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-    ];
+    let mut cards = Vec::new();
+    // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
+    // capped at the number of completed harvests. Cost: 2 clay. Single source
+    // of truth: the canonical definition in src/cards/per_card/A036.rs
+    // (auto-collected by build.rs); the cap stays None there and the handler
+    // derives it from DispatchContext.round + model::HARVEST_ROUNDS.
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "A036"),
+    );
+    // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
+    // Prerequisite: 2 sheep (cost is animal, not good).
     cards.extend(
         crate::cards::all_per_card_definitions()
             .into_iter()
@@ -3728,6 +3764,28 @@ mod verified_exchange_card_tests {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("A036").is_none());
         assert!(verified_basic_card_set(3).is_err());
+    }
+
+    /// `verified_exchange_cards` sources its A036 from the canonical
+    /// `src/cards/per_card/A036.rs` definition (Issue #2792) — there is no
+    /// second literal (scripts/audit_card_reachability.py --check fails on
+    /// duplicate definition sites). This pin guards the protected-`tests/`
+    /// contract: the sets those tests build from this function keep carrying
+    /// the same A036 definition the per-card collector registers. Like D009
+    /// (Issue #2798) the band-A chain excludes A036 by exact id, so the card
+    /// stays out of the default registry and the deal pools (its registration
+    /// pins live in the per-card file).
+    #[test]
+    fn a036_preset_mirror_matches_the_per_card_definition() {
+        let mirror = verified_exchange_cards()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 mirror in verified_exchange_cards");
+        let per_card = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 per_card definition is auto-collected by build.rs");
+        assert_eq!(mirror, per_card);
     }
 }
 

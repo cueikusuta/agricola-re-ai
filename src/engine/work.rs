@@ -393,6 +393,10 @@ impl Game {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
+            // B029 料理教室: the next player's work turn begins here, so the
+            // printed 「同じ手番中に」 pair can never span two turns.
+            self.public.players[next].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -1412,13 +1416,13 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         Some((card_id, Some(*option)))
                     }
