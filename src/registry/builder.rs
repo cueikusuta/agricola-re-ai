@@ -253,6 +253,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // B027 工具箱: the post-turn workshop build offer follows the
+                // worker placement that built the room/stable/fence.
+                crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1418,7 +1421,12 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
-                        } => 1,
+                        }
+                        // B027 工具箱: the post-turn workshop build grants no
+                        // good by itself (the workshop's normal cost is paid
+                        // by the canonical purchase), so the neutral unit
+                        // applies.
+                        | crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => 1,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

@@ -2976,6 +2976,65 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B027 工具箱 (Toolbox): after the owner's own work-phase turn in which at
+// least 1 room, stable or fence was built, they MAY build one of the market's
+// 家具製作所 (Joinery) / 製陶所 (Pottery) / カゴ製作所 (Basketmaker's
+// Workshop) at its normal cost. The offer lists the printed workshops still
+// standing in the improvement market (each is a single physical copy), so a
+// market with none of them left offers nothing. The snapshot-diff gate lives
+// in `conditions` (the A074 trigger family); the handler re-checks the
+// preconditions defensively because the resolve_misc group is reachable from
+// several dispatch paths. E115/B016/B026 precedent: when this dispatch cannot
+// represent a pause (one-shot headless apply, `pause_permitted == false`) the
+// optional effect resolves without a decision instead of forcing the
+// auto-decline round-trip through the post-work pause machinery — the printed
+// 「〜できる」 declines and no resources move.
+pub(super) fn handle_after_turn_build_workshop_grant(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let built = trigger.previous_player.as_ref().is_some_and(|prev| {
+        prev.played_cards.iter().any(|id| id == card_id)
+            && (ctx.player.rooms() > prev.rooms()
+                || ctx.player.stables_committed() > prev.stables_committed()
+                || ctx.player.fences.len() > prev.fences.len())
+    });
+    if !built {
+        return Ok(EffectResult::Resolved);
+    }
+    const TOOLBOX_WORKSHOPS: [crate::model::Improvement; 3] = [
+        crate::model::Improvement::Joinery,
+        crate::model::Improvement::Pottery,
+        crate::model::Improvement::Basketry,
+    ];
+    let options: Vec<crate::model::Improvement> = TOOLBOX_WORKSHOPS
+        .into_iter()
+        .filter(|workshop| ctx.improvement_market.contains(workshop))
+        .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterTurnBuildWorkshop {
+        source_card: card_id.to_string(),
+        options,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 /// Whether a Grain Utilization action detail performed BOTH printed
 /// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
 /// because they carry the same sow/bake payload underneath. Details that

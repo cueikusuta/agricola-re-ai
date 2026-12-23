@@ -3167,6 +3167,43 @@ impl Game {
                 }
             }
             (
+                PendingKind::AfterTurnBuildWorkshop { options, .. },
+                PendingResolution::AfterTurnBuildWorkshop { option },
+            ) => {
+                // B027 工具箱: `None` declines the printed 「〜できる」; a
+                // chosen position builds that workshop like any other
+                // purchase. The canonical `buy_major_improvement` applies
+                // the normal cost and the Well schedule side effect, and
+                // E144 Wares Salesman fires for converter improvements (the
+                // A095 granted-action purchase precedent).
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let candidate = options.get(*position).ok_or("invalid workshop index")?;
+                let item = *Improvement::ALL
+                    .iter()
+                    .find(|improvement| improvement.id() == candidate.id())
+                    .ok_or("unknown workshop in decision")?;
+                let round = self.public.round;
+                let player = &mut self.public.players[pending.player];
+                crate::engine::buy_major_improvement(
+                    player,
+                    &mut self.public.improvement_market,
+                    &mut self.delayed_well,
+                    &mut self.public.well_food_schedule,
+                    round,
+                    item,
+                    &self.card_set.definitions,
+                )?;
+                crate::card_events::trigger_wares_salesman_for_building_resources(
+                    &mut self.public.players,
+                    &self.card_set,
+                    crate::card_events::building_resources_converted_to_food_by_improvement(item),
+                    None,
+                );
+                Ok(())
+            }
+            (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },
             ) => {

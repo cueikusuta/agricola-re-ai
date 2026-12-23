@@ -551,6 +551,21 @@ pub enum PendingKind {
         /// created).
         gains: Vec<(Good, u32)>,
     },
+    /// B027 工具箱 (Toolbox): after the owner's work-phase turn in which at
+    /// least 1 room, stable or fence was built, the owner MAY build one of
+    /// the market's Joinery / Pottery / Basketmaker's Workshop at its normal
+    /// cost (`CardEffect::AfterTurnBuildWorkshopGrant`). The decision carries
+    /// the printed workshops that stood in the improvement market when the
+    /// offer opened (each is a single copy); the owner answers with one
+    /// position or declines. Appended at the enum tail so pre-B027 saves
+    /// keep loading.
+    AfterTurnBuildWorkshop {
+        /// Source card ID (always "B027").
+        source_card: String,
+        /// Workshops offered from the improvement market at decision
+        /// creation, in the printed closed-list order.
+        options: Vec<crate::model::Improvement>,
+    },
 }
 
 /// A single gain option.
@@ -812,6 +827,13 @@ pub enum PendingResolution {
     /// consumed when the offer is created, so declining gains nothing.
     AfterImprovementPrintedCostGain {
         confirmed: bool,
+    },
+    /// Resolution for [`PendingKind::AfterTurnBuildWorkshop`]: the chosen
+    /// position builds that offered workshop at its normal cost through the
+    /// canonical purchase; `None` declines the printed 「〜できる」.
+    AfterTurnBuildWorkshop {
+        /// `None` declines; `Some(i)` addresses the offered options.
+        option: Option<usize>,
     },
 }
 
@@ -1105,6 +1127,14 @@ impl PendingKind {
             // `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerBuildFencesReplacement { .. } => {
                 Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
+            }
+            // B027 工具箱: the printed 「〜できる」 is DECLINED on the
+            // one-shot headless path (E115/E015/B026 precedent), so
+            // simulations never spend on a workshop without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterTurnBuildWorkshop { .. } => {
+                Some(PendingResolution::AfterTurnBuildWorkshop { option: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -1824,6 +1854,21 @@ impl PendingDecision {
                     return Err("place_triggered_reserved_stable site_index out of range".into());
                 }
                 Ok(())
+            }
+            (
+                PendingKind::AfterTurnBuildWorkshop { options, .. },
+                PendingResolution::AfterTurnBuildWorkshop { option },
+            ) => {
+                // A chosen candidate must be one the decision offered; the
+                // engine re-resolves the workshop by its stable identity at
+                // resolution time (the market membership is re-checked by
+                // the canonical purchase). Declining is always legal: the
+                // printed 「〜できる」 is optional.
+                match option {
+                    None => Ok(()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid workshop index".into()),
+                }
             }
             (
                 PendingKind::AfterWorkerBuildFencesReplacement { .. },

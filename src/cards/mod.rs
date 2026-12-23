@@ -3160,6 +3160,22 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing variants' serialized
     /// representation is unaffected.
     AfterImprovementGainPrintedCost,
+    /// B027 工具箱 (Toolbox): after the owner's own work-phase turn in which
+    /// at least 1 room, stable or fence was built, the owner MAY build one of
+    /// the major improvements 家具製作所 (Joinery) / 製陶所 (Pottery) /
+    /// カゴ製作所 (Basketmaker's Workshop) at its normal cost (printed
+    /// 「労働フェイズに部屋か、厩か、柵を1つ以上建設するたびにその手番の後で、
+    /// 大きい進歩の…うち1つを建設できる」, ledger `data/bga-card-base-ledger.csv`
+    /// row B027). The trigger is the after-worker snapshot diff (rooms,
+    /// committed stables or fence edges grew against the pre-action player
+    /// snapshot — the A074 厩の木 trigger family), so several builds inside
+    /// one action still open a single per-turn offer
+    /// (data/bga-card-specs/B027.json: `built_this_turn` minimum 1, amount 1).
+    /// The offer lists the printed workshops still standing in the improvement
+    /// market through `PendingKind::AfterTurnBuildWorkshop`; declining is the
+    /// printed 「〜できる」. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    AfterTurnBuildWorkshopGrant,
 }
 
 impl CardEffect {
@@ -3910,6 +3926,11 @@ pub(crate) fn apply_on_play_effects_at_round(
             // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B027 工具箱: the post-turn workshop build offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnBuildWorkshop`), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterTurnBuildWorkshopGrant => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`
