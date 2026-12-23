@@ -74,7 +74,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::FarmRedevelopment
         | Space::ResourceMarket
         | Space::AnimalMarket
-        | Space::ModestFamilyGrowth => None,
+        | Space::ModestFamilyGrowth
+        | Space::ForestClayGap => None,
     }
 }
 

@@ -441,7 +441,8 @@ impl Game {
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
         if self.card_set.enabled()
-            && crate::card_action_space_ops::a162_gap_open(&self.public, self.public.active_player)
+            && (crate::card_action_space_ops::a162_gap_open(&self.public, self.public.active_player)
+                || self.a162_bassinet_share_allowed(self.public.active_player))
         {
             list.push(Space::ForestClayGap);
         }
@@ -475,7 +476,9 @@ impl Game {
         let players = self.config.players;
         let mut list = self.space_pool();
         list.retain(|&s| {
-            !self.public.used.contains(&s)
+            (!self.public.used.contains(&s)
+                || (s == Space::ForestClayGap
+                    && self.a162_bassinet_share_allowed(self.public.active_player)))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
         });
         list
@@ -752,6 +755,12 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
+        if first == Space::ForestClayGap
+            && (!crate::card_action_space_ops::a162_sources_occupied(&self.public)
+                || !crate::card_action_space_ops::a162_gap_history_is_valid(&self.public))
+        {
+            return None;
+        }
         // Defensive: the recorder only stores non-accumulating spaces, but a
         // hand-built state (or an old save migrated by `serde(default)`) must
         // never turn an accumulating space into a share target.
@@ -964,6 +973,9 @@ impl Game {
 
     pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
         use crate::cards::PassiveRule;
+        if space == Space::ForestClayGap {
+            return false;
+        }
         let ledger = &self.public.space_occupancy_ledger;
         let occupants = ledger.occupants_of(space);
         if occupants.is_empty() {
@@ -1360,7 +1372,7 @@ impl Game {
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
         if space == Space::ForestClayGap {
-            return false;
+            return self.a162_bassinet_share_allowed(player);
         }
         // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
@@ -1411,6 +1423,12 @@ impl Game {
             && !me.bassinet_first_occupied_used
             && space.accumulation_for(self.config.players).is_none()
             && Some(space) == self.bassinet_first_shared_space(player)
+    }
+
+    /// A025 may enter the Forest Tallyman's first occupied, non-accumulating
+    /// space. Ordinary occupancy-ignoring cards do not grant this access.
+    pub(crate) fn a162_bassinet_share_allowed(&self, player: usize) -> bool {
+        self.bassinet_first_shared_space(player) == Some(Space::ForestClayGap)
     }
 
     /// B151 小百姓 (Little Peasant): true when `player` owns the card and

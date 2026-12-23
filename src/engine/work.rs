@@ -865,7 +865,8 @@ impl Game {
         }
         if space == Space::ForestClayGap
             && (!self.card_set.enabled()
-                || !crate::card_action_space_ops::a162_gap_open(&self.public, id))
+                || !(crate::card_action_space_ops::a162_gap_open(&self.public, id)
+                    || self.a162_bassinet_share_allowed(id)))
         {
             return Err("Forest Tallyman gap is not available".into());
         }
