@@ -19,7 +19,8 @@ pub(crate) use fencing::{
     build_specified_pasture, can_fence, fence_edges, free_single_cell_pasture_candidates,
 };
 pub use fencing::{
-    general_split_candidate, single_cell_pasture, split_candidate, split_occupied_candidate,
+    find_free_fence_site_for_e149, general_split_candidate, single_cell_pasture, split_candidate,
+    split_occupied_candidate,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;

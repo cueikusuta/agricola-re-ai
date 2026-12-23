@@ -151,6 +151,40 @@ pub fn single_cell_pasture(p: &Player) -> Option<usize> {
     })
 }
 
+/// E149 真夜中の柵作り: find a legal single-cell pasture site for the
+/// midnight fence building effect. This is similar to `single_cell_pasture`
+/// but respects `allow_over_15_fences` and ignores the fence material budget
+/// (since the fences are built for free from stolen materials).
+/// Returns the first legal cell in farm order, or None if no site exists.
+pub fn find_free_fence_site_for_e149(p: &Player, allow_over_15_fences: bool) -> Option<usize> {
+    (0..FARM_CELLS).find(|&i| {
+        if !matches!(p.farm[i].tile, Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(p, i) {
+            return false;
+        }
+        if !p.pastures.is_empty()
+            && !neighbors(i)
+                .iter()
+                .any(|&j| matches!(p.farm[j].tile, Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let edges = boundary(&[i]);
+        let extra = edges.difference(&p.fences).count();
+        if extra == 0 {
+            return false; // no new fence segments needed
+        }
+        // Check material budget (ignored for E149 since fences are free)
+        // Check 15-fence limit
+        if !allow_over_15_fences && p.fence_budget_used() + extra > 15 {
+            return false;
+        }
+        true
+    })
+}
+
 pub(super) fn connected(cells: &[usize]) -> bool {
     if cells.is_empty() {
         return false;

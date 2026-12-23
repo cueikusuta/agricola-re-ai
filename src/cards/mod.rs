@@ -1993,6 +1993,16 @@ pub enum CardEffect {
         food_cost: u32,
         receive_goods: Vec<(Good, u32)>,
     },
+    /// E149 真夜中の柵作り: at the start of the final harvest (round 14 only),
+    /// the owner may take up to `max_per_other_player` unbuilt fence materials
+    /// from each other player and immediately build them on their own farmyard
+    /// at no wood cost. The owner's farmyard may exceed the normal 15-fence
+    /// limit (`allow_over_15_fences`). Optional, once per game.
+    /// Spec: data/bga-card-specs/E149.json.
+    HarvestStartTakeUnbuiltFencesAndBuild {
+        max_per_other_player: u32,
+        allow_over_15_fences: bool,
+    },
     /// A167 種畜買い付け人 (Breeder Buyer): after a worker turn in which the
     /// owner builds at least `min_rooms` (1) room and at least `min_stables` (1)
     /// stable, gain 1 Sheep / Boar / Cattle according to their current house
