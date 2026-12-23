@@ -200,6 +200,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -1284,6 +1285,17 @@ fn resolve_after_worker(
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {
             handle_after_worker_space_place_stone_build_fences(ctx, card_id, spaces, trigger_data)?
         }
+        // B015 工作台
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood {
+            spaces,
+            free_fence_segments,
+        } => handle_after_worker_space_build_pasture_from_gained_wood(
+            ctx,
+            card_id,
+            spaces,
+            *free_fence_segments,
+            trigger_data,
+        )?,
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
             space,
