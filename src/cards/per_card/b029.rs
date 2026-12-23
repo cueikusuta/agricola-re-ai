@@ -141,7 +141,11 @@ mod tests {
     fn definition_for(id: &str) -> CardDefinition {
         if id == "B029" {
             card_definition()
-        } else if id.ends_with("_OCC") {
+        // The marker sits mid-id (`B029_SCEN_OCC_{seat}_{offset}`), so a
+        // suffix match would never fire and every filler would fall through
+        // to the minor-improvement constructor, failing CardSet::validate's
+        // seven-occupations-per-player minimum.
+        } else if id.contains("_OCC") {
             scenario_occupation(id)
         } else {
             scenario_minor(id)
