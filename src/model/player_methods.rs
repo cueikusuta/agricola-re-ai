@@ -964,6 +964,30 @@ impl Player {
         self.card_fields.iter().find(|cf| cf.spec.card_id == key)
     }
 
+    /// A complete rebuild can renumber pastures. Keep each B072 field on
+    /// the same farm spaces; never reassign it to the pasture that happens
+    /// to inherit the old ID. Split/removal has no established card ruling.
+    pub(crate) fn rebind_b072_fields(&self, rebuilt: &mut Self) -> Result<(), String> {
+        for field in &mut rebuilt.card_fields {
+            let Some(id) = field.spec.card_id.strip_prefix("B072-pasture-") else {
+                continue;
+            };
+            let id: u8 = id.parse().map_err(|_| "invalid B072 pasture field ID")?;
+            let previously_sown = self
+                .pastures
+                .iter()
+                .find(|pasture| pasture.id == id)
+                .ok_or("B072 field has no original pasture")?;
+            let same_pasture = rebuilt
+                .pastures
+                .iter()
+                .find(|pasture| previously_sown.has_same_cells(&pasture.cells))
+                .ok_or("fencing cannot change the boundaries of a B072 field")?;
+            field.spec.card_id = format!("B072-pasture-{}", same_pasture.id);
+        }
+        Ok(())
+    }
+
     pub(crate) fn can_sow_b072(&self, p: &Pasture) -> bool {
         if !(1..=2).contains(&p.cells.len()) || !self.played_cards.iter().any(|id| id == "B072") {
             return false;

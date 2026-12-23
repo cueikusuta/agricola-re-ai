@@ -1749,6 +1749,120 @@ mod c112_real_game {
     use crate::pending::{PendingKind, PendingResolution, Transition};
 
     #[test]
+    fn thresher_buys_grain_for_a_mixed_sow_but_not_for_tree_farm_wood() {
+        let cards = crate::cards::card_set_for_game(2, true);
+        let mut hands = vec![vec!["C112".to_owned(), "D075".to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = cards
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !matches!(card.id.as_str(), "C112" | "D075"));
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let kept = usize::from(seat == 0);
+                hand.extend(pool.by_ref().take(7 - kept).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = (1..=128)
+            .find_map(|seed| {
+                let game = Game::with_cards_and_hands_with_start_player(
+                    Config {
+                        players: 2,
+                        seed,
+                        additional_action_space_enabled: false,
+                    },
+                    cards.clone(),
+                    hands.clone(),
+                    0,
+                )
+                .unwrap();
+                (game.public.revealed.contains(&RoundCard::GrainUtilization)
+                    || game
+                        .hidden_round_deck
+                        .iter()
+                        .rev()
+                        .take(2)
+                        .any(|card| *card == RoundCard::GrainUtilization))
+                .then_some(game)
+            })
+            .expect("Grain Utilization revealed by R3");
+
+        let work = |game: &mut Game, seat, space, detail| {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action { space, detail }).unwrap();
+        };
+        work(
+            &mut game,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C112".into(),
+            },
+        );
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(&mut game, 0, Space::Forest, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D075".into(),
+            },
+        );
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
+        work(&mut game, 1, Space::Fishing, Detail::None);
+
+        assert_eq!(game.public.round, 3);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.grain, 0);
+        assert!(owner.supply.food > 0 && owner.supply.wood > 0);
+        let (food, wood) = (owner.supply.food, owner.supply.wood);
+        let cell = crate::engine::wood_sow_cells(owner).next().unwrap();
+        for with_grain in [false, true] {
+            let mut branch = game.clone();
+            let mut plantings = vec![Plant::wood(cell).unwrap()];
+            if with_grain {
+                plantings.push(Plant {
+                    cell: 2,
+                    crop: Crop::Grain,
+                    extra: false,
+                });
+            }
+            work(
+                &mut branch,
+                0,
+                Space::GrainUtilization,
+                Detail::SowDetailed {
+                    plantings,
+                    baking: vec![],
+                },
+            );
+            let owner = &branch.public.players[0];
+            assert_eq!(owner.supply.food, food - u32::from(with_grain));
+            assert_eq!(owner.supply.wood, wood - 1);
+            assert_eq!(owner.supply.grain, 0);
+            assert_eq!(owner.total_card_field_goods(), 3);
+            assert_eq!(
+                owner.farm[2].tile,
+                Tile::Field {
+                    crop: with_grain.then_some(Crop::Grain),
+                    remaining: if with_grain { 3 } else { 0 },
+                }
+            );
+            let replay = Game::replay_with_setup_and_start_player(
+                branch.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &branch.log.events,
+            )
+            .unwrap();
+            assert_eq!(replay.public, branch.public);
+        }
+    }
+
+    #[test]
     fn thresher_headless_adds_only_the_one_missing_grain_to_a_real_two_seed_action() {
         let cards = crate::cards::card_set_for_game(2, true);
         let mut hands = vec![vec!["C112".to_owned()], vec![]];

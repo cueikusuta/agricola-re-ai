@@ -191,7 +191,8 @@ pub(crate) fn c112_requested_grain(
     let seed_cost = |plantings: &[crate::engine::Plant]| {
         plantings
             .iter()
-            .filter(|p| p.crop == crate::model::Crop::Grain)
+            // D075 encodes wood in a tagged slot, not as an actual grain seed.
+            .filter(|p| !p.is_wood() && p.crop == crate::model::Crop::Grain)
             .map(|p| 1 + u32::from(p.extra && player.extra_sow_crop_per_field > 0))
             .fold(0u32, u32::saturating_add)
     };
