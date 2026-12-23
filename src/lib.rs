@@ -252,6 +252,7 @@ pub mod exit_student_gate;
 pub mod future_round_place_ops;
 pub mod harvest_and_trigger_ops;
 pub mod harvest_exchange_ops;
+pub mod multi_role_card_ops;
 pub mod multi_type_card_ops;
 pub mod multiplayer_and_pass_ops;
 pub mod special_rule_cards_ops;

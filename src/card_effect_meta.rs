@@ -527,6 +527,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBakeBread { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
         }
+        // B027 工具箱: the post-turn workshop build offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnBuildWorkshopGrant => {
+            EffectMeta::new(TriggerPhase::After, "after_turn_build_workshop_grant")
+        }
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_build_fences_replacement",
