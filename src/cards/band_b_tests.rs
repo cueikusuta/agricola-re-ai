@@ -4525,7 +4525,8 @@ mod b136_house_steward_tests {
 
     #[test]
     fn b136_definition_matches_printed_table_and_most_rooms_bonus() {
-        let card = b136_set().definition("B136").expect("B136 is defined");
+        let set = b136_set();
+        let card = set.definition("B136").expect("B136 is defined");
         assert_eq!(card.kind, CardKind::Occupation);
         assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
