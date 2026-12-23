@@ -69,6 +69,8 @@ pub fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
 /// with at least one planting, or `Cultivation` with at least one planting).
 pub fn is_unconditional_sow_action(action: &Action) -> bool {
     match (action.space, &action.detail) {
+        (Space::GrainUtilization, Detail::SowWithWood { .. })
+        | (Space::Cultivation, Detail::CultivateWithWood { .. }) => true,
         (Space::GrainUtilization, Detail::Sow { plantings, .. }) => !plantings.is_empty(),
         (Space::GrainUtilization, Detail::SowDetailed { plantings, .. }) => !plantings.is_empty(),
         (
@@ -168,6 +170,12 @@ pub struct SowPayload {
 }
 
 impl SowPayload {
+    pub(crate) fn include_wood(&mut self, count: usize) {
+        self.sown_field_count += count;
+        self.distinct_crop_types += 1;
+        self.any_card_field_sown = true;
+    }
+
     /// Build a rich [`SowPayload`] from the player's farm state and resolved plantings.
     pub fn from_plantings(
         player: &Player,
@@ -180,7 +188,6 @@ impl SowPayload {
         let mut sown_grain_fields = 0usize;
         let mut sown_vegetable_fields = 0usize;
         let mut pasture_adjacent_sown_count = 0usize;
-        let mut sown_wood = false;
         let mut any_card_field_sown = false;
         let mut any_newly_plowed_sown = false;
         let mut sown_coords = Vec::with_capacity(plantings.len());
@@ -188,19 +195,15 @@ impl SowPayload {
 
         for plant in plantings {
             match plant.crop {
-                Crop::Wood => sown_wood = true,
                 Crop::Grain => sown_grain_fields += 1,
                 Crop::Vegetable => sown_vegetable_fields += 1,
             }
             let coord = cell_to_coord(plant.cell);
-            let virtual_field = plant.cell >= player.farm.len();
-            let adjacent_to_pasture =
-                !virtual_field && is_cell_adjacent_to_pasture(player, plant.cell);
+            let adjacent_to_pasture = is_cell_adjacent_to_pasture(player, plant.cell);
             if adjacent_to_pasture {
                 pasture_adjacent_sown_count += 1;
             }
-            let is_card_field =
-                virtual_field || player.vegetable_only_fields.contains(&plant.cell);
+            let is_card_field = player.vegetable_only_fields.contains(&plant.cell);
             if is_card_field {
                 any_card_field_sown = true;
             }
@@ -220,9 +223,8 @@ impl SowPayload {
             });
         }
 
-        let distinct_crop_types = usize::from(sown_grain_fields > 0)
-            + usize::from(sown_vegetable_fields > 0)
-            + usize::from(sown_wood);
+        let distinct_crop_types =
+            usize::from(sown_grain_fields > 0) + usize::from(sown_vegetable_fields > 0);
 
         Self {
             action_space,

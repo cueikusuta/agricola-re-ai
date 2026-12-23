@@ -44,22 +44,26 @@ mod verified_band_d_tests {
             assert!(sow(p, &[grain]).is_err());
             assert_eq!(p.supply.grain, 1);
             assert!(!can_sow(p));
+            p.supply.wood = 2;
+            let first = card_field_sow_cell(0, 0);
+            assert!(crate::engine::sow_wood(p, &[first, first]).is_err());
+            assert!(crate::engine::sow_wood(p, &[0]).is_err());
+            assert_eq!(p.supply.wood, 2);
             p.supply.wood = count;
             assert!(can_sow(p));
             let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
-            assert_eq!(cells, vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]);
-            let plantings = cells
-                .into_iter()
-                .take(count as usize)
-                .map(|cell| Plant {
-                    cell,
-                    crop: Crop::Wood,
-                    extra: false,
-                })
-                .collect();
+            assert_eq!(
+                cells,
+                vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
+            );
+            let wood_cells = cells.into_iter().take(count as usize).collect();
             let action = Action {
                 space: Space::GrainUtilization,
-                detail: Detail::Sow { plantings, bake: 0 },
+                detail: Detail::SowWithWood {
+                    plantings: vec![],
+                    wood_cells,
+                    baking: vec![],
+                },
             };
             game.execute_work(0, &action).unwrap();
             assert_eq!(game.public.players[0].supply.wood, 0);

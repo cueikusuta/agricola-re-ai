@@ -1637,14 +1637,20 @@ case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),
 case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stables")}};
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
 case "grain_utilization":
- const plantings=parsePlant(),baking=parseBaking(),choice=$("agrarianFences")?.value;
+ const all=parsePlant(),wood_cells=all.filter(p=>p.crop==="wood").map(p=>p.cell),plantings=all.filter(p=>p.crop!=="wood"),baking=parseBaking(),choice=$("agrarianFences")?.value;
  if(choice&&choice!=="normal"){
+  if(wood_cells.length)throw Error("木材は通常の種まきで指定してください。");
   if(plantings.length&&baking.length)throw Error("柵を建てる場合は、種まきかパン焼きの片方だけを選んでください。");
   const occupancy=parseOccupancy();
   return {"AgrarianFences":{pastures:pastures("pastures"),occupancy:occupancy.length?occupancy:null,plantings,baking,fence_first:choice==="fence_first"}};
  }
- return {"SowDetailed":{plantings,baking}};
-case "cultivation":return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
+ return wood_cells.length?{SowWithWood:{plantings,wood_cells,baking}}:{"SowDetailed":{plantings,baking}};
+case "cultivation":{
+ const all=parsePlant(),wood_cells=all.filter(p=>p.crop==="wood").map(p=>p.cell);
+ const cells=$("skimmerSecond")?.value?[num("plow"),num("skimmerSecond")]:val("plow").trim()===""?[]:[num("plow")];
+ if(wood_cells.length)return {CultivateWithWood:{cells,plantings:all.filter(p=>p.crop!=="wood"),wood_cells}};
+ return $("skimmerSecond")?.value?{"CultivateTwo":{cells:[num("plow"),num("skimmerSecond")],plantings:parsePlant()}}:{"Cultivate":{plow:val("plow").trim()===""?null:num("plow"),plantings:parsePlant()}};
+}
 case "major_improvement":return val("buyKind")==="minor"?ordinaryMinorDetail(space):{"BuyWithMode":{improvement:val("buy"),instant_baking:parseBaking(),mode:purchaseMode()}};
 case "house_redevelopment":return {"RenovateDetailed":{bonus_improvement:val("buy")||null,instant_baking:parseBaking(),purchase_mode:purchaseMode(),pastures:[],occupancy:null}};
 case "farm_redevelopment":{const p=pastures("pastures"),o=parseOccupancy();return {"RenovateDetailed":{bonus_improvement:null,instant_baking:[],purchase_mode:"Auto",pastures:p,occupancy:o.length?o:null}};}

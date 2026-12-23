@@ -90,7 +90,6 @@ impl UnderCropFieldOverlay {
                 }
                 *remaining -= 1;
                 match crop {
-                    Crop::Wood => supply.wood += 1,
                     Crop::Grain => supply.grain += 1,
                     Crop::Vegetable => supply.vegetable += 1,
                 }
@@ -281,7 +280,6 @@ pub fn apply_c072_harvest_festival_plan(
         }
         if let Some((crop, promoted)) = overlay.harvest_one_with_promotion(farm, supply, idx)? {
             match crop {
-                Crop::Wood => continue,
                 Crop::Grain => harvested_grain += 1,
                 Crop::Vegetable => harvested_vegetable += 1,
             }

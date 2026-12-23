@@ -246,7 +246,6 @@ pub fn harvest_single_field(
         .ok_or_else(|| "harvest total overflow".to_string())?;
 
     match crop {
-        Crop::Wood => supply.wood += u32::from(total),
         Crop::Grain => supply.grain += u32::from(total),
         Crop::Vegetable => supply.vegetable += u32::from(total),
     }
@@ -348,7 +347,7 @@ pub fn apply_a071_turning_shovel(
 /// must stop at this capacity.
 fn crop_field_capacity(crop: Crop) -> u8 {
     match crop {
-        Crop::Grain | Crop::Wood => 3,
+        Crop::Grain => 3,
         Crop::Vegetable => 2,
     }
 }

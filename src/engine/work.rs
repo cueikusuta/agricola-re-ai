@@ -1661,11 +1661,15 @@ impl Game {
                         self.dispatch_after_sow_with_payload(id, payload)?;
                     }
                 }
-                Detail::SowDetailed { plantings, baking } => {
-                    if plantings.is_empty() && baking.is_empty() {
+                Detail::SowDetailed { plantings, baking }
+                | Detail::SowWithWood {
+                    plantings, baking, ..
+                } => {
+                    let wood = matches!(detail, Detail::SowWithWood { .. });
+                    if !wood && plantings.is_empty() && baking.is_empty() {
                         return Err("must sow or bake".into());
                     }
-                    let sowed = !plantings.is_empty();
+                    let sowed = wood || !plantings.is_empty();
                     crate::sow_hooks::apply_before_sow_gains(
                         &self.card_set,
                         p,
@@ -1675,7 +1679,7 @@ impl Game {
                         },
                     )?;
                     sow(p, plantings)?;
-                    let payload = sowed.then(|| {
+                    let mut payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
                             p,
                             Some(Space::GrainUtilization),
@@ -1684,6 +1688,12 @@ impl Game {
                             &[],
                         )
                     });
+                    if let Detail::SowWithWood { wood_cells, .. } = detail {
+                        sow_wood(p, wood_cells)?;
+                        if let Some(payload) = &mut payload {
+                            payload.include_wood(wood_cells.len());
+                        }
+                    }
                     if !baking.is_empty() {
                         self.apply_before_bake_gains_for(id)?;
                     }
@@ -1705,16 +1715,24 @@ impl Game {
                     {
                         (cells.as_slice(), plantings)
                     }
+                    Detail::CultivateWithWood {
+                        cells, plantings, ..
+                    } if cells.len() <= 1
+                        || (cells.len() == 2 && may_plow_two(p, &self.card_set.definitions)) =>
+                    {
+                        (cells.as_slice(), plantings)
+                    }
                     _ => return Err("cultivation details required".into()),
                 };
-                if newly_plowed.is_empty() && plantings.is_empty() {
+                let wood = matches!(detail, Detail::CultivateWithWood { .. });
+                if !wood && newly_plowed.is_empty() && plantings.is_empty() {
                     return Err("must cultivate".into());
                 }
                 {
                     for &cell in newly_plowed {
                         plow(p, cell)?;
                     }
-                    let sowed = !plantings.is_empty();
+                    let sowed = wood || !plantings.is_empty();
                     crate::sow_hooks::apply_before_sow_gains(
                         &self.card_set,
                         p,
@@ -1724,7 +1742,7 @@ impl Game {
                         },
                     )?;
                     sow(p, plantings)?;
-                    let payload = sowed.then(|| {
+                    let mut payload = sowed.then(|| {
                         crate::sow_hooks::SowPayload::from_plantings(
                             p,
                             Some(Space::Cultivation),
@@ -1733,6 +1751,12 @@ impl Game {
                             newly_plowed,
                         )
                     });
+                    if let Detail::CultivateWithWood { wood_cells, .. } = detail {
+                        sow_wood(p, wood_cells)?;
+                        if let Some(payload) = &mut payload {
+                            payload.include_wood(wood_cells.len());
+                        }
+                    }
                     // Cultivation's plow half is not a sow; the trigger needs
                     // at least one planting.
                     if let Some(payload) = payload {

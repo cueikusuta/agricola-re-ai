@@ -59,7 +59,6 @@ pub fn apply_e025_owner_field_harvest(farm: &mut [Cell], supply: &mut Supply) ->
                         *slot_crop = None;
                     }
                     match crop {
-                        Crop::Wood => continue,
                         Crop::Grain => {
                             supply.grain += 1;
                             harvested_grain += 1;
@@ -127,7 +126,6 @@ pub fn apply_e073_full_single_field_harvest(
             *remaining = 0;
             *slot_crop = None;
             match crop {
-                Crop::Wood => supply.wood += u32::from(harvested_count),
                 Crop::Grain => supply.grain += u32::from(harvested_count),
                 Crop::Vegetable => supply.vegetable += u32::from(harvested_count),
             }

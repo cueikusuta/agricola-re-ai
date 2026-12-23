@@ -77,6 +77,7 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
             instant_bake: bake, ..
         } => *bake > 0,
         Detail::SowDetailed { baking, .. }
+        | Detail::SowWithWood { baking, .. }
         | Detail::AgrarianFences { baking, .. }
         | Detail::BuyDetailed {
             instant_baking: baking,
@@ -3709,6 +3710,25 @@ pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
     p.newborns += 1;
     Ok(())
 }
+pub(crate) fn sow_wood(p: &mut Player, cells: &[usize]) -> Result<()> {
+    use crate::card_field::{sow_card_field, CardFieldCrop};
+
+    if cells.is_empty()
+        || cells.len() > p.supply.wood as usize
+        || cells.iter().copied().collect::<BTreeSet<_>>().len() != cells.len()
+        || cells
+            .iter()
+            .any(|&cell| !wood_sow_cells(p).any(|c| c == cell))
+    {
+        return Err("invalid wood planting".into());
+    }
+    for &cell in cells {
+        let (_, slot) = parse_card_field_sow_cell(cell).ok_or("expected card field")?;
+        sow_card_field(p, "D075", slot, CardFieldCrop::Wood, false)?;
+    }
+    Ok(())
+}
+
 pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
     let mut visited = BTreeSet::new();
     let mut card_field_visited = BTreeSet::new();
@@ -3724,16 +3744,15 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
                 .find(|pasture| pasture.cells.contains(&a.cell))
                 .filter(|pasture| p.can_sow_b072(pasture))
                 .ok_or("invalid B072 pasture")?;
-            let crop = match a.crop {
-                Crop::Wood => return Err("wood requires a card field".into()),
-                Crop::Grain => CardFieldCrop::Grain,
-                Crop::Vegetable => CardFieldCrop::Vegetable,
-            };
             let key = format!("B072-pasture-{}", pasture.id);
             let first = p.b072_field(pasture).is_none();
             if first {
                 register_card_field(p, CardFieldSpec::standard(&key))?;
             }
+            let crop = match a.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
             if let Err(err) = sow_card_field(p, &key, 0, crop, a.extra) {
                 if first {
                     p.card_fields.pop();
@@ -3753,7 +3772,6 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
                 return Err("invalid empty field".into());
             }
             let good = match a.crop {
-                Crop::Wood => Good::Wood,
                 Crop::Grain => Good::Grain,
                 Crop::Vegetable => Good::Vegetable,
             };
@@ -3788,7 +3806,6 @@ pub fn sow(p: &mut Player, assignments: &[Plant]) -> Result<()> {
             return Err("only vegetables may be planted on this field".into());
         }
         let good = match a.crop {
-            Crop::Wood => return Err("wood requires a card field".into()),
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };

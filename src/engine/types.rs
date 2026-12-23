@@ -171,6 +171,17 @@ pub enum Detail {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
     },
+    /// Normal sowing with additional wood-only card field slots (D075).
+    SowWithWood {
+        plantings: Vec<Plant>,
+        wood_cells: Vec<usize>,
+        baking: Vec<BakeAllocation>,
+    },
+    CultivateWithWood {
+        cells: Vec<usize>,
+        plantings: Vec<Plant>,
+        wood_cells: Vec<usize>,
+    },
     /// B026 replaces one printed Grain Utilization action with paid fencing.
     AgrarianFences {
         pastures: Vec<Vec<usize>>,
@@ -291,7 +302,9 @@ impl Detail {
             detail => detail,
         };
         match detail {
-            Self::PlayMinorWithPlow { cells, .. } => Some(cells),
+            Self::PlayMinorWithPlow { cells, .. } | Self::CultivateWithWood { cells, .. } => {
+                Some(cells)
+            }
             Self::PlowTwo { cells } | Self::CultivateTwo { cells, .. } => Some(cells),
             _ => None,
         }

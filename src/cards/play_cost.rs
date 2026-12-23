@@ -648,7 +648,6 @@ pub(crate) fn sow_first_empty_field(
     max_fields: u8,
 ) -> Result<(), String> {
     let crop_good = match crop {
-        crate::model::Crop::Wood => return Err("wood requires a card field".into()),
         crate::model::Crop::Grain => Good::Grain,
         crate::model::Crop::Vegetable => Good::Vegetable,
     };
@@ -660,7 +659,7 @@ pub(crate) fn sow_first_empty_field(
         if matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0 {
             player.supply.pay(crop_good, 1)?;
             let tokens = match crop {
-                crate::model::Crop::Grain | Crop::Wood => 3,
+                crate::model::Crop::Grain => 3,
                 crate::model::Crop::Vegetable => 2,
             };
             cell.tile = Tile::Field {

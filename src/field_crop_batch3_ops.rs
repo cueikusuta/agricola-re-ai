@@ -151,7 +151,6 @@ pub fn apply_d071_replanting(
     }
 
     let (cost_good, planted_count) = match new_crop {
-        Crop::Wood => return Err("wood requires a card field".into()),
         Crop::Grain => (Good::Grain, 3_u8),
         Crop::Vegetable => (Good::Vegetable, 2_u8),
     };
@@ -232,7 +231,6 @@ pub fn apply_d072_stable_fertilizer(
                 *slot_crop = None;
             }
             match crop {
-                Crop::Wood => supply.wood += 1,
                 Crop::Grain => supply.grain += 1,
                 Crop::Vegetable => supply.vegetable += 1,
             }
@@ -253,7 +251,7 @@ pub const fn e017_plow_field_count() -> usize {
 /// Grain -> 2, Vegetable -> 1).
 pub const fn e017_sow_crop_count(crop: Crop) -> u8 {
     match crop {
-        Crop::Grain | Crop::Wood => 2,
+        Crop::Grain => 2,
         Crop::Vegetable => 1,
     }
 }
@@ -276,7 +274,6 @@ pub fn apply_e017_reduced_sow(
         _ => return Err(format!("cell {cell_index} must be an empty field")),
     }
     let cost_good = match crop {
-        Crop::Wood => return Err("wood requires a card field".into()),
         Crop::Grain => Good::Grain,
         Crop::Vegetable => Good::Vegetable,
     };

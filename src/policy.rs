@@ -202,6 +202,12 @@ fn empty_field_target(p: &Player) -> Option<usize> {
 fn small_pasture(p: &Player) -> Option<Vec<usize>> {
     crate::engine::single_cell_pasture(p).map(|i| vec![i])
 }
+fn wood_plantings(p: &Player) -> Vec<usize> {
+    crate::engine::wood_sow_cells(p)
+        .take(p.supply.wood as usize)
+        .collect()
+}
+
 fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     let mut gr = p.supply.grain;
     let mut ve = p.supply.vegetable;
@@ -234,13 +240,6 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
             });
             ve -= 1
         }
-    }
-    for cell in crate::engine::wood_sow_cells(p).take(p.supply.wood as usize) {
-        result.push(Plant {
-            cell,
-            crop: Crop::Wood,
-            extra: false,
-        });
     }
     result
 }
@@ -759,19 +758,42 @@ impl DetailPolicy for SimpleDetails {
                         });
                     }
                 }
-                if plant.is_empty() && baking.is_empty() {
-                    return None;
-                }
-                Detail::SowDetailed {
-                    plantings: plant,
-                    baking,
+                let wood_cells = wood_plantings(p);
+                if !wood_cells.is_empty() {
+                    Detail::SowWithWood {
+                        plantings: plant,
+                        wood_cells,
+                        baking,
+                    }
+                } else {
+                    if plant.is_empty() && baking.is_empty() {
+                        return None;
+                    }
+                    Detail::SowDetailed {
+                        plantings: plant,
+                        baking,
+                    }
                 }
             }
             Space::Cultivation => {
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten();
-                if let Some(cells) = pair {
+                let wood_cells = wood_plantings(p);
+                if !wood_cells.is_empty() {
+                    let cells = pair
+                        .map(Vec::from)
+                        .unwrap_or_else(|| empty_field_target(p).into_iter().collect());
+                    let mut projected = p.clone();
+                    for &cell in &cells {
+                        crate::engine::plow_at(&mut projected, cell, true).ok()?;
+                    }
+                    Detail::CultivateWithWood {
+                        cells,
+                        plantings: plantings(&projected, None),
+                        wood_cells,
+                    }
+                } else if let Some(cells) = pair {
                     let mut projected = p.clone();
                     for cell in cells {
                         crate::engine::plow_at(&mut projected, cell, true).ok()?;

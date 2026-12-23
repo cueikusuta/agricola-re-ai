@@ -293,12 +293,7 @@ fn add_accumulation(obs: &Observation, p: &mut Player, space: Space) {
 
 fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
     for planting in plantings {
-        if planting.cell >= p.farm.len() {
-            let _ = crate::engine::sow(p, std::slice::from_ref(planting));
-            continue;
-        }
         let good = match planting.crop {
-            Crop::Wood => continue,
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
         };
@@ -633,12 +628,35 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 occupancy,
             },
         ) => fence(&mut p, pastures, Some(occupancy))?,
-        (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
+        (Space::GrainUtilization, Detail::SowDetailed { plantings, baking })
+        | (
+            Space::GrainUtilization,
+            Detail::SowWithWood {
+                plantings, baking, ..
+            },
+        ) => {
+            if let Detail::SowWithWood { wood_cells, .. } = &action.detail {
+                crate::engine::sow_wood(&mut p, wood_cells).ok()?;
+            }
             sow(&mut p, plantings);
             for allocation in baking {
                 p.supply.grain = p.supply.grain.saturating_sub(allocation.grain);
                 p.supply.food += allocation.grain * baking_rate(allocation.improvement)?;
             }
+        }
+        (
+            Space::Cultivation,
+            Detail::CultivateWithWood {
+                cells,
+                plantings,
+                wood_cells,
+            },
+        ) => {
+            for &cell in cells {
+                crate::engine::plow_at(&mut p, cell, true).ok()?;
+            }
+            sow(&mut p, plantings);
+            crate::engine::sow_wood(&mut p, wood_cells).ok()?;
         }
         (Space::Cultivation, Detail::CultivateTwo { cells, plantings }) => {
             for &cell in cells {
