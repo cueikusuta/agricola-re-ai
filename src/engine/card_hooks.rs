@@ -512,6 +512,8 @@ impl Game {
         previous_accumulations: &std::collections::BTreeMap<Space, u32>,
         previous_animal_accumulations: &std::collections::BTreeMap<Space, u32>,
     ) -> std::result::Result<(Transition, Option<crate::pending::ChainStep>), String> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
             PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
