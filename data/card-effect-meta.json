@@ -1227,6 +1227,11 @@
       "tag": "on_play_gain_wood_per_room_plus_extra_if_rooms_exceed_people"
     },
     {
+      "variant": "OnPlayGrowWithoutRoomForRemainingRoundFood",
+      "phase": "before",
+      "tag": "on_play_grow_without_room_for_remaining_round_food"
+    },
+    {
       "variant": "OnPlayOccupationGainAllFromCard",
       "phase": "replace",
       "tag": "on_play_occupation_gain_all_from_card"

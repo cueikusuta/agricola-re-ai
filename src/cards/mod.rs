@@ -2105,6 +2105,8 @@ pub enum CardEffect {
     },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
+    /// Pay one food per unstarted round, then grow without a room.
+    OnPlayGrowWithoutRoomForRemainingRoundFood,
     /// One bonus point per stage not yet started when this occupation is played.
     OnPlayUnstartedStageBonus,
     /// Pay `amount` of `animal` from anywhere on the player's farm on play (e.g., E021).
@@ -3470,6 +3472,12 @@ pub(crate) fn apply_on_play_with_receipts(
             }
             CardEffect::OnPlayUnstartedStageBonus => {
                 award_unstarted_stage_bonus(player, round.ok_or("missing current round")?)?;
+            }
+            CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood => {
+                crate::on_play_immediate_ops::grow_for_remaining_round_food(
+                    player,
+                    round.ok_or("missing current round")?,
+                )?;
             }
             CardEffect::OnPlayPayAnimal { animal, amount } => {
                 crate::field_sow_occ_ops::remove_animals_from_any_location(

@@ -36,6 +36,17 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        card(
+            "C127",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood,
+            ],
+        ),
         // C090 畑番 (Field Watchman, PR #809): occupation, no cost, 0 points.
         // Each time the owner uses the Grain Seeds space, they may plow 1
         // additional field (no cost). Spec: data/bga-card-specs/C090.json

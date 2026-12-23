@@ -597,6 +597,17 @@ pub(crate) fn projected_card_supply(
         supply.pay(good, amount)?;
     }
     for effect in &card.effects {
+        if matches!(
+            effect,
+            CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood
+        ) {
+            let mut check = player.clone();
+            check.supply = supply.clone();
+            crate::on_play_immediate_ops::grow_for_remaining_round_food(
+                &mut check,
+                context.round(),
+            )?;
+        }
         if let CardEffect::OnPlayPayAlternativeCost { options } = effect {
             let can_pay_any = options.iter().any(|opt| {
                 opt.iter()

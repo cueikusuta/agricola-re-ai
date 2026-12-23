@@ -397,6 +397,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood
         | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
@@ -1155,7 +1156,8 @@ fn on_play_condition_holds(
         CardEffect::OnPlayUnstartedStageBonus => {
             trigger.site == EventKind::CardPlayed && crate::cards::unstarted_stage_bonus(round) > 0
         }
-        CardEffect::OnPlayPayAnimal { .. }
+        CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood
+        | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {

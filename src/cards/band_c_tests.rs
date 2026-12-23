@@ -5593,3 +5593,215 @@ mod c070_lettuce_patch_tests {
         assert!(error.contains("c070 conversion requires a played C070"));
     }
 }
+
+#[test]
+fn c127_lesson_quotes_mandatory_remaining_round_food_and_replays_growth() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let set = card_set_for_game(3, true);
+    assert!(card_set_for_game(2, true).definition("C127").is_none());
+    assert!(set.definition("C127").is_some());
+    let mut hands = vec![vec!["C127".to_owned()], Vec::new(), Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut filler = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && card.id != "C127");
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take = if seat == 0 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(filler.by_ref().take(take).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 3,
+        seed: 1,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    let lesson = |space| Action {
+        space,
+        detail: Detail::PlayOccupation {
+            card_id: "C127".into(),
+        },
+    };
+    let original = game.save_json().unwrap();
+    assert!(!game
+        .detail_hints(Space::Lessons)
+        .occupations
+        .iter()
+        .any(|id| id == "C127"));
+    assert!(game.apply(lesson(Space::Lessons)).is_err());
+    assert_eq!(game.save_json().unwrap(), original);
+
+    for round in 1..10 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in [
+            (0, Space::DayLaborer),
+            (1, Space::ClayPit),
+            (2, Space::Forest),
+            (0, Space::Fishing),
+            (1, Space::ReedBank),
+            (2, Space::GrainSeeds),
+        ] {
+            assert_eq!(game.public.active_player, seat);
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 10);
+    assert_eq!(game.public.players[0].rooms(), 2);
+    assert_eq!(game.public.players[0].family, 2);
+    for (space, tuition) in [(Space::Lessons, 0), (Space::ExtraLessons, 2)] {
+        let mut branch = game.clone();
+        let starting_food = branch.public.players[0].supply.food;
+        assert!(branch
+            .detail_hints(space)
+            .occupations
+            .iter()
+            .any(|id| id == "C127"));
+        branch.apply(lesson(space)).unwrap();
+        let owner = &branch.public.players[0];
+        assert_eq!(owner.family, 3);
+        assert_eq!(owner.newborns, 1);
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.supply.food, starting_food - tuition - 4);
+        assert_eq!(branch.public.workers_placed[0], 1);
+        assert!(branch.public.used.contains(&space));
+        assert!(!branch.public.used.contains(&Space::FamilyGrowthNoRoom));
+
+        let loaded = Game::load_json(&branch.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.public, branch.public);
+        let replay = Game::replay_with_setup_and_start_player(
+            config.clone(),
+            set.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+    }
+}
+
+#[test]
+fn c127_real_first_worker_notifies_midwife_once_but_second_does_not() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    let mut set = card_set_for_game(4, true);
+    assert!(set.definition("C127").is_some());
+    // D160's canonical definition is not in the ordinary four-player
+    // pool. Extend the test-only deal, not the production registration.
+    if set.definition("D160").is_none() {
+        set.definitions.push(
+            crate::cards::verified_band_d_cards()
+                .into_iter()
+                .find(|card| card.id == "D160")
+                .expect("canonical Midwife definition"),
+        );
+    }
+    let mut hands = vec![vec!["C127".into()], vec!["D160".into()], vec![], vec![]];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut filler = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !["C127", "D160"].contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take = if seat < 2 && kind == CardKind::Occupation {
+                6
+            } else {
+                7
+            };
+            hand.extend(filler.by_ref().take(take).map(|card| card.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 4,
+        seed: 1,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let first_cycle = [
+        Space::DayLaborer,
+        Space::ClayPit,
+        Space::Forest,
+        Space::Copse,
+    ];
+    for round in 1..10 {
+        assert_eq!(game.public.round, round);
+        for (seat, space) in first_cycle.into_iter().enumerate() {
+            work(&mut game, seat, space, Detail::None);
+        }
+        work(&mut game, 0, Space::Fishing, Detail::None);
+        if round == 1 {
+            work(
+                &mut game,
+                1,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "D160".into(),
+                },
+            );
+        } else {
+            work(&mut game, 1, Space::ReedBank, Detail::None);
+        }
+        work(&mut game, 2, Space::GrainSeeds, Detail::None);
+        work(&mut game, 3, Space::Hollow, Detail::None);
+    }
+    assert_eq!(game.public.round, 10);
+    assert!(game.public.players[1]
+        .played_cards
+        .iter()
+        .any(|id| id == "D160"));
+    for first_worker in [true, false] {
+        let mut branch = game.clone();
+        if !first_worker {
+            for (seat, space) in first_cycle.into_iter().enumerate() {
+                work(&mut branch, seat, space, Detail::None);
+            }
+        }
+        let before = branch.public.players[1].supply.grain;
+        work(
+            &mut branch,
+            0,
+            Space::Lessons,
+            Detail::PlayOccupation {
+                card_id: "C127".into(),
+            },
+        );
+        assert_eq!(branch.public.players[0].family, 3);
+        assert_eq!(
+            branch.public.players[1].supply.grain,
+            before + u32::from(first_worker)
+        );
+        let saved = Game::load_json(&branch.save_json().unwrap()).unwrap();
+        assert_eq!(saved.public, branch.public);
+        let replay = Game::replay_with_setup_and_start_player(
+            config.clone(),
+            set.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+    }
+}

@@ -1164,6 +1164,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_gain_by_major_improvements_thresholds",
         ),
+        CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_grow_without_room_for_remaining_round_food",
+        ),
         CardEffect::OnPlayPayAnimal { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_pay_animal")
         }
