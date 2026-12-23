@@ -1069,6 +1069,15 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
+    is_night_school_offer(pending) || is_ale_benches_offer(pending)
+}
+
+pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A029")
+        && is_returning_home_optional_payment_offer(pending)
+}
+
 pub(crate) fn night_school_choices(
     pending: &PendingDecision,
 ) -> Option<Vec<NightSchoolOccupationChoice>> {
@@ -1411,8 +1420,20 @@ fn execute_sorted_queue(
                 if condition.stage() != stage || !condition.holds(&ctx, effect.owner) {
                     continue;
                 }
-                let supply = &mut game.public.players[effect.owner].supply;
-                supply.gain(*good, *amount);
+                let recipient = &mut game.public.players[effect.owner];
+                let before_family = recipient.family;
+                recipient.supply.gain(*good, *amount);
+                if *good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        recipient,
+                        &mut game.public.card_accumulations,
+                        &mut game.public.card_uses_game,
+                        game.public.round,
+                        *amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                    crate::card_events::settle_family_growth(game, effect.owner, before_family)?;
+                }
                 game.public
                     .returning_home
                     .increment_stage_use(&effect.card_id, effect.stage);

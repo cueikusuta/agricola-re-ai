@@ -1780,6 +1780,17 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E161 パン職人の長老 (Elder Baker): owner-only action space granting 3 grain;
+        // passive ability to build Stone Oven major improvement via Minor Improvement action.
+        CardDefinition {
+            use_limit: None,
+            id: "E161".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

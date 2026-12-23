@@ -43,7 +43,10 @@ pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 use counters::*;
-pub(crate) use counters::{apply_room_build_counter, consume_b019_field_tile};
+pub(crate) use counters::{
+    apply_room_build_counter, consume_b019_field_tile, react_to_stock_receipt,
+    settle_game_grain_receipt, settle_grain_receipt,
+};
 mod action_handlers;
 mod animal_bonuses;
 #[cfg(test)]

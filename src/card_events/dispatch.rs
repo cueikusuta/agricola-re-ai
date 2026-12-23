@@ -783,6 +783,7 @@ pub fn dispatch_play_with_accumulations<'a>(
         None,
         &accumulations,
         &mut card_stacks,
+        &mut BTreeMap::new(),
     )
 }
 
@@ -816,6 +817,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     // `dispatch_play_with_accumulations` wrapper passes empty ones.
     accumulations: &BTreeMap<Space, u32>,
     card_stacks: &mut crate::card_stack::CardStackRegistry,
+    card_uses_game: &mut BTreeMap<String, u32>,
 ) -> Result<(), String> {
     dispatch_play_with_board_spaces(
         card_set,
@@ -837,6 +839,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
         played_on_space,
         accumulations,
         card_stacks,
+        card_uses_game,
         None,
         None,
     )
@@ -868,6 +871,9 @@ pub fn dispatch_play_with_board_spaces<'a>(
     // `dispatch_play_with_accumulations` wrapper passes empty ones.
     accumulations: &BTreeMap<Space, u32>,
     card_stacks: &mut crate::card_stack::CardStackRegistry,
+    // Per-game card use counts, threaded so on-play grain receipts (B021) and
+    // use-limited effects land in the real game-lifetime ledger.
+    card_uses_game: &mut BTreeMap<String, u32>,
     animal_accumulations_mut: Option<&mut BTreeMap<Space, u32>>,
     space_extra_goods: Option<&mut BTreeMap<Space, BTreeMap<Good, u32>>>,
 ) -> Result<(), String> {
@@ -1005,12 +1011,30 @@ pub fn dispatch_play_with_board_spaces<'a>(
         )?;
         // Then the crops themselves (plus field stones, card fields and
         // the D126/E072 inline hooks).
-        crate::harvest::yield_field_phase_for_player(
+        let (grain, stack_grain) = crate::harvest::yield_field_phase_for_player(
             &mut players[player],
             player,
             card_set,
             Some(card_stacks),
         )?;
+        settle_grain_receipt(
+            &mut players[player],
+            card_accumulations,
+            card_uses_game,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::HarvestField,
+        )?;
+        for _ in 0..stack_grain {
+            settle_grain_receipt(
+                &mut players[player],
+                card_accumulations,
+                card_uses_game,
+                round,
+                1,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
         // Candidates are computed AFTER the field phase, so a major or
         // minor the yielded crops can pay for is offered. The printed
         // action is mandatory: with candidates the owner cannot decline,
@@ -1042,10 +1066,8 @@ pub fn dispatch_play_with_board_spaces<'a>(
             ));
         }
     }
-    // start_player and card_uses_game are only needed for AfterWorkerSpace
-    // effects (first_person_of_round / once_per_game), which are dispatched
-    // via dispatch_after_worker, not dispatch_play. Provide neutral values.
-    let mut _card_uses_game = BTreeMap::new();
+    // For on-play effects the actor also supplies the start-player placeholder;
+    // game-lifetime receipt guards are always stored in the real ledger.
     let mut ctx = DispatchContext {
         card_set,
         player: &mut players[player],
@@ -1061,7 +1083,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         animal_accumulations: None,
         event_budget,
         card_uses,
-        card_uses_game: &mut _card_uses_game,
+        card_uses_game,
         card_use_limits,
         pending,
         actor: player,
@@ -1338,13 +1360,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                             check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
                             match reward {
                                 crate::cards::OccupationOrderReward::Gain { good, amount } => {
-                                    let p = &mut ctx.player;
-                                    let next = p
-                                        .supply
-                                        .get(*good)
-                                        .checked_add(*amount)
-                                        .ok_or("resource overflow")?;
-                                    p.supply.set(*good, next);
+                                    gain_good(&mut ctx, *good, *amount)?;
                                 }
                                 crate::cards::OccupationOrderReward::PlowField { amount } => {
                                     let _placed = crate::engine::auto_plow_up_to_fields(
@@ -1741,6 +1757,9 @@ fn dispatch_after_worker_any_player(
     trigger: &PhaseTriggerData,
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     immediate_only: bool,
+    round: u8,
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    card_uses_game: &mut BTreeMap<String, u32>,
 ) -> Result<(), String> {
     // For each player (as card owner), check played cards for cross-player worker
     // effects, including A142's Reed Bank threshold reaction. Use index-based loops
@@ -1865,6 +1884,16 @@ fn dispatch_after_worker_any_player(
                             .checked_add(*amount)
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
+                        if *good == Good::Grain {
+                            settle_grain_receipt(
+                                p,
+                                card_accumulations,
+                                card_uses_game,
+                                round,
+                                *amount,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];
@@ -1883,6 +1912,20 @@ fn dispatch_after_worker_any_player(
                             *amount,
                             trigger,
                         )?;
+                        if *good == Good::Grain {
+                            for (seat, recipient) in players.iter_mut().enumerate() {
+                                if seat != card_owner {
+                                    settle_grain_receipt(
+                                        recipient,
+                                        card_accumulations,
+                                        card_uses_game,
+                                        round,
+                                        *amount,
+                                        crate::trigger_phase::GainSource::CardEffect,
+                                    )?;
+                                }
+                            }
+                        }
                     }
                     CardEffect::OtherPlayerInterruptCard {
                         kind: OtherPlayerInterruptCardKind::A142CordMaker,
@@ -1909,6 +1952,14 @@ fn dispatch_after_worker_any_player(
                                 .checked_add(1)
                                 .ok_or("resource overflow")?;
                             owner.supply.set(Good::Grain, grain);
+                            settle_grain_receipt(
+                                owner,
+                                card_accumulations,
+                                card_uses_game,
+                                round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
                         }
                     }
                     CardEffect::OtherPlayerInterruptCard {
@@ -2501,6 +2552,9 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             &trigger,
             previous_accumulations,
             true,
+            round,
+            card_accumulations,
+            card_uses_game,
         )?;
     }
 
@@ -2563,6 +2617,9 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         &trigger,
         previous_accumulations,
         false,
+        round,
+        card_accumulations,
+        card_uses_game,
     )?;
 
     // C081 資源拠点: resolve AfterAnyTakeGainFromCardStack for all owners

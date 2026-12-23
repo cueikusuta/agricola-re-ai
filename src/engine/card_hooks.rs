@@ -952,7 +952,9 @@ impl Game {
         } else {
             action.day_laborer_gain().map(Detail::DayLaborerGain)
         };
-        let previous_family = self.public.players[player].family;
+        // An actual receipt can grow a seat other than the worker's owner, so
+        // snapshot every seat's family count before the dispatch.
+        let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
             &self.card_set,
             player,
@@ -997,7 +999,9 @@ impl Game {
             // played card to its owner.
             &mut self.public.card_stacks,
         )?;
-        crate::card_events::settle_family_growth(self, player, previous_family)?;
+        for (seat, before) in previous_family.into_iter().enumerate() {
+            crate::card_events::settle_family_growth(self, seat, before)?;
+        }
         if let Transition::Paused(_) = result {
             return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
         }
