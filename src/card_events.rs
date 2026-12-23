@@ -86,7 +86,7 @@ pub use dispatch::{
 };
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions, wares_salesman_work_offer,
 };
 use passive_handlers::*;
 
@@ -121,6 +121,7 @@ fn effect_phase(effect: &CardEffect) -> TriggerPhase {
 pub struct CardPlaySpaces<'a> {
     spaces: &'a std::collections::BTreeSet<Space>,
     accumulation_people: Option<u32>,
+    granted_paper_knife: bool,
 }
 
 impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
@@ -128,6 +129,7 @@ impl<'a> From<&'a std::collections::BTreeSet<Space>> for CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: None,
+            granted_paper_knife: false,
         }
     }
 }
@@ -140,7 +142,13 @@ impl<'a> CardPlaySpaces<'a> {
         Self {
             spaces,
             accumulation_people: Some(accumulation_people),
+            granted_paper_knife: false,
         }
+    }
+
+    pub(crate) fn with_granted_paper_knife(mut self) -> Self {
+        self.granted_paper_knife = true;
+        self
     }
 }
 
