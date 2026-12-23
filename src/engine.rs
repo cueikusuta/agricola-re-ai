@@ -1167,8 +1167,9 @@ impl Game {
         if self.config.players != 4
             || self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || !(0..self.public.players.len())
-                .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some())
+            || (crate::returning_home::copy_offers(self).is_empty()
+                && !(0..self.public.players.len())
+                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()))
             || self
                 .public
                 .returning_home
@@ -1277,6 +1278,11 @@ impl Game {
                 "Night-School Student declined before the returning-home queue finished".into(),
             );
         }
+        if crate::returning_home::is_copy_offer(pending)
+            && projected.pause_at_night_school()?.is_some()
+        {
+            return Ok(crate::returning_home::night_school_decline());
+        }
         projected.prepare_pre_harvest()?;
         let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
         Ok(crate::pending::PendingResolution::Custom {
@@ -1348,14 +1354,20 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
+            let mut effects = if allow_night_school && stage == ReturningHomeStage::AfterReturningHome {
                 crate::returning_home::night_school_effects(self)
             } else {
                 crate::returning_home::scheduled_gains(self, stage)
             };
+            if allow_night_school && stage == ReturningHomeStage::ReturningHomeStart {
+                effects.extend(crate::returning_home::copy_offers(self));
+            }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
-                if allow_night_school && crate::returning_home::is_night_school_offer(&pending) {
+                if allow_night_school
+                    && (crate::returning_home::is_night_school_offer(&pending)
+                        || crate::returning_home::is_copy_offer(&pending))
+                {
                     return Ok(());
                 }
                 return Err(format!(
@@ -2655,7 +2667,8 @@ impl Game {
             {
                 return Ok(step);
             }
-            let default = if crate::returning_home::is_night_school_offer(pending)
+            let default = if (crate::returning_home::is_night_school_offer(pending)
+                || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
