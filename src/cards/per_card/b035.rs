@@ -111,8 +111,8 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::card_definition as registered_definition;
     use crate::card_events::award_animal_acquisition_bonuses;
+    use crate::cards::card_definition as registered_definition;
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, CardEffect, CardKind,
         CardRequirement, CardSet,
@@ -180,10 +180,7 @@ mod tests {
         // build.rs auto-collection wires the file into
         // all_per_card_definitions; the registry lookup must return
         // exactly this definition.
-        assert_eq!(
-            registered_definition("B035").as_ref(),
-            Some(&definition)
-        );
+        assert_eq!(registered_definition("B035").as_ref(), Some(&definition));
     }
 
     #[test]

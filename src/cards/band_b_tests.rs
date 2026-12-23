@@ -3972,7 +3972,6 @@ mod b103_field_merchant_tests {
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
         );
     }
-
 }
 
 /// B092 靴下編み (Little Stick Knitter), Issue #2278: the registered
