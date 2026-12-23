@@ -2049,6 +2049,30 @@ pub(crate) fn dispatch_other_player_renovation(
     if previous.house == players[actor].house {
         return Ok(());
     }
+    // D077 再生レンガ (Recycled Brick): whenever ANY player (including the
+    // actor) renovates to a stone house, each D077 owner gains 1 clay per
+    // room of the renovated house. Evaluated for every seat here so the
+    // actor's own stone renovation also triggers it; the
+    // `AfterOtherPlayerRenovationGain` branch below stays actor-exclusive.
+    let to_stone = players[actor].house == House::Stone;
+    let rooms_at_renovation = players[actor].rooms() as u32;
+    if to_stone && rooms_at_renovation > 0 {
+        for owner in players.iter_mut() {
+            if owner.played_cards.iter().any(|id| id == "D077") {
+                let gained =
+                    crate::d_stone_and_trigger_ops::apply_recycled_clay_on_stone_renovation(
+                        &mut owner.supply,
+                        true,
+                        rooms_at_renovation,
+                    );
+                if gained > 0 {
+                    consume_budget(event_budget)?;
+                    let limit = card_use_limits.get("D077").copied().unwrap_or(u32::MAX);
+                    check_card_use(card_uses, "D077", EventKind::ClayConstruction, limit)?;
+                }
+            }
+        }
+    }
     for (seat, owner) in players.iter_mut().enumerate() {
         if seat == actor {
             continue;

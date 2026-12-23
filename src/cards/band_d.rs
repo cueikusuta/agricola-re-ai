@@ -669,6 +669,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 CardEffect::StableFertilizerExtraHarvest,
             ],
         ),
+        // D077 再生レンガ (Recycled Brick): minor improvement, cost 1 food,
+        // prerequisite at least 3 occupations, 0 points. Whenever any player
+        // (including the owner) renovates to a stone house, the owner gains 1
+        // clay per room of the renovated house.
+        //
+        // Printed effect: "Each time any player (including you) renovates to
+        // stone, you get 1 clay for each newly renovated room." (official
+        // English text; BGA card list / agricola.cloudfree.jp/?p=2844).
+        // Despite the name "Recycled Brick / 再生レンガ", the effect grants
+        // clay -- no separate "brick" good exists in the goods vocabulary.
+        // Spec: data/bga-card-specs/D077.json. Contract:
+        // data/bga-card-tests/D077.json.
+        //
+        // The stone-renovation trigger is wired in
+        // `dispatch_other_player_renovation` (all seats, stone target,
+        // per-room clay) so both the actor's and other players' stone
+        // renovations trigger it.
+        card(
+            "D077",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(3),
+            }],
+        ),
         // D084 飼料ペレット (Feed Pellets): cost 0; +1 sheep on play
         // (placed into an existing pasture/stable); in each feeding phase
         // the owner may convert 1 vegetable into 1 animal of a type already

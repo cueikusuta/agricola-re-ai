@@ -1,6 +1,6 @@
 use super::*;
 use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardSet};
-use crate::model::{Animal, Crop, Good, Improvement, Pasture, Player, Space, Tile};
+use crate::model::{Animal, Crop, Good, House, Improvement, Pasture, Player, Space, Tile};
 use crate::pending::Transition;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7566,4 +7566,160 @@ fn a043_stable_build_places_food_once_and_collects_at_round_start() {
     assert_eq!(c.players[0].supply.food, food_before + 1);
     assert!(!c.players[0].round_space_deliveries.contains_key(&6));
     assert!(c.players[0].round_space_deliveries.contains_key(&7));
+}
+
+// ---------------------------------------------------------------------------
+// D077 再生レンガ (Recycled Brick) scenario tests.
+//
+// Printed effect: "Each time any player (including you) renovates to stone,
+// you get 1 clay for each newly renovated room." The owner gains 1 clay per
+// room of the renovating player's house whenever ANY player (including the
+// owner) renovates to a stone house.
+//
+// The trigger is wired in `dispatch_other_player_renovation` (all seats,
+// stone target, per-room clay), so both the actor's and other players'
+// stone renovations trigger it. A non-stone renovation (Wood -> Clay) does
+// not trigger it.
+// ---------------------------------------------------------------------------
+
+fn d077_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D077".into(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Food, 1)],
+        points: 0,
+        effects: vec![CardEffect::Prerequisite {
+            rule: crate::cards::CardRequirement::MinimumOccupations(3),
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// Drive `dispatch_after_clay_construction` for a renovation by `actor`
+/// whose house becomes `house_after`. `d077_owner` is the player index that
+/// has D077 in `played_cards` (None => nobody owns it).
+fn d077_dispatch_renovation(
+    actor: usize,
+    d077_owner: Option<usize>,
+    previous: &Player,
+    house_after: House,
+    round: u8,
+) -> Vec<Player> {
+    let set = CardSet {
+        definitions: vec![d077_definition()],
+    };
+    let mut players: Vec<Player> = (0..2).map(|i| Player::new(i, 0)).collect();
+    if let Some(owner) = d077_owner {
+        players[owner].played_cards.push("D077".into());
+    }
+    players[actor] = previous.clone();
+    players[actor].house = house_after;
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_after_clay_construction(
+        &set,
+        actor,
+        previous,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut well,
+        round,
+        &std::collections::BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "D077 never needs a decision");
+    players
+}
+
+#[test]
+fn d077_other_players_stone_renovation_grants_clay_per_room() {
+    // Player 0 owns D077. Player 1 (the actor) renovates Wood -> Stone with 2 rooms.
+    let previous = Player::new(1, 0);
+    assert_eq!(previous.rooms(), 2);
+    assert_eq!(previous.house, House::Wood);
+
+    let players = d077_dispatch_renovation(1, Some(0), &previous, House::Stone, 5);
+
+    // D077 owner (player 0) gains 1 clay per room (2 rooms) = 2 clay.
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+    // The actor does not own D077: no clay.
+    assert_eq!(players[1].supply.get(Good::Clay), 0);
+}
+
+#[test]
+fn d077_other_players_non_stone_renovation_does_not_trigger() {
+    // Player 0 owns D077. Player 1 (the actor) renovates Wood -> Clay (not stone).
+    let previous = Player::new(1, 0);
+    let players = d077_dispatch_renovation(1, Some(0), &previous, House::Clay, 5);
+
+    assert_eq!(players[0].supply.get(Good::Clay), 0);
+}
+
+#[test]
+fn d077_own_stone_renovation_grants_clay_per_room() {
+    // Player 0 owns D077 and is the actor renovating Wood -> Stone with 2 rooms.
+    let previous = Player::new(0, 0);
+    assert_eq!(previous.rooms(), 2);
+
+    let players = d077_dispatch_renovation(0, Some(0), &previous, House::Stone, 5);
+
+    // any_player includes the owner: player 0 gains 1 clay per room (2 rooms).
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+}
+
+#[test]
+fn d077_two_owners_both_gain_on_stone_renovation() {
+    // Both players own D077; player 1 (the actor) renovates to stone with 2 rooms.
+    let set = CardSet {
+        definitions: vec![d077_definition()],
+    };
+    let mut players: Vec<Player> = (0..2).map(|i| Player::new(i, 0)).collect();
+    players[0].played_cards.push("D077".into());
+    players[1].played_cards.push("D077".into());
+    let previous = Player::new(1, 0);
+    players[1] = previous.clone();
+    players[1].house = House::Stone;
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut budget = 64u32;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    dispatch_after_clay_construction(
+        &set,
+        1,
+        &previous,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut well,
+        5,
+        &std::collections::BTreeSet::new(),
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &BTreeMap::new(),
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none());
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+    assert_eq!(players[1].supply.get(Good::Clay), 2);
 }
