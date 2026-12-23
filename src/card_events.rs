@@ -43,7 +43,9 @@ use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;
 use counters::*;
-pub(crate) use counters::{react_to_stock_receipt, settle_grain_receipt};
+pub(crate) use counters::{
+    react_to_stock_receipt, settle_game_grain_receipt, settle_grain_receipt,
+};
 mod action_handlers;
 mod animal_bonuses;
 #[cfg(test)]

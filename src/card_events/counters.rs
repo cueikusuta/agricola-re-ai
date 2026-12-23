@@ -101,6 +101,30 @@ pub(crate) fn settle_grain_receipt(
     Ok(())
 }
 
+/// Apply a credited receipt and immediately notify growth listeners before the
+/// resolved choice can advance any other part of the turn or harvest.
+pub(crate) fn settle_game_grain_receipt(
+    game: &mut crate::model::Game,
+    seat: usize,
+    amount: u32,
+    source: crate::trigger_phase::GainSource,
+) -> Result<(), String> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let player = &mut game.public.players[seat];
+    let before = player.family;
+    settle_grain_receipt(
+        player,
+        &mut game.public.card_accumulations,
+        &mut game.public.card_uses_game,
+        game.public.round,
+        amount,
+        source,
+    )?;
+    super::settle_family_growth(game, seat, before)
+}
+
 /// Helper to get a card's counter for a specific good.
 fn get_card_counter(
     card_accumulations: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
