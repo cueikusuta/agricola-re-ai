@@ -278,12 +278,12 @@ impl MajorBoardRow {
             | Improvement::Joinery
             | Improvement::Pottery
             | Improvement::Basketry => Self::Lower,
-            /// D060 大製陶所 (Large Pottery) is a card-based improvement, not a
-            /// supply-board major improvement: it is absent from
-            /// `UPPER_IMPROVEMENTS`/`LOWER_IMPROVEMENTS` (the partition test
-            /// compares those two arrays to `Improvement::ALL`, which still has
-            /// 10 entries) and never flows through board-row access in the base
-            /// game. This arm exists only for match exhaustiveness.
+            // D060 大製陶所 (Large Pottery) is a card-based improvement, not a
+            // supply-board major improvement: it is absent from
+            // `UPPER_IMPROVEMENTS`/`LOWER_IMPROVEMENTS` (the partition test
+            // compares those two arrays to `Improvement::ALL`, which still has
+            // 10 entries) and never flows through board-row access in the base
+            // game. This arm exists only for match exhaustiveness.
             Improvement::LargePottery => Self::Lower,
         }
     }

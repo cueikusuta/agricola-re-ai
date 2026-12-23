@@ -44,9 +44,9 @@ impl Improvement {
             Self::ClayOven | Self::Joinery | Self::Pottery | Self::Basketry => 2,
             Self::StoneOven => 3,
             Self::Well => 4,
-            /// D060 大製陶所 is worth 3 printed victory points. It is not a
-            /// base major improvement, so it is not scored through this path
-            /// until the D060 card engine wires it into `player.improvements`.
+            // D060 大製陶所 is worth 3 printed victory points. It is not a
+            // base major improvement, so it is not scored through this path
+            // until the D060 card engine wires it into `player.improvements`.
             Self::LargePottery => 3,
         }
     }
@@ -62,11 +62,11 @@ impl Improvement {
             Self::Joinery => vec![(Good::Wood, 2), (Good::Stone, 2)],
             Self::Pottery => vec![(Good::Clay, 2), (Good::Stone, 2)],
             Self::Basketry => vec![(Good::Reed, 2), (Good::Stone, 2)],
-            /// D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
-            /// stone". The goods portion is expressed here; the required return
-            /// of Pottery is not representable in `Vec<(Good, u32)>` and is
-            /// handled by the D060 card-level cost when its playable definition
-            /// is implemented (tracked in its spec `review.unresolved_fields`).
+            // D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
+            // stone". The goods portion is expressed here; the required return
+            // of Pottery is not representable in `Vec<(Good, u32)>` and is
+            // handled by the D060 card-level cost when its playable definition
+            // is implemented (tracked in its spec `review.unresolved_fields`).
             Self::LargePottery => vec![(Good::Clay, 1), (Good::Stone, 1)],
         }
     }

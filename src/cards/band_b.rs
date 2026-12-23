@@ -1140,7 +1140,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         // hold the major Pottery (Improvement::Pottery) OR its upgrade
         // 大製陶所 (D060 Large Pottery, Improvement::LargePottery). The
         // OR branch is now representable via CardRequirement::HasImprovementAnyOf
-        // (Issue #2435, tracked in this card's spec `review.unresolved_fields`).
+        // (Issue #2435 resolved; this card's spec `review.unresolved_fields` is empty).
         // At scoring: +2 points when at least two unused farmyard spaces are
         // orthogonally adjacent (「隣接する未使用の農場スペースが2つ以上」);
         // the ordinary unused-space penalty stays. Sources: printed card
