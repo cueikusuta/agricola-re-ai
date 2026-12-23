@@ -2385,7 +2385,11 @@ mod tests {
         assert_eq!(reloaded.public.players[2].bonus_points, 1);
         assert_eq!(reloaded.public.players[2].supply.get(Good::Wood), 2);
         assert_eq!(reloaded.public.players[0].bonus_points, 3);
-        assert!(reloaded
+        // A029 ビールベンチ wiring: a completed RoundEnd-stage queue finishes
+        // the round tail (start_round), so the paused round advanced and the
+        // per-round returning-home ledger is fresh again.
+        assert_eq!(reloaded.public.round, 2);
+        assert!(!reloaded
             .public
             .returning_home
             .is_stage_completed(ReturningHomeStage::RoundEnd));
