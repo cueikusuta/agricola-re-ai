@@ -1262,7 +1262,7 @@ fn resolve_after_worker(
         )?,
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
-            handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
         }
         // A095 釣り師
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, max_food } => {

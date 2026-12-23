@@ -1000,7 +1000,44 @@ if(decision.type==="a019_plow"){
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
   $("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"){
+ }else if(decision.type==="farmland_plow"){
+  const cost=decision.cost?`（${goods[decision.cost[0]]||decision.cost[0]}${decision.cost[1]}）`:"";
+  $("notice").textContent=cardLabel(decision.source_card)+"：追加の畑を置く場所を選ぶか、辞退できます。"+cost;
+  if(decision.amount===1){
+   for(const cell of decision.valid_sites){
+    const b=document.createElement("button");b.type="button";b.textContent=`マス${cell}に畑`;
+    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell});
+    $("actions").append(b);
+   }
+  }else{
+   const pick=[];
+   for(const cell of decision.valid_sites){
+    const label=document.createElement("label"), box=document.createElement("input");
+    box.type="checkbox"; label.append(box,document.createTextNode(`マス${cell}`));
+    pick.push([cell,box]); $("actions").append(label);
+   }
+   const accept=document.createElement("button");accept.type="button";
+   accept.textContent=`選んだ${decision.amount}マスを耕す`;accept.disabled=true;
+   const chosen=()=>pick.filter(([,box])=>box.checked).map(([cell])=>cell);
+   for(const [,box] of pick)box.onchange=()=>{accept.disabled=chosen().length!==decision.amount;};
+   accept.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cells:chosen()});
+   $("actions").append(accept);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cell:null});
+  $("actions").append(decline);
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="farmland_bake"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：焼ける分のパンを焼くか、辞退できます。";
+  for(const confirmed of [true,false]){
+   const b=document.createElement("button");b.type="button";b.textContent=confirmed?"パンを焼く":"辞退する";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed});$("actions").append(b);
+  }
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);
+ }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1484,7 +1521,7 @@ editorWorkRevision=what==="work"?(state?.clock?.work_revision??null):null;
 invalidateActionPreview();$("actionPreview").hidden=what!=="work"&&what!=="free";
 $("fields").oninput=null;$("fields").onchange=null;$("fields").replaceChildren();$("editorTitle").textContent=title;$("editorHint").textContent=hint;$("editor").showModal();const first=$("fields").querySelector("input:not([disabled]),select:not([disabled]),textarea:not([disabled])");if(first)first.focus();}
 function plowOfferName(decision){
- return decision.source_card==="A017"?"開墾鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
+ return decision.source_card==="A017"?"開墾鋤":decision.source_card==="B019"?"突き鋤":decision.type==="additional_plow"?"もぐら鋤":"種子図鑑";
 }
 function openPaidPlow(){
  const decision=state?.decision;

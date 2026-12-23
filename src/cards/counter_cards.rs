@@ -9,12 +9,16 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
         // when using Farmland action, may plow 1 additional field from here.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
-            use_limit: Some(2), // Can be used twice per game
+            // The two field tiles are the lifetime limit, spent on placement only.
+            use_limit: None,
             id: "B019".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 2)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(1),
+                },
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
                 CardEffect::AfterWorkerPlowExtraFromCard {
                     space: Space::Farmland,

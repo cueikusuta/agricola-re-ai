@@ -746,6 +746,7 @@ pub(crate) enum OwnerPlowSource {
     SeedAlmanac,
     MolePlow,
     ReclamationPlow,
+    MoldboardPlow,
 }
 
 impl OwnerPlowSource {
@@ -769,6 +770,7 @@ impl OwnerPlowSource {
                 Self::SeedAlmanac
             }
             ("C020", None, Space::Farmland | Space::Cultivation, false) => Self::MolePlow,
+            ("B019", None, Space::Farmland, false) => Self::MoldboardPlow,
             ("A017", None, Space::SheepMarket | Space::PigMarket | Space::CattleMarket, true) => {
                 Self::ReclamationPlow
             }
