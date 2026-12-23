@@ -1036,6 +1036,7 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
                 e,
                 CardEffect::OnPlayChoiceGain { .. }
                     | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                    | CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
                     | CardEffect::OnPlayReturnStablesForGood { .. }
             )
         });

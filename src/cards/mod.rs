@@ -3437,6 +3437,22 @@ pub enum CardEffect {
     AfterWorkerSpacePlaceWoodPlayOccupation {
         spaces: Vec<Space>,
     },
+    /// B065 小麦貯蔵庫 (Grain Depot): on play, place 1 grain on
+    /// each of the next `rounds_by_paid_good` round spaces for the material
+    /// actually paid through the paired `OnPlayPayAlternativeCost` choice
+    /// (printed: wood 2 -> next 2 rounds, clay 2 -> next 3 rounds, stone 2
+    /// -> next 4 rounds; ledger card_text, spec data/bga-card-specs/B065.json).
+    /// Choice metadata only, mirroring `OnPlayPlaceAlternatingPayloads`: the
+    /// action layer materializes this into a concrete
+    /// `OnPlayPlaceOnRoundSpaces` (`RoundSpaceTargets::NextN`) for the chosen
+    /// `PlayMinorChoice` option before play dispatch, and the dispatcher's
+    /// generic `resolve_on_play` treats a raw (unmaterialized) occurrence as
+    /// inert. Collection rides `StartRoundCollectOwnRoundSpace`. Appended
+    /// at the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    OnPlayPlaceGrainByPaidMaterial {
+        rounds_by_paid_good: Vec<(Good, u8)>,
+    },
 }
 
 impl CardEffect {

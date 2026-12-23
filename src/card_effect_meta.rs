@@ -964,6 +964,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_place_alternating_payloads")
         }
+        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => EffectMeta::new(
+            TriggerPhase::Before,
+            "on_play_place_grain_by_paid_material",
+        ),
         CardEffect::OnPlayPlaceFencesOnCard { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_place_fences_on_card")
         }

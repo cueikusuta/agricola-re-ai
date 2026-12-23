@@ -1302,6 +1302,11 @@
       "tag": "on_play_place_alternating_payloads"
     },
     {
+      "variant": "OnPlayPlaceGrainByPaidMaterial",
+      "phase": "before",
+      "tag": "on_play_place_grain_by_paid_material"
+    },
+    {
       "variant": "OnPlayPlaceFencesOnCard",
       "phase": "before",
       "tag": "on_play_place_fences_on_card"
