@@ -548,8 +548,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     })
                     .count() as i32,
                 ScoreBonusRule::VegetablesFifthSixth => {
-                    // C059: the 5th and 6th vegetable in supply each score 1 point.
-                    player.supply.vegetable.saturating_sub(4).min(2) as i32
+                    // C059: the 5th and 6th vegetable each score 1 point. The
+                    // count matches the ordinary vegetable category: supply,
+                    // farm fields and card fields, plus the vegetables B133
+                    // grants before scoring.
+                    let vegetables = player
+                        .total_crop(Crop::Vegetable)
+                        .saturating_add(end_scoring_bonus_vegetables_from(definitions, player));
+                    vegetables.saturating_sub(4).min(2) as i32
                 }
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,

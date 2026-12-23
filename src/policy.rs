@@ -791,9 +791,19 @@ impl DetailPolicy for SimpleDetails {
                     }
                 } else {
                     let cell = empty_field_target(p);
+                    let sowings = plantings(p, cell);
+                    if cell.is_none() && sowings.is_empty() {
+                        // The engine's Cultivation legality also accepts
+                        // card-field sow targets (`can_sow`'s E072 branch)
+                        // that this farmyard-only generator cannot express.
+                        // Emitting the empty detail would only die on the
+                        // engine's "must cultivate" guard, so decline and let
+                        // the automatic decision drop the space instead.
+                        return None;
+                    }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: plantings(p, cell),
+                        plantings: sowings,
                     }
                 }
             }

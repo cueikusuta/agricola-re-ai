@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 611,
-    "default_registry_cards": 600,
-    "code_definitions": 613,
+    "code_cards": 612,
+    "default_registry_cards": 601,
+    "code_definitions": 614,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 580,
+    "cards_with_findings": 581,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 567,
+    "cards_with_informational_findings_only": 568,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 559,
+      "preliminary-says-unimplemented": 560,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -187,6 +187,7 @@
       "B011",
       "B012",
       "B014",
+      "B015",
       "B016",
       "B017",
       "B018",
@@ -10263,6 +10264,68 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/B014.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B015",
+      "name_ja": "工作台",
+      "name_en": "Carpenter's Bench",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b015"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/B015.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -35978,6 +36041,7 @@
       "per_card_a082",
       "per_card_a099",
       "per_card_b014",
+      "per_card_b015",
       "per_card_b018",
       "per_card_b025",
       "per_card_b026",

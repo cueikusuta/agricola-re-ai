@@ -652,6 +652,11 @@
       "tag": "after_worker_space_bake_bread"
     },
     {
+      "variant": "AfterWorkerSpaceBuildPastureFromGainedWood",
+      "phase": "after",
+      "tag": "after_worker_space_build_pasture_from_gained_wood"
+    },
+    {
       "variant": "AfterWorkerSpaceBuildRooms",
       "phase": "after",
       "tag": "after_worker_space_build_rooms"
