@@ -52,9 +52,19 @@
       "tag": "after_any_worker_pig_market_gain"
     },
     {
+      "variant": "AfterAnyWorkerPigMarketGainAnimal",
+      "phase": "after",
+      "tag": "after_any_worker_pig_market_gain_animal"
+    },
+    {
       "variant": "AfterAnyWorkerPlaceOnCard",
       "phase": "after",
       "tag": "after_any_worker_place_on_card"
+    },
+    {
+      "variant": "AfterAnyWorkerQuarryGain",
+      "phase": "after",
+      "tag": "after_any_worker_quarry_gain"
     },
     {
       "variant": "AfterAnyWorkerWoodlandPairGain",

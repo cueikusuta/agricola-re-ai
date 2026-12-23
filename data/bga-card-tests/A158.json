@@ -7,10 +7,10 @@
       "scope": "effect_only",
       "setup": {
         "other_player_uses": "traveling_players",
-        "wheat": 1
+        "grain": 1
       },
       "action": {
-        "exchange": "wheat"
+        "exchange": "grain"
       },
       "expected": {
         "grain_delta": -1,
@@ -52,7 +52,7 @@
       "scope": "effect_only",
       "setup": {
         "other_player_uses": "traveling_players",
-        "wheat": 1
+        "grain": 1
       },
       "action": {
         "exchange": null
@@ -84,10 +84,10 @@
       "scope": "effect_only",
       "setup": {
         "owner_uses": "traveling_players",
-        "wheat": 1
+        "grain": 1
       },
       "action": {
-        "exchange": "wheat"
+        "exchange": "grain"
       },
       "expected": {
         "grain_delta": 0,
@@ -100,10 +100,10 @@
       "scope": "effect_only",
       "setup": {
         "other_player_uses": "forest",
-        "wheat": 1
+        "grain": 1
       },
       "action": {
-        "exchange": "wheat"
+        "exchange": "grain"
       },
       "expected": {
         "legal": false,
