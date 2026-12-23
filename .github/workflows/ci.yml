@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: rust-ci-${{ github.event.pull_request.number || github.ref }}
@@ -123,9 +124,13 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true' }}
     runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.shard_plan.outputs.mode || 'inline' }}
+      shards: ${{ steps.shard_plan.outputs.shards || '1' }}
+      matrix: ${{ steps.shard_plan.outputs.matrix || '[]' }}
     steps:
       - uses: actions/checkout@v6
-      # Replace GNU ld with mold to dramatically cut link time across 100+ test binaries.
+      # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
@@ -158,12 +163,42 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      # Run all library, integration, and test-bearing / CARGO_BIN_EXE binary targets
-      # using the fast ci-test profile (opt-level=1 workspace, opt-level=3 deps).
+      # Compile all library, integration, and test-bearing / CARGO_BIN_EXE binary targets
+      # once with the fast ci-test profile (opt-level=1 workspace, opt-level=3 deps).
       # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
-      - name: Run full Rust test suite (nextest ci-test)
+      - name: Build Rust test binaries (nextest ci-test)
         if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: cargo nextest run --no-run --timings=html --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+      - name: Summarize Cargo build timings
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: python3 scripts/ci_adaptive_shards.py timings
+      # Decide test parallelism right after build using live runner headroom:
+      # fan out across 2-4 shards via nextest archive when idle, or run inline
+      # on this runner with zero archive overhead when congested.
+      - name: Plan adaptive test shards
+        id: shard_plan
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
+          CI_MAX_SHARDS: ${{ vars.CI_MAX_SHARDS || '4' }}
+        run: python3 scripts/ci_adaptive_shards.py plan
+      - name: Run full Rust test suite inline (congested fallback)
+        if: ${{ needs.changes.outputs.rust == 'true' && steps.shard_plan.outputs.mode != 'sharded' }}
         run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+      - name: Archive compiled Rust test binaries for parallel shards
+        if: ${{ needs.changes.outputs.rust == 'true' && steps.shard_plan.outputs.mode == 'sharded' }}
+        run: |
+          cargo nextest archive --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst" --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+          ls -lh "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: Upload nextest test archive
+        if: ${{ needs.changes.outputs.rust == 'true' && steps.shard_plan.outputs.mode == 'sharded' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nextest-archive.tar.zst
+          retention-days: 1
+          compression-level: 0
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
@@ -174,6 +209,33 @@ jobs:
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
+
+  test-shard:
+    name: cargo test (shard ${{ matrix.shard }}/${{ needs.test.outputs.shards }})
+    needs: [changes, test]
+    if: ${{ needs.test.result == 'success' && needs.test.outputs.mode == 'sharded' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.test.outputs.matrix || '[1]') }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Download nextest test archive
+        uses: actions/download-artifact@v4
+        with:
+          name: nextest-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Run Rust test shard ${{ matrix.shard }}/${{ needs.test.outputs.shards }}
+        run: >
+          cargo nextest run
+          --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          --workspace-remap .
+          --partition "hash:${{ matrix.shard }}/${{ needs.test.outputs.shards }}"
 
   benchmark:
     name: M1/M2/M7 seeded performance
@@ -251,7 +313,7 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() }}
-    needs: [changes, lint, test, benchmark]
+    needs: [changes, lint, test, test-shard, benchmark]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
@@ -260,6 +322,8 @@ jobs:
       RUNTIME: ${{ needs.changes.outputs.runtime }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
+      TEST_MODE: ${{ needs.test.outputs.mode }}
+      TEST_SHARD: ${{ needs.test-shard.result }}
       PERFORMANCE: ${{ needs.benchmark.result }}
     steps:
       - name: Require every applicable check to pass
@@ -267,12 +331,20 @@ jobs:
         run: |
           set -euo pipefail
           echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME"
-          echo "rustfmt_and_clippy=$LINT test=$TEST benchmark=$PERFORMANCE"
+          echo "rustfmt_and_clippy=$LINT test=$TEST test_mode=$TEST_MODE test_shard=$TEST_SHARD benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             [[ "$LINT" == success && "$TEST" == success ]] || exit 1
+            if [[ "$TEST_MODE" == sharded ]]; then
+              [[ "$TEST_SHARD" == success ]] || exit 1
+            elif [[ "$TEST_MODE" == inline ]]; then
+              [[ "$TEST_SHARD" == skipped ]] || exit 1
+            else
+              echo "unexpected TEST_MODE=$TEST_MODE"
+              exit 1
+            fi
           elif [[ "$DATA_SPECS" == true ]]; then
-            [[ "$TEST" == success ]] || exit 1
+            [[ "$TEST" == success && "$TEST_SHARD" == skipped ]] || exit 1
           fi
           if [[ "$RUNTIME" == true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1
