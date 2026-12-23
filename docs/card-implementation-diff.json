@@ -10366,7 +10366,8 @@
       "points_spec": 0,
       "hooks_code": [
         "after_worker_space",
-        "on_play"
+        "on_play",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -10381,7 +10382,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_band_b_counter_cards"
       ],
