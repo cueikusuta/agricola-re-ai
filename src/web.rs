@@ -5703,9 +5703,9 @@ mod tests {
         assert!(before.players[0].supply.food >= 4);
         assert!(session.game.legal_spaces().contains(&Space::Cultivation));
         {
-            use crate::policy::{DetailPolicy, SimpleDetails};
+            use crate::policy::{CardChoiceDetails, DetailPolicy};
 
-            let proposal = SimpleDetails
+            let proposal = CardChoiceDetails
                 .produce(&session.game.observation(0).unwrap(), Space::Cultivation)
                 .expect("normal CPU can plow and sow using C112");
             let Detail::Cultivate {

@@ -1934,9 +1934,9 @@ mod c112_real_game {
             },
         };
         {
-            use crate::policy::{DetailPolicy, SimpleDetails};
+            use crate::policy::{CardChoiceDetails, DetailPolicy};
 
-            let proposal = SimpleDetails
+            let proposal = CardChoiceDetails
                 .produce(&game.observation(0).unwrap(), Space::GrainUtilization)
                 .expect("normal CPU can request the seed supplied by C112");
             assert_eq!(proposal, action);
