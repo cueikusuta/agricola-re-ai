@@ -192,6 +192,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. }
         | CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
@@ -201,6 +202,7 @@ pub(super) fn resolve_effect(
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -1264,6 +1266,15 @@ fn resolve_after_worker(
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
             handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
         }
+        // A072 石灰肥料: one extra of each planted field's own crop per
+        // Quarry accumulation-space use.
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
+            handle_after_worker_space_add_crop_to_single_crop_type_fields(
+                ctx,
+                spaces,
+                trigger_data,
+            )?
+        }
         // A095 釣り師
         CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { space, max_food } => {
             handle_after_worker_accumulation_at_most_grant_improvement_action(
@@ -1298,6 +1309,10 @@ fn resolve_after_worker(
         // E015 釘入れかご
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {
             handle_after_worker_space_place_stone_build_fences(ctx, card_id, spaces, trigger_data)?
+        }
+        // B026 耕地の垣根
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { space } => {
+            handle_after_worker_space_build_fences_replacement(ctx, card_id, *space, trigger_data)?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

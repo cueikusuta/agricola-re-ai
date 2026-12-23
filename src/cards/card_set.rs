@@ -588,7 +588,12 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B026 耕地の垣根: the granted Build Fences action
+                        // grants no good by itself (the fences' wood is paid
+                        // by the canonical builder), so the neutral unit
+                        // applies.
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
@@ -602,6 +607,11 @@ impl CardSet {
                         // A115 森林官: the granted sow grants no good either;
                         // the same neutral unit applies.
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {

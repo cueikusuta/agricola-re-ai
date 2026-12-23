@@ -1978,6 +1978,29 @@ pub(super) fn handle_after_worker_space_build_stable(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// A072 石灰肥料 (Calcium Fertilizers): after the owner uses one of `spaces`
+// (the Quarry accumulation spaces Western/Eastern Quarry), every field
+// planted with a single crop type gains 1 more of its own crop. The printed
+// 「農作物1種類だけ植えてある畑」 is a crop-TYPE condition (1種類, not a token
+// count), and the engine's `Tile::Field` holds exactly one crop type, so the
+// shared helper's target set is every planted field below the field stack
+// cap (3 grain / 2 vegetables). The added crops are
+// evaluated after the used space's own resolution (spec
+// `snapshot: after_event`), which this after-worker scan already is.
+pub(super) fn handle_after_worker_space_add_crop_to_single_crop_type_fields(
+    ctx: &mut DispatchContext<'_>,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced
+        || !trigger.space.is_some_and(|space| spaces.contains(&space))
+    {
+        return Ok(EffectResult::Resolved);
+    }
+    crate::field_crop_ops::apply_a072_lime_fertilizer(&mut ctx.player.farm)?;
+    Ok(EffectResult::Resolved)
+}
+
 // A018 車輪鋤 (Wheel Plow): once per game, when first person of round uses
 // Farmland or Cultivation, plow 2 fields. Creates a typed pending decision for
 // choosing which fields to plow. Enforces `first_person_of_round` (actor is the
@@ -2818,6 +2841,82 @@ pub(super) fn handle_after_worker_space_place_stone_build_fences(
         serde_json::json!({ "card": card_id, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain
+// Utilization, they may take a Build Fences action at the normal cost in
+// place of one of the space's two printed actions (sow / bake bread;
+// data/bga-card-specs/B026.json: `grant_action build_fences` with
+// `substitute_for: one_of_two_grain_utilization_actions`). The printed
+// replacement targets one of the two actions, so the offer only opens when
+// that use did NOT perform both printed actions — a use that sowed AND
+// baked has no action left to replace. The granted fencing needs a
+// fenceable farm (E115's `can_perform` gate applied to the fencing
+// action); the fences still cost their normal wood, paid by the canonical
+// builder at resolution time.
+pub(super) fn handle_after_worker_space_build_fences_replacement(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // A replaced action must be one that stayed unused: a Grain
+    // Utilization use that performed both sow and bake bread offers
+    // nothing.
+    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+        return Ok(EffectResult::Resolved);
+    }
+    let can_perform = crate::engine::can_fence(ctx.player);
+    // E115/B016 precedent: when this dispatch cannot represent a pause
+    // (one-shot headless apply, `pause_permitted == false`) the optional
+    // effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or spend on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !can_perform || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerBuildFencesReplacement {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// Whether a Grain Utilization action detail performed BOTH printed
+/// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
+/// because they carry the same sow/bake payload underneath. Details that
+/// are not sow details (or a missing detail on legacy save paths) never
+/// count as "both performed".
+fn grain_utilization_performed_both_actions(detail: Option<&crate::engine::Detail>) -> bool {
+    let Some(detail) = detail else {
+        return false;
+    };
+    let detail = match detail {
+        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    match detail {
+        crate::engine::Detail::Sow { plantings, bake } => !plantings.is_empty() && *bake > 0,
+        crate::engine::Detail::SowDetailed {
+            plantings, baking, ..
+        } => !plantings.is_empty() && !baking.is_empty(),
+        _ => false,
+    }
 }
 
 // A050 (others half): each time ANY player uses the specified space,
