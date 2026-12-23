@@ -3,7 +3,9 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Crop, Good, House, Improvement, Space};
+use std::collections::BTreeMap;
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -34,6 +36,36 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C090 畑番 (Field Watchman, PR #809): occupation, no cost, 0 points.
+        // Each time the owner uses the Grain Seeds space, they may plow 1
+        // additional field (no cost). Spec: data/bga-card-specs/C090.json
+        // (bga_checked, BGA wiki p=2999).
+        card(
+            "C090",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::GrainSeeds],
+                amount: 1,
+                cost: None,
+                first_person_only: false,
+            }],
+        ),
+        // C091 耕作の英雄 (Plow Hero, PR #809): occupation, no cost, 0 points.
+        // When the owner's first person of the round uses Farmland or
+        // Cultivation, they may pay 1 food to plow 1 additional field.
+        // Spec: data/bga-card-specs/C091.json (BGA wiki p=2998).
+        card(
+            "C091",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: true,
+            }],
+        ),
         card(
             "C031",
             minor,
@@ -201,6 +233,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C164 黒羊飼い (German Heath Keeper): 4+ players. Each time any
+        // player (owner included) uses the Pig Market, the owner gains 1
+        // sheep. Spec: data/bga-card-specs/C164.json.
+        card(
+            "C164",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnyWorkerPigMarketGainAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
+        ),
         // C043 農舎 (Farm Building): each time you build a major improvement,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
@@ -323,6 +372,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 bonus_points: 1,
             }],
         ),
+        // C070 レタス畑 (Lettuce Patch): no cost, prerequisite 3 occupations,
+        // 1 printed point. The played card itself IS one field
+        // (spec `data/bga-card-specs/C070.json` `card_as_field`: counts/plants
+        // as 1, vegetable-only, sown & harvested like vegetable — 2 placed),
+        // and each vegetable harvested from this card may immediately be
+        // turned into 4 food, one vegetable at a time at the owner's choice
+        // (`harvested_this_card_at_least` n=1). The field registration is
+        // wired in `card_zones::play_from_hand_in_round` and the optional
+        // conversion is wired plan-driven (`FeedingPlan::c070_cook`) in
+        // `harvest::Game::harvest_fields_for_plans`, because the shared
+        // `card_field` infrastructure has no `CardEffect` vocabulary yet; the
+        // hooks key on this card id, exactly like the E072/D126 inline
+        // harvest hooks.
+        CardDefinition {
+            use_limit: None,
+            id: "C070".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C074 私有林 (Private Forest): minor improvement, cost 2 food,
         // prerequisite 1 occupation; on play, place 1 wood on every remaining
         // even-numbered round space and collect it at each such round start.
@@ -1596,6 +1669,58 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_amount: 1,
                 alternate_from_round: 11,
             }],
+        ),
+        // C081 資源拠点 (Material Hub): cost 1 wood + 1 clay, 0 points.
+        // Prerequisites: stock with 1+ reed AND 1+ stone (spec
+        // resource_at_least x2; the base ledger's ストックに葦1と石材1 is
+        // all-of, cross-checked against the card page ?p=3008). On play, 2
+        // markers of EACH building material (wood/clay/reed/stone) are placed
+        // on this card as a multiset. Whenever ANY player (the owner
+        // included) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker
+        // action, the owner takes 1 matching marker from this card (no gain
+        // once that kind is exhausted; the card holds 2 of each).
+        // Spec: data/bga-card-specs/C081.json; contract:
+        // data/bga-card-tests/C081.json (C081-normal, C081-trigger-wood,
+        // C081-threshold-not-met, C081-owner-take, C081-exhausted,
+        // C081-prerequisite-not-met).
+        card(
+            "C081",
+            minor,
+            vec![(Good::Wood, 1), (Good::Clay, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Reed,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Stone,
+                        number: 1,
+                    },
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Stone),
+                        CardStackToken::Good(Good::Stone),
+                    ],
+                },
+                CardEffect::AfterAnyTakeGainFromCardStack {
+                    thresholds: BTreeMap::from([
+                        (Good::Wood, 5),
+                        (Good::Clay, 4),
+                        (Good::Reed, 3),
+                        (Good::Stone, 3),
+                    ]),
+                },
+            ],
         ),
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
