@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 598 |
-| 同・定義の総数（人数別バリアントを含む） | 600 |
-| 既定レジストリに登録されたID | 587 |
+| `src/cards/*.rs` が定義するカードID | 600 |
+| 同・定義の総数（人数別バリアントを含む） | 602 |
+| 既定レジストリに登録されたID | 589 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 567 |
-| うち**重い差分**（下記3節） | 11 |
-| 情報提供の差分だけのカード | 555 |
+| 差分が1件以上あるカード | 569 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 556 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 546 件
+- コードにあるが一次台帳が未実装と主張するID: 548 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -66,9 +66,9 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 218 |
+| `effect-hook-differs-from-spec` | 情報提供 | 219 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
-| `effect-hook-unresolved-in-code` | **重い** | 1 |
+| `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 8 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 11 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 546 |
+| `preliminary-says-unimplemented` | 情報提供 | 548 |
 | `spec-cost-not-comparable` | 情報提供 | 13 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -87,6 +87,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A037 | 大枠のこぎり | `effect-hook-unresolved-in-code` | presets.rs / pool=verified_round_and_harvest_cards |
 | B048 | 森の石 | `points-differ-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
 | B055 | 整備保証 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_b_counter_cards |
+| B072 | 農業愛 | `effect-hook-unresolved-in-code` | band_b.rs / pool=verified_band_b_cards |
 | C075 | 薪 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
 | C117 | 補助作業員 | `kind-differs-from-audit-ledger`, `kind-differs-from-preliminary-ledger`, `kind-differs-from-spec` | mod.rs / 未登録=new_mechanism_card_definitions |
 | C120 | 農作業従事者 | `cost-differs-from-spec` | counter_cards.rs / pool=verified_band_c_counter_cards |
@@ -321,6 +322,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B068 | マメ畑 | Beanfield | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 1/1 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B070 | 新規購入 | New Purchase | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | round_start/harvest_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B071 | 収穫小屋 | Harvest House | minor_improvement/minor_improvement/minor_improvement | clay1 reed1 wood1/clay1 reed1 wood1 | 2/2 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
+| B072 | 農業愛 | Love for Agriculture | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | （なし）/on_play | 未記録/2, 3, 4 | empty | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
 | B073 | 贈り物かご | Gift Basket | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B075 | 木工作業場 | Wood Workshop | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | passive, prerequisite/before_play_improvement | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B077 | 粘土層の窪地 | Loam Pit | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 1/1 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_minor_worker_cards | — |
@@ -458,6 +460,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C108 | 居候 | Layabout | occupation/occupation/occupation | 0/0 | 0/0 | other/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C109 | シュナップス蒸留者 | Schnapps Distiller | occupation/occupation/occupation | 0/0 | 0/0 | harvest_feeding/harvest_feeding | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C111 | 小動物飼育員 | Small Animal Breeder | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C112 | 脱穀者 | Thresher | occupation/occupation/occupation | 0/0 | 0/0 | passive/before_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C113 | 冬場の管理人 | Winter Caretaker | occupation/occupation/occupation | 0/0 | 0/0 | after_harvest, on_play/after_harvest, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C115 | 種まき人 | Sower | occupation/occupation/occupation | 0/0 | 0/0 | other/after_improvement | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_c_counter_cards | `effect-hook-differs-from-spec` |
 | C116 | 調度品職人 | Furniture Maker | occupation/occupation/occupation | 0/0 | 0/0 | after_occupation, on_play/after_occupation, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |

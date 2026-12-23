@@ -579,6 +579,17 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C112 脱穀者 (Thresher), ledger source p=2977.
+        card(
+            "C112",
+            occupation,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::c112_thresher(),
+                ),
+            }],
+        ),
         // C111 小動物飼育員 (Small Animal Breeder): no cost; at each round
         // start, if food stock >= current round number, gain 1 food. The
         // judgement reads the food stock BEFORE the round's well food

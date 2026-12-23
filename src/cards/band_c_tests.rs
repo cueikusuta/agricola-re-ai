@@ -1888,6 +1888,111 @@ mod verified_band_c_tests {
     }
 
     #[test]
+    fn c112_purchase_precedes_the_action_and_is_optional_each_time() {
+        use crate::engine::{Action, Detail, Plant};
+        use crate::model::{Config, Game};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                seed: 7,
+                ..Config::default()
+            },
+            CardSet {
+                definitions: production_definitions(),
+            },
+            production_hands("C006"),
+            0,
+        )
+        .unwrap();
+        while game.public.round < 12 {
+            game.start_round().unwrap();
+        }
+        game.public.active_player = 0;
+        game.public.players[0].played_cards.push("C112".into());
+        game.public.players[0].supply.food = 1;
+        let farmland = Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 1 },
+        };
+        let mut broke = game.clone();
+        broke.public.players[0].supply.food = 0;
+        assert_eq!(
+            broke.apply_with_decisions(farmland.clone()).unwrap(),
+            Transition::Completed
+        );
+        assert_eq!(broke.public.players[0].supply.grain, 0);
+        assert_eq!(
+            game.clone()
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .unwrap(),
+            Transition::Completed
+        );
+        let initial = game.clone();
+        for action in [
+            farmland,
+            Action {
+                space: Space::Cultivation,
+                detail: Detail::Cultivate {
+                    plow: Some(1),
+                    plantings: vec![],
+                },
+            },
+        ] {
+            let mut staged = initial.clone();
+            assert!(matches!(
+                staged.apply_with_decisions(action).unwrap(),
+                Transition::Paused(p) if matches!(
+                    &p.kind,
+                    PendingKind::BeforeWorkerExchange { source_card, .. } if source_card == "C112"
+                )
+            ));
+            assert_eq!(staged.public.workers_placed[0], 0);
+            for take in [true, false] {
+                let mut resolved = staged.clone();
+                resolved
+                    .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take })
+                    .unwrap();
+                let owner = &resolved.public.players[0];
+                assert_eq!(owner.supply.food, u32::from(!take));
+                assert_eq!(owner.supply.grain, u32::from(take));
+                assert_eq!(owner.farm[1].tile, field(None, 0));
+                assert_eq!(resolved.public.workers_placed[0], 1);
+                if !take {
+                    game = resolved;
+                }
+            }
+        }
+
+        game.public.active_player = 0;
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let sow = Action {
+            space: Space::GrainUtilization,
+            detail: Detail::Sow {
+                plantings: vec![Plant {
+                    cell: 1,
+                    crop: Crop::Grain,
+                    extra: false,
+                }],
+                bake: 0,
+            },
+        };
+        assert!(matches!(
+            game.apply_with_decisions(sow).unwrap(),
+            Transition::Paused(_)
+        ));
+        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: true })
+            .unwrap();
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 0);
+        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.farm[1].tile, field(Some(Crop::Grain), 3));
+    }
+
+    #[test]
     fn c026_extra_baking_keeps_the_normal_baking_gate_and_payment() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Improvement};

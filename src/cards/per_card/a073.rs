@@ -34,10 +34,7 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPl
 /// without pausing (E115/B016 precedent).
 ///
 /// Spec: data/bga-card-specs/A073.json, test contract:
-/// data/bga-card-tests/A073.json. The ledger keeps
-/// `implementation_status: not_started` for this wave and the spec JSON
-/// must match the ledger (`scripts/validate_bga_card_specs.py`), so the
-/// status flip is left to the batch step that owns the ledger CSV.
+/// data/bga-card-tests/A073.json.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
@@ -367,9 +364,13 @@ mod tests {
             Tile::Pasture { .. }
         ));
 
-        // Same threshold through the plow mechanism: one field plowed in a
-        // separate fresh action also stays below the printed two.
-        let mut game = game_with_a073_played();
+        // Keep the same board and a legal sow available across both actions.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("other player's turn");
+        assert_eq!(game.public.active_player, 0);
         let transition = game
             .apply_with_decisions(Action {
                 space: Space::Farmland,
@@ -385,6 +386,32 @@ mod tests {
                 remaining: 0
             }
         );
+    }
+
+    #[test]
+    fn a073_non_owner_build_does_not_grant_sow_to_either_seat() {
+        let mut game = game_with_a073_played();
+        stage_sow_and_building(&mut game, 12, 5);
+        game.public.players[0].played_cards.clear();
+        game.public.players[1].played_cards.push(CARD.to_owned());
+        game.public.players[1].farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        game.public.players[1].supply.grain = 1;
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1, 6],
+                    stables: vec![],
+                },
+            })
+            .expect("two-room build");
+        assert_eq!(transition, Transition::Completed);
+        assert!(!game.has_pending());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert_eq!(game.public.players[1].supply.grain, 1);
     }
 
     /// Contract A073-boundary: a two-room build converts exactly 2 unused
