@@ -247,6 +247,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. }
         | CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBundleGain { .. }
         | CardEffect::BeforeWorkerGainIfAccumulatedWood { .. }
         | CardEffect::AfterAnyWorkerGain { .. }
@@ -259,9 +260,12 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
         | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -447,6 +451,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerOptionalExchange { .. }
         | CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. }
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
+        | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
@@ -562,6 +567,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::WorkPhaseStartGainPointsIfResources { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // B081 手引き車: the work-phase-start accumulation take needs both
+        // `accumulations` and `space_extra_goods`; the dedicated pass in
+        // `dispatch_work_phase_start_with_accumulations` owns it, so the
+        // generic phase scan must never collect it.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::OnPlayPlaceOnCard { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -802,6 +812,12 @@ fn worker_condition_holds(
                     .space
                     .is_some_and(|space| space == *sheep_market || space == *reed_bank)
         }
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+            // A082 労働証明書: every action-space use may qualify; the handler
+            // itself checks whether any accumulation space still holds the
+            // printed 4+ building resources after the ordinary action.
+            trigger.site == EventKind::WorkerPlaced
+        }
         CardEffect::AfterWorkerOptionalBundleGain { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -817,9 +833,12 @@ fn worker_condition_holds(
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
+        | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
         | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
         | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
-        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => false,
+        | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => false,
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
@@ -934,6 +953,10 @@ fn worker_condition_holds(
                 && player.rooms() > player.family as usize
         }
         CardEffect::AfterWorkerSpaceImprovementAction { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
@@ -1577,6 +1600,9 @@ fn farm_and_other_condition_holds(
                     .iter()
                     .all(|(good, min)| player.supply.get(*good) >= *min)
         }
+        // Never routed here: `effect_condition_holds` returns false for the
+        // variant so the generic scan skips it. Kept for exhaustiveness.
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => false,
         CardEffect::AfterRenovationRestockCard { .. } => {
             trigger.site == EventKind::ClayConstruction
         }

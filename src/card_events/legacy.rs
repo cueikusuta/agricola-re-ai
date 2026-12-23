@@ -334,6 +334,10 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B081 手引き車: the work-phase-start accumulation take is
+            // resolved by the dedicated pass in
+            // `dispatch_work_phase_start_with_accumulations`, not on play.
+            CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // `SpendResource` never resolves inside the legacy on-play loop:
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
@@ -358,10 +362,19 @@ pub fn apply_on_play_effects_legacy(
             // never grants it. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::RoundEndGainFromVegetables { .. } => {}
+            // A072 石灰肥料: the field growth fires after the owner's own
+            // Quarry use, never while playing the card; the legacy on-play
+            // projection intentionally does nothing. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => {}
+            // A082: the optional take belongs to the after-worker dispatch;
+            // playing the card never moves anything. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {}
             // A058 (NonHarvestRoundEndTakeVegetableFromFieldExchange) stays in
             // tests/test_legacy_effect_coverage.py UNHANDLED_ALLOWLIST: the
             // take-and-exchange belongs to the non-harvest round-end

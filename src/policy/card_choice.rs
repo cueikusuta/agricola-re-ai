@@ -367,6 +367,13 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // A082 労働証明書: one free building resource
+                                // per action use, gated by the printed 4+
+                                // pile threshold, so value one wood per four
+                                // remaining uses of the horizon.
+                                CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
@@ -487,6 +494,12 @@ fn card_priority(
                 }
                 CardEffect::WorkPhaseStartGainPointsIfResources { points, .. } => {
                     i64::from(*points) * 6 * horizon / 2
+                }
+                // B081 手引き車: one threshold-gated building resource per
+                // work phase; value it like the other half-weighted optional
+                // work-phase-start gains.
+                CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { take_amount, .. } => {
+                    card_good_value(Good::Stone) * i64::from(*take_amount) * horizon / 2
                 }
                 CardEffect::Passive { .. } => horizon * 5,
                 // B016 解体ハンマー's free stable saves the printed 2 wood and
@@ -699,7 +712,8 @@ fn card_priority(
                                 // player's construction; value them with the same
                                 // conservative horizon share as the generic
                                 // other-player renovation reward below.
-                                CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
+                                CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { good, amount, .. }
+                                | CardEffect::AfterOtherPlayerRenovationToHouseGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerRoomBuildGain { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 3
                                 }
@@ -709,9 +723,15 @@ fn card_priority(
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount, .. }
-                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
+                                | CardEffect::AfterAnyWorkerQuarryGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                }
+                                CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. } => {
+                                    // C164: same per-round expectation, valued
+                                    // like the other animal grants.
+                                    3 * i64::from(*amount) * horizon / 4
                                 }
                                 CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                                     base_good,
@@ -799,6 +819,15 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
+                                }
+                                // A072 石灰肥料: one extra crop token per planted
+                                // field per Quarry use; the heuristic cannot
+                                // count quarry uses or farm growth, so value one
+                                // per-field grant per remaining round at the
+                                // conditional half-weight like the sibling
+                                // conditional arms.
+                                CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {
+                                    card_good_value(Good::Grain) * horizon / 2
                                 }
                                 // E115 Seed Servant: a granted Bake Bread or
                                 // Sow action after the matching seed space,

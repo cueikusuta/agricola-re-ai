@@ -130,6 +130,29 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::ExchangeWithPoints { rates, .. } => {
+                        for (rate_idx, rate) in rates.iter().enumerate() {
+                            let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
+                                continue;
+                            };
+                            if rate
+                                .cost
+                                .iter()
+                                .all(|(good, amt)| p.supply.get(*good) >= *amt)
+                            {
+                                let payload = if rates.len() == 1 {
+                                    AnytimePayload::Quantity(1)
+                                } else {
+                                    AnytimePayload::RateMix(vec![(rate_idx_u8, 1)])
+                                };
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload,
+                                });
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::DepositToCard { good, .. } => {
                         if p.supply.get(*good) >= 1 {
                             out.push(FreeAction::CardAnytime {
@@ -437,6 +460,12 @@ impl Game {
     }
 
     fn execute_free(&mut self, id: usize, act: &FreeAction) -> Result<()> {
+        // B029 料理教室: computed before the `p` borrow so the arm below can
+        // scope the pot-improvement record to the owner's own work turn.
+        let own_work_turn_window = matches!(
+            self.current_action_window(id),
+            ActionWindow::OwnTurnBeforeWork | ActionWindow::OwnTurnAfterWork
+        );
         let p = &mut self.public.players[id];
         match act {
             FreeAction::ConvertCrop { good, quantity } => {
@@ -467,6 +496,18 @@ impl Game {
                     Good::Food,
                     quantity.checked_mul(food_per_good).ok_or("food overflow")?,
                 );
+                // B029 料理教室: converting vegetables at a rate above 1 is a
+                // cooking conversion THROUGH the fireplace/hearth (raw
+                // vegetables convert 1:1 without one), so it is the
+                // pot-improvement half of the printed same-turn pair (the
+                // printed 「…家畜を食料にする、パンを焼くなど」 lists cooking
+                // conversions; C053 調理上手's recorded reading treats goods
+                // conversions on cooking improvements the same way). Grain
+                // always converts 1:1, so it can never count. Same own-turn
+                // scoping as the animal cook above.
+                if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -503,6 +544,14 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // B029 料理教室: cooking an animal with a cooking improvement
+                // is the pot-improvement half of the printed same-turn pair.
+                // Scoped to the owner's own work-turn window so an
+                // out-of-turn cook (validation permits actor != active_player)
+                // can never complete the pair outside 「同じ手番中に」.
+                if own_work_turn_window {
+                    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
+                }
             }
             FreeAction::DiscardAnimal {
                 animal,
@@ -686,6 +735,99 @@ impl Game {
                 for (good, amt) in total_gain {
                     p.supply.gain(good, amt);
                 }
+            }
+            crate::cards::AnytimeActionKind::ExchangeWithPoints {
+                rates,
+                allow_batch_quantity,
+            } => {
+                if rates.is_empty() {
+                    return Err("anytime exchange with points has no configured rates".into());
+                }
+                let selections: Vec<(usize, u32)> = match payload {
+                    AnytimePayload::Simple => vec![(0, 1)],
+                    AnytimePayload::Quantity(q) => {
+                        if *q == 0 {
+                            return Err("anytime exchange quantity must be positive".into());
+                        }
+                        if *q > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch quantity not allowed for this anytime exchange".into()
+                            );
+                        }
+                        vec![(0, *q)]
+                    }
+                    AnytimePayload::RateMix(entries) => {
+                        if entries.is_empty() {
+                            return Err("anytime exchange rate_mix must not be empty".into());
+                        }
+                        let mut seen = BTreeSet::new();
+                        let mut total_count: u32 = 0;
+                        let mut parsed = Vec::with_capacity(entries.len());
+                        for &(rate_idx, count) in entries {
+                            if count == 0 {
+                                return Err("anytime exchange rate count must be positive".into());
+                            }
+                            if !seen.insert(rate_idx) {
+                                return Err("duplicate rate index in anytime rate_mix".into());
+                            }
+                            let idx = usize::from(rate_idx);
+                            if idx >= rates.len() {
+                                return Err("rate index out of range for anytime exchange".into());
+                            }
+                            total_count = total_count
+                                .checked_add(count)
+                                .ok_or("anytime exchange count overflow")?;
+                            parsed.push((idx, count));
+                        }
+                        if total_count > 1 && !allow_batch_quantity {
+                            return Err(
+                                "batch rate_mix not allowed for this anytime exchange".into()
+                            );
+                        }
+                        parsed
+                    }
+                    _ => return Err("unsupported payload for anytime exchange".into()),
+                };
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                let mut total_points: u32 = 0;
+                for (rate_idx, count) in selections {
+                    let rate = &rates[rate_idx];
+                    for &(good, amt) in &rate.cost {
+                        let scaled = amt.checked_mul(count).ok_or("cost overflow")?;
+                        let entry = total_cost.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                    }
+                    for &(good, amt) in &rate.gain {
+                        let scaled = amt.checked_mul(count).ok_or("gain overflow")?;
+                        let entry = total_gain.entry(good).or_insert(0);
+                        *entry = entry.checked_add(scaled).ok_or("gain overflow")?;
+                    }
+                    let scaled_points = rate
+                        .points
+                        .checked_mul(count)
+                        .ok_or("bonus points overflow")?;
+                    total_points = total_points
+                        .checked_add(scaled_points)
+                        .ok_or("bonus points overflow")?;
+                }
+                let p = &mut self.public.players[id];
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for anytime exchange"));
+                    }
+                }
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                for (good, amt) in total_gain {
+                    p.supply.gain(good, amt);
+                }
+                let points = i32::try_from(total_points).map_err(|_| "bonus points overflow")?;
+                p.bonus_points = p
+                    .bonus_points
+                    .checked_add(points)
+                    .ok_or("bonus points overflow")?;
             }
             crate::cards::AnytimeActionKind::DepositToCard {
                 good,

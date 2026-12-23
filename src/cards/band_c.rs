@@ -201,6 +201,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C164 黒羊飼い (German Heath Keeper): 4+ players. Each time any
+        // player (owner included) uses the Pig Market, the owner gains 1
+        // sheep. Spec: data/bga-card-specs/C164.json.
+        card(
+            "C164",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnyWorkerPigMarketGainAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
+        ),
         // C043 農舎 (Farm Building): each time you build a major improvement,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
@@ -323,6 +340,30 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 bonus_points: 1,
             }],
         ),
+        // C070 レタス畑 (Lettuce Patch): no cost, prerequisite 3 occupations,
+        // 1 printed point. The played card itself IS one field
+        // (spec `data/bga-card-specs/C070.json` `card_as_field`: counts/plants
+        // as 1, vegetable-only, sown & harvested like vegetable — 2 placed),
+        // and each vegetable harvested from this card may immediately be
+        // turned into 4 food, one vegetable at a time at the owner's choice
+        // (`harvested_this_card_at_least` n=1). The field registration is
+        // wired in `card_zones::play_from_hand_in_round` and the optional
+        // conversion is wired plan-driven (`FeedingPlan::c070_cook`) in
+        // `harvest::Game::harvest_fields_for_plans`, because the shared
+        // `card_field` infrastructure has no `CardEffect` vocabulary yet; the
+        // hooks key on this card id, exactly like the E072/D126 inline
+        // harvest hooks.
+        CardDefinition {
+            use_limit: None,
+            id: "C070".to_owned(),
+            kind: minor,
+            cost: vec![],
+            points: 1,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(3),
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C074 私有林 (Private Forest): minor improvement, cost 2 food,
         // prerequisite 1 occupation; on play, place 1 wood on every remaining
         // even-numbered round space and collect it at each such round start.
