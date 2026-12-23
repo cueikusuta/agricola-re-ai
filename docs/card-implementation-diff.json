@@ -9,16 +9,16 @@
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
     "cards_with_findings": 557,
-    "cards_with_hard_findings": 13,
-    "cards_with_informational_findings_only": 543,
+    "cards_with_hard_findings": 11,
+    "cards_with_informational_findings_only": 545,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
       "effect-hook-differs-from-spec": 215,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 3,
-      "effect-wired-outside-definition": 5,
+      "effect-hook-unresolved-in-code": 1,
+      "effect-wired-outside-definition": 7,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -31,7 +31,7 @@
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 7,
-      "effect-hook-unresolved-in-code": 3,
+      "effect-hook-unresolved-in-code": 1,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -619,8 +619,8 @@
       "C011",
       "C001",
       "D158",
-      "D116",
-      "D012"
+      "D012",
+      "D001"
     ],
     "with_findings": [
       "A001",
@@ -633,8 +633,8 @@
       "C001",
       "C011",
       "C075",
-      "D012",
-      "D116"
+      "D001",
+      "D012"
     ],
     "without_findings": [
       "A005",
@@ -27366,14 +27366,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-unresolved-in-code"
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
-        "hard": [
-          "effect-hook-unresolved-in-code"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
@@ -34483,14 +34482,13 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "effect-hook-unresolved-in-code"
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
-        "hard": [
-          "effect-hook-unresolved-in-code"
-        ],
+        "hard": [],
         "informational": [
-          "preliminary-says-unimplemented"
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }
