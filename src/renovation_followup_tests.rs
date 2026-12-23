@@ -841,7 +841,7 @@ fn a041_other_players_upgrade_does_not_pay_owner() {
     game.validate().expect("valid state");
 }
 
-pub(crate) fn a037_before_normal_renovation() -> Game {
+pub(crate) fn a037_before_normal_renovation(with_ale_benches: bool) -> Game {
     use crate::cards::{card_set_for_game, CardEffect};
 
     let mut set = card_set_for_game(2, true);
@@ -860,19 +860,23 @@ pub(crate) fn a037_before_normal_renovation() -> Game {
     );
     set.definitions.push(bucksaw);
 
-    let named = ["A037", "B016", "D081"];
+    let mut named = vec!["A037", "B016", "D081"];
+    if with_ale_benches {
+        named.extend(["A029", "A101", "A104"]);
+    }
     assert!(named.iter().all(|id| set.definition(id).is_some()));
-    let mut hands = vec![named.map(str::to_owned).to_vec(), Vec::new()];
+    let mut hands = vec![named.iter().map(|id| (*id).to_owned()).collect(), Vec::new()];
     for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
         let mut pool = set
             .definitions
             .iter()
             .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let take = if seat == 0 && kind == CardKind::MinorImprovement {
-                4
-            } else {
-                7
+            let take = match (seat, kind, with_ale_benches) {
+                (0, CardKind::MinorImprovement, true) => 3,
+                (0, CardKind::MinorImprovement, false) => 4,
+                (0, CardKind::Occupation, true) => 5,
+                _ => 7,
             };
             hand.extend(pool.by_ref().take(take).map(|card| card.id.clone()));
         }
@@ -896,7 +900,7 @@ pub(crate) fn a037_before_normal_renovation() -> Game {
         assert_eq!(game.public.active_player, player);
         game.apply(Action { space, detail }).unwrap();
     };
-    for (n, card) in named.into_iter().enumerate() {
+    for (n, card) in named.into_iter().take(3).enumerate() {
         assert_eq!(game.public.round, (n + 1) as u8);
         let resource = if n == 1 {
             Space::ClayPit
@@ -915,7 +919,11 @@ pub(crate) fn a037_before_normal_renovation() -> Game {
         );
         work(&mut game, 1, Space::DayLaborer, Detail::None);
     }
-    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    if with_ale_benches {
+        work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "A101".into() });
+    } else {
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+    }
     work(&mut game, 1, Space::Forest, Detail::None);
     work(&mut game, 0, Space::ReedBank, Detail::None);
     work(&mut game, 1, Space::Fishing, Detail::None);
@@ -926,7 +934,7 @@ pub(crate) fn a037_before_normal_renovation() -> Game {
 
 #[test]
 fn a037_ordered_exchange_resumes_b016_and_d081_without_repeating_any_effect() {
-    let mut game = a037_before_normal_renovation();
+    let mut game = a037_before_normal_renovation(false);
     let before = game.public.players[0].clone();
     let action = Action {
         space: Space::HouseRedevelopment,
