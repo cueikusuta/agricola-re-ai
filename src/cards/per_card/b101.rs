@@ -49,7 +49,10 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::bonus_scoring_ops::{max_affordable_harvest_exchanges, apply_harvest_bonus_exchange};
+    use crate::bonus_scoring_ops::{
+        apply_harvest_bonus_exchange, max_affordable_harvest_exchanges, HarvestBonusExchangeRule,
+        HarvestBonusPhase, HarvestExchangeCap,
+    };
     use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
     use crate::model::{Config, Game, Good, Improvement, Player};
 
@@ -165,8 +168,8 @@ mod tests {
     fn b101_declining_exchange_spends_nothing() {
         let mut player = Player::new(0, 2);
         player.supply.set(Good::Food, 2);
-        let points = apply_harvest_bonus_exchange(&mut player, &b101_rule(), 0)
-            .expect("declining succeeds");
+        let points =
+            apply_harvest_bonus_exchange(&mut player, &b101_rule(), 0).expect("declining succeeds");
         assert_eq!(points, 0, "declining grants no point");
         assert_eq!(player.supply.food, 2, "declining spends no food");
         assert_eq!(player.bonus_points, 0, "declining grants no point");
@@ -201,7 +204,11 @@ mod tests {
         let before = game.state_hash();
         let saved = game.save_json().expect("save");
         let restored: Game = serde_json::from_str(&saved).expect("deserialize");
-        assert_eq!(restored.state_hash(), before, "save/reload preserves state hash");
+        assert_eq!(
+            restored.state_hash(),
+            before,
+            "save/reload preserves state hash"
+        );
         assert_eq!(restored.integrity_hash(), game.integrity_hash());
     }
 }

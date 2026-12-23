@@ -6,7 +6,7 @@ use crate::cards::{
     CardDefinition, CardEffect, CardKind, MajorCostOverrideMode, MajorViaMinorScope, PassiveRule,
     PostPlayDestination,
 };
-use crate::model::{Good, Improvement};
+use crate::model::Improvement;
 
 /// Returns the CardDefinition for E091 畑作り (Plow Builder).
 ///
@@ -49,7 +49,10 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{card_set_for_game, major_via_minor_allowed, CardEffect, CardKind, PostPlayDestination};
+    use crate::cards::{
+        card_set_for_game, major_via_minor_allowed, CardEffect, CardKind, MajorCostOverrideMode,
+        MajorViaMinorScope, PassiveRule, PostPlayDestination,
+    };
     use crate::model::{Config, Game, Improvement, Player};
 
     const CARD: &str = "E091";
