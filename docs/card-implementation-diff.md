@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 577 |
-| 同・定義の総数（人数別バリアントを含む） | 579 |
-| 既定レジストリに登録されたID | 566 |
+| `src/cards/*.rs` が定義するカードID | 578 |
+| 同・定義の総数（人数別バリアントを含む） | 580 |
+| 既定レジストリに登録されたID | 567 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 546 |
+| 差分が1件以上あるカード | 547 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 533 |
+| 情報提供の差分だけのカード | 534 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 525 件
+- コードにあるが一次台帳が未実装と主張するID: 526 件
 - `build_default_registry()` に未接続のID: A036, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -69,14 +69,14 @@ Issue #115 が名指しした高リスクカードの在処:
 | `effect-hook-differs-from-spec` | 情報提供 | 210 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 1 |
-| `effect-wired-outside-definition` | 情報提供 | 4 |
+| `effect-wired-outside-definition` | 情報提供 | 5 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
 | `not-in-default-registry` | 情報提供 | 11 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 525 |
+| `preliminary-says-unimplemented` | 情報提供 | 526 |
 | `spec-cost-not-comparable` | 情報提供 | 13 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -279,6 +279,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B020 | 鎖状農具 | Chain Float | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B021 | 干し草小屋 | Hayloft Barn | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | after_worker_space, on_play, other/after_wood_gain, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_b_counter_cards | `effect-hook-differs-from-spec` |
 | B026 | 耕地の垣根 | Agrarian Fences | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | b026.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| B029 | 料理教室 | Cookery Lesson | minor_improvement/minor_improvement/minor_improvement | food2/food2 | 0/0 | （なし）/on_use_lesson_and_major_improvement | 未記録/2, 3, 4 | empty | b029.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | B030 | 棒杭柵 | Wood Palisades | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | end_scoring, passive/passive | 未記録/2, 3, 4 | resolved | mod.rs; pool=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B031 | 製陶所の敷地 | Pottery Yard | minor_improvement/minor_improvement/minor_improvement | 0/0 | 1/1 | end_scoring, prerequisite/end_scoring | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B032 | 煮沸釜 | Kettle | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | other, prerequisite/passive | 未記録/2, 3, 4 | resolved | b032.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
