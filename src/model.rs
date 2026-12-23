@@ -1367,6 +1367,10 @@ pub struct Game {
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
+    /// Temporary flag to suppress C069 during replay when the original pause
+    /// was for a different card (e.g. A056). Not serialized.
+    #[serde(skip, default)]
+    pub replay_suppress_c069: bool,
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -1636,6 +1640,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            replay_suppress_c069: false,
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -2098,6 +2103,7 @@ impl Game {
             free_actions_this_turn: self.free_actions_this_turn,
             card_uses_turn: self.card_uses_turn.clone(),
             queued_harvest_offers: self.queued_harvest_offers.clone(),
+            replay_suppress_c069: false,
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2154,6 +2160,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            replay_suppress_c069: false,
         }
     }
     /// Queues a harvest-phase decision offer for the next matching `HarvestSubStage`

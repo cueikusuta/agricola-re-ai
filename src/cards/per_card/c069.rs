@@ -183,7 +183,7 @@ impl Game {
     /// replaces another decision that is still open.
     pub(crate) fn c069_after_work_offer(&self, player: usize) -> Option<PendingDecision> {
         let fields = self.c069_fields(player, AnytimeWindowKind::OwnTurnAfterWork);
-        if fields.is_empty() || self.pending.is_some() {
+        if fields.is_empty() || self.pending.is_some() || self.replay_suppress_c069 {
             return None;
         }
         Some(PendingDecision::new(

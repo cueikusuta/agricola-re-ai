@@ -2,6 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::pending::PendingResolution;
 
 impl Game {
     pub fn replay(config: Config, events: &[Event]) -> Result<Self> {
@@ -291,6 +292,28 @@ impl Game {
                     return Err("recorded B060 decision requires Fishing".into());
                 }
                 let original = self.clone();
+                // If the next event resolves a non-C069 decision (e.g. A056 Basket),
+                // suppress C069 during this replay so the worker trigger dispatch
+                // can create the correct pause first.
+                if let Some(next_event) = next {
+                    if next_event.kind == "pending_resolution" {
+                        if let Ok(RecordedAction::PendingResolution { resolution, .. }) =
+                            serde_json::from_value::<RecordedAction>(next_event.payload.clone())
+                        {
+                            // Check if this resolution is for a non-C069 card.
+                            // C069 resolution payload always has "confirmed" key (bool).
+                            // A056 resolution payload has "card": "A056", "action": "optional_exchange".
+                            let is_c069_resolution = matches!(
+                                &resolution,
+                                PendingResolution::Custom { payload }
+                                    if payload.get("confirmed").is_some()
+                            );
+                            if !is_c069_resolution {
+                                self.replay_suppress_c069 = true;
+                            }
+                        }
+                    }
+                }
                 // For harvest turns that paused, use the recorded feeding/breeding plans
                 // to exactly replay the harvest phase (including final bonus exchanges).
                 // For non-harvest turns, SimpleHarvestDetails is sufficient.
@@ -452,6 +475,8 @@ impl Game {
         if self.state_hash() != event.after {
             return Err("replay poststate hash mismatch".into());
         }
+        // Reset the C069 suppression flag for the next event.
+        self.replay_suppress_c069 = false;
         Ok(())
     }
 }
