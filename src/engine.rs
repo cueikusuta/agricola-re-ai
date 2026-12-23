@@ -99,7 +99,7 @@ fn group_occupied(used: &BTreeSet<Space>, players: usize) -> bool {
     used.iter().any(|s| s.additional_for(players))
 }
 
-fn can_sow(p: &Player) -> bool {
+pub(crate) fn can_sow(p: &Player) -> bool {
     p.farm.iter().enumerate().any(|(i, cell)| {
         matches!(
             cell.tile,

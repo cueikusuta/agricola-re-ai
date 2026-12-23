@@ -34,6 +34,37 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // D090 鋤鍛冶 (Plow Maker, PR #809): occupation, no cost, 0 points.
+        // Each time the owner uses Farmland or Cultivation, they may pay 1
+        // food to plow 1 additional field. Spec:
+        // data/bga-card-specs/D090.json (bga_checked, BGA wiki p=2831).
+        card(
+            "D090",
+            CardKind::Occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: false,
+            }],
+        ),
+        // D112 若い農夫 (Young Farmer, PR #809): occupation, no cost, 0
+        // points. Each time the owner uses the Major Improvement space,
+        // gain 1 grain and afterwards take a Sow action (granted-action
+        // store, gated on `can_sow`). Spec: data/bga-card-specs/D112.json
+        // (BGA wiki p=2809).
+        card(
+            "D112",
+            CardKind::Occupation,
+            vec![],
+            vec![
+                gain(Space::MajorImprovement, Good::Grain, 1),
+                CardEffect::AfterWorkerSpaceGrantSowOnSpace {
+                    space: Space::MajorImprovement,
+                },
+            ],
+        ),
         CardDefinition {
             use_limit: None,
             id: "D037".to_owned(),
@@ -330,6 +361,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumOccupations(1),
                 },
                 CardEffect::AfterClaySpacePlaceClayToPlow,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D020 折り返し鋤 (Turnwrest Plow): MinorImprovement, cost 3 Wood, prereq 2 Occupations, 0 VP.
+        // On play: place 2 field tiles on this card. Each time the owner uses Farmland or
+        // Cultivation, may plow up to 2 additional fields from the field tiles on this card.
+        CardDefinition {
+            use_limit: None,
+            id: "D020".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Farmland,
+                    max: 2,
+                },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Cultivation,
+                    max: 2,
+                },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
