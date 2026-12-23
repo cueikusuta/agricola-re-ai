@@ -77,8 +77,9 @@ mod tests {
     }
 
     fn d023_setup() -> D023Setup {
-        let mut cards = card_set_for_game(2, true);
-        cards.definitions.push(card_definition());
+        // card_set_for_game already includes D023 via build.rs's per-card
+        // collector and the default registry; pushing it again would duplicate.
+        let cards = card_set_for_game(2, true);
         let occs: Vec<String> = cards
             .definitions
             .iter()
@@ -95,9 +96,9 @@ mod tests {
             .collect();
         assert_eq!(occs.len(), 14);
         assert_eq!(minors.len(), 14);
-        let mut hand0 = occs[..7].iter().cloned().collect::<Vec<_>>();
+        let mut hand0 = occs[..7].to_vec();
         hand0.extend(std::iter::once(CARD.to_owned()).chain(minors.iter().take(6).cloned()));
-        let mut hand1 = occs[7..].iter().cloned().collect::<Vec<_>>();
+        let mut hand1 = occs[7..].to_vec();
         hand1.extend(minors.iter().skip(6).cloned());
         let config = Config {
             players: 2,
