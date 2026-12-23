@@ -87,7 +87,7 @@ impl CardSet {
         if !self.enabled() {
             return Ok(());
         }
-        let mut ids = BTreeSet::new();
+        let mut ids = std::collections::HashSet::with_capacity(self.definitions.len());
         for card in &self.definitions {
             if card.id.is_empty()
                 || card.id.len() > 64
@@ -95,7 +95,7 @@ impl CardSet {
                     .id
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                || !ids.insert(card.id.clone())
+                || !ids.insert(card.id.as_str())
             {
                 return Err("invalid or duplicate card id".into());
             }
