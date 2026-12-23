@@ -4,6 +4,47 @@
 mod verified_band_b_tests {
     use super::super::super::*;
 
+    #[test]
+    fn b019_catalog_and_spec_agree_on_prerequisite_and_tile_limit() {
+        let card = card_definition("B019").expect("B019 in catalog");
+        let spec: serde_json::Value =
+            serde_json::from_str(include_str!("../../data/bga-card-specs/B019.json")).unwrap();
+        let play = &spec["play"];
+        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
+        assert_eq!(
+            play["cost"],
+            serde_json::json!([{"good": "wood", "amount": 2}])
+        );
+        assert_eq!(
+            play["prerequisites"],
+            serde_json::json!([{"predicate": "occupation_count", "params": {"n": 1}}])
+        );
+
+        // Each visit offers a choice. Only the two tiles limit successful placements.
+        assert!(card.use_limit.is_none());
+        assert_eq!(
+            card.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Farmland,
+                    max: 1,
+                },
+            ]
+        );
+        let stock = &spec["effects"][0];
+        assert_eq!(stock["frequency"], "once_per_play");
+        assert_eq!(stock["steps"][0]["params"]["amount"], 2);
+        let offer = &spec["effects"][1];
+        assert_eq!(offer["conditions"][0]["params"]["space"], "farmland");
+        assert_eq!(offer["frequency"], "every_use");
+        assert_eq!(offer["optional"], true);
+        assert_eq!(offer["steps"][0]["params"]["max"], 1);
+    }
+
     /// Combined CardSet for band B tests that need band A prerequisites (e.g., B068 needs 2 occupations from band A).
     #[allow(dead_code)]
     fn band_b_test_card_set() -> CardSet {
