@@ -1785,6 +1785,7 @@ impl Game {
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
         self.dispatch_owner_work_phase_end()?;
+        let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         crate::card_events::dispatch_work_phase_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
@@ -1800,6 +1801,13 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        // A final work-phase receipt (such as B160) can empty B021. Notify
+        // listeners before returning home and the ensuing feeding stage.
+        for (seat, before) in family_before.into_iter().enumerate() {
+            if self.public.players[seat].family > before {
+                crate::card_events::settle_family_growth(self, seat, before)?;
+            }
+        }
         Ok(())
     }
 
@@ -2665,6 +2673,9 @@ impl Game {
     /// `player` immediately before a Bake Bread action executes.
     pub(super) fn apply_before_bake_gains_for(&mut self, player: usize) -> Result<()> {
         let accum_workers = self.count_player_workers_on_accumulation_spaces(player);
+        let round = self.public.round;
+        let accumulations = &mut self.public.card_accumulations;
+        let uses = &mut self.public.card_uses_game;
         crate::card_events::apply_before_bake_gains(
             &self.card_set,
             &mut self.public.players[player],
@@ -2672,6 +2683,19 @@ impl Game {
             &mut self.event_budget,
             &mut self.public.card_uses,
             &self.card_use_limits,
+            |recipient, good, amount| {
+                if good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        recipient,
+                        accumulations,
+                        uses,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            },
         )
     }
 

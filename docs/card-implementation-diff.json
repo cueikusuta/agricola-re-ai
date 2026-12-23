@@ -10551,15 +10551,14 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "after_worker_space",
         "on_play",
-        "other"
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
       ],
       "hooks_spec": [
-        "after_wood_gain",
+        "after_good_gain",
         "on_play"
       ],
       "players_code": null,
@@ -10568,7 +10567,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_band_b_counter_cards"
       ],

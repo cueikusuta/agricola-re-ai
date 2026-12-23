@@ -77,6 +77,16 @@ impl Game {
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
                 supply.set(good, total);
+                if good == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        &mut self.public.players[player],
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        amount,
+                        crate::trigger_phase::GainSource::Other,
+                    )?;
+                }
             }
             RoundSpacePayload::Animal { animal, amount } => {
                 let plan = crate::card_events::auto_animal_plan(
@@ -185,6 +195,7 @@ impl Game {
                             None,
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         return Ok(());
                     }
@@ -454,14 +465,7 @@ impl Game {
             _ => FieldGainSource::CardPlow,
         };
         let chosen = action.detail.chosen_field_order().unwrap_or_default();
-        settle_field_gains(
-            &self.card_set,
-            &mut self.public.players,
-            before,
-            self.public.round,
-            source,
-            chosen,
-        )
+        settle_field_gains(self, before, source, chosen)
     }
 
     /// Pay, move and dispatch one occupation without committing a worker placement.
@@ -541,6 +545,7 @@ impl Game {
             played_on_space,
             &self.public.accumulations,
             &mut self.public.card_stacks,
+            &mut self.public.card_uses_game,
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -1058,6 +1063,7 @@ impl Game {
                             Some(space),
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
                     }
@@ -1150,6 +1156,7 @@ impl Game {
                             Some(space),
                             &self.public.accumulations,
                             &mut self.public.card_stacks,
+                            &mut self.public.card_uses_game,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -1377,7 +1384,19 @@ impl Game {
             }
             Space::GrainSeeds => {
                 require_none(detail)?;
-                p.supply.grain += 1;
+                p.supply.gain(Good::Grain, 1);
+                if crate::card_events::react_to_stock_receipt(
+                    p,
+                    &mut self.public.card_accumulations,
+                    &mut self.public.card_uses_game,
+                    crate::trigger_phase::PhaseEvent::AfterGoodGain {
+                        good: Good::Grain,
+                        amount: 1,
+                        source: crate::trigger_phase::GainSource::ActionSpace,
+                    },
+                )? {
+                    let _ = grow(p, false, self.public.round);
+                }
             }
             Space::VegetableSeeds => {
                 require_none(detail)?;
@@ -1555,6 +1574,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
@@ -1812,6 +1832,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }
@@ -1910,6 +1931,7 @@ impl Game {
                         Some(space),
                         &self.public.accumulations,
                         &mut self.public.card_stacks,
+                        &mut self.public.card_uses_game,
                     )?;
                     // Apply the chosen on-play gain or stable-return option
                     // (C007/E076), after any explicit alternative payment that
