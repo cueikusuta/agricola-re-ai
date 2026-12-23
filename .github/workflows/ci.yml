@@ -231,11 +231,20 @@ jobs:
           name: nextest-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}
       - name: Run Rust test shard ${{ matrix.shard }}/${{ needs.test.outputs.shards }}
-        run: >
-          cargo nextest run
-          --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
-          --workspace-remap .
-          --partition "hash:${{ matrix.shard }}/${{ needs.test.outputs.shards }}"
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Expose extracted target/ at the workspace path so integration tests
+          # using compile-time env!("CARGO_BIN_EXE_*") resolve their binaries.
+          rm -rf target
+          ln -s "$RUNNER_TEMP/nextest-extract/target" target
+          trap 'rm -f target' EXIT
+          cargo nextest run \
+            --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst" \
+            --extract-to "$RUNNER_TEMP/nextest-extract" \
+            --extract-overwrite \
+            --workspace-remap . \
+            --partition "hash:${{ matrix.shard }}/${{ needs.test.outputs.shards }}"
 
   benchmark:
     name: M1/M2/M7 seeded performance
