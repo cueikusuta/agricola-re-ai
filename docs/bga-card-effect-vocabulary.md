@@ -135,6 +135,7 @@
 
 | predicate | params | 意味 |
 |---|---|---|
+| `improvement_matches` | `cost_includes_good`, `cost_min_amount`（既定1） | 大小進歩の印刷コストで指定資源が下限以上かを判定する。固定分に選択肢ごとの合計の最大値を加え、実際の支払いや割引には依存しない。D080 はレンガ2以上（#2596）。 |
 | `worker_space_used` | `space` または `spaces` | 対象スペースが使われた |
 | `is_space_revealed_before_latest_completed_harvest` | なし | 使用マスが、直近に完了した収穫のラウンドで公開されたカードかを判定する。最初の収穫前は偽（B112）。 |
 | `any_player` | — | 発動主体を全プレイヤーに広げる |
@@ -196,7 +197,7 @@
 
 ## 発動頻度・持続・状態参照
 
-- `frequency`: `once_per_play` / `every_use` / `once_per_round` / `once_per_game` / `end_of_game` / `always`
+- `frequency`: `once_per_play` / `every_improvement`（進歩の取得ごと） / `every_use` / `once_per_round` / `once_per_game` / `end_of_game` / `always`
   および実使用のある `every_round` / `every_harvest` / `once_per_harvest` / `per_round` / `once_per_event` /
   `per_phase` / `unlimited` / `every_turn` / `once`（語義保留・下記運用ルール6）
 - `duration`: `instant` / `permanent` / `per_round` / `until_next_harvest`
@@ -475,7 +476,7 @@
 | `has_unplaced_person` | `scope` (`owner`/`all_other_players`/`all_players`), `min` | 指定主体に未配置人物が `min` 人以上残っている | `C003` 馬車旅行、`C093` 内地管理者、`E062` 発酵生地「全プレイヤーが未配置人物1人以上」 |
 | `worker_placement_ordinal` | `n`（整数または `"last"`）, `scope` (`owner`/`round`) | 当該ラウンドで自分の `n` 番目（または最後）の人物配置 | `D094` 恐妻家（2人目）、`D150` 信仰深い配偶者（2人目）、`E056` ローマ土器、`E116` もみの木切り、`E131` 市場長 |
 | `minor_improvement_count` | `op` (`eq`/`lte`/`gte`), `n` | 出している**小進歩のみ**の枚数（大進歩を含まない） | `E111` 世捨て人「自分の前に小進歩がない（`eq: 0`）」 |
-| `improvement_matches` | `kind` (`minor`/`major`/`cooking`/`baking`), `names`, `cost_includes_good`, `cost_min_amount`, `played_from_hand` | 対象進歩の種別・カテゴリ・印刷コスト・手札プレイ判定 | `C115` 種まき人（大進歩）、`C137` 炭焼き（パン焼き進歩）、`D080` レンガハンマー（レンガ2以上）、`E054` 密輸品、`E156` 粘土坑所有者、`E165` 熟練猟師 |
+| `improvement_matches` | `kind` (`minor`/`major`/`cooking`/`baking`), `names`, `cost_includes_good`, `cost_min_amount`, `played_from_hand` | 印刷コストの2引数は上表に登録済み。その他は種別・カテゴリ・手札プレイ判定の案 | `C115` 種まき人（大進歩）、`C137` 炭焼き（パン焼き進歩）、`D080` レンガハンマー（レンガ2以上）、`E054` 密輸品、`E156` 粘土坑所有者、`E165` 熟練猟師 |
 | `occupation_played_from_hand` | `after_this_card` (bool) | 手札から職業カードを出したイベント | `E163` 女パトロン、`D152` パトロン |
 | `renovation_target_is` | `house` (`clay`/`stone`) | 当該改築イベントの改築先が指定材質 | `C149` 資材再生業者、`D077` 再生レンガ、`D163` 旅する壁職人、`E154` 辺境伯 |
 | `stable_ordinal_built` | `values` (整数配列) / `is_last_stable` (bool) | 建設された厩が `n` 棟目（または農場/手元最後の厩） | `C056` 給餌柵（最後の厩）、`D168` 家畜の世話人（2/3/4棟目）、`E114` 物置小屋作り（1〜4棟目） |
@@ -919,3 +920,14 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 ### B021: one stock receipt
 
 For B021, `acquired_good { good, n }` matches the positive amount and kind on one `after_good_gain` event, not total personal stock. Several grains in one acquisition count once. A payment, field/card placement, or forecast is not an acquisition. `card_food_just_emptied { from: 1, to: 0 }` denotes the transition caused by this acquisition; an already empty card cannot grant another worker.
+
+## D080 の印刷コスト判定（#2596）
+
+main の 4a5b1b231 で、所有者の進歩取得後に `AfterImprovementGainIfPrintedCost` を処理する配線と
+`tests/d080_brick_hammer.rs`（大小進歩、選択払い、相手の取得、使用コスト）を確認した。
+共通述語と発動処理は小進歩の `printed_minor_improvement_cost` を共有する。
+A064 の固定木材と選択レンガを使い、閾値判定と D080 の石材付与を `src/predicate_expr.rs` で検証する。
+
+[Rust 標準ライブラリの Iterator](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.max)
+の最大値集約を資源ごとに採用した。選択肢のどれかが下限に達するかを判定できるためである。
+排他的な選択肢を横断して sum を取ると実在しないコストになるため、合算は各選択肢の中に限る。

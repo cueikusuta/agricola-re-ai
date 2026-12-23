@@ -702,6 +702,8 @@ pub enum ReturningHomeOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         workerless_space: Option<(Space, WorkerlessSpaceEffect)>,
     },
+    /// The owner supplies the normal action detail on acceptance.
+    CopyRoundSpace { space: Space },
     /// A152: an occupation selected from the owner's hand, not a Lessons use.
     NightSchoolOccupation {
         food_cost: u32,
@@ -1063,6 +1065,47 @@ pub enum ReturningHomeResolution {
 /// Context tag stored inside `PendingDecision::context["type"]`.
 pub const RETURNING_HOME_DECISION_TYPE: &str = "returning_home_decision";
 
+pub(crate) fn copy_offers(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut offers = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for id in &player.played_cards {
+            let Some(card) = game.card_set.definition(id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeCopyEffect { max_round } = effect else {
+                    continue;
+                };
+                let mut empty = game
+                    .public
+                    .revealed
+                    .iter()
+                    .take(usize::from(*max_round))
+                    .copied()
+                    .map(Space::from)
+                    .filter(|space| !game.public.used.contains(space));
+                if let (Some(space), None) = (empty.next(), empty.next()) {
+                    offers.push(ScheduledHomeEffect {
+                        stage: ReturningHomeStage::ReturningHomeStart,
+                        owner,
+                        card_id: id.clone(),
+                        effect_order: order as u16,
+                        max_per_round: Some(1),
+                        worker_index: None,
+                        op: ReturningHomeOp::CopyRoundSpace { space },
+                    });
+                }
+            }
+        }
+    }
+    offers
+}
+
+pub(crate) fn is_copy_offer(pending: &PendingDecision) -> bool {
+    matches!(pending.continuation, Continuation::ReturningHome(_))
+        && pending.context["effect"]["op"]["op"] == "copy_round_space"
+}
+
 pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
     matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A152")
         && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
@@ -1070,7 +1113,7 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
 }
 
 pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
-    is_night_school_offer(pending) || is_ale_benches_offer(pending)
+    is_night_school_offer(pending) || is_copy_offer(pending) || is_ale_benches_offer(pending)
 }
 
 pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
@@ -1520,7 +1563,8 @@ fn execute_sorted_queue(
                 game.pending = Some(decision.clone());
                 return Ok(Transition::Paused(Box::new(decision)));
             }
-            ReturningHomeOp::NightSchoolOccupation { .. } => {
+            ReturningHomeOp::CopyRoundSpace { .. }
+            | ReturningHomeOp::NightSchoolOccupation { .. } => {
                 let decision = build_returning_home_pending(
                     game,
                     effect,
@@ -1624,6 +1668,24 @@ pub fn apply_returning_home_resolution(
     }
 
     match (&effect.op, resolution) {
+        (ReturningHomeOp::CopyRoundSpace { .. }, ReturningHomeResolution::Decline) => Ok(()),
+        (ReturningHomeOp::CopyRoundSpace { space }, ReturningHomeResolution::Accept) => {
+            let detail = serde_json::from_value(payload["detail"].clone())
+                .map_err(|e| format!("invalid copied action detail: {e}"))?;
+            let action = crate::engine::Action {
+                space: *space,
+                detail,
+            };
+            // No placement, occupancy or before/after worker hooks.
+            game.execute_work(effect.owner, &action)?;
+            if game.pending.is_some() {
+                return Err("copied action requires a nested decision".into());
+            }
+            game.public
+                .returning_home
+                .increment_stage_use(&effect.card_id, effect.stage);
+            Ok(())
+        }
         (ReturningHomeOp::NightSchoolOccupation { .. }, ReturningHomeResolution::Decline) => Ok(()),
         (
             ReturningHomeOp::NightSchoolOccupation { food_cost, choices },
@@ -1768,6 +1830,66 @@ mod tests {
             seed: 42,
             additional_action_space_enabled: false,
         })
+    }
+
+    fn minstrel_game() -> Game {
+        let mut game = test_game(4);
+        game.card_set = crate::cards::CardSet {
+            definitions: crate::cards::verified_round_start_cards(),
+        }
+        .into();
+        game.public.players[1].played_cards.push("A151".into());
+        game.public.players[1].supply.set(Good::Clay, 2);
+        game.public.revealed = vec![RoundCard::MajorImprovement];
+        game.public.workers_placed = game.public.work_quota.clone();
+        game
+    }
+
+    #[test]
+    fn a151_copies_only_one_empty_stage_one_space_even_in_later_rounds() {
+        let mut game = minstrel_game();
+        game.public.round = 5;
+        game.public.revealed = RoundCard::ALL[..5].to_vec();
+        assert!(copy_offers(&game).is_empty());
+        for card in &game.public.revealed[1..4] {
+            game.public.used.insert(Space::from(*card));
+        }
+        assert_eq!(copy_offers(&game).len(), 1);
+        game.public.used.insert(Space::MajorImprovement);
+        assert!(copy_offers(&game).is_empty());
+    }
+
+    #[test]
+    fn a151_returning_home_copy_is_optional_and_workerless() {
+        use crate::model::Improvement;
+        for accept in [false, true] {
+            let mut game = minstrel_game();
+            let placed = game.public.workers_placed.clone();
+            let used = game.public.used.clone();
+            let Some(Transition::Paused(pending)) = game.pause_at_night_school().unwrap() else {
+                panic!("expected a copy offer");
+            };
+            assert!(is_copy_offer(&pending));
+            assert_eq!(pending.player, 1);
+            let payload = if accept {
+                serde_json::json!({"action":"accept","detail":Detail::Buy {
+                    improvement: Improvement::Fireplace2,
+                    instant_bake: 0,
+                }})
+            } else {
+                serde_json::json!({"action":"decline"})
+            };
+            game.pending = None;
+            apply_returning_home_resolution(&mut game, &pending, &payload).unwrap();
+            let owner = &game.public.players[1];
+            assert_eq!(
+                owner.improvements.contains(&Improvement::Fireplace2),
+                accept
+            );
+            assert_eq!(owner.supply.get(Good::Clay), if accept { 0 } else { 2 });
+            assert_eq!(game.public.workers_placed, placed);
+            assert_eq!(game.public.used, used);
+        }
     }
 
     fn custom_resolution(res: ReturningHomeResolution) -> PendingResolution {

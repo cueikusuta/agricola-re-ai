@@ -961,7 +961,9 @@ impl PendingDecision {
                 }
             }
         }
-        if crate::returning_home::is_night_school_offer(self) {
+        if crate::returning_home::is_night_school_offer(self)
+            || crate::returning_home::is_copy_offer(self)
+        {
             return Some(crate::returning_home::night_school_decline());
         }
         if crate::returning_home::is_returning_home_optional_payment_offer(self) {
