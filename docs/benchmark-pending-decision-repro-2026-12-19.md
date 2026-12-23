@@ -35,9 +35,10 @@
   とする kind（fence 建設は animal placement を要求しうるハンドラを含みうる）。
 
 厳密な kind は分割2/2（旧Issue #2124）で `apply_with_plans` で実際に pause する位置を
-追跡して確定すること（本案件では誤記しない）。CI では当該現象を固定seedで再現するテスト
-`benchmark_cards_seed_901_stops_on_fencing_pending_decision` が green を保ち、
-再開処理の修正は別カードに委ねる。
+追跡して確定すること（本案件では誤記しない）。再開処理の修正は別カードに委ねる。
+（2026-12-23 追記: main では当該現象が再現しないため、固定seedテストが green で
+守る内容は「ベンチマークが pending decision で中断せず完了する」ことに変更した。
+後述の「2026-12-23 検証結果」を参照。）
 
 ## 調査結論（再開の形と無限再開を防ぐ条件）
 
@@ -64,8 +65,46 @@
 
 ## 再現テスト
 
-`src/benchmark.rs` の `benchmark_cards_seed_901_stops_on_fencing_pending_decision`:
-`card_set_for_game(2, true)` で `compare_policies_with_cards(&EvaluationPolicy, &GreedyPolicy, 10, 901, false, &set)` を実行し、`Err` が Fencing と interrupt 契約のメッセージを含むことを assert する。
+`src/benchmark.rs` の `benchmark_cards_seed_901_completes_without_pending_decision_abort`:
+`card_set_for_game(2, true)` で `ci.yml` の m7 波と同一構成（`eval` 左席 =
+`DetailAwareEvaluationPolicy` + `CardChoiceDetails`、右席 = `GreedyPolicy`、
+追加アクションスペース OFF）の
+`compare_policies_with_cards(&evaluation, &GreedyPolicy, 10, 901, false, &set)`
+を実行し、ベンチマークが 20 試合完了すること（pending decision による中断なし）を
+assert する。スコアは構造的不変条件のみを検査する（実装済みカードの全プールは
+カード追加のたびに変わり、正確な経路は main 間で安定しないため）。
+この構成で将来アクションが pending decision で停止する変更が入ればテストは `Err` を
+受けて失敗し、interrupt 契約の逸脱を CI で検出する。
+
+## 2026-12-23 検証結果（mainでは現象は再現しない）
+
+初版テストを固定した PR #2908 の CI（run 51214046910）で `expect_err` が失敗し、
+ベンチマークが最後まで完了することが判明した（初版が実際に実行した素の
+`EvaluationPolicy` 構成での `MatchSummary { seeds: 10, games: 20,
+additional_action_space_enabled: false, left_wins: 20, right_wins: 0, ties: 0,
+left_mean_score: 21.4, right_mean_score: 0.8, left_mean_margin: 20.6, left_win_rate: 1.0 }`）。
+出典を再調査した結果、次のことが確定した。
+
+- 停止の証拠 run 50266816628（2026-12-18, workflow_dispatch）は arena ブランチ
+  `arena/40e4084e-agricola-re-ai` の HEAD `a494ae173104beb6d173519939eab45737fa3911`
+  での実行であり、同ブランチ固有のコミット（`d463495f8` refactor(cards): unify B
+  chapter definitions、`26c4877a9` refactor card boundary dispatch and improvement
+  rules、スタイル修正2件）は main に未マージである（main との merge-base は
+  `7ca59c247`）。
+- main では同コマンド（m7-off `--benchmark-cards 10 --seed 901`、および
+  `--additional-action-space` 付きの m7-on）が完了する。PR ベース（`c3859e721`）
+  以降の main 実行 run 50544712273（HEAD `732161934`）と 2026-12-23 の
+  run 51217403700（HEAD `ae14d1bbe`）で M1/M2/M7 seeded performance は成功している。
+- 初版テストは CLI の `eval` 左席（`DetailAwareEvaluationPolicy` +
+  `CardChoiceDetails`）ではなく素の `EvaluationPolicy` を使っており、実行経路自体が
+  `ci.yml` の m7 波と異なっていた。
+
+したがって「Fencing pending decision で停止する」現象は main には存在せず、停止を
+期待するテストを main で green にすることはできない。テストは m7 波と同一構成での
+完了を固定する形に変更した（前節）。one-shot `apply` が pause を表現できず
+`apply cannot represent an interrupt` で拒否する契約そのものは engine に現存し
+（`src/engine.rs` の apply 経路、`src/policy.rs` の `apply_policy_action`）、
+再開処理そのものの担当は分割2/2（旧Issue #2124）のままである。
 
 ## 著名な OSS で同種の仕組みを確認
 
@@ -102,4 +141,6 @@
 - `src/engine.rs`: `apply_with_plans`（allow_pause=true 時に pause を commit、false 時は Err）
 - `src/policy.rs`: `apply_policy_action`（E122 専用経路・DEFAULT_EVENT_BUDGET ループ収束判定）
 - `src/model.rs`: `DEFAULT_EVENT_BUDGET = 64`、`resolve_pending_and_resume`
-- `src/benchmark.rs`: 再現テスト `benchmark_cards_seed_901_stops_on_fencing_pending_decision`
+- `src/benchmark.rs`: 固定seedテスト
+  `benchmark_cards_seed_901_completes_without_pending_decision_abort`（m7 波同一構成での
+  完了を固定。初版の停止再現テストは「2026-12-23 検証結果」のとおり完了固定に変更）

@@ -202,26 +202,37 @@ mod tests {
         );
     }
 
-    /// Reproduces the pending-decision stop reported by the `--benchmark-cards 10 --seed 901`
-    /// benchmark (GitHub Actions run 50266816628, HEAD a494ae173104beb6d173519939eab45737fa3911):
-    /// the Fencing action pauses on a pending decision that has no headless default, so the
-    /// one-shot `apply` path returns "apply cannot represent an interrupt" and the whole
-    /// benchmark aborts with an error instead of finishing.
+    /// Pins the m7 benchmark wave (`--benchmark-cards 10 --seed 901`, the exact
+    /// configuration `ci.yml` runs as the m7-off wave) against the
+    /// pending-decision interrupt contract, using the same policy pair the CLI
+    /// runs ("eval" left seat = `DetailAwareEvaluationPolicy` with
+    /// `CardChoiceDetails`, right seat = `GreedyPolicy`).
     ///
-    /// This is an intentional reproduction, NOT a fix: the pending-decision resume handling
-    /// belongs to the split-2/2 card (旧Issue #2124). Do not weaken the assertions or the
-    /// benchmark; do not "fix" the underlying Fencing pending decision here.
+    /// Evidence history (full chain in
+    /// docs/benchmark-pending-decision-repro-2026-12-19.md): the one-shot
+    /// `apply` path cannot represent a paused action — an action that stops on
+    /// a pending decision without a headless default (reported for Fencing)
+    /// aborts the whole benchmark with "apply cannot represent an interrupt".
+    /// That abort was observed only on the arena branch run 50266816628
+    /// (HEAD a494ae173104beb6d173519939eab45737fa3911), whose unmerged refactor
+    /// commits (d463495f8, 26c4877a9) never reached main. On main the same
+    /// command completes: main's m7-off wave is green (run 50544712273 at
+    /// 732161934, after this PR's base; run 51217403700 at ae14d1bbe), and PR
+    /// CI run 51214046910 printed the completed MatchSummary (20 games, eval
+    /// seat 20 wins) for the first version of this pin.
     ///
-    /// Investigation conclusion (see docs/benchmark-pending-decision-repro-2026-12-19.md):
-    /// the resume path is `apply_with_plans` + `Game::resolve_pending_and_resume(PendingResolution::...)`
-    /// with a legal resolution for the paused kind. The one-shot path is a transaction that
-    /// cannot represent the pause, so it rejects instead of resuming. An unbounded resume loop
-    /// is prevented by the DEFAULT_EVENT_BUDGET convergence check (`for _ in 0..DEFAULT_EVENT_BUDGET`,
-    /// surfacing as `"policy action did not converge"` or the "cannot represent an interrupt" error),
-    /// and only a decision with a legal `headless_default_resolution()` may be auto-answered on
-    /// the one-shot path. Decisions that genuinely need a player choice (payment selection,
-    /// trigger order, animal placement, custom fence-build exchanges without a headless default)
-    /// must keep the interrupt contract so the interactive path pauses.
+    /// This test therefore asserts the verified main behaviour: the benchmark
+    /// finishes all 20 games. A future change that makes an action pause on a
+    /// pending decision in this configuration surfaces here as an `Err` and
+    /// fails CI loudly, keeping the contract (one-shot `apply` rejects,
+    /// `apply_with_plans` + `Game::resolve_pending_and_resume(PendingResolution::...)`
+    /// resumes, bounded by the DEFAULT_EVENT_BUDGET convergence check)
+    /// observable at the benchmark level. Scores stay structural invariants:
+    /// the set is the full implemented dealing pool, which grows with every
+    /// newly implemented card, so exact trajectories are not stable across
+    /// main. The resume handling itself remains the split-2/2 scope
+    /// (旧Issue #2124); card effects, card specs and the benchmark scoring are
+    /// not modified here.
     ///
     /// Reference: Godot Engine's explicit pause state + clean resume
     /// (https://docs.godotengine.org/en/latest/tutorials/scripting/pausing_games.html) and the
@@ -230,21 +241,29 @@ mod tests {
     /// Adopted: explicit pause/resume boundary and a bounded resume loop. Not adopted: no
     /// checkpoint replay-based resume or sub-action timed interruption in this workload.
     #[test]
-    fn benchmark_cards_seed_901_stops_on_fencing_pending_decision() {
+    fn benchmark_cards_seed_901_completes_without_pending_decision_abort() {
         let set = crate::cards::card_set_for_game(2, true);
-        let result =
-            compare_policies_with_cards(&EvaluationPolicy, &GreedyPolicy, 10, 901, false, &set);
-        let err = result.expect_err(
-            "benchmark with the full implemented card set must abort on the pending decision",
-        );
+        let details = CardChoiceDetails;
+        let evaluation = crate::evaluation::DetailAwareEvaluationPolicy {
+            weights: crate::evaluation::WeightedEvaluationPolicy {
+                prior_weight: 0.5,
+                state_weight: 2.0,
+            },
+            details: &details,
+        };
+        let summary = compare_policies_with_cards(&evaluation, &GreedyPolicy, 10, 901, false, &set)
+            .expect("m7 benchmark with the full implemented card set must finish");
+        assert_eq!(summary.seeds, 10);
+        assert_eq!(summary.games, 20);
+        assert!(!summary.additional_action_space_enabled);
+        assert_eq!(summary.left_wins + summary.right_wins + summary.ties, 20);
+        assert!(summary.left_mean_score.is_finite());
+        assert!(summary.right_mean_score.is_finite());
+        assert!(summary.left_mean_margin.is_finite());
+        assert!((0.0..=1.0).contains(&summary.left_win_rate));
         assert!(
-            err.contains("Fencing"),
-            "expected the Fencing action failure, got: {err}"
-        );
-        assert!(
-            err.contains("cannot represent an interrupt")
-                || err.contains("needs a player decision"),
-            "expected the pending-decision interrupt contract, got: {err}"
+            (summary.left_mean_score - summary.right_mean_score - summary.left_mean_margin).abs()
+                < 1e-9
         );
     }
 }
