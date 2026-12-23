@@ -48,7 +48,7 @@ impl Plant {
 impl TryFrom<PlantInput> for Plant {
     type Error = &'static str;
 
-    fn try_from(input: PlantInput) -> Result<Self, Self::Error> {
+    fn try_from(input: PlantInput) -> std::result::Result<Self, Self::Error> {
         use crate::card_field::CardFieldCrop;
 
         let mut plant = match input.crop {
