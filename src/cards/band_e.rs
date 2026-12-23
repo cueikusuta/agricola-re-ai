@@ -1571,16 +1571,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         // E094 預言者 (Prophet): free occupation, 0 printed points, prereq
         // 「木の家」 (Wood house). On play, immediately perform a Renovation
-        // action at the normal cost (mandatory: spec effect `order: 0`,
-        // `optional: false`), then a Build Fences action at the normal cost
-        // (optional: spec effect `order: 1`, `optional: true`,
-        // `decision_owner: owner`). The two spec steps carry no conditions
-        // and resolve independently in the play's Before chain: the
-        // renovation half degrades to a no-op when the normal-cost payment
-        // cannot be made (the play never fails), and the fence half picks
-        // the deterministic first legal cell in farm order
-        // (`CardEffect::OnPlayBuildFences`,
-        // data/bga-card-specs/E094.json).
+        // action at the normal cost (mandatory). The printed follow-up
+        // Build Fences grant is deferred until the shared grant_action base
+        // (PendingKind::GrantAction BuildFences, PR #917) lands in main;
+        // fence-edge selection is a player decision that an immediate effect
+        // cannot express (rule decision 2026-12-18, option A). The renovate
+        // step is implemented in `on_play_immediate_batch_ops::apply_e094_prophet_renovate`.
         CardDefinition {
             use_limit: None,
             id: "E094".to_owned(),
@@ -1591,12 +1587,9 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::HouseIs(crate::model::House::Wood),
                 },
-                CardEffect::OnPlayRenovate {
-                    cost: crate::cards::RenovateCost::Normal,
-                    optional: false,
-                    target_house: None,
+                CardEffect::OnPlayImmediateAction {
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E094ProphetRenovate,
                 },
-                CardEffect::OnPlayBuildFences,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1702,6 +1695,56 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E078 手品 (Sleight of Hand): minor improvement, no cost, 0 points.
+        // Prereq: at least 3 played occupations. On play, optionally exchange
+        // up to 4 building resources 1:1 into other building resources.
+        // Implemented in `on_play_immediate_batch_ops::apply_e078_sleight_of_hand`.
+        CardDefinition {
+            use_limit: None,
+            id: "E078".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayImmediateAction {
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E106 急ぎの売り手 (Hasty Seller): occupation, no cost, 0 points.
+        // On play, optionally sell up to `family` building resources for food
+        // (Wood/Clay -> 2 Food, Reed/Stone -> 3 Food).
+        // Implemented in `on_play_immediate_batch_ops::apply_e106_hasty_seller`.
+        CardDefinition {
+            use_limit: None,
+            id: "E106".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E106HastySeller,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E127 勤勉な農夫 (Diligent Farmer): occupation, no cost, 0 points.
+        // On play, if at least 3 scoring categories are at maximum 4 points,
+        // build 1 free room (adjacent to existing room).
+        // Implemented in `on_play_immediate_batch_ops::apply_e127_diligent_farmer`.
+        CardDefinition {
+            use_limit: None,
+            id: "E127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

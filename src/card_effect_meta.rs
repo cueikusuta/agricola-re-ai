@@ -938,6 +938,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayPlowUpTo { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_plow_up_to")
         }
+        CardEffect::OnPlayImmediateAction { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_immediate_action")
+        }
         CardEffect::OnPlayPlowZigzagField => {
             EffectMeta::new(TriggerPhase::Before, "on_play_plow_zigzag_field")
         }

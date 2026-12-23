@@ -1586,6 +1586,35 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_from_round: 11,
             }],
         ),
+        // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
+        // `unstarted_rounds(round)` food to grow family without room.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        CardDefinition {
+            use_limit: None,
+            id: "C127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind:
+                    crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
+        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
+        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
+        CardDefinition {
+            use_limit: None,
+            id: "C165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-C output here: C069 区画整理 lives in its own file since
