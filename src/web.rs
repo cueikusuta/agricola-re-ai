@@ -6737,9 +6737,10 @@ mod tests {
         let cards = card_set_for_game(2, true);
         let mut hands: Vec<Vec<String>> = vec![vec!["B101".into(), "B082".into()], vec![]];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut pool = cards.definitions.iter().filter(|card| {
-                card.kind == kind && !["B101", "B082"].contains(&card.id.as_str())
-            });
+            let mut pool = cards
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !["B101", "B082"].contains(&card.id.as_str()));
             for (seat, hand) in hands.iter_mut().enumerate() {
                 hand.extend(
                     pool.by_ref()
@@ -6916,9 +6917,13 @@ mod tests {
                 let saved = branch.export_save().unwrap();
                 branch.import_save(&saved).unwrap();
                 let replay = Game::replay_with_setup_and_start_player(
-                    branch.game.config.clone(), cards.clone(), Some(hands.clone()), Some(0),
+                    branch.game.config.clone(),
+                    cards.clone(),
+                    Some(hands.clone()),
+                    Some(0),
                     &branch.game.log.events,
-                ).unwrap();
+                )
+                .unwrap();
                 assert_eq!(replay.public, branch.game.public);
                 assert_eq!(replay.cards.hands, branch.game.cards.hands);
                 if holder == Some(1) && pay && !both {

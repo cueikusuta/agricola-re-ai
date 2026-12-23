@@ -1264,7 +1264,6 @@ impl Game {
                         follow_up_choices: vec![],
                     });
                 }
-
             }
         }
         if stage == HarvestSubStage::PostHarvestPurchase {
