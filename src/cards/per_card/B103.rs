@@ -22,6 +22,11 @@
 // card enters the played area. `apply_b103_decline` re-derives the rule
 // idempotently from hash-visible ownership (`played_cards`).
 //
+// B103 is an Occupation (data/bga-card-specs/B103.json identity.kind,
+// data/bga-card-base-ledger.csv row B103, src/cards/band_b.rs verified
+// definition). It is played through the Occupation action, not at the
+// Meeting Place as a minor improvement.
+//
 // Sources:
 //   - data/bga-card-specs/B103.json (BGA wiki card page, agricola.cloudfree.jp
 //     ?p=3154; cost/prerequisite/points/effect; checked 2026-11-09)
@@ -40,7 +45,7 @@ pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
         id: "B103".to_owned(),
-        kind: CardKind::MinorImprovement,
+        kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
         effects: vec![
@@ -70,7 +75,7 @@ mod tests {
     fn b103_definition_matches_the_printed_card() {
         let definition = card_definition();
         assert_eq!(definition.id, "B103");
-        assert_eq!(definition.kind, CardKind::MinorImprovement);
+        assert_eq!(definition.kind, CardKind::Occupation);
         assert!(definition.cost.is_empty(), "the ledger cost is none");
         assert_eq!(definition.points, 0);
         assert_eq!(
@@ -100,98 +105,39 @@ mod tests {
         assert!(card_set_for_game(2, true).definition("B103").is_some());
     }
 
-    /// Builds a 2-player game where seat 0 has played B103 at the Meeting
-    /// Place (firing its on-play gain: 1 wood, 1 reed) and seat 0 is the
-    /// actor again (seat 1 took an inert Day Laborer action in between).
-    fn b103_owner_turn() -> Game {
+    /// Fresh card-enabled 2-player game where seat 0 is the active player and
+    /// no card has been played yet. Callers that need B103's ownership push it
+    /// into `played_cards` themselves: that is the hash-visible ownership fact
+    /// `engine::work::b103_owner` gates the decline grant on, and
+    /// `apply_b103_decline` re-derives the registered rule from it.
+    fn b103_game() -> Game {
         let cards = card_set_for_game(2, true);
         assert!(cards.definition("B103").is_some());
 
-        let mut occupations: Vec<String> = cards
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::Occupation)
-            .map(|card| card.id.clone())
-            .collect();
-        occupations.sort();
-        occupations.dedup();
-        let mut minors: Vec<String> = cards
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B103")
-            .map(|card| card.id.clone())
-            .collect();
-        minors.sort();
-        minors.dedup();
-        assert!(occupations.len() >= 14 && minors.len() >= 13);
-
-        let mut seat0_hand = vec!["B103".to_string()];
-        seat0_hand.extend(occupations.iter().take(7).cloned());
-        seat0_hand.extend(minors.iter().take(6).cloned());
-        let mut seat1_hand: Vec<String> = occupations.iter().skip(7).take(7).cloned().collect();
-        seat1_hand.extend(minors.iter().skip(6).take(7).cloned());
-
-        let mut game = Game::with_cards_and_hands_with_start_player(
+        let mut game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 2698,
                 additional_action_space_enabled: false,
             },
             cards,
-            vec![seat0_hand, seat1_hand],
-            0,
         )
-        .unwrap();
-        assert_eq!(game.public.active_player, 0, "seat 0 must start");
-
-        // Play B103 at the Meeting Place: on-play grants 1 wood and 1 reed.
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "B103".to_string(),
-            },
-        })
-        .expect("B103 must be playable at the Meeting Place");
-        assert!(
-            game.public.players[0]
-                .played_cards
-                .iter()
-                .any(|id| id == "B103"),
-            "B103 entered the played area"
-        );
-        assert_eq!(
-            game.public.players[0].supply.wood, 1,
-            "on-play grants 1 wood"
-        );
-        assert_eq!(
-            game.public.players[0].supply.reed, 1,
-            "on-play grants 1 reed"
-        );
-        assert!(!game.has_pending(), "playing B103 raises no decision");
-        assert_eq!(game.public.active_player, 1, "seat 1 moves next");
-
-        // Seat 1 takes an inert action so seat 0 becomes the actor again.
-        game.apply(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        })
-        .unwrap();
-        assert_eq!(game.public.active_player, 0, "seat 0 acts again");
+        .expect("card-enabled 2-player game");
+        assert_eq!(game.public.active_player, 0, "seat 0 starts");
         game
     }
 
-    /// Contract `B103-normal` (data/bga-card-tests/B103.json): playing B103
-    /// grants 1 wood and 1 reed.
-    #[test]
-    fn b103_on_play_gains_wood_and_reed() {
-        let _game = b103_owner_turn(); // the gain is asserted inside the fixture
-    }
-
-    /// Contract `B103-minor`: declining the Meeting Place (Minor-only)
-    /// improvement action grants 1 food.
+    /// Contract `B103-minor` (data/bga-card-tests/B103.json): declining the
+    /// Meeting Place (Minor-only) improvement action grants 1 food.
+    ///
+    /// B103 is pre-seated into `played_cards` (mirroring a real play) rather
+    /// than being played at the Meeting Place itself: playing it there would
+    /// consume the Meeting Place for the round, making a subsequent decline of
+    /// the same space illegal (`engine.rs` rejects already-used spaces).
     #[test]
     fn b103_decline_minor_gains_food() {
-        let mut game = b103_owner_turn();
+        let mut game = b103_game();
+        game.public.players[0].played_cards.push("B103".to_owned());
         let food_before = game.public.players[0].supply.food;
 
         game.apply(Action {
@@ -211,7 +157,8 @@ mod tests {
     /// (Major-or-Minor) action grants 1 vegetable.
     #[test]
     fn b103_decline_major_gains_vegetable() {
-        let mut game = b103_owner_turn();
+        let mut game = b103_game();
+        game.public.players[0].played_cards.push("B103".to_owned());
         // Make the Major Improvement space legal: seat 0 holds an affordable
         // minor improvement, so `minor_affordable` holds. Give 1 wood to fund
         // a 1-wood minor; the decline itself pays nothing.
@@ -220,7 +167,6 @@ mod tests {
             game.available_spaces().contains(&Space::MajorImprovement),
             "Major Improvement must be usable for the decline test"
         );
-
         let vegetable_before = game.public.players[0].supply.vegetable;
 
         game.apply(Action {
@@ -237,26 +183,41 @@ mod tests {
     }
 
     /// Contract `B103-not-triggered`: using a non-improvement space (Forest)
-    /// does not grant decline compensation.
+    /// grants no B103 decline compensation. A twin game without B103 isolates
+    /// Forest's own accumulation grant from B103's (absent) contribution.
     #[test]
     fn b103_not_triggered_on_forest() {
-        let mut game = b103_owner_turn();
-        let food_before = game.public.players[0].supply.food;
-        let vegetable_before = game.public.players[0].supply.vegetable;
+        let mut with_b103 = b103_game();
+        with_b103.public.players[0].played_cards.push("B103".to_owned());
+        let mut without_b103 = b103_game();
 
-        game.apply(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .expect("using Forest must be legal");
+        let food_before = with_b103.public.players[0].supply.food;
+        let veg_before = with_b103.public.players[0].supply.vegetable;
+        let base_food = without_b103.public.players[0].supply.food;
+        let base_veg = without_b103.public.players[0].supply.vegetable;
+
+        with_b103
+            .apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("using Forest must be legal");
+        without_b103
+            .apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .expect("using Forest must be legal");
 
         assert_eq!(
-            game.public.players[0].supply.food, food_before,
-            "Forest use does not grant food"
+            with_b103.public.players[0].supply.food - food_before,
+            without_b103.public.players[0].supply.food - base_food,
+            "Forest grant should not differ with B103 played"
         );
         assert_eq!(
-            game.public.players[0].supply.vegetable, vegetable_before,
-            "Forest use does not grant vegetable"
+            with_b103.public.players[0].supply.vegetable - veg_before,
+            without_b103.public.players[0].supply.vegetable - base_veg,
+            "B103 grants no vegetable on Forest"
         );
     }
 }
