@@ -1734,8 +1734,11 @@ impl Session {
                         .and_then(crate::returning_home::night_school_field_bonus)
                         .unwrap_or("C098");
                     let e112_fields = self.cube_cutter_e112_fields(stage).unwrap_or_default();
-                    json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id,
-                        "e112_fields":e112_fields})
+                    let mut view = json!({"type":"cube_cutter","player":0,"source_card":source,"decision_id":id});
+                    if !e112_fields.is_empty() {
+                        view["e112_fields"] = json!(e112_fields);
+                    }
+                    view
                 }),
             // These Night-School stages already have a complete harvest UI.
             // Do not project the engine's backing continuation as an
@@ -1921,11 +1924,14 @@ impl Session {
                 } else {
                     Vec::new()
                 };
-                json!({
+                let mut view = json!({
                     "phase": "feeding",
                     "preview": projected.project_harvest_after_preparation(None).expect("validated harvest"),
-                    "e112_fields": e112_fields,
-                })
+                });
+                if !e112_fields.is_empty() {
+                    view["e112_fields"] = json!(e112_fields);
+                }
+                view
             }
             Some(PendingHarvest::Breeding(action, feeding)) => json!({
                 "phase": "breeding",

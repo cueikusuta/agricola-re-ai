@@ -1151,7 +1151,7 @@ if(decision.type==="a019_plow"){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
    b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
-   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))});
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){
@@ -1893,7 +1893,10 @@ function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feedi
 function harvestPayload(){
 const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
-if(mode==="feeding")return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e112_leave_crop_fields:(state.harvest?.e112_fields??[]).filter(cell=>checked("e112_"+cell))}};
+if(mode==="feeding"){
+ const e112=state.harvest?.e112_fields??[];
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+}
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
