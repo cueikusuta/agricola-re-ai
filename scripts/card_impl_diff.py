@@ -247,6 +247,12 @@ ENGINE_WIRED_EFFECTS = {
         "selected standing grain field and grants 1 grain from the general "
         "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E092": (
+        "Game::can_grow_on_room_space admits the room-less growth through "
+        "field_doctor_allows, and execute_growth_checked_worker spends the "
+        "once-per-game use in card_uses_game (src/engine.rs; "
+        "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
+    ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
 # official printed source is still unconfirmed; the pending question is

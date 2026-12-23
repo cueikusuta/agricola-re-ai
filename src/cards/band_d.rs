@@ -649,23 +649,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D031 貯蔵部屋 (Storeroom): cost 1 wood + 2 stone, 1 printed point;
-        // at scoring gain 0.5 bonus point (rounded up) per grain+vegetable
-        // pair, counting all crops in stock and on fields. The pair count and
-        // ceiling arithmetic come from the B6 scoring foundation
-        // (`player_targeting::storeroom_grain_vegetable_pair_bonus`).
-        // Spec: data/bga-card-specs/D031.json.
-        CardDefinition {
-            use_limit: None,
-            id: "D031".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1), (Good::Stone, 2)],
-            points: 1,
-            effects: vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D038 搾乳台 (Milking Stool): cost 1 wood, prerequisites 2 occupations,
         // 0 printed points; in each harvest's field phase gain 1/2/3 food for
         // at least 1/3/5 cattle, and at scoring gain 1 bonus point per 2
@@ -1585,21 +1568,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // D027 再教育 (Retraining): minor improvement costing 1 food, 1 printed
-        // point, prerequisite 1 occupation. At the end of a turn in which you
-        // renovate, you may exchange your Joinery for Pottery, or your Pottery
-        // for Basketry (via `anytime_free_action_ops::apply_retraining_major_swap`).
-        CardDefinition {
-            use_limit: None,
-            id: "D027".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 1)],
-            points: 1,
-            effects: vec![CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumOccupations(1),
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // D027 再教育 (Retraining) moved to src/cards/per_card/d027.rs (Issue
+        // #3046): a second `id: "D027"` literal here would be a duplicate
+        // definition site that scripts/audit_card_reachability.py --check
+        // rejects. The per-card definition rejoins the band-A output through
+        // the build.rs-collected chain, so the default registry keeps
+        // registering the card exactly once.
         // D111 内装業者 (Interior Decorator): Occupation, no cost, 0 points.
         // Each time you renovate, place 1 food on each of the next 6 round
         // spaces and gain it at the start of those rounds.

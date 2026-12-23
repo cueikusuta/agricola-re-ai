@@ -674,6 +674,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_gain_points_per_newborn_from_space",
         ),
+        CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_optional_family_growth")
+        }
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_optional_payment")
         }
@@ -963,6 +966,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_place_alternating_payloads")
+        }
+        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_place_grain_by_paid_material")
         }
         CardEffect::OnPlayPlaceFencesOnCard { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_place_fences_on_card")

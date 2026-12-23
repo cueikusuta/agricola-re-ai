@@ -21,9 +21,13 @@
 //!   observation type is unchanged.
 
 use crate::cards::CardSet;
-use crate::engine::{Action, FreeAction};
+use crate::engine::{Action, ActionWindow, DetailHints, FreeAction, MAX_FREE_ACTIONS_PER_TURN};
 use crate::harvest::{HarvestDetailPolicy, SimpleHarvestDetails};
-use crate::model::{Config, Event, Game, Observation, Space};
+use crate::hints::{free_action_hints, FenceHints, FreeActionHints};
+use crate::legal_action_api::{
+    classify_work_space, dry_run_free_action, dry_run_work_action, ActionCategory, DryRunReport,
+};
+use crate::model::{Config, Event, Game, Observation, Space, Supply};
 use crate::score::{standings_with_cards, Standings};
 use serde::Serialize;
 
@@ -36,6 +40,7 @@ use serde::Serialize;
 #[derive(Clone, Debug)]
 pub struct Episode {
     game: Game,
+    last_action_detail_commit: Option<LastActionDetailCommit>,
 }
 
 /// Whitelisted input safe to hand to an untrusted policy for one active turn.
@@ -65,15 +70,148 @@ pub struct EpisodeResult {
     pub first_credit: Vec<f64>,
 }
 
+/// Staged description of the next detail parameters for one worker space
+/// (Issue #2651, the `describe` step of the action-details contract).
+///
+/// The hints are read-only suggestions from the same engine queries the web
+/// UI uses. They are not a legality definition: a detail the hints omit may
+/// still be committed, and a hinted parameter still has to pass
+/// [`Episode::preview_action_details`] / the engine check inside
+/// [`Episode::commit_action_details`]. This value is coordinator/UI input,
+/// not a [`PolicyInput`]; it carries no seed, hidden hand, or state hash.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ActionDetailDescription {
+    pub player: usize,
+    pub space: Space,
+    pub category: ActionCategory,
+    /// Always `"query_parameters"`: the action has not been validated yet.
+    pub stage: &'static str,
+    /// Version a later commit must present. See
+    /// [`Episode::action_detail_observation_version`].
+    pub observation_version: String,
+    /// Structurally reachable right now ([`Game::available_spaces`]).
+    pub structurally_available: bool,
+    /// Included in the AI-narrowed candidate list ([`Game::legal_spaces`]).
+    /// `false` here never makes a detail illegal.
+    pub in_ai_candidates: bool,
+    /// Always `true`: human-supplied details outside `SimpleDetails` are
+    /// accepted whenever the engine validates them.
+    pub allow_non_simple_details: bool,
+    /// Hint field names the UI normally asks for next for this space. This is
+    /// a staging aid, not a closed request schema.
+    pub required_hint_fields: Vec<String>,
+    pub hints: DetailHints,
+    /// Present only for [`Space::Fencing`].
+    pub fence_hints: Option<FenceHints>,
+}
+
+/// Description of the free-action channel for one player (Issue #2651).
+///
+/// `FreeAction` is a separate type from worker placement (`Action`): it is
+/// submitted through [`Episode::preview_free_action_details`] /
+/// [`Episode::commit_free_action_details`] and never consumes a worker
+/// placement. The reported window is diagnostic; the engine's
+/// `validate_free` / `apply_free` path remains the authority (some basic
+/// variants are checked variant-by-variant in `execute_free`, while
+/// `CardAnytime` effects are gated on `allowed_windows`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FreeActionDescription {
+    pub player: usize,
+    pub observation_version: String,
+    pub window: ActionWindow,
+    pub free_actions_used_this_turn: u16,
+    pub free_actions_remaining_this_turn: u16,
+    pub hints: FreeActionHints,
+    /// Engine-enumerated legal `CardAnytime` candidates right now. This is a
+    /// candidate list, not a closed set of submittable free actions.
+    pub legal_anytime_actions: Vec<FreeAction>,
+}
+
+/// Read-only preview result shared by worker and free actions (Issue #2651).
+///
+/// Preview runs the same engine core on a discarded clone as commit
+/// (`Game::apply` / `Game::apply_free`); it never mutates the episode and
+/// never authorizes a later commit, which re-validates on the live state.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ActionDetailPreview {
+    pub legal: bool,
+    pub category: ActionCategory,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// Supply of the acting player after the discarded preview apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projected_supply: Option<Supply>,
+}
+
+impl From<DryRunReport> for ActionDetailPreview {
+    fn from(report: DryRunReport) -> Self {
+        Self {
+            legal: report.legal,
+            category: report.category,
+            error: report.error,
+            projected_supply: report.projected_supply,
+        }
+    }
+}
+
+/// Receipt of one successful action-details commit (Issue #2651).
+///
+/// Replaying the same `request_id` with the identical action returns this
+/// receipt again without applying anything twice. `state_hash_after` is
+/// trusted-coordinator metadata, consistent with [`Episode::state_hash`];
+/// it must not be forwarded to an untrusted policy.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ActionDetailCommitReceipt {
+    pub request_id: String,
+    pub player: usize,
+    /// `"work"` for a worker placement, `"free"` for a `FreeAction`.
+    pub kind: &'static str,
+    pub observation_version_before: String,
+    pub state_hash_after: String,
+}
+
+/// The last successful commit, remembered only for `request_id` replay.
+#[derive(Clone, Debug)]
+struct LastActionDetailCommit {
+    receipt: ActionDetailCommitReceipt,
+    /// Serialized action payload, so reusing a `request_id` for a different
+    /// action can be rejected instead of silently returning the old receipt.
+    fingerprint: String,
+}
+
+/// Hint field names the staged UI normally asks for next, by space.
+fn required_hint_fields(space: Space) -> Vec<&'static str> {
+    match space {
+        Space::Fencing => vec!["pastures", "fence_hints"],
+        Space::Farmland => vec!["plow_cells"],
+        Space::Cultivation => vec!["plow_cells", "sow_fields", "plantings"],
+        Space::GrainUtilization => vec!["sow_fields", "plantings"],
+        Space::FarmExpansion => vec!["room_cells", "stable_cells"],
+        Space::Lessons | Space::ExtraLessons => vec!["occupations"],
+        Space::MajorImprovement | Space::MeetingPlace => vec!["improvements", "minors"],
+        Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => vec!["minors"],
+        Space::HouseRedevelopment | Space::FarmRedevelopment => {
+            vec!["renovation_targets", "pastures"]
+        }
+        _ => vec![],
+    }
+}
+
 impl Episode {
     /// Start a card-less episode from a fixed configuration.
     pub fn reset(config: Config) -> Result<Self, String> {
-        Game::with_cards(config, CardSet::default()).map(|game| Self { game })
+        Game::with_cards(config, CardSet::default()).map(|game| Self {
+            game,
+            last_action_detail_commit: None,
+        })
     }
 
     /// Start an episode with an explicit, already validated card set.
     pub fn reset_with_cards(config: Config, cards: CardSet) -> Result<Self, String> {
-        Game::with_cards(config, cards).map(|game| Self { game })
+        Game::with_cards(config, cards).map(|game| Self {
+            game,
+            last_action_detail_commit: None,
+        })
     }
 
     /// Public state plus only this viewer's private hand.
@@ -177,6 +315,221 @@ impl Episode {
         self.game.apply_free(player, free)
     }
 
+    /// Read-only validation of a free action through the exact transactional
+    /// path used by [`Self::apply_free`]. The episode is never modified.
+    pub fn validate_free(&self, player: usize, free: &FreeAction) -> Result<(), String> {
+        if self.game.public.finished {
+            return Err("game is finished".into());
+        }
+        if player >= self.game.public.players.len() {
+            return Err("invalid player".into());
+        }
+        self.game.validate_free(player, free)
+    }
+
+    /// Opaque version token for the action-details contract: round, active
+    /// player, and committed-event count. It deliberately is *not*
+    /// [`Self::state_hash`], which mixes in the seed, RNG, and hidden cards
+    /// and therefore stays trusted-coordinator metadata.
+    pub fn action_detail_observation_version(&self) -> String {
+        format!(
+            "round{}:active{}:events{}",
+            self.game.public.round,
+            self.game.public.active_player,
+            self.game.log.events.len()
+        )
+    }
+
+    /// `describe` step: staged hints for the active player's next detail
+    /// input on `space`. Read-only; identical engine hint queries back the
+    /// web UI, and omission from the hints never rejects a detail.
+    pub fn describe_action_details(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Result<ActionDetailDescription, String> {
+        self.require_turn(player)?;
+        let available = self.game.available_spaces();
+        let legal = self.game.legal_spaces();
+        Ok(ActionDetailDescription {
+            player,
+            space,
+            category: classify_work_space(space),
+            stage: "query_parameters",
+            observation_version: self.action_detail_observation_version(),
+            structurally_available: available.contains(&space),
+            in_ai_candidates: legal.contains(&space),
+            allow_non_simple_details: true,
+            required_hint_fields: required_hint_fields(space)
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            hints: self.game.detail_hints(space),
+            fence_hints: (space == Space::Fencing).then(|| self.game.fence_hints()),
+        })
+    }
+
+    /// `describe` step for the separate free-action channel: current window,
+    /// per-turn execution count, own holdings, and engine-enumerated
+    /// `CardAnytime` candidates. Read-only and own-player scoped.
+    pub fn describe_free_action_details(
+        &self,
+        player: usize,
+    ) -> Result<FreeActionDescription, String> {
+        if self.game.public.finished {
+            return Err("game is finished".into());
+        }
+        if player >= self.game.public.players.len() {
+            return Err("invalid player".into());
+        }
+        let used = self.game.free_actions_this_turn;
+        Ok(FreeActionDescription {
+            player,
+            observation_version: self.action_detail_observation_version(),
+            window: self.game.current_action_window(player),
+            free_actions_used_this_turn: used,
+            free_actions_remaining_this_turn: MAX_FREE_ACTIONS_PER_TURN.saturating_sub(used),
+            hints: free_action_hints(&self.game.public.players[player]),
+            legal_anytime_actions: self.game.legal_anytime_actions(player),
+        })
+    }
+
+    /// `preview` step for a worker placement. An illegal action is reported
+    /// as `legal: false` (not an `Err`); `Err` is reserved for a wrong or
+    /// invalid player. Runs `Game::apply` on a discarded clone — the same
+    /// one-shot core [`Self::step`] commits through — so preview and commit
+    /// cannot disagree, and the episode (hash, log, turn) is unchanged.
+    ///
+    /// Deliberately not [`Self::validate`]: `Game::validate_action` uses
+    /// `apply_with_decisions`, which accepts actions that pause on an
+    /// interrupt decision, while the one-shot commit rejects those pauses.
+    /// Callers that drive pauses use the web staging path instead.
+    pub fn preview_action_details(
+        &self,
+        player: usize,
+        action: &Action,
+    ) -> Result<ActionDetailPreview, String> {
+        self.require_turn(player)?;
+        Ok(ActionDetailPreview::from(dry_run_work_action(
+            &self.game, action,
+        )))
+    }
+
+    /// `preview` step for a free action, through the same `apply_free` core
+    /// as [`Self::apply_free`]. Illegal actions report `legal: false`;
+    /// `Err` is reserved for a finished game or an out-of-range player.
+    /// Unlike worker placement, a free action is not required to be the
+    /// active player's placement turn — the engine decides (window,
+    /// pending decision, per-card frequency, per-turn cap).
+    pub fn preview_free_action_details(
+        &self,
+        player: usize,
+        free: &FreeAction,
+    ) -> Result<ActionDetailPreview, String> {
+        if self.game.public.finished {
+            return Err("game is finished".into());
+        }
+        if player >= self.game.public.players.len() {
+            return Err("invalid player".into());
+        }
+        Ok(ActionDetailPreview::from(dry_run_free_action(
+            &self.game, player, free,
+        )))
+    }
+
+    /// `commit` step for a worker placement. Replays of the same
+    /// `request_id` with the identical action return the previous receipt
+    /// without applying twice; reusing the id for a different action, or
+    /// presenting a stale `expected_observation_version`, is rejected with
+    /// no state change. On a fresh request the engine re-validates inside
+    /// [`Self::step`] — a prior preview never authorizes the commit.
+    pub fn commit_action_details(
+        &mut self,
+        player: usize,
+        request_id: &str,
+        expected_observation_version: &str,
+        action: Action,
+    ) -> Result<ActionDetailCommitReceipt, String> {
+        let fingerprint = format!(
+            "work:{}",
+            serde_json::to_string(&action).map_err(|e| e.to_string())?
+        );
+        self.commit_action_detail(
+            player,
+            request_id,
+            expected_observation_version,
+            "work",
+            fingerprint,
+            |episode| episode.step(player, action),
+        )
+    }
+
+    /// `commit` step for a free action, with the same `request_id` replay
+    /// and stale-version rules as [`Self::commit_action_details`]. The
+    /// engine re-validates through [`Self::apply_free`]; a free action never
+    /// consumes the worker placement.
+    pub fn commit_free_action_details(
+        &mut self,
+        player: usize,
+        request_id: &str,
+        expected_observation_version: &str,
+        free: FreeAction,
+    ) -> Result<ActionDetailCommitReceipt, String> {
+        let fingerprint = format!(
+            "free:{}",
+            serde_json::to_string(&free).map_err(|e| e.to_string())?
+        );
+        self.commit_action_detail(
+            player,
+            request_id,
+            expected_observation_version,
+            "free",
+            fingerprint,
+            |episode| episode.apply_free(player, free),
+        )
+    }
+
+    fn commit_action_detail(
+        &mut self,
+        player: usize,
+        request_id: &str,
+        expected_observation_version: &str,
+        kind: &'static str,
+        fingerprint: String,
+        apply: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<ActionDetailCommitReceipt, String> {
+        if request_id.is_empty() {
+            return Err("request_id is required".into());
+        }
+        if let Some(last) = &self.last_action_detail_commit {
+            if last.receipt.request_id == request_id {
+                if last.receipt.player == player && last.fingerprint == fingerprint {
+                    return Ok(last.receipt.clone());
+                }
+                return Err(
+                    "request_id was already used for a different action_detail commit".into(),
+                );
+            }
+        }
+        if expected_observation_version != self.action_detail_observation_version() {
+            return Err("stale action_detail observation version".into());
+        }
+        let version_before = self.action_detail_observation_version();
+        apply(self)?;
+        let receipt = ActionDetailCommitReceipt {
+            request_id: request_id.to_string(),
+            player,
+            kind,
+            observation_version_before: version_before,
+            state_hash_after: self.state_hash(),
+        };
+        self.last_action_detail_commit = Some(LastActionDetailCommit {
+            receipt: receipt.clone(),
+            fingerprint,
+        });
+        Ok(receipt)
+    }
+
     /// Full private-state hash, identical to the CLI and browser value.
     /// This is trusted-coordinator metadata, not a policy input.
     pub fn state_hash(&self) -> String {
@@ -224,7 +577,10 @@ impl Episode {
     /// Rebuild an episode from a committed event log, preserving the exact
     /// state-hash chain.
     pub fn replay(config: Config, cards: CardSet, events: &[Event]) -> Result<Self, String> {
-        Game::replay_with_cards(config, cards, events).map(|game| Self { game })
+        Game::replay_with_cards(config, cards, events).map(|game| Self {
+            game,
+            last_action_detail_commit: None,
+        })
     }
 
     fn require_turn(&self, player: usize) -> Result<(), String> {
@@ -391,5 +747,190 @@ mod tests {
         assert!(serde_json::to_string(&obs)
             .unwrap()
             .contains("card_definitions"));
+    }
+
+    #[test]
+    fn action_details_describe_preview_commit_share_the_engine_path() {
+        let mut episode = Episode::reset(config(0)).unwrap();
+        let active = episode.active_player();
+        let other = (active + 1) % episode.player_count();
+
+        // describe is read-only, active-player scoped, and its hints come
+        // from the engine query the web UI uses.
+        let desc = episode
+            .describe_action_details(active, Space::Farmland)
+            .unwrap();
+        assert_eq!(desc.player, active);
+        assert_eq!(
+            desc.category,
+            crate::legal_action_api::ActionCategory::Fields
+        );
+        assert!(desc.structurally_available);
+        assert!(desc.allow_non_simple_details);
+        assert_eq!(
+            desc.observation_version,
+            episode.action_detail_observation_version()
+        );
+        assert!(episode
+            .describe_action_details(other, Space::Farmland)
+            .is_err());
+        let observation = episode.observe(active).unwrap();
+        let proposed = SimpleDetails
+            .produce(&observation, Space::Farmland)
+            .unwrap();
+        let proposed_cell = match &proposed.detail {
+            crate::engine::Detail::Plow { cell } => Some(*cell),
+            _ => None,
+        };
+        let cell = desc
+            .hints
+            .plow_cells
+            .iter()
+            .copied()
+            .find(|candidate| Some(*candidate) != proposed_cell)
+            .expect("a legal plow cell outside the default candidate");
+        let action = Action {
+            space: Space::Farmland,
+            detail: crate::engine::Detail::Plow { cell },
+        };
+
+        // preview accepts the non-default legal detail and the illegal room
+        // cell, without mutating anything.
+        let before = episode.state_hash();
+        let preview = episode.preview_action_details(active, &action).unwrap();
+        assert!(
+            preview.legal,
+            "non-default legal detail previewed: {preview:?}"
+        );
+        assert_eq!(episode.state_hash(), before);
+        let illegal = Action {
+            space: Space::Farmland,
+            detail: crate::engine::Detail::Plow { cell: 0 },
+        };
+        let bad_preview = episode.preview_action_details(active, &illegal).unwrap();
+        assert!(!bad_preview.legal);
+        assert!(bad_preview.error.is_some());
+        assert_eq!(episode.state_hash(), before);
+        assert!(episode.preview_action_details(other, &action).is_err());
+        assert_eq!(episode.state_hash(), before);
+
+        // A stale version is rejected before anything is applied.
+        assert!(episode
+            .commit_action_details(
+                active,
+                "req-stale",
+                "round0:active0:events0",
+                action.clone()
+            )
+            .is_err());
+        assert_eq!(episode.state_hash(), before);
+
+        // Commit re-validates through the engine and applies exactly once.
+        let version = episode.action_detail_observation_version();
+        let receipt = episode
+            .commit_action_details(active, "req-1", &version, action.clone())
+            .unwrap();
+        assert_eq!(receipt.kind, "work");
+        assert_eq!(receipt.observation_version_before, version);
+        let after = episode.state_hash();
+        assert_ne!(after, before);
+        assert_eq!(receipt.state_hash_after, after);
+
+        // Replaying the same request returns the same receipt unchanged,
+        // even though the version is now stale; reusing the id for a
+        // different action is rejected.
+        let replay = episode
+            .commit_action_details(active, "req-1", &version, action)
+            .unwrap();
+        assert_eq!(replay, receipt);
+        assert_eq!(episode.state_hash(), after);
+        let different = Action {
+            space: Space::Farmland,
+            detail: crate::engine::Detail::Plow { cell: 0 },
+        };
+        assert!(episode
+            .commit_action_details(active, "req-1", &version, different)
+            .is_err());
+        assert_eq!(episode.state_hash(), after);
+    }
+
+    #[test]
+    fn free_action_details_are_a_separate_read_only_previewable_channel() {
+        let mut episode = Episode::reset(config(0)).unwrap();
+        let active = episode.active_player();
+        episode.game.public.players[active].supply.grain = 2;
+
+        let desc = episode.describe_free_action_details(active).unwrap();
+        assert_eq!(desc.window, ActionWindow::OwnTurnBeforeWork);
+        assert_eq!(desc.free_actions_used_this_turn, 0);
+        assert_eq!(
+            desc.free_actions_remaining_this_turn,
+            MAX_FREE_ACTIONS_PER_TURN
+        );
+        assert!(episode.describe_free_action_details(99).is_err());
+
+        let legal = FreeAction::ConvertCrop {
+            good: crate::model::Good::Grain,
+            quantity: 1,
+        };
+        let illegal = FreeAction::ConvertCrop {
+            good: crate::model::Good::Grain,
+            quantity: 5,
+        };
+        let before = episode.state_hash();
+        assert!(episode.validate_free(active, &legal).is_ok());
+        assert!(episode.validate_free(active, &illegal).is_err());
+        assert!(episode.validate_free(99, &legal).is_err());
+        let preview = episode.preview_free_action_details(active, &legal).unwrap();
+        assert!(preview.legal);
+        assert_eq!(
+            preview.category,
+            crate::legal_action_api::ActionCategory::FreeAction
+        );
+        assert_eq!(preview.projected_supply.unwrap().grain, 1);
+        assert!(
+            !episode
+                .preview_free_action_details(active, &illegal)
+                .unwrap()
+                .legal
+        );
+        assert_eq!(episode.state_hash(), before);
+        assert_eq!(episode.game.public.players[active].supply.grain, 2);
+
+        // Committing a free action does not consume the worker placement:
+        // the same player can still describe and commit worker actions.
+        let version = desc.observation_version.clone();
+        let food_before = episode.game.public.players[active].supply.food;
+        let receipt = episode
+            .commit_free_action_details(active, "free-1", &version, legal.clone())
+            .unwrap();
+        assert_eq!(receipt.kind, "free");
+        assert_eq!(episode.game.public.players[active].supply.grain, 1);
+        assert_eq!(
+            episode.game.public.players[active].supply.food,
+            food_before + 1
+        );
+        let replay = episode
+            .commit_free_action_details(active, "free-1", &version, legal)
+            .unwrap();
+        assert_eq!(replay, receipt);
+        assert_eq!(episode.game.public.players[active].supply.grain, 1);
+        let after = episode.describe_free_action_details(active).unwrap();
+        assert_eq!(after.free_actions_used_this_turn, 1);
+        assert_eq!(episode.active_player(), active);
+    }
+
+    #[test]
+    fn action_detail_hints_only_come_from_the_active_players_own_hand() {
+        let cards = verified_basic_card_set(2).unwrap();
+        let episode = Episode::reset_with_cards(config(12), cards).unwrap();
+        let active = episode.active_player();
+        let own = episode.game.cards.hands[active].clone();
+        let desc = episode
+            .describe_action_details(active, Space::Lessons)
+            .unwrap();
+        assert!(desc.hints.occupations.iter().all(|id| own.contains(id)));
+        // The version token must not be the private state hash.
+        assert_ne!(desc.observation_version, episode.state_hash());
     }
 }

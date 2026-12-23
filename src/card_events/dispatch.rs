@@ -3228,6 +3228,120 @@ pub(crate) fn dispatch_room_build_rewards(
     Ok(())
 }
 
+/// Settle the actor's automatic stable-build rewards for a build made without
+/// a worker placement (C094). The post-work scan compares against its own
+/// pre-placement snapshot, which already holds these stables, so a later
+/// placement in the same turn cannot pay them again.
+///
+/// A043/A074, C056, D166 and D168/E114 settle here. A167 (a room in the same
+/// turn) and B027 (after the turn) stay with the post-work scan, which counts
+/// these stables through `free_action_stables_this_turn`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_stable_build_rewards(
+    card_set: &CardSet,
+    actor: usize,
+    previous: &Player,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+) -> Result<(), String> {
+    if players[actor].occupied_stables() <= previous.occupied_stables() {
+        return Ok(());
+    }
+    let all_players = players.to_vec();
+    let mut ctx = DispatchContext {
+        card_set,
+        player: &mut players[actor],
+        card_accumulations,
+        cards,
+        improvement_market,
+        delayed_well,
+        round,
+        start_player: actor,
+        used_spaces,
+        accumulations: None,
+        well_food_schedule: None,
+        animal_accumulations: None,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: all_players.len(),
+        event_budget,
+        card_uses,
+        card_uses_game,
+        card_use_limits,
+        pending,
+        actor,
+        card_owner: actor,
+        beneficiary: actor,
+        pause_permitted: false,
+        previous_accumulations: None,
+        previous_animal_accumulations: None,
+        worker_ordinal: 0,
+    };
+    // The stable effects key on `WorkerPlaced` plus the pre-build snapshot;
+    // `space` stays empty because no action space was used.
+    let trigger = PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: Some(previous.clone()),
+        used_spaces: used_spaces.clone(),
+        site: EventKind::WorkerPlaced,
+        event_kind: EventKind::WorkerPlaced,
+        revealed_round_cards: Vec::new(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        worker_gain: None,
+        all_accumulated_animals_accommodated: false,
+    };
+    for card_id in &previous.played_cards {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let settles_on_build = matches!(
+                effect,
+                CardEffect::AfterStableBuiltGainFood { .. }
+                    | CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+                    | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. }
+                    | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
+                    | CardEffect::AfterStableOrdinalGain { .. }
+            );
+            if !settles_on_build
+                || !effect_condition_holds(effect, &trigger, &ctx, card_id, all_players.len())
+            {
+                continue;
+            }
+            consume_budget(ctx.event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(ctx.card_uses, card_id, trigger.event_kind, limit)?;
+            let result = resolve_effect(
+                &mut ctx,
+                actor,
+                card_id,
+                effect,
+                &trigger,
+                all_players.len(),
+                &all_players,
+                ResolutionRoute::PhaseScan,
+            )?;
+            if result != EffectResult::Resolved {
+                return Err(format!("stable reward of {card_id} needs a choice"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Grant one mandatory other-seat reward with the shared budget and
 /// per-round use-limit accounting of the clay-construction scan. The
 /// overflow check runs first so an unpayable grant fails before any budget
