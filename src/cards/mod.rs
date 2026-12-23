@@ -827,6 +827,18 @@ pub enum CardEffect {
     HarvestFeedingOptionalExchange {
         options: Vec<FeedingExchangeOption>,
     },
+    /// E085 皮なめし職人: when converting a boar to food, the owner may
+    /// place 1 food on this card.
+    ConvertAnimalToFoodBoar,
+    /// E085 皮なめし職人: when converting cattle to food, the owner may
+    /// place 1 food on this card.
+    ConvertAnimalToFoodCattle,
+    /// E085 皮なめし職人: when the food on this card equals the owner's
+    /// room count, this card becomes a room for 1 person.
+    CheckCardBecomesRoom,
+    /// E142 密輸業者: during harvest feeding phase, perform up to 2
+    /// exchanges of 1 wood -> 1 grain and/or 1 grain -> 1 stone.
+    HarvestFeedingExchange,
     /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) /
     /// C017 新しい畑 (Newly-Plowed Field): on play, plow `fields` field(s)
     /// on the owner's farm. `adjacent=false` allows a field that does not

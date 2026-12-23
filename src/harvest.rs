@@ -120,6 +120,10 @@ pub struct FeedingPlan {
     /// (one shared choice per harvest). 0 declines. Validated: 0/2/3/4.
     #[serde(default)]
     pub d062_grain: u32,
+    /// E142 密輸業者: number of exchanges performed during this harvest's
+    /// feeding phase (max 2, reset at start of next harvest).
+    #[serde(default)]
+    pub e142_exchanges: u32,
     /// D084 飼料ペレット (Feed Pellets): during the feeding phase of each
     /// harvest the owner may convert 1 vegetable into 1 animal of a type
     /// already owned (placed into an existing pasture/stable with room).
