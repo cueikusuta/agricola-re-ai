@@ -325,6 +325,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationOptionalExchange { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
@@ -1484,6 +1485,9 @@ fn farm_and_other_condition_holds(
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
         }
+        CardEffect::AfterRenovationOptionalExchange {
+            give, give_amount, ..
+        } => renovation_qualifies(player, trigger) && player.supply.get(*give) >= *give_amount,
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
         }

@@ -840,3 +840,168 @@ fn a041_other_players_upgrade_does_not_pay_owner() {
     }
     game.validate().expect("valid state");
 }
+
+pub(crate) fn a037_before_normal_renovation(with_ale_benches: bool) -> Game {
+    use crate::cards::{card_set_for_game, CardEffect};
+
+    let mut set = card_set_for_game(2, true);
+    let historical = verified_basic_card_set(2).unwrap();
+    let mut bucksaw = historical.definition("A037").unwrap().clone();
+    bucksaw.effects = vec![CardEffect::AfterRenovationOptionalExchange {
+        give: Good::Wood,
+        give_amount: 1,
+        receive: Good::Grain,
+        receive_amount: 1,
+        bonus_points: 1,
+    }];
+    assert!(
+        set.definition("A037").is_none(),
+        "fixture does not enable normal deals"
+    );
+    set.definitions.push(bucksaw);
+
+    let mut named = vec!["A037", "B016", "D081"];
+    if with_ale_benches {
+        named.extend(["A029", "A101", "A104"]);
+    }
+    assert!(named.iter().all(|id| set.definition(id).is_some()));
+    let mut hands = vec![named.iter().map(|id| (*id).to_owned()).collect(), Vec::new()];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind && !named.contains(&card.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let take = match (seat, kind, with_ale_benches) {
+                (0, CardKind::MinorImprovement, true) => 3,
+                (0, CardKind::MinorImprovement, false) => 4,
+                (0, CardKind::Occupation, true) => 5,
+                _ => 7,
+            };
+            hand.extend(pool.by_ref().take(take).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=64)
+        .find_map(|seed| {
+            let config = Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            };
+            let game =
+                Game::with_cards_and_hands_with_start_player(config, set.clone(), hands.clone(), 0)
+                    .unwrap();
+            (game.hidden_round_deck.iter().rev().nth(3) == Some(&RoundCard::HouseRedevelopment))
+                .then_some(game)
+        })
+        .expect("standard stage-2 deck starts with House Redevelopment");
+
+    let work = |game: &mut Game, player, space, detail| {
+        assert_eq!(game.public.active_player, player);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    for (n, card) in named.into_iter().take(3).enumerate() {
+        assert_eq!(game.public.round, (n + 1) as u8);
+        let resource = if n == 1 {
+            Space::ClayPit
+        } else {
+            Space::Forest
+        };
+        work(&mut game, 0, resource, Detail::None);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(
+            &mut game,
+            0,
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: card.into(),
+            },
+        );
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+    }
+    if with_ale_benches {
+        work(&mut game, 0, Space::Lessons, Detail::PlayOccupation { card_id: "A101".into() });
+    } else {
+        work(&mut game, 0, Space::DayLaborer, Detail::None);
+    }
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 0, Space::ReedBank, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    assert_eq!(game.public.round, 5);
+
+    game
+}
+
+#[test]
+fn a037_ordered_exchange_resumes_b016_and_d081_without_repeating_any_effect() {
+    let mut game = a037_before_normal_renovation(false);
+    let before = game.public.players[0].clone();
+    let action = Action {
+        space: Space::HouseRedevelopment,
+        detail: Detail::Renovate {
+            bonus_improvement: None,
+            instant_bake: 0,
+            pastures: vec![],
+        },
+    };
+    let Transition::Paused(pending) = game.apply_with_decisions(action).unwrap() else {
+        panic!("three renovation effects need an owner order");
+    };
+    let PendingKind::ChooseTriggerOrder { triggers, .. } = &pending.kind else {
+        panic!("expected the canonical renovation order");
+    };
+    let index = |id: &str| {
+        triggers
+            .iter()
+            .position(|(source, _, _)| source == id)
+            .unwrap()
+    };
+    for (order, buy) in [
+        (vec![index("A037"), index("B016"), index("D081")], true),
+        (vec![index("B016"), index("D081"), index("A037")], false),
+    ] {
+        let mut branch = Game::load_json(&game.save_json().unwrap()).unwrap();
+        branch
+            .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                chosen_order: order,
+            })
+            .unwrap();
+        let mut stable = false;
+        let mut exchange = false;
+        while let Some(pending) = branch.pending() {
+            let answer = match pending.kind {
+                PendingKind::RenovationExchange { .. } => {
+                    assert!(!exchange);
+                    exchange = true;
+                    PendingResolution::RenovationExchange { confirmed: buy }
+                }
+                PendingKind::AfterRenovationBuildStable { .. } => {
+                    assert!(!stable);
+                    stable = true;
+                    PendingResolution::AfterRenovationBuildStable { cell: Some(2) }
+                }
+                ref unexpected => panic!("unexpected renovation offer: {unexpected:?}"),
+            };
+            let saved = branch.save_json().unwrap();
+            branch = Game::load_json(&saved).unwrap();
+            branch.resolve_pending_and_resume(answer).unwrap();
+        }
+        assert!(stable && exchange);
+        let p = &branch.public.players[0];
+        assert_eq!(p.house, House::Clay);
+        assert_eq!(p.supply.wood, before.supply.wood - u32::from(buy));
+        assert_eq!(p.supply.grain, before.supply.grain + u32::from(buy));
+        assert_eq!(p.supply.stone, before.supply.stone + 1);
+        assert_eq!(p.bonus_points, before.bonus_points + i32::from(buy));
+        assert!(p.farm[2].stable);
+        let replay = Game::replay_with_setup_and_start_player(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            game.log.initial_hands.clone(),
+            game.log.initial_start_player_override,
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+    }
+}

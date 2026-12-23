@@ -505,7 +505,8 @@ impl Game {
             return Ok(transition);
         };
         let can_resume = match &child.kind {
-            PendingKind::AfterRenovationBuildStable { .. } => true,
+            PendingKind::RenovationExchange { .. }
+            | PendingKind::AfterRenovationBuildStable { .. } => true,
             // The canonical ordered resolver handles ordinary non-pausing
             // renovation effects and rejects an unsupported actual child
             // without committing the order. Do not restrict the effect list

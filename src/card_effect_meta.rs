@@ -282,6 +282,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterRenovationBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_build_stable")
         }
+        CardEffect::AfterRenovationOptionalExchange { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_renovation_optional_exchange")
+        }
         CardEffect::AfterRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
         }

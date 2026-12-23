@@ -55,7 +55,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterHarvestOptionalPurchase",
     "AfterImprovementChooseGain", "AfterImprovementGain", "AfterImprovementGainAnimalIfMajor", "AfterImprovementPlayedGain", "AfterMajorImprovementPlaceOnCard", "AfterMajorImprovementPlaceOnRoundSpaces",
     "AfterOccupationBuildStableAtCounts", "AfterOccupationGain", "AfterOccupationGainPerFoodCost", "AfterOccupationPlayOptionalPayForFoodPerOccupation", "AfterOccupationPlayOrderReward", "AfterOtherPlayerFifthPersonGain",
-    "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable",
+    "AfterOtherPlayerRenovationGain", "AfterOtherPlayerWorkerGain", "AfterOwnFamilyGrowthGain", "AfterPlacementGainIfImprovementsEqualOccupations", "AfterReedBankExchangeReedForVegetable", "AfterRenovationBuildStable", "AfterRenovationOptionalExchange",
     "AfterRenovationGain", "AfterRenovationGainFoodAndPointsIfRoundInRange", "AfterRenovationInRounds", "AfterRenovationPlaceOnRoundSpaces", "AfterRenovationPlaceOnRoundSpacesRepeating", "AfterRenovationRestockCard",
     "AfterRoomBuildGain", "AfterRoomBuildPerRoomFoodPoints", "AfterRoomBuildPlaceOnCard", "AfterRoomBuildPlaceOnRoundSpaces", "AfterSowExtraCropOnPastureAdjacent", "AfterSowGain",
     "AfterSowGainIfSownAtLeast", "AfterSowGainIfVegetableSown", "AfterSowGainPerDistinctCrop", "AfterSowGainPerDistinctCropIncludingGrants", "AfterSowGainPerStable", "AfterSowGainWithRoundAlternative",

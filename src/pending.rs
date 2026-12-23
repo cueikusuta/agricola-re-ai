@@ -342,6 +342,14 @@ pub enum PendingKind {
         /// Legal stable sites computed when the decision was created.
         cells: Vec<usize>,
     },
+    RenovationExchange {
+        source_card: String,
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+        bonus_points: i32,
+    },
     /// The owner chooses which of their simultaneous reservations resolves.
     RoundSpace {
         round: u8,
@@ -733,6 +741,9 @@ pub enum PendingResolution {
     /// `None` to decline the optional (printed "may") construction.
     AfterRenovationBuildStable {
         cell: Option<usize>,
+    },
+    RenovationExchange {
+        confirmed: bool,
     },
     /// `None` declines the optional action (goods are still collected).
     RoundSpace {
@@ -1217,6 +1228,9 @@ impl PendingKind {
             // `pause_permitted = false` dispatcher behavior. The decline
             // travels as a real `pending_resolution` event, so replay and the
             // re-run hash stay exact.
+            Self::RenovationExchange { .. } => {
+                Some(PendingResolution::RenovationExchange { confirmed: false })
+            }
             Self::AfterRenovationBuildStable { .. } => {
                 Some(PendingResolution::AfterRenovationBuildStable { cell: None })
             }
@@ -1679,6 +1693,10 @@ impl PendingDecision {
                 }
                 Ok(())
             }
+            (
+                PendingKind::RenovationExchange { .. },
+                PendingResolution::RenovationExchange { .. },
+            ) => Ok(()),
             (
                 PendingKind::AfterRenovationBuildStable { cells, .. },
                 PendingResolution::AfterRenovationBuildStable { cell },
