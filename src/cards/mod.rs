@@ -4074,8 +4074,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // projection intentionally does nothing here.
             CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => {}
             // A029 ビールベンチ: the optional returning-home payment is
-            // scheduled and executed by the RoundEnd returning-home machinery
-            // (`returning_home::scheduled_round_end_effects`), so the on-play
+            // scheduled during returning home (`returning_home::ale_benches_effects`),
+            // before harvest, so the on-play
             // projection intentionally applies nothing here.
             CardEffect::ReturningHomeOptionalPayment { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed

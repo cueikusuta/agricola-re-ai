@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 /// food (the owner gains no goods). The existing optional payment is queued
 /// during returning home, before the field/feeding/breeding phases. The Web
 /// accepts or declines the stored owner decision; headless play declines.
-/// This timing is independent of the catalog's historical `round_end` label.
+/// The card specification refers to the same `returning_home_phase`.
 ///
 /// Spec: data/bga-card-specs/A029.json, test contract:
 /// data/bga-card-tests/A029.json.
@@ -126,7 +126,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effect = &spec["effects"][0];
-        assert_eq!(effect["trigger"], "round_end");
+        assert_eq!(effect["trigger"], "returning_home_phase");
         assert_eq!(effect["optional"], true);
         assert_eq!(effect["frequency"], "once_per_round");
         assert_eq!(effect["duration"], "permanent");

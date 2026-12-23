@@ -653,8 +653,8 @@ impl CardRegistryBuilder {
                 // A035 水泳教室: fired by the returning-home phase machinery,
                 // not the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
-                // A029 ビールベンチ: fired by the returning-home RoundEnd
-                // machinery, not the generic event kinds.
+                // A029 ビールベンチ: fired during returning home
+                // before harvest, not by the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeOptionalPayment { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
