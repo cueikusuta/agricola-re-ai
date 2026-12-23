@@ -1802,8 +1802,9 @@ pub fn apply_returning_home_resolution(
         }
         (ReturningHomeOp::PaidFarmlandUse { .. }, ReturningHomeResolution::Decline) => Ok(()),
         (ReturningHomeOp::PaidFarmlandUse { cost }, ReturningHomeResolution::Accept) => {
-            let detail: crate::engine::Detail = serde_json::from_value(payload["detail"].clone())
-                .map_err(|e| format!("invalid Farmland detail: {e}"))?;
+            let detail: crate::engine::Detail =
+                serde_json::from_value(payload["detail"].clone())
+                    .map_err(|e| format!("invalid Farmland detail: {e}"))?;
             pay_cost(&mut game.public.players[effect.owner], cost)?;
             // No placement, occupancy or before/after worker hooks.
             game.execute_work(
