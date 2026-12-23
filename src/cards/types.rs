@@ -378,6 +378,18 @@ pub enum AnytimeActionKind {
     },
     /// E013: ordinary clay-to-stone renovation, without placing a person.
     RenovateClayToStone,
+    /// Pay 1 animal from the farm (chosen from `animal_choices`) and place
+    /// `payload` onto future round spaces selected by `targets` (e.g., `B157`).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    PlaceOnFutureRoundSpacesAnimalCost {
+        /// Animals the player may choose to pay (e.g., Sheep, Boar, Cattle).
+        animal_choices: Vec<Animal>,
+        payload: RoundSpacePayload,
+        targets: RoundSpaceTargets,
+        #[serde(default)]
+        allow_batch_quantity: bool,
+    },
 }
 
 /// V10 anytime free-action specification attached to a card via
