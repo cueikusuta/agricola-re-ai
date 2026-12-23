@@ -1571,12 +1571,11 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         },
         // E094 預言者 (Prophet): free occupation, 0 printed points, prereq
         // 「木の家」 (Wood house). On play, immediately perform a Renovation
-        // action at the normal cost (mandatory). The printed follow-up
-        // Build Fences grant is deferred until the shared grant_action base
-        // (PendingKind::GrantAction BuildFences, PR #917) lands in main;
-        // fence-edge selection is a player decision that an immediate effect
-        // cannot express (rule decision 2026-12-18, option A). The renovate
-        // step is implemented in `on_play_immediate_batch_ops::apply_e094_prophet_renovate`.
+        // action at the normal cost (mandatory: spec effect `order: 0`,
+        // `optional: false`), then a Build Fences action at the normal cost
+        // (optional: spec effect `order: 1`, `optional: true`,
+        // `decision_owner: owner`). Preserves main's full OnPlayRenovate +
+        // OnPlayBuildFences implementation (data/bga-card-specs/E094.json).
         CardDefinition {
             use_limit: None,
             id: "E094".to_owned(),
@@ -1587,9 +1586,12 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::HouseIs(crate::model::House::Wood),
                 },
-                CardEffect::OnPlayImmediateAction {
-                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E094ProphetRenovate,
+                CardEffect::OnPlayRenovate {
+                    cost: crate::cards::RenovateCost::Normal,
+                    optional: false,
+                    target_house: None,
                 },
+                CardEffect::OnPlayBuildFences,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

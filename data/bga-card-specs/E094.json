@@ -89,17 +89,15 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express. This PR implements only the renovate step (effects[0]). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=2659); Unofficial Compendium v4.1; project rule decision 2026-12-18 option A (commonization-first)."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E094-renovate-only",
       "E094-both"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "in_progress",
-    "notes": "When played, immediately do renovation action at normal cost, then may do fence building action at normal cost. Stays in played area. Build Fences grant deferred to PR #917."
+    "implementation_status": "implemented",
+    "notes": "When played, immediately do renovation action at normal cost, then may do fence building action at normal cost. Stays in played area."
   }
 }
