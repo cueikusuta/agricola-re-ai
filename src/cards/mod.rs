@@ -3144,6 +3144,54 @@ pub enum CardEffect {
     /// serde variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterOccupationBakeBread,
+    /// E146 転売人 (Reseller): once per game, immediately after the owner
+    /// plays a minor improvement from hand or builds a major improvement
+    /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
+    /// gain that improvement's printed cost from the general supply.
+    ///
+    /// The offered goods are derived at trigger time from the improvement's
+    /// printed cost, so the variant carries no fields. Only the cost
+    /// components confirmed by source comparison are offered (building
+    /// resources wood/clay/reed/stone and food); grain, vegetable and animal
+    /// cost components stay withheld while their printed-cost handling
+    /// remains unresolved in the spec (PR #859 record), and an improvement
+    /// whose printed cost has no confirmed component never triggers. The
+    /// once-per-game use is consumed when the offer is created (A018
+    /// convention: the increment is part of the committed pause hash), and
+    /// the decision itself goes through
+    /// `PendingKind::AfterImprovementPrintedCostGain`. Two engine paths fire
+    /// it: the minor-play hook in `engine::apply_post_work_card_effects` and
+    /// the `EventKind::ClayConstruction` After scan for major builds.
+    /// Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    AfterImprovementGainPrintedCost,
+    /// Card-stacking vocabulary: on play, load `tokens` on this card as an
+    /// unordered multiset (`CardStackMode::Multiset`; order irrelevant,
+    /// counts per token type — the C081 資源拠点 shape, vs the ordered LIFO
+    /// sibling `CardStackLoad`). The stack lives in `PublicState::card_stacks`
+    /// keyed by (player, card_id) and is created by the engine's play
+    /// executor once the card is in the played zone
+    /// (`Game::load_played_card_stacks`); this projection path has no access
+    /// to the game state, so it no-ops here. Consumption is card specific.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    CardStackLoadMultiset {
+        tokens: Vec<CardStackToken>,
+    },
+    /// C081 資源拠点 (Material Hub): whenever ANY player's worker action
+    /// (including the owner's own) takes at least the threshold of a good,
+    /// the owner takes 1 matching token from this card's multiset — no gain
+    /// when the card holds none of that kind. The taken amount is the used
+    /// accumulation space's pre-placement pile (an accumulation space pays
+    /// out everything, so the pre-count equals the amount taken), evaluated
+    /// by the engine's dedicated after-worker scan
+    /// (`dispatch_after_any_take_card_stacks`); this generic-scan path
+    /// resolves as a no-op like the other dedicated-scan effects.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    AfterAnyTakeGainFromCardStack {
+        thresholds: BTreeMap<Good, u32>,
+    },
 }
 
 impl CardEffect {
@@ -3871,6 +3919,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
+            // C081 資源拠点: the multiset sibling of `CardStackLoad` — same
+            // play-executor creation, same projection no-op. The matching
+            // `AfterAnyTakeGainFromCardStack` resolves from the dedicated
+            // after-worker scan, never from this on-play projection.
+            CardEffect::CardStackLoadMultiset { .. }
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher

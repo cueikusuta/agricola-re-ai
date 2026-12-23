@@ -311,6 +311,16 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRoomBuildGain { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E146 転売人: the generic-scan half fires only for a major
+        // improvement build — the clay-construction event carries the
+        // purchased improvement for Detail::Buy and BuyWithMode (including
+        // the Fireplace-to-Cooking-Hearth exchange), while renovation and
+        // bonus-stable arms leave it None. The scan runs for the actor's
+        // own cards only, so the owner is always the builder. Minor plays
+        // are offered separately by the engine's post-work hook.
+        CardEffect::AfterImprovementGainPrintedCost => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
         CardEffect::AfterClayConstructionGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -352,7 +362,10 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
-        | CardEffect::AfterWorkerGainPerBakingImprovement { .. } => {
+        | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        // C081: never fires via the generic phase scan; the engine's
+        // dedicated after-worker scan owns it.
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -706,6 +719,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
         | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
         | CardEffect::SpendResource { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
@@ -884,6 +898,10 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced
         }
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
+        // C081 資源拠点: the dedicated after-worker scan
+        // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
+        // the generic scan must never fire it.
+        CardEffect::AfterAnyTakeGainFromCardStack { .. } => false,
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1801,6 +1819,7 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
         CardEffect::CardStackLoad { .. } => false,
+        CardEffect::CardStackLoadMultiset { .. } => false,
         CardEffect::SpendResource { trigger: spec, .. } => match spec {
             crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
                 trigger.site == EventKind::WorkerPlaced

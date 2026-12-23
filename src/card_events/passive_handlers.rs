@@ -243,6 +243,12 @@ pub(super) fn handle_prerequisite(
                 .sum::<u32>()
                 >= u32::from(*min)
         }
+        // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum,
+        // judged against the live post-placement stock (the play validator
+        // already rejected unaffordable plays before the card moved).
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
+        }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),

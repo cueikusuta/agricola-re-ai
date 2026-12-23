@@ -843,6 +843,22 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterCardPlay),
             ));
         }
+        if let Some(decision) =
+            crate::card_events::maybe_offer_after_improvement_printed_cost_for_action(
+                &action.detail,
+                &mut self.public.players,
+                player,
+                &self.card_set,
+                &mut self.public.card_uses_game,
+                &mut self.event_budget,
+                self.public.round,
+            )?
+        {
+            return Ok((
+                Transition::Paused(Box::new(decision)),
+                Some(crate::pending::ChainStep::AfterMinorFromHand),
+            ));
+        }
         // Bake trigger: only when this action actually baked bread, matching
         // cards::after_harvest_baking's own gate (round >= 2, harvest round).
         if preview_site_manager_baked || is_bake_bread_detail(&action.detail) {
@@ -884,14 +900,18 @@ impl Game {
                 return Ok((result, Some(crate::pending::ChainStep::AfterBakeBread)));
             }
         }
-        // Clay-construction trigger: `previous` is the pre-action player, so a
-        // longer improvements list means this action bought one.
-        let bought = if previous.improvements.len() < self.public.players[player].improvements.len()
-        {
-            self.public.players[player].improvements.last().copied()
-        } else {
-            None
-        };
+        // Clay-construction trigger: the improvement this action added,
+        // found by set difference against the pre-action snapshot. A plain
+        // purchase appends one card, but the Fireplace exchange swaps one
+        // card for another (list length unchanged) and a renovation can add
+        // its bonus improvement, so compare membership instead of lengths.
+        // `None` still dispatches (so the budget/limits apply), but
+        // improvement-gated effects cannot fire.
+        let bought = self.public.players[player]
+            .improvements
+            .iter()
+            .copied()
+            .find(|&i| !previous.improvements.contains(&i));
         let result = crate::card_events::dispatch_after_clay_construction_with_accumulations(
             &self.card_set,
             player,
@@ -972,6 +992,10 @@ impl Game {
                 self.public.workers_placed[player] + 1,
                 action_accommodated_all_accumulated_animals(action),
                 self.public.revealed.clone(),
+                // C081 資源拠点: the on-card multiset registry, so the
+                // dedicated after-worker scan can move a marker from the
+                // played card to its owner.
+                &mut self.public.card_stacks,
             )?;
         crate::card_events::settle_family_growth(self, player, previous_family)?;
         if let Transition::Paused(_) = result {

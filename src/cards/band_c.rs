@@ -3,7 +3,9 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Crop, Good, House, Improvement, Space};
+use std::collections::BTreeMap;
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -1656,6 +1658,58 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C081 資源拠点 (Material Hub): cost 1 wood + 1 clay, 0 points.
+        // Prerequisites: stock with 1+ reed AND 1+ stone (spec
+        // resource_at_least x2; the base ledger's ストックに葦1と石材1 is
+        // all-of, cross-checked against the card page ?p=3008). On play, 2
+        // markers of EACH building material (wood/clay/reed/stone) are placed
+        // on this card as a multiset. Whenever ANY player (the owner
+        // included) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker
+        // action, the owner takes 1 matching marker from this card (no gain
+        // once that kind is exhausted; the card holds 2 of each).
+        // Spec: data/bga-card-specs/C081.json; contract:
+        // data/bga-card-tests/C081.json (C081-normal, C081-trigger-wood,
+        // C081-threshold-not-met, C081-owner-take, C081-exhausted,
+        // C081-prerequisite-not-met).
+        card(
+            "C081",
+            minor,
+            vec![(Good::Wood, 1), (Good::Clay, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Reed,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Stone,
+                        number: 1,
+                    },
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Stone),
+                        CardStackToken::Good(Good::Stone),
+                    ],
+                },
+                CardEffect::AfterAnyTakeGainFromCardStack {
+                    thresholds: BTreeMap::from([
+                        (Good::Wood, 5),
+                        (Good::Clay, 4),
+                        (Good::Reed, 3),
+                        (Good::Stone, 3),
+                    ]),
+                },
+            ],
+        ),
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-C output here: C069 区画整理 lives in its own file since

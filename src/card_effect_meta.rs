@@ -219,6 +219,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_improvement_gain_if_printed_cost",
         ),
+        CardEffect::AfterImprovementGainPrintedCost => {
+            EffectMeta::new(TriggerPhase::After, "after_improvement_gain_printed_cost")
+        }
         CardEffect::AfterImprovementPlayedGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_improvement_played_gain")
         }
@@ -1138,6 +1141,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::CardStackLoad { .. } => {
             EffectMeta::new(TriggerPhase::Before, "card_stack_load")
+        }
+        CardEffect::CardStackLoadMultiset { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "card_stack_load_multiset")
+        }
+        CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_take_gain_from_card_stack")
         }
         CardEffect::HarvestFeedingGainIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_gain_if_house")
