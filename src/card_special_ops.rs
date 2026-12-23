@@ -31,6 +31,15 @@ pub struct CardSpecialOpsState {
     pub fixed_ratio_improvement_substitutions: Vec<FixedRatioCostSubstitutionRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub post_space_building_exchanges: Vec<PostSpaceBuildingResourceExchangeRule>,
+    /// Stables the owner built during their current turn without placing a
+    /// person (C094). "Same turn" build conditions (D166/A167/B027) add this
+    /// to the placed action's own delta. Cleared when the turn ends.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub free_action_stables_this_turn: u8,
+}
+
+fn stable_count_is_zero(count: &u8) -> bool {
+    *count == 0
 }
 
 impl CardSpecialOpsState {
@@ -41,6 +50,7 @@ impl CardSpecialOpsState {
             && self.space_funded_occupation_costs.is_empty()
             && self.fixed_ratio_improvement_substitutions.is_empty()
             && self.post_space_building_exchanges.is_empty()
+            && self.free_action_stables_this_turn == 0
     }
 }
 
