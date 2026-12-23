@@ -3108,15 +3108,60 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     pending: &mut Option<PendingDecision>,
     allow_choose_trigger_order_pause: bool,
 ) -> Result<Transition, String> {
-    dispatch_other_player_renovation(
+    dispatch_clay_construction_phases(
         card_set,
         player,
         previous,
+        improvement,
+        cards,
         players,
+        card_accumulations,
+        improvement_market,
+        delayed_well,
+        round,
+        used_spaces,
         event_budget,
         card_uses,
+        card_uses_game,
         card_use_limits,
-    )?;
+        pending,
+        allow_choose_trigger_order_pause,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_clay_construction_phases(
+    card_set: &CardSet,
+    player: usize,
+    previous: &Player,
+    improvement: Option<crate::model::Improvement>,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    improvement_market: &mut Vec<crate::model::Improvement>,
+    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_uses_game: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    pending: &mut Option<PendingDecision>,
+    allow_choose_trigger_order_pause: bool,
+    free_phase: Option<TriggerPhase>,
+) -> Result<Transition, String> {
+    if free_phase != Some(TriggerPhase::Interrupt) {
+        dispatch_other_player_renovation(
+            card_set,
+            player,
+            previous,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?;
+    }
     // Snapshot the player's improvement count before the phase scans so
     // handler-driven free builds during the scan (E027 貯金箱's cheapest-
     // market build) can be reported to E144 exactly once afterwards.
@@ -3170,15 +3215,25 @@ pub fn dispatch_after_clay_construction_with_accumulations(
     // chain after the passive phase has resolved (2016 Lookout p.8: the
     // active player resolves their effects in the order they choose; a
     // choice-requiring effect stops the chain).
-    let paused = match resolve_phase(
-        &mut ctx,
-        player,
-        TriggerPhase::After,
-        &trigger,
-        &all_players,
-        allow_choose_trigger_order_pause,
-    )? {
-        Transition::Paused(p) => Some(p),
+    let after = if free_phase == Some(TriggerPhase::Interrupt) {
+        Transition::Completed
+    } else {
+        resolve_phase(
+            &mut ctx,
+            player,
+            TriggerPhase::After,
+            &trigger,
+            &all_players,
+            allow_choose_trigger_order_pause,
+        )?
+    };
+    let paused = match after {
+        Transition::Paused(mut child) => {
+            if free_phase.is_some() {
+                child.context["free_renovation_next_phase"] = serde_json::json!(true);
+            }
+            Some(child)
+        }
         _ => match resolve_phase(
             &mut ctx,
             player,
@@ -3187,7 +3242,7 @@ pub fn dispatch_after_clay_construction_with_accumulations(
             &all_players,
             allow_choose_trigger_order_pause,
         )? {
-            Transition::Paused(p) => Some(p),
+            Transition::Paused(child) => Some(child),
             _ => None,
         },
     };

@@ -376,6 +376,8 @@ pub enum AnytimeActionKind {
         #[serde(default)]
         allow_batch_quantity: bool,
     },
+    /// E013: ordinary clay-to-stone renovation, without placing a person.
+    RenovateClayToStone,
 }
 
 /// V10 anytime free-action specification attached to a card via

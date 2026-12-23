@@ -198,6 +198,16 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::RenovateClayToStone => {
+                        let action = FreeAction::CardAnytime {
+                            card_id: card_id.clone(),
+                            effect_index,
+                            payload: AnytimePayload::Simple,
+                        };
+                        if p.house == House::Clay && self.validate_free(player, &action).is_ok() {
+                            out.push(action);
+                        }
+                    }
                     crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
                         if p.house != House::Stone {
                             let mut needed: BTreeMap<Good, u32> = BTreeMap::new();
@@ -402,6 +412,21 @@ impl Game {
         // Same per-action budget reset as apply_with_plans.
         next.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
         let is_card_anytime = matches!(free, FreeAction::CardAnytime { .. });
+        let normal_stone_renovation = match &free {
+            FreeAction::CardAnytime {
+                card_id,
+                effect_index,
+                ..
+            } => next
+                .card_set
+                .definition(card_id)
+                .and_then(|card| card.effects.get(usize::from(*effect_index)))
+                .is_some_and(|effect| {
+                    matches!(effect, crate::cards::CardEffect::Anytime(spec)
+                    if matches!(&spec.action, crate::cards::AnytimeActionKind::RenovateClayToStone))
+                }),
+            _ => false,
+        };
         next.execute_free(player, &free)?;
         if is_card_anytime {
             crate::card_events::settle_family_growth(
@@ -415,6 +440,13 @@ impl Game {
             .free_actions_this_turn
             .checked_add(1)
             .ok_or("free action counter overflow")?;
+        if normal_stone_renovation {
+            next.advance_free_renovation(
+                player,
+                &self.public.players[player],
+                crate::card_effect_meta::TriggerPhase::After,
+            )?;
+        }
         if is_card_anytime {
             crate::validation::check_card_anytime_or_full(&next, self, player)?;
         } else {
@@ -440,6 +472,66 @@ impl Game {
         };
         *self = next;
         Ok(transition)
+    }
+
+    pub(crate) fn advance_free_renovation(
+        &mut self,
+        player: usize,
+        previous: &Player,
+        phase: crate::card_effect_meta::TriggerPhase,
+    ) -> Result<crate::pending::Transition> {
+        use crate::pending::{Continuation, PendingKind, Transition};
+        let transition = crate::card_events::dispatch_clay_construction_phases(
+            &self.card_set,
+            player,
+            previous,
+            None,
+            &mut self.cards,
+            &mut self.public.players,
+            &mut self.public.card_accumulations,
+            &mut self.public.improvement_market,
+            &mut self.delayed_well,
+            self.public.round,
+            &self.public.used,
+            &mut self.event_budget,
+            &mut self.public.card_uses,
+            &mut self.public.card_uses_game,
+            &self.card_use_limits,
+            &mut self.pending,
+            true,
+            Some(phase),
+        )?;
+        let Transition::Paused(mut child) = transition else {
+            return Ok(transition);
+        };
+        let can_resume = match &child.kind {
+            PendingKind::AfterRenovationBuildStable { .. } => true,
+            // The canonical ordered resolver handles ordinary non-pausing
+            // renovation effects and rejects an unsupported actual child
+            // without committing the order. Do not restrict the effect list
+            // to particular cards: stock refills and round deliveries are
+            // valid siblings of the player's optional stable decision.
+            PendingKind::ChooseTriggerOrder {
+                site: crate::registry::EventKind::ClayConstruction,
+                triggers,
+                ..
+            } => !triggers.is_empty(),
+            _ => false,
+        };
+        if child.player != player || self.pending.is_some() || !can_resume {
+            return Err("unsupported non-worker renovation decision".into());
+        }
+        let resume_interrupt = child.context["free_renovation_next_phase"] == true;
+        child.id = self.next_decision_id;
+        self.next_decision_id = child.id.checked_add(1).ok_or("decision ID overflow")?;
+        child.state_hash_before = self.state_hash();
+        child.continuation = Continuation::FreeRenovation {
+            player,
+            previous: Box::new(previous.clone()),
+            resume_interrupt,
+        };
+        self.pending = Some((*child).clone());
+        Ok(Transition::Paused(child))
     }
 
     pub fn apply_free(&mut self, player: usize, free: FreeAction) -> Result<()> {
@@ -1132,6 +1224,22 @@ impl Game {
                     *field,
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
+                )?;
+            }
+            crate::cards::AnytimeActionKind::RenovateClayToStone => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err(
+                        "expected Simple payload for anytime clay-to-stone renovation".into(),
+                    );
+                }
+                let player = &mut self.public.players[id];
+                if player.house != House::Clay {
+                    return Err("anytime stone renovation requires a clay house".into());
+                }
+                crate::engine::renovate_with_cost(
+                    player,
+                    crate::cards::RenovateCost::Normal,
+                    Some(House::Stone),
                 )?;
             }
             crate::cards::AnytimeActionKind::RenovateToStone { extra_cost } => {
