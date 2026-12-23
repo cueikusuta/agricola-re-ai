@@ -927,6 +927,17 @@ fn preview_resume_post_work_sequence(
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind {
+        if matches!(
+            &decision.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if matches!(&completion.action.detail, Detail::LeaveSingleMarketAnimal(_))
+        ) && triggers.iter().any(|(source, _, _)| source == "A147")
+        {
+            let cards: Vec<_> = triggers.iter().map(|(source, _, _)| source).collect();
+            return Some(json!({"type":"d138_trigger_order","decision_id":id,"cards":cards}));
+        }
+    }
     if let PendingKind::Custom {
         source_card,
         payload,
@@ -1088,7 +1099,7 @@ impl Session {
         }
         let offer = post_work_sequence_offer(game, *id).ok_or("カードの選択を確認できません。")?;
         let choice = match offer["type"].as_str() {
-            Some("b166_trigger_order" | "farmland_trigger_order") => {
+            Some("b166_trigger_order" | "farmland_trigger_order" | "d138_trigger_order") => {
                 let chosen_order = if let Some(order) = input.get("order") {
                     serde_json::from_value::<Vec<usize>>(order.clone())
                         .map_err(|_| "すべてのカードの順番を選んでください。")?
@@ -3214,7 +3225,8 @@ impl Session {
         }
         if post_work_sequence_offer(&projection, 0).is_some_and(|value| {
             let kind = value["type"].as_str();
-            (d138_market_work(space) && kind == Some("d138_a147_purchase"))
+            (d138_market_work(space)
+                && matches!(kind, Some("d138_trigger_order" | "d138_a147_purchase")))
                 || ((animal_purchase_work_space(space) || space == Space::Farmland)
                     && matches!(
                         kind,
@@ -5889,28 +5901,42 @@ mod tests {
     #[test]
     fn d138_extra_food_pays_for_an_explicit_a147_followup_without_draining_the_pile() {
         for final_worker in [false, true] {
-            d138_a147_work_then_harvest_if_final(final_worker);
+            d138_a147_work_then_harvest_if_final(final_worker, None);
         }
     }
 
-    fn d138_a147_work_then_harvest_if_final(final_worker: bool) {
+    #[test]
+    fn d138_a066_order_preserves_a147_and_final_harvest() {
+        for a147_first in [false, true] {
+            d138_a147_work_then_harvest_if_final(true, Some(a147_first));
+        }
+    }
+
+    fn d138_a147_work_then_harvest_if_final(final_worker: bool, a147_first: Option<bool>) {
         use crate::cards::{card_set_for_game, CardKind};
         use crate::engine::AnimalPlan;
         use crate::model::{Animal, RoundCard};
 
         let cards = card_set_for_game(3, true);
-        let feature = ["D138", "A147"];
-        let mut hands = vec![feature.map(str::to_owned).to_vec(), vec![], vec![]];
+        let with_a066 = a147_first.is_some();
+        let feature = if with_a066 {
+            vec!["D138", "A147", "A066"]
+        } else {
+            vec!["D138", "A147"]
+        };
+        let mut hands = vec![feature.iter().map(|id| (*id).to_owned()).collect(), vec![], vec![]];
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
             let mut defs = cards
                 .definitions
                 .iter()
                 .filter(|card| !feature.contains(&card.id.as_str()) && card.kind == kind);
             for (seat, hand) in hands.iter_mut().enumerate() {
-                let kept = if seat == 0 && kind == CardKind::Occupation {
+                let kept = if seat != 0 {
+                    0
+                } else if kind == CardKind::Occupation {
                     2
                 } else {
-                    0
+                    usize::from(with_a066)
                 };
                 hand.extend(defs.by_ref().take(7 - kept).map(|card| card.id.clone()));
             }
@@ -5944,12 +5970,17 @@ mod tests {
         let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
         for round in 1..=2 {
             let (first, detail, second, second_detail) = if round == 1 {
-                (
-                    Space::Forest,
-                    Detail::None,
-                    Space::Lessons,
-                    occupation("D138"),
-                )
+                let (second, second_detail) = if with_a066 {
+                    (
+                        Space::MeetingPlace,
+                        Detail::PlayMinor {
+                            card_id: "A066".into(),
+                        },
+                    )
+                } else {
+                    (Space::Lessons, occupation("D138"))
+                };
+                (Space::Forest, Detail::None, second, second_detail)
             } else {
                 (
                     Space::Lessons,
@@ -5981,7 +6012,11 @@ mod tests {
             .into_iter()
             .enumerate()
             {
-                work(&mut game, seat % 3, space, Detail::None);
+                if with_a066 && seat == 0 {
+                    work(&mut game, 0, Space::Lessons, occupation("D138"));
+                } else {
+                    work(&mut game, seat % 3, space, Detail::None);
+                }
             }
             assert_eq!(game.public.round, 4);
             for (seat, space) in [
@@ -6009,6 +6044,22 @@ mod tests {
                 "space":Space::SheepMarket,"detail":Detail::LeaveSingleMarketAnimal(plan),
             }))
             .unwrap();
+        if let Some(a147_first) = a147_first {
+            let order = session.view()["decision"].clone();
+            assert_eq!(order["type"], "d138_trigger_order");
+            let cards = order["cards"].as_array().unwrap();
+            assert_eq!(cards.len(), 2);
+            let a147 = cards.iter().position(|id| id == "A147").unwrap();
+            let a066 = cards.iter().position(|id| id == "A066").unwrap();
+            let answer = if a147_first {
+                [a147, a066]
+            } else {
+                [a066, a147]
+            };
+            session
+                .resolve_decision(&json!({"decision_id":order["decision_id"],"order":answer}))
+                .unwrap();
+        }
         let offer = session.view()["decision"].clone();
         assert_eq!(offer["type"], "d138_a147_purchase");
         let id = offer["decision_id"].as_u64().unwrap();
@@ -6036,7 +6087,7 @@ mod tests {
                 let owner = &public.players[0];
                 assert_eq!(owner.animal_count(Animal::Sheep), 1 + u32::from(take));
                 assert_eq!(owner.supply.food, food + 3 - u32::from(take));
-                assert_eq!(owner.supply.grain, 1);
+                assert_eq!(owner.supply.grain, 1 + u32::from(with_a066));
                 assert_eq!(public.animal_accumulations[&Space::SheepMarket], 1);
             };
             if final_worker {
