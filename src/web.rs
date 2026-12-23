@@ -4864,9 +4864,7 @@ mod tests {
             work(
                 &mut game,
                 Space::Lessons,
-                Detail::PlayOccupation {
-                    card_id: id.into(),
-                },
+                Detail::PlayOccupation { card_id: id.into() },
             );
             work(&mut game, Space::ClayPit, Detail::None);
             if id == "A101" {
@@ -4939,7 +4937,6 @@ mod tests {
             assert_eq!(again.game.public, restored.game.public);
         }
     }
-
 
     #[test]
     fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {
