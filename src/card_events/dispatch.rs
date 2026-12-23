@@ -3884,6 +3884,55 @@ fn is_occupation_play_detail(detail: &crate::engine::Detail) -> bool {
     }
 }
 
+fn before_space_exchange(
+    effect: &CardEffect,
+    card_id: &str,
+    actor: usize,
+    player: &crate::model::Player,
+    space: Space,
+) -> Option<PendingDecision> {
+    use crate::action_timing_ops::{
+        ActionSpaceCondition, ActionTimingEffect, ActionTimingPhase, ActionTimingRule,
+    };
+
+    let CardEffect::Passive {
+        rule:
+            crate::cards::PassiveRule::ActionTiming(ActionTimingRule {
+                phase: ActionTimingPhase::BeforeWorkerSpace,
+                condition: ActionSpaceCondition::SpaceIn(spaces),
+                effect:
+                    ActionTimingEffect::OptionalExchangeGood {
+                        give_good,
+                        give_amount,
+                        receive_good,
+                        receive_amount,
+                    },
+                optional: true,
+                ..
+            }),
+    } = effect
+    else {
+        return None;
+    };
+    if !spaces.contains(&space) || player.supply.get(*give_good) < *give_amount {
+        return None;
+    }
+    Some(PendingDecision::new(
+        0,
+        actor,
+        crate::pending::PendingKind::BeforeWorkerExchange {
+            source_card: card_id.to_owned(),
+            pay_good: *give_good,
+            pay_amount: *give_amount,
+            gain_good: *receive_good,
+            gain_amount: *receive_amount,
+            auto_take: player.supply.get(*receive_good) == 0,
+        },
+        String::new(),
+        serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
+    ))
+}
+
 /// Scan the acting player's played cards for pre-work triggers.
 ///
 /// Stage `Actor` first runs the before-sow plow scan
@@ -3929,6 +3978,17 @@ pub fn dispatch_before_work_step(
                 continue;
             };
             for effect in &card.effects {
+                if let Some(decision) =
+                    before_space_exchange(effect, card_id, actor, &players[actor], action.space)
+                {
+                    consume_budget(event_budget)?;
+                    return Ok(Some((
+                        decision,
+                        crate::pending::BeforeWorkStage::Actor,
+                        card_idx + 1,
+                        start_owner,
+                    )));
+                }
                 if let CardEffect::PlowField {
                     trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
                     amount,
