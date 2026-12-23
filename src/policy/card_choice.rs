@@ -736,9 +736,15 @@ fn card_priority(
                                 | CardEffect::AfterAnyWorkerOthersGain { good, amount, .. }
                                 | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                                 | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount, .. }
-                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
+                                | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
+                                | CardEffect::AfterAnyWorkerQuarryGain { good, amount, .. } => {
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
+                                }
+                                CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. } => {
+                                    // C164: same per-round expectation, valued
+                                    // like the other animal grants.
+                                    3 * i64::from(*amount) * horizon / 4
                                 }
                                 CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                                     base_good,
