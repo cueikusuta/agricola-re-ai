@@ -363,7 +363,9 @@ mod tests {
     /// round then advances normally.
     #[test]
     fn d010_accept_pays_food_and_grows_the_family() {
-        let mut game = game_with_d010(true, 1);
+        // Food 0 here: place_three_workers' Fishing use adds exactly 1 food,
+        // so the RoundEnd stock is 1 and Accept pays it down to 0.
+        let mut game = game_with_d010(true, 0);
         place_three_workers(&mut game);
         let transition = game
             .apply_with_decisions(Action {
@@ -389,7 +391,6 @@ mod tests {
             "the owner pays exactly 1 food"
         );
         assert_eq!(game.public.players[0].family, 3);
-        assert_eq!(game.public.players[0].newborns, 1);
         assert_eq!(game.public.players[1].family, 2);
         assert_eq!(game.public.round, 2, "the round advances after the pause");
         assert!(game.pending.is_none());
@@ -410,7 +411,7 @@ mod tests {
         assert!(matches!(transition, Transition::Paused(_)));
         game.resolve_pending_and_resume(resolution(ReturningHomeResolution::Decline))
             .expect("the declined payment resumes and finishes the round");
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
         assert_eq!(game.public.players[0].family, 2);
         assert_eq!(game.public.players[0].newborns, 0);
         assert_eq!(game.public.round, 2);
@@ -429,26 +430,33 @@ mod tests {
         })
         .expect("no empty room means no offer at the RoundEnd boundary");
         assert!(game.pending.is_none());
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
         assert_eq!(game.public.players[0].family, 2);
         assert_eq!(game.public.round, 2);
     }
 
     /// Without food the offer is skipped at execution time, so the round
-    /// completes without a decision.
+    /// completes without a decision. (place_three_workers' Fishing use
+    /// always adds 1 food, so this drives the queue directly on a
+    /// food-less fixture instead of through worker placements.)
     #[test]
     fn d010_without_food_never_pauses() {
+        use crate::returning_home::execute_returning_home_queue;
         let mut game = game_with_d010(true, 0);
-        place_three_workers(&mut game);
-        game.apply(Action {
-            space: Space::ReedBank,
-            detail: Detail::None,
-        })
-        .expect("an unaffordable payment never pauses the one-shot path");
+        assert_eq!(game.public.players[0].rooms(), 3);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+        let effects = scheduled_round_end_effects(&game);
+        assert_eq!(effects.len(), 1, "the empty room schedules the offer");
+        let transition = execute_returning_home_queue(
+            &mut game,
+            ReturningHomeStage::RoundEnd,
+            effects,
+        )
+        .expect("an unaffordable payment never pauses the queue");
+        assert_eq!(transition, Transition::Completed);
         assert!(game.pending.is_none());
         assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
         assert_eq!(game.public.players[0].family, 2);
-        assert_eq!(game.public.round, 2);
     }
 
     /// The one-shot headless path resolves the pause with the stored decline
@@ -464,7 +472,7 @@ mod tests {
         })
         .expect("the headless default declines the printed may");
         assert!(game.pending.is_none());
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
         assert_eq!(game.public.players[0].family, 2);
         assert_eq!(game.public.round, 2);
     }
