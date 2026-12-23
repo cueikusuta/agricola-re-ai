@@ -40,7 +40,7 @@ LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 UNHANDLED_ALLOWLIST = frozenset(
     {
     "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
-    "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
+    "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPigMarketGainAnimal", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerQuarryGain", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",
     "AfterHarvestChooseGainIfAtLeast", "AfterHarvestGain", "AfterHarvestGainIfAtLeast", "AfterHarvestGainPointsIfHouse", "AfterHarvestOptionalExchange", "AfterHarvestPlaceOnCard",
@@ -63,6 +63,8 @@ UNHANDLED_ALLOWLIST = frozenset(
     "AfterWorkerSpaceBuildStable", "AfterWorkerSpaceFamilyGrowth", "AfterWorkerSpaceIfOtherSpaceAccumulationGain", "AfterWorkerSpaceImprovementAction", "AfterWorkerSpacePlaceOnRoundSpaces", "AfterWorkerSpacePlowFields",
     "AfterWorkerSpaceSowOneField", "AfterWorkerSpendAnimalExchange", "AfterWorkerSpendPlowField", "AfterWorkerUnusedAccumulationAtLeastGain", "Anytime", "BeforeBakeBreadGainPerAccumulationWorker",
     "BeforeBakeBreadOptionalExchange", "BeforeBakeGainPerAccumulationWorker", "BeforeBakeOptionalExchange", "BeforeCookingImprovementMoveFromCard", "BeforeFinalHarvestCollectAllBoardGoods", "BeforeWorkerChoiceAndGainIfMostRecentRoundCard",
+    # B146 pays with a hand card after a space use; the on-play projection has neither.
+    "AfterWorkerOptionalDiscardForBuildingResource",
     # B063 resolves in the live occupation-cost decision, not while projecting on-play effects.
     "BeforePayOccupationCostOptionalExchange",
     "BeforeWorkerGainIfAccumulatedWood", "BeforeWorkerGainIfMostRecentRoundCard", "BeforeWorkerGainIfRevealedInRounds", "BreedingPhaseStartGainAnimalIfUnfencedEmptyStable", "BuildFenceFreeFromCard", "CardEmptyTrigger",
@@ -71,13 +73,16 @@ UNHANDLED_ALLOWLIST = frozenset(
     "HarvestFeedingGain",
     "AllPlayerEndGameBonus", "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HardCluster2Card", "HarvestBreedingOptionalBuy", "HarvestFeedingGain", "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull", "OnPlayUnstartedRoundsWoodAndFence",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
+    # A058 only resolves in the non-harvest RoundEnd dispatcher, never when the card is played.
+    "NonHarvestRoundEndTakeVegetableFromFieldExchange",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
     "OnPlayBuildFireplace", "OnPlayCarriageTrip", "OnPlayDrawPlayOrPassOccupation", "OnPlayFurrows", "OnPlayGainByHandOccupationCount", "OnPlayGainBySpace",
     "OnPlayGainEachOtherPlayer", "OnPlayGainIfHarvestsEqualOccupations", "OnPlayGainIfOnlyOwnerWithRooms", "OnPlayGainIfPlayerCount", "OnPlayGainIfRemainingRounds", "OnPlayGainIfRound",
     "OnPlayGainInRounds", "OnPlayGainPerRemainingRound", "OnPlayGainByRemainingRounds", "OnPlayGainWoodPerAccumulationSpace", "OnPlayOccupationGainAllFromCard", "OnPlayPlaceAlternatingPayloads", "OnPlayPlaceFencesOnCard",
     "OnPlayPlaceFieldTilesOnCard", "OnPlayPlaceFoodOnChosenFutureRound", "OnPlayPlaceOnCard", "OnPlayPlaceOnRoundSpaces", "OnPlayPlowUpTo", "OnPlayReturnStablesForGood",
     "OnPlayScheduleNonWoodHouse", "OnPlaySiteManagerPurchase", "OpenAirFarmer", "OtherPlayerInterruptCard", "OtherPlayerReactionCard", "PendingProbe",
-    "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeCopyEffect", "ReturningHomeGainIf", "RoundEndGainIfBoardWoodEmpty",
+    "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeCopyEffect", "ReturningHomeGainIf",
+    "ReturningHomeGainPointsPerNewbornFromSpace", "RoundEndGainIfBoardWoodEmpty",
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
     "StartRoundGain", "StartRoundGainFromCard", "StartRoundGainIfAccumulationAtLeast", "StartRoundGainIfAccumulationGrew", "StartRoundGainIfFamilyAndRooms", "StartRoundGainIfFoodAtLeastRound",

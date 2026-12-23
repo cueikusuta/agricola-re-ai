@@ -361,6 +361,10 @@ pub fn dispatch_work_phase_start_with_accumulations(
     round: u8,
     used_spaces: &std::collections::BTreeSet<Space>,
     accumulations: &mut std::collections::BTreeMap<Space, u32>,
+    space_extra_goods: &mut std::collections::BTreeMap<
+        Space,
+        std::collections::BTreeMap<Good, u32>,
+    >,
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -372,6 +376,67 @@ pub fn dispatch_work_phase_start_with_accumulations(
     // cardless hot path keeps its cost.
     if !card_set.enabled() {
         return Ok(Transition::Completed);
+    }
+    // B081 手引き車 (Handcart): before each work phase, take 1 building
+    // resource from at most 1 building-resource accumulation space whose own
+    // resource count meets 6 wood / 5 clay / 4 reed / 4 stone. This dedicated
+    // pass needs both `accumulations` and `space_extra_goods`, which the
+    // generic `DispatchContext` cannot borrow; `effect_condition_holds`
+    // returns false for the variant so the generic scan does not double-run
+    // it. Seat order is deterministic, and the optional choice follows the
+    // fixed policy documented on the variant.
+    let player_count = players.len();
+    for p in players.iter_mut() {
+        let played = p.played_cards.clone();
+        for card_id in played {
+            let Some(def) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &def.effects {
+                let CardEffect::WorkPhaseStartTakeFromAccumulationThreshold {
+                    wood_min,
+                    clay_min,
+                    reed_min,
+                    stone_min,
+                    take_amount,
+                } = effect
+                else {
+                    continue;
+                };
+                let thresholds = [
+                    (Good::Wood, *wood_min),
+                    (Good::Clay, *clay_min),
+                    (Good::Reed, *reed_min),
+                    (Good::Stone, *stone_min),
+                ];
+                let Some((space, good, amount)) =
+                    crate::space_accum::select_threshold_building_resource_space(
+                        accumulations,
+                        space_extra_goods,
+                        player_count,
+                        &thresholds,
+                        *take_amount,
+                    )
+                else {
+                    continue;
+                };
+                consume_budget(event_budget)?;
+                let limit = card_use_limits
+                    .get(card_id.as_str())
+                    .copied()
+                    .unwrap_or(u32::MAX);
+                check_card_use(card_uses, &card_id, EventKind::WorkPhaseStart, limit)?;
+                crate::space_accum::take_building_resource_from_accumulation_maps(
+                    accumulations,
+                    space_extra_goods,
+                    player_count,
+                    &mut p.supply,
+                    space,
+                    good,
+                    amount,
+                )?;
+            }
+        }
     }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
@@ -638,6 +703,11 @@ pub fn dispatch_play_with_accumulations<'a>(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
 ) -> Result<(), String> {
+    // No public board accumulations or card stacks on this legacy path:
+    // the C072 immediate field phase reads empty accumulations and skips
+    // the D126 stack take (production callers use the `_and_space` entry).
+    let accumulations = BTreeMap::new();
+    let mut card_stacks = crate::card_stack::CardStackRegistry::new();
     dispatch_play_with_accumulations_and_space(
         card_set,
         player,
@@ -656,6 +726,8 @@ pub fn dispatch_play_with_accumulations<'a>(
         pending,
         is_improvement_action,
         None,
+        &accumulations,
+        &mut card_stacks,
     )
 }
 
@@ -682,6 +754,13 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     pending: &mut Option<PendingDecision>,
     is_improvement_action: bool,
     played_on_space: Option<Space>,
+    // Public board accumulations (read-only) and card stacks (mutable),
+    // threaded for C072's immediate field phase: harvest-field rules such
+    // as A104 count the wood piles, and the D126 stack take draws from the
+    // registry. Production callers pass the real public state; the legacy
+    // `dispatch_play_with_accumulations` wrapper passes empty ones.
+    accumulations: &BTreeMap<Space, u32>,
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<(), String> {
     let placements = used_spaces.into();
     let used_spaces = placements.spaces;
@@ -777,6 +856,80 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     }
                 }
             }
+        }
+    }
+    // C072 収穫祭計画 (Harvest Festival Planning): on play, immediately run
+    // the owner's field phase, then grant a "Major or Minor Improvement"
+    // action. The play executor cannot pause its Before phase (Issue #268
+    // R2-P0-2), so — like B109 above — this dedicated scan runs the field
+    // phase and stamps the decision into `pending` directly; the engine's
+    // post-work pause chain (`ChainStep::AfterWorker`) then owns the
+    // resume, exactly as for A095's grant. The generic Before scan stays
+    // dormant for this variant (see `effect_condition_holds`).
+    if pending.is_none()
+        && card_set.definition(new_card_id).is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement)
+        })
+    {
+        // Field-phase card effects first (they count the standing fields),
+        // into a throwaway pending slot: harvest-field effects never pause
+        // here, mirroring `harvest_fields` discarding that dispatch's
+        // Transition.
+        let mut field_pending = None;
+        dispatch_harvest_field_with_accumulations(
+            card_set,
+            player,
+            cards,
+            players,
+            card_accumulations,
+            improvement_market,
+            delayed_well,
+            round,
+            used_spaces,
+            accumulations,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            &mut field_pending,
+        )?;
+        // Then the crops themselves (plus field stones, card fields and
+        // the D126/E072 inline hooks).
+        crate::harvest::yield_field_phase_for_player(
+            &mut players[player],
+            player,
+            card_set,
+            Some(card_stacks),
+        )?;
+        // Candidates are computed AFTER the field phase, so a major or
+        // minor the yielded crops can pay for is offered. The printed
+        // action is mandatory: with candidates the owner cannot decline,
+        // and with none the effect resolves without pausing (A023/A095
+        // precedent).
+        let options = super::worker::major_or_minor_improvement_options(
+            card_set,
+            &players[player],
+            &cards.hands[player],
+            improvement_market,
+            round,
+        );
+        if !options.is_empty() {
+            // The granting space is informational on this decision kind:
+            // the play's own space when the caller knows it, else the
+            // canonical Major-or-Minor action space.
+            let trigger_space = played_on_space.unwrap_or(Space::MajorImprovement);
+            *pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                    source_card: new_card_id.to_string(),
+                    options,
+                    trigger_space,
+                    declinable: false,
+                },
+                String::new(),
+                serde_json::json!({ "card": new_card_id, "space": trigger_space }),
+            ));
         }
     }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
@@ -965,6 +1118,22 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     p.supply.set(*good, next);
                 }
             }
+            // D080 レンガハンマー (Brick Hammer): playing a minor improvement
+            // whose PRINTED cost contains at least `cost_min_amount` of
+            // `cost_good` (printed: 2 clay) grants `amount` of `good` after the
+            // play. The printed cost is the card's definition cost plus, for
+            // choice-cost cards, the most expensive branch
+            // (`cards::printed_minor_improvement_cost`) — what the owner paid
+            // never changes the judgment. The new card is already last in
+            // `played_cards`, and its own printed cost decides whether D080
+            // itself triggers (printed wood-or-food: never).
+            let printed_minor_cost =
+                crate::cards::printed_minor_improvement_cost(new_card, ctx.round);
+            crate::engine::grant_after_improvement_printed_cost_gain(
+                ctx.player,
+                &card_set.definitions,
+                &printed_minor_cost,
+            )?;
         }
         if new_card.kind == crate::cards::CardKind::Occupation {
             // Food paid as the occupation cost (2016 Lookout appendix: "The
@@ -1108,6 +1277,46 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     }
                 }
             }
+            // B025 パン焼き棒 (Baking Peel): after the owner plays an
+            // occupation, the owner may immediately take 1 Bake Bread action.
+            // B025 is a minor improvement, so the scan covers the EARLIER
+            // played cards only (the new card is an occupation and never
+            // carries the effect). Gate on the shared can_bake_bread helper
+            // and the single pending slot (A024/B109 precedent): a bake
+            // decision is only meaningful when the owner can actually bake,
+            // and declining stays the printed "may" via
+            // `PendingResolution::BakeBread { confirmed: false }`.
+            if ctx.pending.is_none() && crate::engine::can_bake_bread(ctx.player) {
+                'b025_scan: for id in &played[..owned] {
+                    let Some(card) = card_set.definition(id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        if let CardEffect::AfterOccupationBakeBread = effect {
+                            consume_budget(ctx.event_budget)?;
+                            let limit = ctx
+                                .card_use_limits
+                                .get(id.as_str())
+                                .copied()
+                                .unwrap_or(u32::MAX);
+                            check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                            let trigger_space =
+                                played_on_space.unwrap_or(crate::model::Space::Lessons);
+                            *ctx.pending = Some(PendingDecision::new(
+                                0,
+                                player,
+                                crate::pending::PendingKind::BakeBread {
+                                    source_card: id.clone(),
+                                    trigger_space,
+                                },
+                                String::new(),
+                                serde_json::json!({ "card": id, "occupation": new_card_id }),
+                            ));
+                            break 'b025_scan;
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1127,6 +1336,22 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
         .definition(new_card_id)
         .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
     {
+        // Emit V01 AfterImprovement trigger event for minor improvements.
+        // Gated on `is_improvement_action` like A109: the paid cost is only
+        // well-defined for the "Major or Minor Improvement" action paths.
+        if is_improvement_action {
+            if let Some(new_card) = card_set.definition(new_card_id) {
+                let paid_cost = crate::cards::payable_costs_with_plan(
+                    new_card,
+                    ctx.player,
+                    extra_food_paid,
+                    Some(round),
+                    None,
+                )
+                .unwrap_or_default();
+                crate::trigger_phase::emit_after_minor_improvement_event(new_card_id, &paid_cost);
+            }
+        }
         let played = ctx.player.played_cards.clone();
         let owned = played.len().saturating_sub(1); // exclude the new card
         for id in &played[..owned] {
@@ -1309,6 +1534,84 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
     Ok(())
 }
 
+// E148 怠け者 (Lazybones) other-player trigger: when a player other than the
+// owner uses an action space holding one of the owner's reserved stables,
+// consume that space's reservation immediately (releasing the stable into the
+// owner's available supply) and, if the owner has a legal farm site, pause
+// for the mandatory free placement. With no legal site the released stable
+// simply stays in the owner's unbuilt supply (BGA ruling #136140) and no
+// pause occurs. The deck contains a single E148, so at most one owner can
+// trigger; the scan nevertheless consumes every triggered reservation it
+// passes before returning the first placement decision.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_e148_reserved_stable_trigger(
+    card_set: &CardSet,
+    actor: usize,
+    action_space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    for owner in 0..players.len() {
+        if owner == actor {
+            continue;
+        }
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::LazybonesReserveStables { spaces } = effect else {
+                    continue;
+                };
+                if !spaces.contains(&action_space)
+                    || !players[owner].e148_reserved_spaces.contains(&action_space)
+                {
+                    continue;
+                }
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                // Single-use consumption: remove the space from the reserved
+                // set immediately, releasing the stable back into the
+                // owner's available unbuilt supply.
+                players[owner].e148_reserved_spaces.remove(&action_space);
+                let valid_sites = crate::engine::free_stable_site_candidates(
+                    &players[owner],
+                    crate::cards::StablePlacementScope::AnySite,
+                );
+                if valid_sites.is_empty() {
+                    continue;
+                }
+                // The actor's own After/Interrupt phases have already run by
+                // the time this scan fires, so the resume position sits past
+                // every actor card: the paused decision's chain position uses
+                // the sentinel card_index = actor's played-card count.
+                let decision = PendingDecision::new(
+                    0,
+                    owner,
+                    crate::pending::PendingKind::PlaceTriggeredReservedStable {
+                        source_card: card_id.clone(),
+                        trigger_space: action_space,
+                        valid_sites,
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "card": card_id,
+                        "card_index": players[actor].played_cards.len(),
+                        "effect_index": 0,
+                        "phase": "Interrupt",
+                    }),
+                );
+                return Ok(Some(decision));
+            }
+        }
+    }
+    Ok(None)
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -1340,6 +1643,8 @@ fn dispatch_after_worker_any_player(
                     effect,
                     CardEffect::AfterAnyWorkerPigMarketGain { .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
+                        | CardEffect::AfterAnyWorkerQuarryGain { .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
                         | CardEffect::AfterOtherPlayerWorkerGain {
                             space: Space::Forest,
                             ..
@@ -1355,7 +1660,22 @@ fn dispatch_after_worker_any_player(
                     continue;
                 }
                 let effect_space = match effect {
-                    CardEffect::AfterAnyWorkerPigMarketGain { .. } => Space::PigMarket,
+                    CardEffect::AfterAnyWorkerPigMarketGain { .. }
+                    | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => Space::PigMarket,
+                    CardEffect::AfterAnyWorkerQuarryGain { min_taken, .. } => {
+                        // The quarry pays out its whole pile, so the
+                        // pre-placement snapshot is the amount taken.
+                        let stone_taken = previous_accumulations
+                            .and_then(|before| before.get(&space))
+                            .copied()
+                            .unwrap_or(0);
+                        if !matches!(space, Space::WesternQuarry | Space::EasternQuarry)
+                            || stone_taken < *min_taken
+                        {
+                            continue;
+                        }
+                        space
+                    }
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
@@ -1422,7 +1742,8 @@ fn dispatch_after_worker_any_player(
                     CardEffect::AfterAnyWorkerGain { good, amount, .. }
                     | CardEffect::AfterOtherPlayerWorkerGain { good, amount, .. }
                     | CardEffect::AfterAnyWorkerWoodlandPairGain { good, amount }
-                    | CardEffect::AfterAnyWorkerPigMarketGain { good, amount } => {
+                    | CardEffect::AfterAnyWorkerPigMarketGain { good, amount }
+                    | CardEffect::AfterAnyWorkerQuarryGain { good, amount, .. } => {
                         // Grant to card owner
                         let p = &mut players[card_owner];
                         let next = p
@@ -1431,6 +1752,13 @@ fn dispatch_after_worker_any_player(
                             .checked_add(*amount)
                             .ok_or("resource overflow")?;
                         p.supply.set(*good, next);
+                    }
+                    CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
+                        let owner = &mut players[card_owner];
+                        let plan = auto_animal_plan(owner, *animal, *amount);
+                        crate::engine::place_animals(owner, &plan, *amount, &card_set.definitions)
+                            .map_err(|e| format!("pig market animal gain failed: {e}"))?;
+                        crate::card_events::award_animal_acquisition_bonuses(card_set, owner)?;
                     }
                     CardEffect::AfterAnyWorkerOthersGain { good, amount, .. } => {
                         // Grant to all players EXCEPT card owner
@@ -1529,6 +1857,100 @@ fn dispatch_after_worker_any_player(
                     }
                     _ => unreachable!(),
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// C081 資源拠点 (Material Hub): resolve `AfterAnyTakeGainFromCardStack`
+/// effects for ALL players. Called from the after-worker dispatcher right
+/// after the cross-player scan, in the same position relative to this
+/// action's chain (before the Interrupt phase): an Interrupt pause can
+/// neither skip nor replay it. Like the cross-player scan itself, an
+/// After-phase ChooseTriggerOrder pause of the actor's own effects returns
+/// before this pass (the resume contract re-resolves only the actor's
+/// After/Interrupt phases) — the same pre-existing limitation the
+/// `dispatch_after_worker_any_player` scan carries, not a C081-specific
+/// behavior.
+///
+/// Whenever ANY player's worker action (the owner included) takes at least
+/// the threshold of a good, the owner takes 1 matching token from the
+/// card's own multiset — the gain comes out of the card's limited markers,
+/// so an exhausted kind grants nothing.
+///
+/// The taken amount is read from the used accumulation space's PRE-placement
+/// pile (`previous_accumulations`): an accumulation space pays out its whole
+/// pile, so the pre-count equals the amount the action took — the same
+/// measurement the A146/B162/D140/D143/D146/E055 family
+/// (`AfterWorkerAccumulationCountGain`) applies. One worker action uses one
+/// space, so at most one kind can qualify per action, and gains a card
+/// grants during the same action (D143-style rewards, harvest yields) are
+/// not 「取る」 and never count. The printed board reaches the wood 5 /
+/// clay 4 / reed 3 / stone 3 thresholds only through these take-alls
+/// (docs/bga-card-effect-vocabulary.md `after_take_from_accumulation`,
+/// `snapshot=before_event`; `trigger_phase.rs` `min_stock_before_take`).
+fn dispatch_after_any_take_card_stacks(
+    card_set: &CardSet,
+    space: Space,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    players: &mut [Player],
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    event_budget: &mut u32,
+) -> Result<(), String> {
+    // No pre-action snapshot on this dispatch path: fail closed, grant nothing.
+    let Some(previous_accumulations) = previous_accumulations else {
+        return Ok(());
+    };
+    // Only the space the actor just used can have been taken from, and only
+    // accumulation spaces pay out a takeable pile.
+    let Some(&pre_count) = previous_accumulations.get(&space) else {
+        return Ok(());
+    };
+    // C081 watches building materials only; animal markets never qualify.
+    let Some(crate::space_accum::SpaceAccumKind::Good(good)) =
+        crate::space_accum::space_accum_kind(space)
+    else {
+        return Ok(());
+    };
+    for (owner, player) in players.iter_mut().enumerate() {
+        let played_cards = player.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterAnyTakeGainFromCardStack { thresholds } = effect else {
+                    continue;
+                };
+                let Some(threshold) = thresholds.get(&good) else {
+                    continue;
+                };
+                if pre_count < *threshold {
+                    continue;
+                }
+                let key = crate::card_stack::CardStackKey {
+                    player: owner,
+                    card_id: card_id.clone(),
+                };
+                let Some(stack) = card_stacks.get_mut(&key) else {
+                    continue;
+                };
+                if stack.mode() != crate::card_stack::CardStackMode::Multiset {
+                    continue; // fail closed on a foreign stack mode
+                }
+                let token = crate::card_stack::CardStackToken::Good(good);
+                let removed = stack.remove(&token, 1).unwrap_or(0);
+                if removed == 0 {
+                    continue; // the card holds no marker of that kind
+                }
+                // The state validator requires non-empty registry
+                // entries: taking the last token removes the entry.
+                if stack.is_empty() {
+                    card_stacks.remove(&key);
+                }
+                player.supply.gain(good, 1);
+                consume_budget(event_budget)?;
             }
         }
     }
@@ -1728,6 +2150,10 @@ pub fn dispatch_after_worker_with_accumulations(
         0,
         false,
         Vec::new(),
+        // Wrapper without registry access: this sow-filtered entry point can
+        // never carry an AfterAnyTakeGainFromCardStack effect, so an empty
+        // registry is semantically exact here.
+        &mut crate::card_stack::CardStackRegistry::new(),
     )
 }
 
@@ -1794,6 +2220,10 @@ pub fn dispatch_after_worker_with_board_context(
         worker_ordinal,
         false,
         revealed_round_cards,
+        // Wrapper without registry access: callers needing the real on-card
+        // stacks (the engine's after-worker hook) dispatch the registry-aware
+        // innermost function directly.
+        &mut crate::card_stack::CardStackRegistry::new(),
     )
 }
 
@@ -1829,6 +2259,13 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
+    // C081 資源拠点: the on-card multiset registry (`PublicState::card_stacks`),
+    // threaded read-write so the dedicated after-worker scan can move a
+    // marker from the played card to its owner. Wrapper entry points that
+    // cannot reach the registry pass an empty one (the sow-filtered sets and
+    // test fixtures carry no `AfterAnyTakeGainFromCardStack` effect, so an
+    // empty registry is semantically exact there).
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -1854,7 +2291,13 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
 
     if matches!(
         space,
-        Space::PigMarket | Space::Forest | Space::Grove | Space::ReedBank | Space::TravelingPlayers
+        Space::PigMarket
+            | Space::Forest
+            | Space::Grove
+            | Space::ReedBank
+            | Space::TravelingPlayers
+            | Space::WesternQuarry
+            | Space::EasternQuarry
     ) {
         dispatch_after_worker_any_player(
             card_set,
@@ -1925,6 +2368,18 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         &trigger,
         previous_accumulations,
         false,
+    )?;
+
+    // C081 資源拠点: resolve AfterAnyTakeGainFromCardStack for all owners
+    // (see dispatch_after_any_take_card_stacks). Same position as the
+    // cross-player scan — before the Interrupt phase.
+    dispatch_after_any_take_card_stacks(
+        card_set,
+        space,
+        previous_accumulations,
+        players,
+        card_stacks,
+        event_budget,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
@@ -2002,6 +2457,23 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
                     break; // Only gain once per action, even if multiple adjacent workers
                 }
             }
+        }
+    }
+
+    // E148: other-player reserved-stable trigger, after the actor's own
+    // After/Interrupt phases (skipped while the actor's chain is paused).
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_e148_reserved_stable_trigger(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
         }
     }
 
@@ -2310,7 +2782,9 @@ pub(crate) fn dispatch_room_construction_reactions(
 ///   the post-action player to both live in that house, so rooms are never
 ///   attributed across a same-action material change.
 ///
-/// The actor's own seat never fires, and effects resolve in printed card
+/// The actor's own seat fires only for all-seat effects held before the
+/// renovation; existing other-seat effects never fire for the actor.
+/// Effects resolve in printed card
 /// order per owner. This scan is reached both from
 /// `dispatch_after_clay_construction` and from the paused post-work chain
 /// resume (`ChainStep::AfterClayConstruction`), so a ChooseTriggerOrder
@@ -2338,17 +2812,41 @@ pub(crate) fn dispatch_other_player_renovation(
         return Ok(());
     }
     for (seat, owner) in players.iter_mut().enumerate() {
-        if seat == actor {
-            continue;
-        }
+        let other_seat = seat != actor;
         for id in &owner.played_cards {
             let Some(card) = card_set.definition(id) else {
                 continue;
             };
             for effect in &card.effects {
                 match *effect {
+                    CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                        house,
+                        good,
+                        amount,
+                    } if house_changed
+                        && actor_house == house
+                        && (other_seat || previous.played_cards.contains(id)) =>
+                    {
+                        let rooms = u32::try_from(previous.rooms())
+                            .map_err(|_| "renovated room count overflow")?;
+                        if rooms == 0 {
+                            continue;
+                        }
+                        let total = amount
+                            .checked_mul(rooms)
+                            .ok_or("renovation reward overflow")?;
+                        award_other_player_gain(
+                            &mut owner.supply,
+                            id,
+                            good,
+                            total,
+                            event_budget,
+                            card_uses,
+                            card_use_limits,
+                        )?;
+                    }
                     CardEffect::AfterOtherPlayerRenovationGain { good, amount }
-                        if house_changed =>
+                        if other_seat && house_changed =>
                     {
                         award_other_player_gain(
                             &mut owner.supply,
@@ -2364,7 +2862,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } if house_changed && actor_house == house => {
+                    } if other_seat && house_changed && actor_house == house => {
                         award_other_player_gain(
                             &mut owner.supply,
                             id,
@@ -2379,7 +2877,7 @@ pub(crate) fn dispatch_other_player_renovation(
                         house,
                         good,
                         amount,
-                    } => {
+                    } if other_seat => {
                         let rooms = rooms_by_house
                             .iter()
                             .find(|(watched, _)| *watched == house)

@@ -11,7 +11,8 @@
 //! - Atomic cross-player [`transfer_resource`] and [`SpaceUseTax`] enforcement
 //!   (`if_cannot_pay: Illegal` per BGA rules).
 //! - End-scoring helpers: [`ceil_div`] (0.5pt rounded up),
-//!   [`per_entity_threshold_sum`], [`max_scoring_categories_count`] (4-pt max
+//!   [`grain_vegetable_pairs`] / [`storeroom_grain_vegetable_pair_bonus`]
+//!   (`D031` 貯蔵部屋), [`per_entity_threshold_sum`], [`max_scoring_categories_count`] (4-pt max
 //!   categories for `D100`/`E127`), [`meets_player_count_threshold`] (`B035`),
 //!   [`negate_unused_space_penalty`] (`D132`), and
 //!   [`override_family_scoring_delta`] (`E159`).
@@ -351,6 +352,27 @@ pub const fn ceil_div(numerator: u32, divisor: u32) -> u32 {
     numerator.div_ceil(divisor)
 }
 
+/// Count the owner's complete grain+vegetable pairs across stock and fields
+/// (`grain_vegetable_pairs` for `D031` 貯蔵部屋). Both totals reuse
+/// [`Player::total_crop`] — the same supply + planted-field + card-field crop
+/// total the ordinary grain/vegetable scoring categories read in
+/// `score::score` — so the pair count can never disagree with standard crop
+/// scoring about what counts as a crop (「ストックと畑の上にある全ての農作物を
+/// 数える」, BGA wiki ?p=2890).
+pub fn grain_vegetable_pairs(player: &Player) -> u32 {
+    player
+        .total_crop(Crop::Grain)
+        .min(player.total_crop(Crop::Vegetable))
+}
+
+/// `D031` 貯蔵部屋 (Storeroom) end-game bonus: 0.5 bonus point (rounded up)
+/// per complete grain+vegetable pair, so `pairs * 0.5` is rounded up as one
+/// total (`ceil_div(pairs, 2)`; BGA wiki ?p=2890: 4 grain + 4 vegetable -> +2
+/// points, and odd pair counts gain from the rounding). No crops -> 0.
+pub fn storeroom_grain_vegetable_pair_bonus(player: &Player) -> i32 {
+    ceil_div(grain_vegetable_pairs(player), 2) as i32
+}
+
 /// Evaluate a per-entity threshold table across `values` and sum the resulting
 /// points, optionally capped at `cap` (`per_entity_threshold_sum`, e.g. `C099`
 /// ガーデンデザイナー). D029 instead checks exact counts per species.
@@ -426,6 +448,50 @@ pub fn negate_unused_space_penalty(
     let negated = limit.min(affordable);
     let spent = (negated as u32).saturating_mul(cost_per_space);
     (negated, spent)
+}
+
+/// Commit `D132` 隠れ農夫's scoring-time exemption: the owner pays 1 food per
+/// requested unused farm space (「好きな数だけ、農場スペース1につき食料1を
+/// 支払ってよい。それらのスペースはマイナス点にならない」) and the paid
+/// spaces stop counting in the scoring `unused` category.
+///
+/// `sites` names the owner's own farm cells to exempt. Every site must be one
+/// of the owner's currently unused SCORING spaces — the exact set the -1
+/// penalty reads (`Tile::Empty`, no stable, no B038 future-site exemption) —
+/// so a used space or another player's space can never be bought off.
+/// Duplicates collapse. The commitment is capped by the food actually held,
+/// so an over-generous request pays for the affordable prefix (partial
+/// payment) instead of failing. The exemption count is recorded ONCE on
+/// [`Player::unused_space_food_exemptions`]; scoring then reads the record,
+/// which keeps re-aggregated or re-viewed scores from charging again.
+/// Returns the number of spaces actually exempted (and food actually paid).
+pub fn commit_unused_space_food_exemption(
+    player: &mut Player,
+    sites: &[usize],
+) -> Result<usize, String> {
+    if !player.played_cards.iter().any(|id| id == "D132") {
+        return Err("unused-space exemption requires the printed card D132".into());
+    }
+    let requested: BTreeSet<usize> = sites.iter().copied().collect();
+    let unused = crate::cards::unused_scoring_space_indices(player);
+    for site in &requested {
+        if !unused.contains(site) {
+            return Err(
+                "exemption target must be one of the owner's own unused farm spaces".into(),
+            );
+        }
+    }
+    let (negated, spent) = negate_unused_space_penalty(
+        unused.len(),
+        player.supply.get(Good::Food),
+        1,
+        Some(requested.len()),
+    );
+    player.supply.pay(Good::Food, spent)?;
+    player.unused_space_food_exemptions = player
+        .unused_space_food_exemptions
+        .saturating_add(negated as u32);
+    Ok(negated)
 }
 
 /// Point adjustment relative to Agricola's standard 3 points per family member
