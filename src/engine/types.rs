@@ -404,9 +404,6 @@ impl ActionWindow {
             ) | (
                 Self::FeedingPhase { .. },
                 crate::cards::AnytimeWindowKind::HarvestFeeding
-            ) | (
-                Self::RoundBoundary { .. },
-                crate::cards::AnytimeWindowKind::RoundBoundary
             ),
         )
     }

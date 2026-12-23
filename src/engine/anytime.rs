@@ -2,6 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::pending::{PendingDecision, PendingKind};
 
 impl Game {
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -18,6 +19,18 @@ impl Game {
     /// Deterministic and observation-independent: depends only on public phase,
     /// active player, and pending state.
     ///
+    /// Design basis (同種の仕組みを持つ著名なOSS公式資料との比較):
+    /// - boardgame.io（オープンソースのターン制ゲームエンジン）: 手番プレイヤー
+    ///   (`ctx.currentPlayer` / `turn.activePlayer`) のみが移動を発行でき、フェーズ
+    ///   (`turn.phase`) で許可される動きを段階付けする（https://boardgame.io/,
+    ///   https://github.com/boardgameio/boardgame.io）。
+    ///   取り入れる点: アクション窓を「手番プレイヤー」と「フェーズ」でゲートし、
+    ///   他プレイヤーの任意介入を閉じる。本実装では非アクティブプレイヤーに
+    ///   常に `Closed` を返す。
+    ///   取り入れない点: boardgame.io には「保留中の決定が無制限の自由アクション窓を
+    ///   開く」モデルはなく、移動はターン単位で発行される。アグリコラの V10
+    ///   いつでもアクションはカード所有者に帰属し窓に限定されるため、優先パス
+    ///   や同時処理モデルは採用しない。
     /// Key design:
     /// - When a pending decision exists, only the active player may have an open window.
     /// - Non-active players always get `Closed` to prevent arbitrary intervention.
@@ -61,38 +74,36 @@ impl Game {
 
     /// Check if the game is in the feeding phase.
     ///
-    /// The feeding phase occurs after a harvest when players must feed their animals.
-    /// This is identified by checking if the last action was a harvest and feeding hasn't
-    /// been completed yet for all players.
+    /// The feeding phase occurs after a harvest, before the round starts, when
+    /// players must confirm how to feed their animals. In the engine this is
+    /// signaled exactly by a pending [`PendingKind::HarvestFeedingPlans`]
+    /// decision, so the window is derived from the pending decision rather than
+    /// a round/animals heuristic.
     fn is_in_feeding_phase(&self) -> bool {
-        // Heuristic: feeding phase is active when we're between harvests and animals
-        // need to be fed. Check round state and any feeding-related pending decisions.
-        // For V10, we use the presence of feeding-phase card effects and the round state.
-        // A simple check: if round > 0 and we're not at round start/setup.
-        if self.public.round == 0 {
-            return false;
-        }
-        // Additional check: look at whether the game state indicates feeding is needed.
-        // This is intentionally conservative - we check basic state indicators.
-        let has_animals = self.public.players.iter().any(|p| !p.farm.is_empty() || !p.pasture.is_empty());
-        // If there are animals and we're past round 0, likely in a feeding-relevant state.
-        // This will be refined based on actual game flow observations.
-        has_animals && self.public.round > 0
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                kind: PendingKind::HarvestFeedingPlans { .. },
+                ..
+            })
+        )
     }
 
     /// Check if the game is at a round boundary.
     ///
-    /// A round boundary occurs between rounds, typically when the round card
-    /// would advance to the next round.
+    /// A round boundary occurs between rounds, when round-boundary offers
+    /// (e.g. `B070`, `E102`) are resolved before the next round's work begins.
+    /// In the engine this is signaled exactly by a pending
+    /// [`PendingKind::RoundBoundary`] continuation.
     fn is_at_round_boundary(&self) -> bool {
-        // Round boundary is typically at the start of a new round or after
-        // certain round-dependent events.
-        // Check if the round structure indicates a boundary moment.
-        // For V10, round boundaries occur between rounds 0->1, 1->2, etc.
-        // We check if the game is in a state where the next round decision pending.
-        self.public.round < 14 && self.public.round > 0
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                kind: PendingKind::RoundBoundary(..),
+                ..
+            })
+        )
     }
-}
 
     /// Whether executing `free` crosses an irreversible hard-commit boundary
     /// (preventing Undo across it).
@@ -942,5 +953,102 @@ impl Game {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::ActionWindow;
+    use crate::model::{Config, Game};
+    use crate::pending::{PendingDecision, PendingKind};
+    use crate::round_boundary::{RoundBoundaryContinuation, RoundBoundaryStage};
+
+    fn fresh_game() -> Game {
+        let mut game = Game::new(Config::default());
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game
+    }
+
+    fn with_pending(game: &mut Game, player: usize, kind: PendingKind) {
+        game.pending = Some(PendingDecision::new(
+            1,
+            player,
+            kind,
+            game.state_hash(),
+            serde_json::Value::Null,
+        ));
+    }
+
+    /// 手番プレイヤーに pending がない場合は OwnTurnBeforeWork、
+    /// 他プレイヤーは Closed（任意介入を許可しない）.
+    #[test]
+    fn current_action_window_active_player_without_pending_is_own_turn_before_work() {
+        let game = fresh_game();
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// HarvestFeedingPlans の pending 中は FeedingPhase 窓が開き、
+    /// 他プレイヤーは介入できない（pending 中でも正当な窓が開く）.
+    #[test]
+    fn current_action_window_feeding_phase_pending_opens_feeding_window() {
+        let mut game = fresh_game();
+        with_pending(
+            &mut game,
+            0,
+            PendingKind::HarvestFeedingPlans { plans: vec![] },
+        );
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::FeedingPhase { player: 0 }
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// RoundBoundary の pending 中は RoundBoundary 窓が開き、
+    /// 他プレイヤーは介入できない.
+    #[test]
+    fn current_action_window_round_boundary_pending_opens_round_boundary_window() {
+        let mut game = fresh_game();
+        with_pending(
+            &mut game,
+            0,
+            PendingKind::RoundBoundary(Box::new(RoundBoundaryContinuation {
+                round: game.public.round,
+                current_stage: RoundBoundaryStage::BeforeRoundStart,
+                remaining: vec![],
+                next_decision_id: game.next_decision_id,
+            })),
+        );
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::RoundBoundary { player: 0 }
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// それ以外の pending（ChooseGain 等）中は OwnTurnBeforeWork のまま
+    /// にし、RoundBoundary/FeedingPhase に誤って分類しない.
+    #[test]
+    fn current_action_window_other_pending_keeps_own_turn_before_work() {
+        let mut game = fresh_game();
+        with_pending(
+            &mut game,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+        );
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
     }
 }
