@@ -7725,17 +7725,14 @@ fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
 /// owns C151 種まきの指導者. Returns the players after dispatch so callers can
 /// assert on the owner's earned `granted_sow_actions`.
 fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
-    let card_def = CardDefinition {
-        use_limit: None,
-        id: "C151".into(),
-        kind: CardKind::Occupation,
-        cost: vec![],
-        points: 0,
-        effects: vec![CardEffect::OtherPlayerInterruptCard {
-            kind: crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind::C151SowInstructor,
-        }],
-        post_play: crate::cards::PostPlayDestination::PlayedArea,
-    };
+    // Fetch the registered C151 definition instead of re-declaring a
+    // `CardDefinition { id: "C151" }` literal here: a second definition site
+    // trips the duplicate-definition audit
+    // (scripts/audit_card_reachability.py --check).
+    let card_def = crate::cards::verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C151")
+        .expect("C151 definition");
     let set = CardSet {
         definitions: vec![card_def],
     };
