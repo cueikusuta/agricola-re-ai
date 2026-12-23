@@ -25,6 +25,7 @@ impl Player {
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
+            cookery_lesson_turn: CookeryLessonTurnActivity::default(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
