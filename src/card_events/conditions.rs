@@ -1039,12 +1039,12 @@ fn worker_condition_holds(
         }
         // B026 耕地の垣根: only the owner's OWN use of Grain Utilization
         // opens the offer (E015's explicit actor guard). Whether the use
-        // still has a replaceable action is checked by the handler against
-        // the trigger's sow detail.
+        // still has a replaceable action is checked before the trigger-order scan.
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { space, .. } => {
             trigger.event_kind == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
                 && trigger.space == Some(*space)
+                && grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref())
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
