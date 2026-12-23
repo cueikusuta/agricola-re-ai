@@ -115,7 +115,7 @@ test("B032: ordinary play offers and settles all three Kettle exchanges", {timeo
     assert.ok(i >= 0, "the corresponding server option has a discrete RateMix");
     await page.locator("#free").click();
     const choice = page.locator('#freeKind option[value="exchange:' + i + '"]');
-    const label = new RegExp("B032.*小麦" + cost + " → 食料" + gain
+    const label = new RegExp("B032.*麦" + cost + " → 食料" + gain
       + (points ? " .*ボーナス" + points + "点$" : "$"));
     assert.match(await choice.textContent({timeout:5000}), label);
     await page.locator("#freeKind").selectOption("exchange:" + i);
