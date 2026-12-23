@@ -5,6 +5,7 @@ use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
 pub use crate::other_player_reactions::ReactionExecutionGuard;
 use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
+use crate::turn_flow_windows::TurnFlowState;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -1468,6 +1469,8 @@ pub struct RngStreams {
 pub struct Game {
     pub config: Config,
     pub public: PublicState,
+    #[serde(default, skip_serializing_if = "TurnFlowState::is_empty")]
+    pub turn_flow: TurnFlowState,
     /// Private: never expose these to policies.
     pub hidden_round_deck: Vec<RoundCard>,
     pub rng: RngStreams,
@@ -1789,6 +1792,7 @@ impl Game {
             config,
             public,
             hidden_round_deck: deck,
+            turn_flow: TurnFlowState::default(),
             rng,
             delayed_well: BTreeMap::new(),
             card_set,
@@ -1876,6 +1880,15 @@ impl Game {
             ),
         )
         .expect("state serialization");
+        // Replay compares state_hash at event boundaries. Every integrity_hash
+        // tuple starts with it, so saves cover the same windows exactly once.
+        // Empty windows add no bytes to the original v5 input.
+        if !self.turn_flow.is_empty() {
+            hasher.0.update(b"\0turn_flow\0");
+            hasher
+                .0
+                .update(self.turn_flow.canonical_digest_json().expect("turn flow"));
+        }
         format!("{:x}", hasher.0.finalize())
     }
 
@@ -2277,6 +2290,7 @@ impl Game {
             config: self.config.clone(),
             public: self.public.clone(),
             hidden_round_deck: self.hidden_round_deck.clone(),
+            turn_flow: self.turn_flow.clone(),
             rng: self.rng.clone(),
             delayed_well: self.delayed_well.clone(),
             card_set: self.card_set.clone(),
@@ -2334,6 +2348,7 @@ impl Game {
             config: config.clone(),
             public,
             hidden_round_deck,
+            turn_flow: TurnFlowState::default(),
             rng,
             delayed_well,
             card_set: card_set.clone(),

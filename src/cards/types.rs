@@ -1599,6 +1599,13 @@ pub enum CardRequirement {
         good: Good,
         number: u32,
     },
+    /// B031 製陶所の敷地: 前提「製陶所(またはその改良進歩)」 — the owner
+    /// must own at least one of the listed improvements (an OR over
+    /// `HasImprovement` branches). Appended at the enum tail so existing
+    /// variants' serialized representation is unaffected.
+    HasImprovementAnyOf {
+        improvements: Vec<Improvement>,
+    },
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
