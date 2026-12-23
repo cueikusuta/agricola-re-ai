@@ -578,7 +578,9 @@ fn v10_future_round_space_placement_animal_cost_b157_pattern() {
     let sheep_action = FreeAction::CardAnytime {
         card_id: "V10_B157".into(),
         effect_index: 0,
-        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal: Animal::Sheep },
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Sheep,
+        },
     };
     assert!(game.is_hard_commit(&sheep_action));
     game.apply_free(p, sheep_action).unwrap();
@@ -587,15 +589,24 @@ fn v10_future_round_space_placement_animal_cost_b157_pattern() {
     assert_eq!(game.public.players[p].animal_count(Animal::Sheep), 0);
     assert_eq!(game.public.players[p].animal_count(Animal::Boar), 1);
     assert_eq!(game.public.players[p].animal_count(Animal::Cattle), 1);
-    assert!(game.public.players[p].round_space_deliveries.contains_key(&4));
-    assert!(game.public.players[p].round_space_deliveries.contains_key(&6));
-    assert!(game.public.players[p].round_space_deliveries.contains_key(&8));
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&4));
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&6));
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&8));
     for round in [4, 6, 8] {
         let deliveries = &game.public.players[p].round_space_deliveries[&round];
         assert_eq!(deliveries.len(), 1);
         assert!(matches!(
             deliveries[0].payload,
-            RoundSpacePayload::Good { good: Good::Food, amount: 1 }
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1
+            }
         ));
     }
 
@@ -603,16 +614,20 @@ fn v10_future_round_space_placement_animal_cost_b157_pattern() {
     let boar_action = FreeAction::CardAnytime {
         card_id: "V10_B157".into(),
         effect_index: 0,
-        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal: Animal::Boar },
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Boar,
+        },
     };
     game.apply_free(p, boar_action).unwrap();
     assert_eq!(game.public.players[p].animal_count(Animal::Boar), 0);
-    
+
     // Cattle should still be available
     let cattle_action = FreeAction::CardAnytime {
         card_id: "V10_B157".into(),
         effect_index: 0,
-        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal: Animal::Cattle },
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Cattle,
+        },
     };
     game.apply_free(p, cattle_action).unwrap();
     assert_eq!(game.public.players[p].animal_count(Animal::Cattle), 0);
@@ -629,4 +644,3 @@ fn v10_future_round_space_placement_animal_cost_rejected_when_no_animals() {
     // No animals on farm
     assert!(game.legal_anytime_actions(p).is_empty());
 }
-
