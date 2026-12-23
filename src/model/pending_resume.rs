@@ -239,6 +239,11 @@ impl Game {
                         crate::registry::EventKind::CardPlayed
                     }
                 }
+            } else if matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ) {
+                crate::registry::EventKind::ClayConstruction
             } else {
                 // Non-post-work continuations: try to get from context phase
                 pending
@@ -339,6 +344,7 @@ impl Game {
                         if !matches!(
                             pending.continuation,
                             crate::pending::Continuation::PostWork { .. }
+                                | crate::pending::Continuation::FreeRenovation { .. }
                         ) {
                             return Err("ordered suffix requires a post-work decision".into());
                         }
@@ -414,6 +420,30 @@ impl Game {
                         return Err(err);
                     }
                     Ok(t) => t,
+                }
+            }
+            crate::pending::Continuation::FreeRenovation {
+                player,
+                previous,
+                resume_interrupt,
+            } => {
+                let next = if let Some(child) = self.pending() {
+                    Ok(Transition::Paused(Box::new(child.clone())))
+                } else if resume_interrupt {
+                    self.advance_free_renovation(
+                        player,
+                        &previous,
+                        crate::card_effect_meta::TriggerPhase::Interrupt,
+                    )
+                } else {
+                    Ok(Transition::Completed)
+                };
+                match next {
+                    Ok(transition) => transition,
+                    Err(error) => {
+                        *self = state_snapshot;
+                        return Err(error);
+                    }
                 }
             }
             crate::pending::Continuation::HarvestReplan(state) => {
@@ -1710,6 +1740,7 @@ impl Game {
             | crate::pending::Continuation::RoundBoundary(_)
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
+            | crate::pending::Continuation::FreeRenovation { .. }
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
@@ -1742,7 +1773,10 @@ impl Game {
             actor: pending.player,
             card_owner,
             beneficiary: card_owner,
-            pause_permitted: false,
+            pause_permitted: matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ),
             previous_accumulations: placement.map(|p| &p.accumulations),
             previous_animal_accumulations: placement.map(|p| &p.animal_accumulations),
             worker_ordinal: placement.map_or(0, |p| p.ordinal),
@@ -1764,8 +1798,13 @@ impl Game {
         if !matches!(
             pending.continuation,
             crate::pending::Continuation::PostWork { .. }
+                | crate::pending::Continuation::FreeRenovation { .. }
         ) || !matches!(child.continuation, crate::pending::Continuation::None)
             || child.player != pending.player
+            || (matches!(
+                &pending.continuation,
+                crate::pending::Continuation::FreeRenovation { .. }
+            ) && !matches!(&child.kind, PendingKind::AfterRenovationBuildStable { .. }))
         {
             return Err("unexpected ordered effect continuation".into());
         }
