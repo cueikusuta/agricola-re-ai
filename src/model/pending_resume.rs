@@ -448,12 +448,10 @@ impl Game {
                 // resolution event is appended here; it spans the whole resume.
                 // A second pause during the resume returns Ok(Transition::Paused)
                 // (commit_second_pause), which must propagate unchanged.
-                if let Some(child) = self
-                    .pending
-                    .as_ref()
-                    .filter(|decision| decision.context.get("ordered_effects").is_some()
-                        || crate::paper_knife::is_child(decision))
-                {
+                if let Some(child) = self.pending.as_ref().filter(|decision| {
+                    decision.context.get("ordered_effects").is_some()
+                        || crate::paper_knife::is_child(decision)
+                }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
                     Transition::Paused(Box::new(child.clone()))

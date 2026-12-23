@@ -532,12 +532,16 @@ impl Game {
         }
         self.dispatch_room_build_rewards(player, previous)?;
         if !previous.played_cards.iter().any(|id| id == "A003") {
-            if let Some(card_index) = self.public.players[player].played_cards
-                .iter().position(|id| id == "A003")
+            if let Some(card_index) = self.public.players[player]
+                .played_cards
+                .iter()
+                .position(|id| id == "A003")
             {
                 let decision = crate::paper_knife::start(self, player, card_index)?;
-                return Ok((Transition::Paused(Box::new(decision)),
-                    Some(crate::pending::ChainStep::AfterCardPlay)));
+                return Ok((
+                    Transition::Paused(Box::new(decision)),
+                    Some(crate::pending::ChainStep::AfterCardPlay),
+                ));
             }
         }
         // Immediate purchases and optional renovations from newly played cards

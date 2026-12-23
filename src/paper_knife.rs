@@ -18,9 +18,15 @@ pub(crate) struct PaperKnifeOffer {
 impl PaperKnifeOffer {
     pub(crate) fn from_hand(hand: &[String], cards: &CardSet) -> Self {
         Self {
-            eligible: hand.iter().filter(|id| cards.definition(id)
-                .is_some_and(|definition| definition.kind == CardKind::Occupation))
-                .cloned().collect(),
+            eligible: hand
+                .iter()
+                .filter(|id| {
+                    cards
+                        .definition(id)
+                        .is_some_and(|definition| definition.kind == CardKind::Occupation)
+                })
+                .cloned()
+                .collect(),
         }
     }
 
@@ -33,10 +39,14 @@ impl PaperKnifeOffer {
     }
 
     pub(crate) fn draw(
-        &self, selected: &[String], seed: u64, decision_id: u64,
+        &self,
+        selected: &[String],
+        seed: u64,
+        decision_id: u64,
     ) -> Result<Option<String>, String> {
         let choices: BTreeSet<_> = selected.iter().collect();
-        if choices.len() != selected.len() || choices.len() != self.required()
+        if choices.len() != selected.len()
+            || choices.len() != self.required()
             || !choices.iter().all(|id| self.eligible.contains(*id))
         {
             return Err("Paper Knife requires distinct offered occupations".into());
@@ -57,24 +67,50 @@ use crate::pending::{Continuation, GainOption, PendingDecision, PendingKind};
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "stage", rename_all = "snake_case")]
 enum Stage {
-    Choose { offer: PaperKnifeOffer },
-    Drawn { card: String, options: Vec<PlayOption>, printed_cost: Vec<(crate::model::Good, u32)> },
+    Choose {
+        offer: PaperKnifeOffer,
+    },
+    Drawn {
+        card: String,
+        options: Vec<PlayOption>,
+        printed_cost: Vec<(crate::model::Good, u32)>,
+    },
 }
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "answer", rename_all = "snake_case")]
 enum Answer {
-    Select { cards: Vec<String> },
-    Play { play: bool, #[serde(default)] option: Option<usize> },
+    Select {
+        cards: Vec<String>,
+    },
+    Play {
+        play: bool,
+        #[serde(default)]
+        option: Option<usize>,
+    },
 }
 
 pub(crate) fn worker_play_space(space: Option<Space>) -> bool {
-    matches!(space, Some(Space::MeetingPlace | Space::MajorImprovement
-        | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth | Space::HouseRedevelopment))
+    matches!(
+        space,
+        Some(
+            Space::MeetingPlace
+                | Space::MajorImprovement
+                | Space::FamilyGrowthWithRoom
+                | Space::ModestFamilyGrowth
+                | Space::HouseRedevelopment
+        )
+    )
 }
 
 fn stage(pending: &PendingDecision) -> Option<Stage> {
-    let PendingKind::Custom { source_card, payload } = &pending.kind else { return None };
+    let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &pending.kind
+    else {
+        return None;
+    };
     if source_card != "A003" {
         return None;
     }
@@ -87,38 +123,66 @@ pub(crate) fn is_child(pending: &PendingDecision) -> bool {
             && matches!(&pending.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122"))
 }
 
-fn build(owner: usize, stage: Stage, context: serde_json::Value) -> Result<PendingDecision, String> {
+fn build(
+    owner: usize,
+    stage: Stage,
+    context: serde_json::Value,
+) -> Result<PendingDecision, String> {
     Ok(PendingDecision::new(
-        0, owner, PendingKind::Custom {
+        0,
+        owner,
+        PendingKind::Custom {
             source_card: "A003".into(),
             payload: serde_json::to_value(stage).map_err(|error| error.to_string())?,
-        }, String::new(), context,
+        },
+        String::new(),
+        context,
     ))
 }
 
-pub(crate) fn start(game: &Game, owner: usize, card_index: usize) -> Result<PendingDecision, String> {
+pub(crate) fn start(
+    game: &Game,
+    owner: usize,
+    card_index: usize,
+) -> Result<PendingDecision, String> {
     let offer = PaperKnifeOffer::from_hand(&game.cards.hands[owner], &game.card_set);
-    build(owner, Stage::Choose { offer }, serde_json::json!({
-        "card_index":card_index, "effect_index":0, "phase":"After",
-    }))
+    build(
+        owner,
+        Stage::Choose { offer },
+        serde_json::json!({
+            "card_index":card_index, "effect_index":0, "phase":"After",
+        }),
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum PlayOption {
     Plain,
-    DoubleSupply { index: usize, good: crate::model::Good },
-    FutureRound { round: u8 },
+    DoubleSupply {
+        index: usize,
+        good: crate::model::Good,
+    },
+    FutureRound {
+        round: u8,
+    },
 }
 
 fn execute_occupation(
-    game: &mut Game, owner: usize, card: &str, option: &PlayOption,
+    game: &mut Game,
+    owner: usize,
+    card: &str,
+    option: &PlayOption,
 ) -> Result<(), String> {
     use crate::engine::Detail;
-    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction, RoundSpacePayload};
+    use crate::model::{
+        RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction, RoundSpacePayload,
+    };
     let ordinary = crate::model::CostSubstitutionPlan::default();
     match option {
-        PlayOption::Plain => game.play_occupation_with_fee(owner, card, None, 0, Some(&ordinary), None)?,
+        PlayOption::Plain => {
+            game.play_occupation_with_fee(owner, card, None, 0, Some(&ordinary), None)?
+        }
         PlayOption::DoubleSupply { index, .. } => {
             game.play_occupation_with_fee(owner, card, Some(*index), 0, Some(&ordinary), None)?;
         }
@@ -133,7 +197,8 @@ fn execute_occupation(
                     }),
                 },
                 Some(&Detail::PlayOccupationWithRoundSpaces {
-                    card_id: card.into(), rounds: vec![*round],
+                    card_id: card.into(),
+                    rounds: vec![*round],
                 }),
             )?;
         }
@@ -146,7 +211,9 @@ fn execute_occupation(
 
 fn play_options(game: &Game, owner: usize, card: &str) -> Vec<PlayOption> {
     use crate::cards::CardEffect;
-    let Some(definition) = game.card_set.definition(card) else { return Vec::new() };
+    let Some(definition) = game.card_set.definition(card) else {
+        return Vec::new();
+    };
     if definition.post_play != crate::cards::PostPlayDestination::PlayedArea
         || crate::cards::raw_card_cost_options(definition, game.public.round).len() != 1
     {
@@ -157,14 +224,19 @@ fn play_options(game: &Game, owner: usize, card: &str) -> Vec<PlayOption> {
         match effect {
             CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { max_round, goods } => {
                 if game.public.round <= *max_round {
-                    options = goods.iter().copied().enumerate()
-                        .map(|(index, good)| PlayOption::DoubleSupply { index, good }).collect();
+                    options = goods
+                        .iter()
+                        .copied()
+                        .enumerate()
+                        .map(|(index, good)| PlayOption::DoubleSupply { index, good })
+                        .collect();
                 }
             }
             CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
                 if game.public.round < 14 {
                     options = (game.public.round + 1..=14)
-                        .map(|round| PlayOption::FutureRound { round }).collect();
+                        .map(|round| PlayOption::FutureRound { round })
+                        .collect();
                 }
             }
             CardEffect::OnPlayPlaceOnRoundSpaces { targets, .. }
@@ -174,7 +246,9 @@ fn play_options(game: &Game, owner: usize, card: &str) -> Vec<PlayOption> {
                         | crate::cards::RoundSpaceTargets::ChooseConsecutive { .. }
                         | crate::cards::RoundSpaceTargets::ChooseFutureOdd { .. }
                 ) => {}
-            CardEffect::Prerequisite { .. } | CardEffect::OnPlayGain { .. } | CardEffect::OnPlayPlaceOnCard { .. }
+            CardEffect::Prerequisite { .. }
+            | CardEffect::OnPlayGain { .. }
+            | CardEffect::OnPlayPlaceOnCard { .. }
             | CardEffect::OnPlayGainIfHouse { .. }
             | CardEffect::OnPlayGainIfRemainingRounds { .. }
             | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
@@ -182,28 +256,41 @@ fn play_options(game: &Game, owner: usize, card: &str) -> Vec<PlayOption> {
             | CardEffect::OnPlayGainPerCount { .. }
             | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
             | CardEffect::EndGameBonus { .. }
-            | CardEffect::StartRoundGain { .. } | CardEffect::StartRoundCollectOwnRoundSpace
+            | CardEffect::StartRoundGain { .. }
+            | CardEffect::StartRoundCollectOwnRoundSpace
             | CardEffect::Passive { .. } => {}
             effect => {
                 // Future trigger metadata is not a gameplay change at play
                 // time. Keep it on the actual acquired card; only exclude
                 // effects needing an as-yet unimplemented on-play decision.
                 let tag = crate::card_effect_meta::meta(effect).tag;
-                if !["after_", "start_round", "round_end", "before_worker",
-                      "work_phase_end", "returning_home", "anytime", "end_game"]
-                    .iter().any(|prefix| tag.starts_with(*prefix))
+                if ![
+                    "after_",
+                    "start_round",
+                    "round_end",
+                    "before_worker",
+                    "work_phase_end",
+                    "returning_home",
+                    "anytime",
+                    "end_game",
+                ]
+                .iter()
+                .any(|prefix| tag.starts_with(*prefix))
                 {
                     return Vec::new();
                 }
             }
         }
     }
-    options.retain(|option| execute_occupation(&mut game.search_clone(), owner, card, option).is_ok());
+    options
+        .retain(|option| execute_occupation(&mut game.search_clone(), owner, card, option).is_ok());
     options
 }
 
 fn stamp_child(
-    game: &mut Game, parent: &PendingDecision, mut child: PendingDecision,
+    game: &mut Game,
+    parent: &PendingDecision,
+    mut child: PendingDecision,
 ) -> Result<(), String> {
     if game.pending.is_some() {
         return Err("Paper Knife cannot replace another held decision".into());
@@ -219,25 +306,48 @@ fn stamp_child(
 fn finish(game: &mut Game, parent: &PendingDecision) -> Result<(), String> {
     let owner = parent.player;
     let mut ctx = crate::card_zones::CardMoveCtx {
-        cards: &mut game.cards, players: &mut game.public.players,
+        cards: &mut game.cards,
+        players: &mut game.public.players,
         improvement_market: &mut game.public.improvement_market,
     };
     crate::post_play_destination::resolve_post_play_destination(
-        &mut ctx, &game.card_set, owner, "A003", game.public.round, None,
-    ).map_err(|error| error.to_string())?;
+        &mut ctx,
+        &game.card_set,
+        owner,
+        "A003",
+        game.public.round,
+        None,
+    )
+    .map_err(|error| error.to_string())?;
     // A003 was a played improvement even though its destination is the
     // neighbour's hand. The generic new-card scan can no longer see it.
-    let gain = game.public.players[owner].played_cards.iter().find(|id| id.as_str() == "E122")
+    let gain = game.public.players[owner]
+        .played_cards
+        .iter()
+        .find(|id| id.as_str() == "E122")
         .and_then(|id| game.card_set.definition(id))
-        .and_then(|definition| definition.effects.iter().find_map(|effect| match effect {
-            crate::cards::CardEffect::AfterImprovementChooseGain { options } => Some(options),
-            _ => None,
-        }))
-        .map(|options| options.iter().map(|&(good, amount)| GainOption { good, amount }).collect());
+        .and_then(|definition| {
+            definition.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::AfterImprovementChooseGain { options } => Some(options),
+                _ => None,
+            })
+        })
+        .map(|options| {
+            options
+                .iter()
+                .map(|&(good, amount)| GainOption { good, amount })
+                .collect()
+        });
     if let Some(options) = gain {
         let child = PendingDecision::new(
-            0, owner, PendingKind::ChooseGain { source_card: "E122".into(), options },
-            String::new(), serde_json::json!({"paper_knife_gain":true}),
+            0,
+            owner,
+            PendingKind::ChooseGain {
+                source_card: "E122".into(),
+                options,
+            },
+            String::new(),
+            serde_json::json!({"paper_knife_gain":true}),
         );
         stamp_child(game, parent, child)?;
     }
@@ -245,12 +355,17 @@ fn finish(game: &mut Game, parent: &PendingDecision) -> Result<(), String> {
 }
 
 pub(crate) fn answer(
-    game: &mut Game, pending: &PendingDecision, payload: &serde_json::Value,
+    game: &mut Game,
+    pending: &PendingDecision,
+    payload: &serde_json::Value,
 ) -> Result<(), String> {
     let owner = pending.player;
     if !matches!(&pending.continuation, Continuation::PostWork { player, resume, .. }
         if *player == owner && resume.step == crate::pending::ChainStep::AfterCardPlay)
-        || !game.public.players[owner].played_cards.iter().any(|id| id == "A003")
+        || !game.public.players[owner]
+            .played_cards
+            .iter()
+            .any(|id| id == "A003")
     {
         return Err("Paper Knife requires its committed minor improvement action".into());
     }
@@ -264,8 +379,21 @@ pub(crate) fn answer(
                 return finish(game, pending);
             };
             let options = play_options(game, owner, &card);
-            let printed_cost = game.card_set.definition(&card).ok_or("unknown drawn occupation")?.cost.clone();
-            let child = build(owner, Stage::Drawn { card, options, printed_cost }, pending.context.clone())?;
+            let printed_cost = game
+                .card_set
+                .definition(&card)
+                .ok_or("unknown drawn occupation")?
+                .cost
+                .clone();
+            let child = build(
+                owner,
+                Stage::Drawn {
+                    card,
+                    options,
+                    printed_cost,
+                },
+                pending.context.clone(),
+            )?;
             stamp_child(game, pending, child)
         }
         (Some(Stage::Drawn { card, options, .. }), Answer::Play { play, option }) => {
@@ -274,13 +402,16 @@ pub(crate) fn answer(
                     Some(index) => options.get(index),
                     None if options.as_slice() == [PlayOption::Plain] => options.first(),
                     None => None,
-                }.ok_or("choose an offered option for the drawn occupation")?;
+                }
+                .ok_or("choose an offered option for the drawn occupation")?;
                 if !play_options(game, owner, &card).contains(chosen) {
                     return Err("the drawn occupation payment or choice is no longer legal".into());
                 }
                 execute_occupation(game, owner, &card, chosen)?;
             } else if option.is_some() {
-                return Err("do not select a play option when leaving the occupation in hand".into());
+                return Err(
+                    "do not select a play option when leaving the occupation in hand".into(),
+                );
             }
             finish(game, pending)
         }
@@ -312,7 +443,11 @@ pub(crate) fn web_offer(pending: &PendingDecision) -> Option<serde_json::Value> 
             "type":"a003_select","player":pending.player,"decision_id":pending.id,
             "eligible":offer.eligible(),"count":offer.required(),
         })),
-        Stage::Drawn { card, options, printed_cost } => Some(serde_json::json!({
+        Stage::Drawn {
+            card,
+            options,
+            printed_cost,
+        } => Some(serde_json::json!({
             "type":"a003_drawn","player":pending.player,"decision_id":pending.id,
             "card":card,"may_play":!options.is_empty(),"options":options,"printed_cost":printed_cost,
         })),
@@ -324,7 +459,9 @@ mod tests {
     use super::*;
 
     fn offer(ids: &[&str]) -> PaperKnifeOffer {
-        PaperKnifeOffer { eligible: ids.iter().map(|id| (*id).to_owned()).collect() }
+        PaperKnifeOffer {
+            eligible: ids.iter().map(|id| (*id).to_owned()).collect(),
+        }
     }
 
     #[test]
@@ -351,11 +488,20 @@ mod tests {
     #[test]
     fn a003_fewer_than_three_samples_all_held_occupations_and_empty_is_a_noop() {
         let cards = crate::cards::card_set_for_game(2, true);
-        let occupation_ids: Vec<_> = cards.definitions.iter()
+        let occupation_ids: Vec<_> = cards
+            .definitions
+            .iter()
             .filter(|card| card.kind == CardKind::Occupation)
-            .take(2).map(|card| card.id.clone()).collect();
-        let minor = cards.definitions.iter().find(|card| card.kind == CardKind::MinorImprovement)
-            .unwrap().id.clone();
+            .take(2)
+            .map(|card| card.id.clone())
+            .collect();
+        let minor = cards
+            .definitions
+            .iter()
+            .find(|card| card.kind == CardKind::MinorImprovement)
+            .unwrap()
+            .id
+            .clone();
         let mut mixed = occupation_ids.clone();
         mixed.push(minor);
         let parsed = PaperKnifeOffer::from_hand(&mixed, &cards);
@@ -365,7 +511,10 @@ mod tests {
         assert_eq!(hand.required(), 2);
         assert_eq!(hand.eligible().len(), 2);
         assert!(hand.draw(&["A001".to_owned()], 13, 1).is_err());
-        assert!(hand.draw(&["A001".to_owned(), "B001".to_owned()], 13, 1).unwrap().is_some());
+        assert!(hand
+            .draw(&["A001".to_owned(), "B001".to_owned()], 13, 1)
+            .unwrap()
+            .is_some());
         assert_eq!(offer(&[]).draw(&[], 13, 1).unwrap(), None);
     }
 }

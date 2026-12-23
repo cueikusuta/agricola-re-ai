@@ -240,7 +240,10 @@ mod tests {
         assert_eq!(game.public.active_player, seat);
         game.apply(play_minor_action())
             .expect("A003 must be playable here");
-        assert!(!game.has_pending(), "the headless API answers both Paper Knife choices");
+        assert!(
+            !game.has_pending(),
+            "the headless API answers both Paper Knife choices"
+        );
     }
 
     fn take(game: &mut Game, seat: usize, space: Space) {
@@ -285,8 +288,10 @@ mod tests {
         assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
         assert!(game.cards.hands[1].iter().any(|id| id == CARD));
         for candidate in ["A003_SCEN_OCC_00", "A003_SCEN_OCC_01", "A003_SCEN_OCC_02"] {
-            assert_ne!(game.cards.hands[0].iter().any(|id| id == candidate),
-                owner.played_cards[0] == candidate);
+            assert_ne!(
+                game.cards.hands[0].iter().any(|id| id == candidate),
+                owner.played_cards[0] == candidate
+            );
         }
         assert_eq!(game.cards.hands[0].len(), hand_len_before - 2);
         game.validate().expect("state stays valid after the play");
