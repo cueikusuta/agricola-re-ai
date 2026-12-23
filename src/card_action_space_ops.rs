@@ -17,6 +17,28 @@ pub(crate) fn a162_owns_gap(public: &PublicState, seat: usize) -> bool {
             .is_some_and(|player| player.played_cards.iter().any(|card| card == "A162"))
 }
 
+pub(crate) fn a162_is_in_play(public: &PublicState) -> bool {
+    (0..public.players.len()).any(|seat| a162_owns_gap(public, seat))
+}
+
+/// Worker positions and the Bassinet window are part of A162's
+/// availability, even though the original v5 compatibility view omits them.
+pub(crate) fn a162_replay_state_matches(saved: &PublicState, actual: &PublicState) -> bool {
+    let gap = Space::ForestClayGap;
+    let counts_match = [Space::Forest, Space::ClayPit, gap]
+        .into_iter()
+        .all(|space| saved.space_occupants.get(&space) == actual.space_occupants.get(&space));
+    let bassinet_flags_match = saved
+        .players
+        .iter()
+        .zip(&actual.players)
+        .all(|(a, b)| a.bassinet_first_occupied_used == b.bassinet_first_occupied_used);
+    counts_match
+        && saved.space_occupant_owner.get(&gap) == actual.space_occupant_owner.get(&gap)
+        && saved.first_non_accum_space_used == actual.first_non_accum_space_used
+        && bassinet_flags_match
+}
+
 /// A blocked source tile with its worker returned home is not occupied.
 pub(crate) fn a162_sources_occupied(public: &PublicState) -> bool {
     [Space::Forest, Space::ClayPit]
@@ -576,13 +598,14 @@ mod a162_live_tests {
         let saved = game.save_json().unwrap();
         game = Game::load_json(&saved).unwrap();
         let before = game.public.players[0].supply.clone();
-        let forest = game.public.accumulations[&Space::Forest];
-        let clay_pit = game.public.accumulations[&Space::ClayPit];
+        let pile = |g: &Game, space| g.public.accumulations.get(&space).copied();
+        let forest = pile(&game, Space::Forest);
+        let clay_pit = pile(&game, Space::ClayPit);
         game.apply(action(gap)).unwrap();
         assert_eq!(game.public.players[0].supply.wood, before.wood + 3);
         assert_eq!(game.public.players[0].supply.clay, before.clay + 2);
-        assert_eq!(game.public.accumulations[&Space::Forest], forest);
-        assert_eq!(game.public.accumulations[&Space::ClayPit], clay_pit);
+        assert_eq!(pile(&game, Space::Forest), forest);
+        assert_eq!(pile(&game, Space::ClayPit), clay_pit);
         assert_eq!(game.public.space_occupant_owner[&gap], 0);
         assert_eq!(game.public.workers_placed[0], 2);
         assert!(!game.available_spaces().contains(&gap));
@@ -683,6 +706,13 @@ mod a162_live_tests {
         game.apply(plain(gap)).unwrap();
         assert_eq!(game.public.active_player, 1);
         assert_eq!(game.public.first_non_accum_space_used, Some(gap));
+        let mut stale = game.clone();
+        stale.public.first_non_accum_space_used = None;
+        let stale_save = stale.save_json().unwrap();
+        let Err(error) = Game::load_json(&stale_save) else {
+            panic!("the stale gap state must not load");
+        };
+        assert!(error.contains("saved Forest Tallyman state"), "{error}");
         assert!(game.available_spaces().contains(&gap));
         assert!(game.legal_spaces().contains(&gap));
         let before = game.public.players[1].supply.clone();

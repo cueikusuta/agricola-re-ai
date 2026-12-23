@@ -75,9 +75,7 @@ pub fn validate_search_public(
     }
     // Historical occupancy remains valid after another worker leaves Forest
     // or Clay Pit, and after play advances to a different seat.
-    if cards_enabled
-        && (0..players).any(|seat| crate::card_action_space_ops::a162_owns_gap(public, seat))
-    {
+    if cards_enabled && crate::card_action_space_ops::a162_is_in_play(public) {
         available.insert(Space::ForestClayGap);
     }
     if !public.used.is_subset(&available) {

@@ -441,8 +441,10 @@ impl Game {
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
         if self.card_set.enabled()
-            && (crate::card_action_space_ops::a162_gap_open(&self.public, self.public.active_player)
-                || self.a162_bassinet_share_allowed(self.public.active_player))
+            && (crate::card_action_space_ops::a162_gap_open(
+                &self.public,
+                self.public.active_player,
+            ) || self.a162_bassinet_share_allowed(self.public.active_player))
         {
             list.push(Space::ForestClayGap);
         }

@@ -754,7 +754,7 @@ function tileMeta(key,p){
 }
 function renderActionBoard(available,candidate,p){
  const used=Array.isArray(p.used)?p.used:[];
- const usedSet=new Set(used);
+ const usedSet=new Set(used),availableSet=new Set(available);
  const unique=[...new Set([...available,...used])];
  const groups=boardGroups.map(()=>[]);
  for(const key of unique)groups[boardGroup(key)].push(key);
@@ -765,13 +765,12 @@ function renderActionBoard(available,candidate,p){
   const heading=document.createElement("h3");heading.textContent=boardGroups[i][0];group.append(heading);
   const tiles=document.createElement("div");tiles.className="actionTiles";
   for(const key of groups[i]){
-   const occupied=usedSet.has(key),tile=document.createElement("div");
+   const occupied=usedSet.has(key),canSelect=availableSet.has(key),tile=document.createElement("div");
    tile.className="actionTile"+(occupied?" occupied":"");tile.dataset.space=key;
    const glyph=document.createElement("span");glyph.className="actionGlyph";glyph.textContent=spaceIcons[key]||"🎯";glyph.setAttribute("aria-hidden","true");
-   if(occupied){
+   if(!canSelect){
     const name=document.createElement("strong");name.className="occupiedTitle";name.textContent=names[key]||key;
-    const worker=document.createElement("span");worker.className="workerOnTile";worker.setAttribute("aria-hidden","true");
-    tile.append(name,glyph,worker);
+    tile.append(name,glyph);
    }else{
     const button=document.createElement("button");button.type="button";button.dataset.space=key;
     button.textContent=names[key]||key;button.setAttribute("aria-label",(names[key]||key)+"を選択");
@@ -779,8 +778,13 @@ function renderActionBoard(available,candidate,p){
     button.disabled=busy;button.onclick=()=>openWork(key);
     tile.append(button,glyph);tile.onclick=e=>{if(!busy&&!e.target.closest("button,.tileInfo,.tileTooltip"))openWork(key);};
    }
+   if(occupied){
+    const worker=document.createElement("span");worker.className="workerOnTile";worker.setAttribute("aria-hidden","true");tile.append(worker);
+   }
    const meta=document.createElement("div"),value=tileMeta(key,p);meta.className="tileMeta";
-   if(occupied){meta.textContent="使用済み";tile.setAttribute("aria-label",(names[key]||key)+" 使用済み");}
+   if(occupied){
+    meta.textContent=canSelect?"使用済み・配置可能":"使用済み";tile.setAttribute("aria-label",(names[key]||key)+" "+meta.textContent);
+   }
    else if(value.kind){
     const count=document.createElement("span");count.className="actionCount";
     const dot=document.createElement("span");dot.className="tokenDot "+value.kind;dot.setAttribute("aria-hidden","true");
@@ -796,7 +800,7 @@ function renderActionBoard(available,candidate,p){
    const heading=document.createElement("strong");heading.textContent=(spaceIcons[key]||"🎯")+" "+(names[key]||key);
    const description=document.createElement("span");description.textContent=spaceHelp[key]||"アクションを選んで操作の詳細を指定";
    tooltip.append(heading,description);
-   if(occupied){const status=document.createElement("small");status.textContent="♟ 今ラウンドは使用済み";tooltip.append(status);}
+   if(occupied){const status=document.createElement("small");status.textContent=canSelect?"♟ 使用済みですが配置できます":"♟ 今ラウンドは使用済み";tooltip.append(status);}
    else if(value.kind){const qty=document.createElement("small");qty.textContent="現在の"+value.text;tooltip.append(qty);}
    const toggle=()=>{const open=!tile.classList.contains("helpOpen");closeTileHelp(tile);tile.classList.remove("helpDismissed");tile.classList.toggle("helpOpen",open);help.setAttribute("aria-expanded",String(open));};
    help.onclick=e=>{e.stopPropagation();toggle();};

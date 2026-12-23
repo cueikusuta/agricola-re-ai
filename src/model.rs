@@ -1295,9 +1295,7 @@ impl PublicState {
         available.extend(self.revealed.iter().copied().map(Space::from));
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
-        if card_set_enabled
-            && (0..players).any(|seat| crate::card_action_space_ops::a162_owns_gap(self, seat))
-        {
+        if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
             available.insert(Space::ForestClayGap);
         }
         if additional_action_space_enabled {
@@ -2359,7 +2357,10 @@ impl Game {
         // positions determine whether a card can be played, check them against
         // the canonical replay, including the history used when workers move
         // or return. All-empty positions may be omitted from the saved JSON.
-        if result.card_set.requires_worker_positions() {
+        let a162_played = [&result.public, &replayed.public]
+            .into_iter()
+            .any(crate::card_action_space_ops::a162_is_in_play);
+        if result.card_set.requires_worker_positions() || a162_played {
             let saved = &result.public.used_by_player;
             let rebuilt = &replayed.public.used_by_player;
             let positions_match = saved == rebuilt
@@ -2369,6 +2370,14 @@ impl Game {
             {
                 return Err("saved worker placements differ from logged action replay".into());
             }
+        }
+        if a162_played
+            && !crate::card_action_space_ops::a162_replay_state_matches(
+                &result.public,
+                &replayed.public,
+            )
+        {
+            return Err("saved Forest Tallyman state differs from logged action replay".into());
         }
         use crate::cards::CardEffect;
         let effects = || {
