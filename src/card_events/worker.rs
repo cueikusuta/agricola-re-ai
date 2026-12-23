@@ -4058,7 +4058,10 @@ pub(super) fn handle_spend_resource(
     // `SpendResource` card is unaffected; the dedicated helper lives with the
     // card in `src/d_well_and_truffle_ops.rs`. With the gate closed the
     // effect is a no-op, exactly like a non-matching space.
-    let is_wood_space = matches!(trigger.space, Some(Space::Forest | Space::Copse | Space::Grove));
+    let is_wood_space = matches!(
+        trigger.space,
+        Some(Space::Forest | Space::Copse | Space::Grove)
+    );
     let truffle_slicer_blocked = card_id == "D039"
         && !crate::d_well_and_truffle_ops::truffle_slicer_can_buy(
             is_wood_space,
