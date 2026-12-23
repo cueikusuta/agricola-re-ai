@@ -308,6 +308,16 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterRoomBuildGain { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        // E146 転売人: the generic-scan half fires only for a major
+        // improvement build — the clay-construction event carries the
+        // purchased improvement for Detail::Buy and BuyWithMode (including
+        // the Fireplace-to-Cooking-Hearth exchange), while renovation and
+        // bonus-stable arms leave it None. The scan runs for the actor's
+        // own cards only, so the owner is always the builder. Minor plays
+        // are offered separately by the engine's post-work hook.
+        CardEffect::AfterImprovementGainPrintedCost => {
+            trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
         CardEffect::AfterClayConstructionGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
