@@ -85,6 +85,18 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
+    /// Preview an A073 answer without starting feeding on the discarded clone.
+    pub(crate) fn preview_resume_a073_sow(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_grain_sequence(
         &mut self,
         resolution: PendingResolution,
@@ -3682,6 +3694,78 @@ impl Game {
                     *self = original;
                     return result;
                 }
+                Ok(())
+            }
+            (
+                PendingKind::AfterWorkerBuildFencesReplacement {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerBuildFencesReplacement { detail },
+            ) => {
+                let detail = match detail {
+                    Some(detail) => detail,
+                    None => {
+                        // Declined: the printed "may" changes nothing.
+                        return Ok(());
+                    }
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("B026 decision names an invalid player")?;
+                // Tamper/stale re-checks: the owner's own card must still be
+                // in play and the trigger must be the printed Grain
+                // Utilization space (the definition's `space`).
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("B026 agrarian fences owner no longer holds the card".into());
+                }
+                if *trigger_space != Space::GrainUtilization {
+                    return Err("B026 trigger is not Grain Utilization".into());
+                }
+                // Split the accepted answer into the canonical fencing
+                // inputs (the decision only ever carries fencing details —
+                // `validate_resolution` already refused anything else).
+                let (regions, occupancy, substitution) = match detail {
+                    crate::engine::Detail::Fence { pastures } => (pastures.clone(), None, None),
+                    crate::engine::Detail::FenceDetailed {
+                        pastures,
+                        occupancy,
+                    } => (pastures.clone(), Some(occupancy.clone()), None),
+                    crate::engine::Detail::WithCostSubstitution { detail, plan } => {
+                        match detail.as_ref() {
+                            crate::engine::Detail::Fence { pastures } => {
+                                (pastures.clone(), None, Some(plan.clone()))
+                            }
+                            crate::engine::Detail::FenceDetailed {
+                                pastures,
+                                occupancy,
+                            } => (
+                                pastures.clone(),
+                                Some(occupancy.clone()),
+                                Some(plan.clone()),
+                            ),
+                            _ => return Err("B026 resolution must be a Build Fences detail".into()),
+                        }
+                    }
+                    _ => return Err("B026 resolution must be a Build Fences detail".into()),
+                };
+                // The granted Build Fences action runs through the same
+                // canonical builder as the ordinary Build Fences work action
+                // (E015 precedent), so the replacement can never disagree
+                // with it on geometry, occupancy or wood payment. Every step
+                // executes against a clone and commits only on success.
+                let mut next_public = self.public.clone();
+                crate::engine::build_pastures_with_plan_on_space(
+                    &mut next_public.players[player_idx],
+                    &regions,
+                    occupancy.as_deref(),
+                    substitution.as_ref(),
+                    Some(Space::Fencing),
+                )?;
+                self.public = next_public;
                 Ok(())
             }
             _ => Err("resolution kind does not match pending decision kind".into()),

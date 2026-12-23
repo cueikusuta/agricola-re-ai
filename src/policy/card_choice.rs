@@ -823,6 +823,13 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
                                     (horizon * 5).saturating_sub(2 * card_good_value(Good::Wood))
                                 }
+                                // B026 耕地の垣根: a granted Build Fences
+                                // action after Grain Utilization with no
+                                // resource payment beyond the fences'
+                                // ordinary wood.
+                                CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
+                                    horizon * 5
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
