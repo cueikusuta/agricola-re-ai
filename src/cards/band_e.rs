@@ -6,6 +6,69 @@ use super::{
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
+/// E146 転売人 (Reseller): occupation, no play cost, 0 points. Once this
+/// game, immediately after playing or building an improvement, the owner
+/// may gain that improvement's printed cost from the general supply (BGA
+/// card wiki E146 and compendium v4.1). The typed
+/// effect carries no fields: the offered goods are derived at trigger time
+/// from the triggering improvement's printed cost, with grain, vegetable
+/// and animal components withheld while their printed-cost handling stays
+/// unresolved in the spec record (PR #859); the once-per-game use is held
+/// in the per-game card-use ledger at offer time. No player-count
+/// prerequisite: the ledger eligibility is unknown (kept out of the
+/// two-player preset like the rest of band E).
+pub fn e146_reseller() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E146".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::AfterImprovementGainPrintedCost],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
+/// On play, place unbuilt stables from personal supply onto any subset of
+/// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
+/// cannot be built elsewhere, and when another player uses one of those spaces
+/// the owner immediately places that stable onto their farm for free (or
+/// returns it to their unbuilt supply if no legal site exists).
+pub fn e148_lazybones() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E148".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            },
+            CardEffect::LazybonesReserveStables {
+                spaces: vec![
+                    Space::GrainSeeds,
+                    Space::Farmland,
+                    Space::DayLaborer,
+                    Space::FarmExpansion,
+                ],
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// E-deck 3+/4+ player cards gated by table size so `verified_band_e_cards()`
+/// and 2/3-player pools never project a 4-player-only card to empty effects.
+pub fn verified_band_e_high_count_cards(players: usize) -> Vec<CardDefinition> {
+    let mut cards = Vec::new();
+    if players >= 4 {
+        cards.push(e148_lazybones());
+    }
+    cards
+}
+
 /// E-deck cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary (BGA Agricola card wiki;
 /// E117 p=2636). Kept out of the A/B two-player preset, same as
@@ -17,6 +80,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        e146_reseller(),
         CardDefinition {
             use_limit: None,
             id: "E165".into(),
@@ -988,6 +1052,38 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E132 野菜愛好家: spend one stock pair to feed, or up to three
+        // remaining pairs in the separate final-scoring window.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 6,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::HarvestFinalBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                        card_id: "E132".into(),
+                        phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                        cost_per_exchange: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        points_per_exchange: 2,
+                        cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                        max_play_round: None,
+                        other_players_gain: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
         // the Grain Seeds action space grants 2 clay; each use of the
         // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
@@ -1654,6 +1750,24 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
+        // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
+        // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る
+        // ことができる。」) is resolved entirely through the harvest field
+        // phase: the owner picks standing grain fields via
+        // `FeedingPlan::e112_leave_crop_fields`, each selected field keeps its
+        // grain token and grants 1 grain from the general supply instead
+        // (data/bga-card-specs/E112.json, per-field granularity confirmed by
+        // BGA bug #100442).
+        CardDefinition {
+            use_limit: None,
+            id: "E112".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
@@ -1666,3 +1780,7 @@ mod tier_2;
 #[cfg(test)]
 #[path = "band_e_tests.rs"]
 mod band_e_tests;
+
+#[cfg(test)]
+#[path = "e148_lazybones_tests.rs"]
+mod e148_lazybones_tests;
