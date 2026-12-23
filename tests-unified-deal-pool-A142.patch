@@ -1,0 +1,25 @@
+Supervisor-only patch (the CI-fix worker is not allowed to modify tests/).
+Apply with: git apply tests-unified-deal-pool-A142.patch
+Root cause of the cargo test / CI required failures on PR #3043 (HEAD d0f4c36bc):
+  tests/unified_deal_pool.rs::unwired_tier_three_cards_remain_in_the_registry_without_being_dealt
+  still lists A142 as "registered but never dealt", while Issue #2640 requires
+  "A142が配布プールに入ること（has_unwired_gameplay_effectがA142についてfalseになること）".
+  The registry lift in src/registry.rs is correct: ledger eligible_2/3/4 = no/yes/yes,
+  so A142 joins the pool only at 3p/4p (the 2p iteration of the test still passes).
+  Precedent for this exact list maintenance: a712d7d17 (A152, PR #2665) and
+  546643f8f (D127 flip committed by atelier itself).
+
+--- a/tests/unified_deal_pool.rs
++++ b/tests/unified_deal_pool.rs
+@@ -12,2 +12,2 @@
+-        for (id, min) in [("A145", 3), ("A157", 4), ("D157", 4)] {
++        for (id, min) in [("A142", 3), ("A145", 3), ("A157", 4), ("D157", 4)] {
+             assert_eq!(set.definition(id).is_some(), players >= min, "{id}");
+@@ -31,7 +31,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
+     for (id, min) in [
+         ("A128", 3),
+         ("A132", 3),
+-        ("A142", 3),
+         ("A150", 4),
+         ("A154", 4),
+         ("A156", 4),
