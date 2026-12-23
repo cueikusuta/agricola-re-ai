@@ -364,6 +364,31 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D020 折り返し鋤 (Turnwrest Plow): MinorImprovement, cost 3 Wood, prereq 2 Occupations, 0 VP.
+        // On play: place 2 field tiles on this card. Each time the owner uses Farmland or
+        // Cultivation, may plow up to 2 additional fields from the field tiles on this card.
+        CardDefinition {
+            use_limit: None,
+            id: "D020".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 3)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(2),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Farmland,
+                    max: 2,
+                },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Cultivation,
+                    max: 2,
+                },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // D068 小さなかご (Small Basket): MinorImprovement, free, prereq 2 Occupations, 0 VP.
         CardDefinition {
             use_limit: None,
