@@ -99,6 +99,7 @@
     "frame_builder_substitution",
     "granted_actions",
     "granted_sow_actions",
-    "e085_food_on_card"
+    "e085_food_on_card",
+    "round_start_plans"
   ]
 }

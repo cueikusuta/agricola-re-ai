@@ -106,6 +106,7 @@ impl Player {
             cost_waivers: Vec::new(),
             future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
             ),
+            round_start_plans: crate::future_delivery_ops::RoundStartPlanState::default(),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
@@ -563,6 +564,44 @@ impl Player {
                 self.schedule_round_space_delivery(target, card_id, payload);
             }
         }
+    }
+
+    /// Record the owner's pre-round choice for an optional round-start card
+    /// effect (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision (PR #385 finding (c)), so the
+    /// choice is set before the round opens and consumed by the card's
+    /// round-start handler. Recording again for the same card and round
+    /// overwrites the previous choice.
+    pub fn record_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+        choice: crate::future_delivery_ops::RoundStartPlanChoice,
+    ) {
+        self.round_start_plans
+            .plans_by_card_and_round
+            .entry(card_id.to_owned())
+            .or_default()
+            .insert(round, choice);
+    }
+
+    /// Take (consume) the recorded choice for `card_id` at `round`, if any.
+    /// The consumed entry is removed so a stale plan can never repeat in a
+    /// later round; plans for other rounds and cards stay untouched.
+    pub fn take_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+    ) -> Option<crate::future_delivery_ops::RoundStartPlanChoice> {
+        let by_card = &mut self.round_start_plans.plans_by_card_and_round;
+        let choice = by_card
+            .get_mut(card_id)
+            .and_then(|rounds| rounds.remove(&round));
+        if by_card.get(card_id).is_some_and(|rounds| rounds.is_empty()) {
+            by_card.remove(card_id);
+        }
+        choice
     }
 
     /// Reserve material belonging to the player. Unlike ordinary scheduled
