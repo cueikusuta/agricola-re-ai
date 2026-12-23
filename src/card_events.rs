@@ -1350,6 +1350,19 @@ mod a158_culinary_artist_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
+// C167 家畜買い取り人 / D128 建設の獅子 / D149 臨時労働者 / D161 キャベツ買い:
+// PR1670 Batch B tier-3 vocabulary scenario tests. (E167 酪農家 is implemented
+// on main via src/cards/per_card/e167.rs, Issue #2321, and keeps its own test
+// module below; this batch no longer carries E167.)
+#[cfg(test)]
+mod c167_cattle_buyer_scenario_tests;
+#[cfg(test)]
+mod d128_building_tycoon_scenario_tests;
+#[cfg(test)]
+mod d149_casual_worker_scenario_tests;
+#[cfg(test)]
+mod d161_cabbage_buyer_scenario_tests;
+
 // B082 printed prices, owner choice and ordinary harvest replay.
 #[cfg(test)]
 pub(crate) mod b082_asset_value_scenario_tests;
