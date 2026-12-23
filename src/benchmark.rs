@@ -232,14 +232,8 @@ mod tests {
     #[test]
     fn benchmark_cards_seed_901_stops_on_fencing_pending_decision() {
         let set = crate::cards::card_set_for_game(2, true);
-        let result = compare_policies_with_cards(
-            &EvaluationPolicy,
-            &GreedyPolicy,
-            10,
-            901,
-            false,
-            &set,
-        );
+        let result =
+            compare_policies_with_cards(&EvaluationPolicy, &GreedyPolicy, 10, 901, false, &set);
         let err = result.expect_err(
             "benchmark with the full implemented card set must abort on the pending decision",
         );
