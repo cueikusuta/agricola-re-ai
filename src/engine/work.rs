@@ -401,6 +401,10 @@ impl Game {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
+            // B029 料理教室: the next player's work turn begins here, so the
+            // printed 「同じ手番中に」 pair can never span two turns.
+            self.public.players[next].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
             return Ok(());
         }
         self.prepare_pre_harvest()?;
