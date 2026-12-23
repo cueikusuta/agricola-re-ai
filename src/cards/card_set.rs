@@ -375,6 +375,13 @@ impl CardSet {
                             points_per_newborn,
                             ..
                         } => u32::try_from(*points_per_newborn).unwrap_or(0),
+                        // A029 ビールベンチ: the printed payment, bonus point
+                        // and per-player grant are each 1; the payment bounds
+                        // the bounded quantity (twin of the registry builder's
+                        // amount arm).
+                        CardEffect::ReturningHomeOptionalPayment { cost, .. } => {
+                            cost.values().copied().max().unwrap_or(1)
+                        }
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
