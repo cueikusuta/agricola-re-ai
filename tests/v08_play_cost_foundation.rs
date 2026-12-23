@@ -67,6 +67,8 @@ fn game_with_hand(custom_cards: Vec<CardDefinition>, p0_target_ids: Vec<&str>) -
         match def.kind {
             CardKind::Occupation => p0_occ.push(def.id.clone()),
             CardKind::MinorImprovement => p0_min.push(def.id.clone()),
+            // MultiType rides the minor-improvement channel (D025 gate).
+            CardKind::MultiType => p0_min.push(def.id.clone()),
         }
     }
     for def in &definitions {
@@ -82,6 +84,14 @@ fn game_with_hand(custom_cards: Vec<CardDefinition>, p0_target_ids: Vec<&str>) -
                 }
             }
             CardKind::MinorImprovement => {
+                if p0_min.len() < 7 {
+                    p0_min.push(def.id.clone());
+                } else if p1_min.len() < 7 {
+                    p1_min.push(def.id.clone());
+                }
+            }
+            // MultiType rides the minor-improvement channel (D025 gate).
+            CardKind::MultiType => {
                 if p0_min.len() < 7 {
                     p0_min.push(def.id.clone());
                 } else if p1_min.len() < 7 {

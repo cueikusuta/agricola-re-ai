@@ -49,6 +49,24 @@ fn get_card_counter(
         .unwrap_or(0)
 }
 
+pub(crate) fn b019_field_tiles(
+    counters: &BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player: usize,
+) -> u32 {
+    get_card_counter(counters, player, "B019", Good::Food)
+}
+
+pub(crate) fn consume_b019_field_tile(
+    counters: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
+    player: usize,
+) -> Result<(), String> {
+    if b019_field_tiles(counters, player) == 0 {
+        return Err("B019 has no field tiles left".into());
+    }
+    remove_card_counter(counters, player, "B019", Good::Food, 1);
+    Ok(())
+}
+
 /// Helper to set a card's counter for a specific good.
 fn set_card_counter(
     card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
@@ -616,6 +634,11 @@ pub(super) fn handle_major_improvement_free_from_card(
         food_amount,
     );
     ctx.player.improvements.push(item);
+    crate::engine::grant_after_improvement_printed_cost_gain(
+        ctx.player,
+        &ctx.card_set.definitions,
+        &item.cost(),
+    )?;
     crate::engine::schedule_after_major_improvement(
         ctx.player,
         &ctx.card_set.definitions,
@@ -699,7 +722,7 @@ pub(super) fn handle_before_cooking_improvement_move_from_card(
             .wood
             .checked_add(moved)
             .ok_or("resource overflow")?;
-        p.supply.wood = next;
+        p.supply.set(Good::Wood, next);
     }
     Ok(EffectResult::Resolved)
 }
@@ -790,8 +813,31 @@ pub(super) fn handle_after_worker_plow_extra_from_card(
     }
     let tiles_on_card =
         get_card_counter(ctx.card_accumulations, ctx.card_owner, card_id, Good::Food);
+    if card_id == "B019" {
+        let valid_sites = crate::sow_hooks::valid_plow_sites_for_player(ctx.player);
+        if tiles_on_card == 0 || max != 1 || valid_sites.is_empty() {
+            return Ok(EffectResult::Resolved);
+        }
+        return Ok(EffectResult::Pending(Box::new(PendingDecision::new(
+            0,
+            ctx.card_owner,
+            crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_owned(),
+                valid_sites,
+                amount: 1,
+                trigger_space: space,
+                once_per_game: false,
+                cost: None,
+            },
+            String::new(),
+            serde_json::json!({"card": card_id, "space": space, "amount": 1}),
+        ))));
+    }
     let to_plow = tiles_on_card.min(max);
     if to_plow > 0 {
+        // Actually plow the fields on the farmyard (up to available tiles, permissive).
+        let _ = crate::engine::auto_plow_up_to_fields(ctx.player, to_plow, true)?;
+        // Consume the field tiles from the card.
         remove_card_counter(
             ctx.card_accumulations,
             ctx.card_owner,

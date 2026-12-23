@@ -174,6 +174,35 @@ pub(super) fn handle_start_round_gain_if_accumulation_at_least(
     Ok(EffectResult::Resolved)
 }
 
+/// D079 Carrot Museum: at the end of a listed round (`EventKind::RoundEnd`),
+/// gain one stone per vegetable field still growing vegetables and one wood
+/// per vegetable in the owner's personal supply. The field count uses the
+/// shared declared-field helper, so a farm field with several vegetables
+/// counts once and a declared card field counts only up to its declared
+/// field count; vegetables on fields and in supply are counted separately.
+/// The round set itself is judged by the condition scan
+/// (`effect_condition_holds`); this handler only grants.
+pub(super) fn handle_round_end_gain_from_vegetables(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let stone = crate::cards::declared_crop_fields_growing(ctx.player, Crop::Vegetable);
+    let wood = ctx.player.supply.get(Good::Vegetable);
+    let p = &mut ctx.player;
+    let next_stone = p
+        .supply
+        .get(Good::Stone)
+        .checked_add(stone)
+        .ok_or("resource overflow")?;
+    let next_wood = p
+        .supply
+        .get(Good::Wood)
+        .checked_add(wood)
+        .ok_or("resource overflow")?;
+    p.supply.set(Good::Stone, next_stone);
+    p.supply.set(Good::Wood, next_wood);
+    Ok(EffectResult::Resolved)
+}
+
 /// B139 森林科学者 (Forest Scientist): at each round's Return Home phase
 /// (`EventKind::RoundEnd`, harvest rounds included) with no wood standing on
 /// the board's wood accumulation spaces (Forest / Copse / Grove), grant the
@@ -544,7 +573,9 @@ pub(super) fn handle_after_work_phase_gain_if_resource_greater_than(
         .get(*gain)
         .checked_add(amount)
         .ok_or("resource overflow")?;
-    p.supply.set(*gain, next);
+    // Printed "after each work phase", so A053 must not count it. Gains "at
+    // the end of" the phase share this event and do count.
+    p.supply.set_uncounted(*gain, next);
     Ok(EffectResult::Resolved)
 }
 
@@ -715,7 +746,7 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
     Ok(EffectResult::Resolved)
 }
 
-/// Round-start half of `OnPlayPlaceOnRoundSpaces` (A019/B020 spec steps
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B020 spec steps
 /// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
@@ -724,47 +755,59 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// placement plan, and a field tile is plowed with the engine's deterministic
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
-/// Deliveries belonging to other cards are put back untouched.
+/// Deliveries belonging to other cards are put back untouched. Action-bearing
+/// reservations (A019 手押し鋤's free plow choice since Issue #2723, D091's
+/// paid plow, the granted-action grants) are never collected here: they ride
+/// the `PendingKind::RoundSpace` owner-choice queue instead.
 pub(super) fn handle_start_round_collect_own_round_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
 ) -> Result<EffectResult, String> {
-    let round = ctx.round;
-    let entries = ctx
-        .player
+    collect_round_deliveries(ctx.player, ctx.round, Some(card_id), ctx.card_set)?;
+    Ok(EffectResult::Resolved)
+}
+
+pub(crate) fn collect_round_deliveries(
+    player: &mut crate::model::Player,
+    round: u8,
+    card_id: Option<&str>,
+    card_set: &crate::cards::CardSet,
+) -> Result<(), String> {
+    let entries = player
         .round_space_deliveries
         .remove(&round)
         .unwrap_or_default();
     let mut others: Vec<crate::model::RoundSpaceDelivery> = Vec::new();
     for delivery in entries {
-        if delivery.card_id != card_id || delivery.action.is_some() {
+        if card_id.is_some_and(|id| delivery.card_id != id) || delivery.action.is_some() {
             others.push(delivery);
             continue;
         }
         match delivery.payload {
             crate::model::RoundSpacePayload::Good { good, amount } => {
-                let next = ctx
-                    .player
+                let next = player
                     .supply
                     .get(good)
                     .checked_add(amount)
                     .ok_or("resource overflow")?;
-                ctx.player.supply.set(good, next);
+                player.supply.set(good, next);
             }
             crate::model::RoundSpacePayload::Animal { animal, amount } => {
-                let plan = auto_animal_plan(ctx.player, animal, amount);
-                crate::engine::place_animals(ctx.player, &plan, amount, &ctx.card_set.definitions)?;
+                let plan = auto_animal_plan(player, animal, amount);
+                crate::engine::place_animals(player, &plan, amount, &card_set.definitions)?;
             }
             // 置ける / 耕せる: plow when a legal cell exists, otherwise the
             // marker is consumed and nothing is placed (never an error).
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch. The action-less A019/B020
-                // field deliveries share the up-to helper with A020
-                // (PR #813) so placement follows the same legal-cell and
-                // adjacency rules as the other plow placements.
-                let _ = crate::engine::auto_plow_up_to_fields(ctx.player, 1, true);
+                // the round-start dispatch. Only the action-less B020
+                // 鎖状農具 deliveries reach this arm (A019 手押し鋤's free
+                // plow is an owner choice since Issue #2723); they share the
+                // up-to helper with A020 (PR #813) so placement follows the
+                // same legal-cell and adjacency rules as the other plow
+                // placements.
+                let _ = crate::engine::auto_plow_up_to_fields(player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
             // the legacy automatic collector consume them prematurely.
@@ -774,13 +817,13 @@ pub(super) fn handle_start_round_collect_own_round_space(
         }
     }
     if !others.is_empty() {
-        ctx.player
+        player
             .round_space_deliveries
             .entry(round)
             .or_default()
             .extend(others);
     }
-    Ok(EffectResult::Resolved)
+    Ok(())
 }
 
 /// B049 天秤 (Scales): grant `amount` of `good` when the owner's

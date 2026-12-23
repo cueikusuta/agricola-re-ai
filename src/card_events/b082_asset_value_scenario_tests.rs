@@ -162,6 +162,10 @@ fn b082_dealt_game_with_owner(owner: usize) -> Game {
                     match kind {
                         CardKind::Occupation => "D099",
                         CardKind::MinorImprovement => "B082",
+                        // The fixture loop deals the two deck kinds only.
+                        CardKind::MultiType => {
+                            unreachable!("fixture deals occupation/minor kinds only")
+                        }
                     }
                     .to_string(),
                 );
