@@ -925,7 +925,10 @@ impl Game {
             }
         }
         if matches!(detail, Detail::LeaveSingleMarketAnimal(_))
-            && !matches!(space, Space::SheepMarket | Space::PigMarket | Space::CattleMarket)
+            && !matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            )
         {
             return Err("Pet Lover needs an animal accumulation space".into());
         }

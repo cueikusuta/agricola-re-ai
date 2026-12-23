@@ -346,6 +346,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::OtherFieldGain(_)
         | crate::cards::PassiveRule::OwnFieldGain(_)
         | crate::cards::PassiveRule::ActionTiming(_)
+        | crate::cards::PassiveRule::LeaveSingleMarketAnimal
         | crate::cards::PassiveRule::BeforeOccupationCost(_)
         | crate::cards::PassiveRule::BeforeOccupationCostCopyFoodCounter
         | crate::cards::PassiveRule::BeforeImprovementCostGain { .. }

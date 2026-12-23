@@ -1905,8 +1905,12 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) },
-                CardEffect::Passive { rule: PassiveRule::LeaveSingleMarketAnimal },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::LeaveSingleMarketAnimal,
+                },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
