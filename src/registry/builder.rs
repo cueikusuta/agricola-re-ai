@@ -164,6 +164,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
                                 | crate::cards::CardEffect::OnPlayImmediateAction { .. }
+                                | crate::cards::CardEffect::OnPlayEachPlayerChooseGain { .. }
                                 | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | crate::cards::CardEffect::OnPlayPlowZigzagField
@@ -252,6 +253,12 @@ impl CardRegistryBuilder {
                 // Build Fences action follow the worker placement on the
                 // used wood accumulation space.
                 crate::cards::CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
+                    EventKind::WorkerPlaced
+                }
+                // B028 林学教育: the wood return and the granted free
+                // occupation play follow the worker placement on the used
+                // Forest accumulation space.
+                crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
                     EventKind::WorkerPlaced
                 }
                 // B026 耕地の垣根: the optional Build Fences replacement
@@ -1285,6 +1292,18 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        crate::cards::CardEffect::OnPlayEachPlayerChooseGain {
+                            good_options,
+                            animal_option,
+                            owner_extra_amount,
+                            ..
+                        } => good_options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1)
+                            .max(animal_option.map_or(1, |(_, amount)| amount))
+                            .max(*owner_extra_amount),
                         crate::cards::CardEffect::OnPlayReturnStablesForGood {
                             amount_per_stable,
                             ..
@@ -1470,6 +1489,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement {
                             ..
                         } => 1,
+                        // B028 林学教育: the printed return is exactly 2 wood.
+                        crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

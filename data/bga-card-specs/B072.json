@@ -82,7 +82,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Source-confirmed: a pasture of 1 or 2 farm spaces may be sown; that pasture also counts as a field and loses 1 or 2 animal capacity respectively. The capacity-bonus and already-stocked-pasture interactions remain unresolved; no maximum number of pastures is inferred from the source wording."
   }
 }

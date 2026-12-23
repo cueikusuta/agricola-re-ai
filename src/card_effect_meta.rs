@@ -565,6 +565,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_sow_on_space")
         }
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_place_wood_play_occupation",
+        ),
         CardEffect::AfterWorkerSpacePlowFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
         }
@@ -811,6 +815,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::OnPlayChoiceGain { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_choice_gain")
+        }
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_each_player_choose_gain")
         }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectMeta::new(
             TriggerPhase::Before,

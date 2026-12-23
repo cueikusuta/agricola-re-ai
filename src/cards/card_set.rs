@@ -489,6 +489,18 @@ impl CardSet {
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
                         }
+                        CardEffect::OnPlayEachPlayerChooseGain {
+                            good_options,
+                            animal_option,
+                            owner_extra_amount,
+                            ..
+                        } => good_options
+                            .iter()
+                            .map(|(_, amount)| *amount)
+                            .max()
+                            .unwrap_or(1)
+                            .max(animal_option.map_or(1, |(_, amount)| amount))
+                            .max(*owner_extra_amount),
                         CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { amount, .. } => {
                             *amount
                         }
@@ -631,12 +643,14 @@ impl CardSet {
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
                         // B026 耕地の垣根: the granted Build Fences action
                         // grants no good by itself (the fences' wood is paid
                         // by the canonical builder), so the neutral unit
                         // applies.
                         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
+                        // B028: the printed return is exactly 2 wood.
+                        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

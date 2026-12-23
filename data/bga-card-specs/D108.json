@@ -94,7 +94,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "implemented",
     "notes": "Classification: stage外 (single site: harvest / exchange). Uses TR-SITE. Once per harvest, convert exactly 1 stone to 3 food."
   }
 }

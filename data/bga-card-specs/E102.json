@@ -146,7 +146,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "At the start of each round, pay food equal to family size to buy 1 good of your choice from the general supply. Stays in played area. (Round-start owner choice with an explicit decline; legal livestock accommodation and immediate cooking are separate choices. tests/ch07_round_start_phase_cards.rs) Purchase availability (owner food >= family size, exact equality allowed; otherwise nothing offered or nothing spent) and the boundary cases are recorded in effects[0].conditions/notes; the overflow and animal-placement cases are covered by tests/ch07_round_start_phase_cards.rs (e102_keeps_food_when_the_round_start_purchase_cannot_credit_wood, e102_can_buy_one_animal_but_never_pays_to_discard_it, e102_hides_a_cooking_option_that_would_overflow_food, e102_buys_one_good_for_family_food_or_nothing). (Issue #2222 supplement of #1982.)"
   }
 }
