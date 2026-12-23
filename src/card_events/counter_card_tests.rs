@@ -1744,8 +1744,10 @@ fn b021_c072_extra_field_phase_receives_crop_once_and_replays() {
                 .unwrap(),
         );
     }
-    let featured = ["B021", "C072", "D066", "D126", "A142"];
-    assert!(featured.iter().all(|id| set.definition(id).is_some()));
+    let featured = ["B021", "C072", "D066", "D126", "A111"];
+    for id in featured {
+        assert!(set.definition(id).is_some(), "{id} must be in the 2p pool");
+    }
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
@@ -1799,7 +1801,7 @@ fn b021_c072_extra_field_phase_receives_crop_once_and_replays() {
             _ => (
                 Space::Lessons,
                 Detail::PlayOccupation {
-                    card_id: "A142".into(),
+                    card_id: "A111".into(),
                 },
                 Space::GrainSeeds,
                 Detail::None,
@@ -2039,15 +2041,7 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
                 && (kind != CardKind::Occupation || card.id.as_str() > "A112")
         });
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let reserved = if seat == 0 {
-                if kind == CardKind::Occupation {
-                    2
-                } else {
-                    2
-                }
-            } else {
-                0
-            };
+            let reserved = if seat == 0 { 2 } else { 0 };
             hand.extend(pool.by_ref().take(7 - reserved).map(|card| card.id.clone()));
         }
     }
