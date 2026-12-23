@@ -167,6 +167,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -900,6 +901,9 @@ fn resolve_on_play(
             // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
+        // E167: owned by `dispatch_play`'s dedicated affected-player queue
+        // scan; the generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));

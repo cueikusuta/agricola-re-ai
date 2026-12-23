@@ -1347,6 +1347,13 @@ pub(crate) mod b082_asset_value_scenario_tests;
 #[cfg(test)]
 pub(crate) mod d132_unused_space_exemption_scenario_tests;
 
+// E167 酪農家 (Dairy Crier) scenario tests (Issue #2321): every player
+// independently chooses 2 sheep or 2 food in affected-player turn order
+// through per-player decisions, and the owner gains the printed extra
+// cattle only after the queue empties.
+#[cfg(test)]
+mod e167_dairy_crier_scenario_tests;
+
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
 // while the fee is affordable), the exact 2-food fee boundary for the drawn
