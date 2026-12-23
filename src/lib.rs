@@ -98,6 +98,7 @@ pub mod other_player_interrupt_ops;
 pub mod other_player_interrupt_t3_ops;
 pub mod other_player_reactions;
 pub mod other_player_space_reaction_ops;
+mod paper_knife;
 pub mod pass_left_extra_ops;
 pub mod pass_left_farm_ops;
 pub mod pass_left_immediate_ops;
