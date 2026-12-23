@@ -531,6 +531,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // D031 貯蔵部屋 (Storeroom): cost 1 wood + 2 stone, 1 printed point;
+        // at scoring gain 0.5 bonus point (rounded up) per grain+vegetable
+        // pair, counting all crops in stock and on fields. The pair count and
+        // ceiling arithmetic come from the B6 scoring foundation
+        // (`player_targeting::storeroom_grain_vegetable_pair_bonus`).
+        // Spec: data/bga-card-specs/D031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D038 搾乳台 (Milking Stool): cost 1 wood, prerequisites 2 occupations,
         // 0 printed points; in each harvest's field phase gain 1/2/3 food for
         // at least 1/3/5 cattle, and at scoring gain 1 bonus point per 2
