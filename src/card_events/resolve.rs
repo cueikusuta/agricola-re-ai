@@ -1992,8 +1992,9 @@ fn resolve_start_round(
             *num_spaces,
             trigger_data,
         )?,
-        // A019/B020 (+ A044/A047/D043): collect this card's own
-        // deliveries for the round that just opened.
+        // B018 (+ A044/A047/D043): collect this card's own action-less
+        // deliveries for the round that just opened. A019/B020 also carry
+        // this effect, but their reserved plow is an owner choice.
         CardEffect::StartRoundCollectOwnRoundSpace => {
             handle_start_round_collect_own_round_space(ctx, card_id)?
         }

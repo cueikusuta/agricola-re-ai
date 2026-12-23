@@ -1337,22 +1337,21 @@ pub enum CardEffect {
     /// Round-start half of [`CardEffect::OnPlayPlaceOnRoundSpaces`]: at each
     /// round start, collect everything THIS card placed on the current
     /// round's space. Goods go to the owner's supply, animals use the
-    /// deterministic animal-placement policy, and a field tile is plowed with
-    /// the engine's deterministic placement policy
+    /// deterministic animal-placement policy, and an action-less field tile
+    /// (B018) is plowed with the engine's deterministic placement policy
     /// (`Player::plow_field`, the same first-legal-cell rule
     /// `engine::auto_plow_fields` documents) and a farm with no legal cell
     /// keeps the printed "may" by simply plowing nothing.
     ///
-    /// The printed texts are permissive (A019: 自分の農場に置ける / B020:
-    /// 耕せる), the spec JSON records `optional: false`; the engine never
-    /// fails here, so no PendingDecision is needed at the round-start
-    /// dispatcher, which cannot represent a pause.
+    /// Action-bearing deliveries are left in place: the free plow of A019
+    /// (自分の農場に置ける) / B020 (耕せる) is an owner choice queued as
+    /// `PendingKind::RoundSpace` after this dispatch, which itself cannot
+    /// represent a pause.
     ///
-    /// Food delivery cards include A044/A047/B045/D043; field-tile cards are
-    /// A019/B020. Only this card's own deliveries are taken, so two overlapping
-    /// cards never consume each other's markers. Appended at the enum tail so
-    /// existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay byte-identical.
+    /// Food delivery cards include A044/A047/B045/D043. Only this card's own
+    /// deliveries are taken, so two overlapping cards never consume each
+    /// other's markers. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
     StartRoundCollectOwnRoundSpace,
     /// B041 ハウベルグ (Hauberg): on play, the owner chooses which payload
     /// starts a four-round alternating sequence. The engine converts this

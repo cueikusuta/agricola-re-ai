@@ -977,7 +977,7 @@ pub enum FieldGainSource {
     PlowAction,
     /// Card-triggered on-play or immediate plow (`A002`, `A020`, `B068`, `C017`).
     CardPlow,
-    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`).
+    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`, `B020`).
     RoundSpacePlow,
     /// Action-less round-space field tile delivery (`RoundSpacePayload::FieldTile`,
     /// `is_plow = false`).

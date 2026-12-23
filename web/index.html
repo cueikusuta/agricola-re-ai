@@ -952,7 +952,7 @@ if(choosingCubeCutter){
 }
 if(decision){
 if(decision.type==="a019_plow"){
- $("notice").textContent="手押し鋤：予約した畑1つを無料で置けます。";
+ $("notice").textContent=`${decision.card_name}：予約した畑1つを無料で置けます。`;
  for(const cell of [...decision.cells,null]){
   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}に畑`;
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a019_cell:cell});
