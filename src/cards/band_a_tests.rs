@@ -6810,3 +6810,302 @@ mod a010_wooden_shed_tests {
         .expect("a wooden house satisfies the printed prerequisite");
     }
 }
+
+#[cfg(test)]
+mod a031_debt_security_tests {
+    use super::super::super::*;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Improvement, Player, Space, Tile};
+    use crate::score::score_with_cards;
+
+    fn a031_definition() -> CardDefinition {
+        verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A031")
+            .expect("A031 is defined in band A")
+    }
+
+    fn a031_set() -> CardSet {
+        CardSet {
+            definitions: vec![a031_definition()],
+        }
+    }
+
+    fn a031_owner() -> Player {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("A031".to_owned());
+        player
+    }
+
+    /// A031 を席0の手札に持つ2人ゲーム（各席 7 職業 + 7 小進歩）。
+    fn a031_test_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
+        if set.definition("A031").is_none() {
+            set.definitions.push(a031_definition());
+        }
+
+        let mut hand0: Vec<String> = vec!["A031".to_owned()];
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement && hand0.len() < 7 && card.id != "A031" {
+                hand0.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand0.len() < 14 {
+                hand0.push(card.id.clone());
+            }
+        }
+
+        let mut hand1: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation && hand1.len() < 7 && !hand0.contains(&card.id) {
+                hand1.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand1.len() < 14
+                && !hand0.contains(&card.id)
+            {
+                hand1.push(card.id.clone());
+            }
+        }
+
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            set,
+            vec![hand0, hand1],
+            0,
+        )
+        .expect("A031 scenario game setup")
+    }
+
+    /// 部屋以外のマスを畑で埋め、未使用スペースをちょうど `unused` マス残す。
+    fn set_unused_spaces(player: &mut Player, unused: usize) {
+        let mut remaining = unused;
+        for cell in &mut player.farm {
+            if cell.tile == Tile::Room {
+                continue;
+            }
+            cell.stable = false;
+            if remaining > 0 {
+                cell.tile = Tile::Empty;
+                remaining -= 1;
+            } else {
+                cell.tile = Tile::Field {
+                    crop: None,
+                    remaining: 0,
+                };
+            }
+        }
+        assert_eq!(remaining, 0, "the farm has too few empty cells");
+    }
+
+    #[test]
+    fn a031_definition_matches_the_printed_card() {
+        let card = a031_definition();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Food, 2)], "the card costs 2 food");
+        assert_eq!(card.points, 0, "the printed points are 0");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::MajorImprovementsCappedByUnusedSpaces,
+            }]
+        );
+    }
+
+    #[test]
+    fn a031_is_available_for_two_three_and_four_players() {
+        for players in [2, 3, 4] {
+            assert!(
+                card_set_for_game(players, true)
+                    .definition("A031")
+                    .is_some(),
+                "A031 is eligible for {players} players"
+            );
+        }
+    }
+
+    /// 発動条件を満たさない場合：A031 がプレイエリアに無ければ同じ農場でも加点しない。
+    #[test]
+    fn a031_scores_nothing_without_the_card_in_play() {
+        let set = a031_set();
+        let mut player = Player::new(0, 0);
+        player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        set_unused_spaces(&mut player, 5);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no card, no bonus");
+        player.played_cards.push("A031".to_owned());
+        assert_eq!(end_game_bonus(&set, &player), 2, "the card adds its bonus");
+    }
+
+    /// 対象範囲の境界：大きい進歩数と未使用スペース数の小さい方が加点になる。
+    #[test]
+    fn a031_boundary_uses_the_smaller_of_the_two_counts() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        set_unused_spaces(&mut player, 2);
+        assert_eq!(end_game_bonus(&set, &player), 2, "equal counts score");
+        set_unused_spaces(&mut player, 4);
+        assert_eq!(
+            end_game_bonus(&set, &player),
+            2,
+            "surplus spaces do nothing"
+        );
+        player.improvements.push(Improvement::Well);
+        assert_eq!(end_game_bonus(&set, &player), 3, "the third major scores");
+        set_unused_spaces(&mut player, 3);
+        assert_eq!(end_game_bonus(&set, &player), 3, "the cap is inclusive");
+    }
+
+    /// 対象範囲の境界：片側が0なら加点は0。
+    #[test]
+    fn a031_zero_side_scores_nothing() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        set_unused_spaces(&mut player, 5);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no major improvement");
+        player.improvements = vec![
+            Improvement::Fireplace2,
+            Improvement::ClayOven,
+            Improvement::Well,
+        ];
+        set_unused_spaces(&mut player, 0);
+        assert_eq!(end_game_bonus(&set, &player), 0, "no unused space");
+    }
+
+    /// 対象範囲：空きマスでも厩があるマスは未使用スペースとして数えない。
+    #[test]
+    fn a031_stable_on_an_empty_cell_is_not_an_unused_space() {
+        let set = a031_set();
+        let mut player = a031_owner();
+        player.improvements = vec![Improvement::Fireplace2];
+        set_unused_spaces(&mut player, 1);
+        assert_eq!(end_game_bonus(&set, &player), 1);
+        let empty_cell = player
+            .farm
+            .iter()
+            .position(|cell| cell.tile == Tile::Empty)
+            .expect("one unused cell remains");
+        player.farm[empty_cell].stable = true;
+        assert_eq!(end_game_bonus(&set, &player), 0);
+    }
+
+    /// コストの支払い：2食料を払って手札からプレイエリアへ移り、即時の得点は0。
+    #[test]
+    fn a031_play_pays_two_food_without_immediate_points() {
+        let set = a031_set();
+        let card = a031_definition();
+        let mut player = Player::new(0, 0);
+        player.supply.food = 3;
+        let mut hand = vec!["A031".to_owned()];
+        assert!(can_play(&set, &card, &player, 1, 0));
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "A031",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("2 food pays for A031");
+        assert_eq!(player.supply.food, 1, "exactly 2 food is paid");
+        assert!(hand.is_empty(), "the card leaves the hand");
+        assert_eq!(player.played_cards, vec!["A031".to_owned()]);
+        assert_eq!(player.card_points, 0, "no points are banked at play time");
+    }
+
+    /// コストの支払い：1食料では出せず、支払いも手札も変化しない。
+    #[test]
+    fn a031_play_is_rejected_with_one_food() {
+        let set = a031_set();
+        let card = a031_definition();
+        let mut player = Player::new(0, 0);
+        player.supply.food = 1;
+        let mut hand = vec!["A031".to_owned()];
+        let before = player.clone();
+        assert!(!can_play(&set, &card, &player, 1, 0));
+        let rejected = play(
+            &set,
+            &mut hand,
+            &mut player,
+            "A031",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        );
+        assert!(rejected.is_err());
+        assert_eq!(player, before, "a rejected play pays nothing");
+        assert_eq!(hand, vec!["A031".to_owned()]);
+    }
+
+    /// タイミング：コストは出したときに払うが、加点は得点計算時の状態で毎回計算する。
+    #[test]
+    fn a031_bonus_is_recomputed_at_scoring_time() {
+        let set = a031_set();
+        let mut player = Player::new(0, 0);
+        player.supply.food = 2;
+        let mut hand = vec!["A031".to_owned()];
+        set_unused_spaces(&mut player, 3);
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            "A031",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("2 food pays for A031");
+        assert_eq!(player.card_points, 0, "no points are banked at play time");
+        let at_play = score_with_cards(&player, &set);
+        assert_eq!(at_play.categories["card_bonus"], 0, "no major yet");
+        player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        let two_majors = score_with_cards(&player, &set);
+        assert_eq!(two_majors.categories["card_bonus"], 2);
+        assert_eq!(two_majors.total, crate::score::score(&player).total + 2);
+        set_unused_spaces(&mut player, 1);
+        let capped = score_with_cards(&player, &set);
+        assert_eq!(
+            capped.categories["card_bonus"], 1,
+            "the cap follows the farm"
+        );
+        assert_eq!(capped.total, crate::score::score(&player).total + 1);
+    }
+
+    /// 実エンジン経由（集会所）でも 2 食料を払って出せ、得点は最終計算で入る。
+    #[test]
+    fn a031_is_playable_at_the_meeting_place() {
+        let mut game = a031_test_game();
+        game.public.players[0].supply.food = 4;
+        game.public.players[0].improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
+        set_unused_spaces(&mut game.public.players[0], 4);
+        assert_eq!(
+            end_game_bonus(&game.card_set, &game.public.players[0]),
+            0,
+            "no bonus before the card is played"
+        );
+        game.apply(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "A031".to_owned(),
+            },
+        })
+        .expect("A031 is playable at the meeting place");
+        let owner = &game.public.players[0];
+        assert_eq!(owner.supply.food, 2, "the 2-food cost is paid once");
+        assert!(owner.played_cards.iter().any(|id| id == "A031"));
+        assert_eq!(owner.card_points, 0, "A031 prints 0 points");
+        assert_eq!(end_game_bonus(&game.card_set, owner), 2);
+        let scored = score_with_cards(owner, &game.card_set);
+        assert_eq!(scored.categories["card_bonus"], 2);
+        assert_eq!(scored.total, crate::score::score(owner).total + 2);
+    }
+}
