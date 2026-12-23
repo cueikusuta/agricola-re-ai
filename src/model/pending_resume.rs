@@ -152,6 +152,35 @@ impl Game {
         )
     }
 
+    /// Finish the offered Shelter choice on a disposable final-worker projection.
+    pub(crate) fn preview_resume_shelter(
+        &mut self,
+        resolution: PendingResolution,
+    ) -> Result<Transition, String> {
+        let pending = self.pending().ok_or("Shelter decision is not pending")?;
+        let matching_choice = match &resolution {
+            PendingResolution::BuildStable { .. } => {
+                crate::on_play_real_actions::shelter_pending_sites(self, pending).is_some()
+            }
+            PendingResolution::ChooseGain { .. } => {
+                crate::on_play_real_actions::shelter_preceding_cottar(self, pending)
+            }
+            _ => false,
+        };
+        if !matching_choice {
+            return Err("expected the recorded Shelter choice".into());
+        }
+        let crate::pending::Continuation::PostWork { completion, .. } = &pending.continuation
+        else {
+            return Err("Shelter requires a worker continuation".into());
+        };
+        let space = completion.action.space;
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Resolve an A003 answer on a disposable clone without entering harvest.
     pub(crate) fn preview_resume_paper_knife(
         &mut self,
@@ -958,6 +987,36 @@ impl Game {
                                         next.pending = Some(dec.clone());
                                         *self = next;
                                         return Ok(Transition::Paused(Box::new(dec)));
+                                    }
+                                }
+                                if card_index >= prev_len {
+                                    if let Some(mut dec) =
+                                        crate::on_play_real_actions::shelter_pending_offer(
+                                            card,
+                                            &players[player],
+                                            completion.action.space,
+                                            card_index,
+                                            effect_index,
+                                        )
+                                    {
+                                        dec.id = next.next_decision_id;
+                                        next.next_decision_id =
+                                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                                        next.cards = cards;
+                                        next.public.players = players;
+                                        next.public.improvement_market = improvement_market;
+                                        next.delayed_well = delayed_well;
+                                        next.public.well_food_schedule = well_food_schedule;
+                                        next.event_budget = event_budget;
+                                        next.public.card_uses = card_uses;
+                                        next.public.card_uses_game = card_uses_game;
+                                        return self.commit_second_pause(
+                                            next,
+                                            &dec,
+                                            player,
+                                            step,
+                                            &completion,
+                                        );
                                     }
                                 }
                                 if let crate::cards::CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost {
@@ -3400,6 +3459,16 @@ impl Game {
                 },
                 PendingResolution::BuildStable { site_index },
             ) => {
+                if source_card == "A001" {
+                    let sites = crate::on_play_real_actions::shelter_pending_sites(self, pending)
+                        .ok_or("Shelter requires its normal on-play continuation")?;
+                    return crate::on_play_real_actions::finish_shelter(
+                        self,
+                        pending.player,
+                        sites,
+                        *site_index,
+                    );
+                }
                 // `None` declines the optional effect (spec A015 is
                 // `optional: true`): nothing is built and nothing is paid.
                 let Some(&position) = site_index.as_ref() else {

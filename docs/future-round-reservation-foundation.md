@@ -80,3 +80,22 @@ PR #660 のレビュー指摘（新語彙が語彙正本に未追記）に対し
 実装上、`Game::start_round` は盤上の補充量を先に更新し、その後に自動回収を処理する。上の5枚は累積量も食料も参照せず、変更するのは所有者の建設資材だけなので、この内部順とルールの順で結果は変わらない。[C111の開始前判定](rule-decisions.md)は井戸の食料を足す前の食料で行う。これを他の割り込みや選択付き予約の一般的な優先順位とはしない。
 
 #1548 と `tests/ch04_round_space_e2e.rs` は、R4のC074・C118と別席のC077、R6のC078・C118・C079の同時回収、R14までの再演、井戸の判定境界を検証する。保存の形式とv5の両ハッシュは変えない。復元時は、銀行から同じ建設資材を繰り返し受け取る自動予約について、保存された所有者・ラウンド・カード・給付内容と件数をプレイ履歴から再現した結果に照合する。
+
+## 2026-12-23 追記：動物コスト将来ラウンドスペース配置バリアント（Issue #2283 / 旧 #2077 の 2/3）
+
+B157 塩作り（Salter）「いつでも、農場に飼っている羊/猪/牛を1頭払える。そうしたなら、その先3/5/7ラウンドスペースに食料1ずつ置く。各ラウンドのはじめにその食料を得る。」を支える語彙として、`AnytimeActionKind` に `PlaceOnFutureRoundSpacesAnimalCost { animal_choices, payload, targets, allow_batch_quantity }` を追加した（`src/cards/types.rs`）。
+
+- **ペイロード**: `AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal }`（`src/engine/types.rs`）。選択した家畜1頭を運ぶ。
+- **可用性判定** (`legal_anytime_actions`): `targets.resolve` が現在より後のラウンド（≤14）を1つ以上解決し、かつ `animal_choices` のいずれかを農場（牧場/厩舎）に1頭以上飼っている場合に、各家畜ごとに `FreeAction::CardAnytime` を生成する。
+- **適用** (`execute_card_anytime`): ペイロードから家畜を取り出し、`animal_choices` に含まれることを確認した上で `remove_one_animal_from_farm` で農場から1頭除去し、`targets` の各ラウンドに `schedule_round_space_delivery` で `payload` を配置する。`qty` は常に1（カード文「1頭払える」）。
+
+### OSS 公式資料との照合（同種の仕組み）
+
+| 項目 | 内容 |
+|---|---|
+| 参照先 | titanxxh/open-agricola（Apache-2.0、全888枚 Revised Edition 対応のオープンソースAgricola実装）B157 Salter: https://github.com/titanxxh/open-agricola/blob/main/shared/cards/B/B157_Salter.ts |
+| 同種の仕組み | いつでも農場の羊/豚/牛を1頭払い、将来ラウンドスペースに食料を配置し、ラウンド開始時に受け取る |
+| 採用した点 | 家畜コスト支払い → ラウンドスペース配置 → ラウンド開始受取という一連の流れ；配置先の解決は既存の `RoundSpaceTargets`（オフセット3/5/7 ＝ ラウンド+3/+5/+7）に寄せて配送メカニズムを共用 |
+| 採用しなかった点①（理由） | open-agricolaは選んだ家畜種ごとに配置ラウンドを分離（sheep→+3, boar→+5, cattle→+7 の `SCHEDULE` テーブル）。当実装ではどの家畜を払っても3/5/7の全スペースに各1食料を配置。理由：カード原文「その先3/5/7ラウンドスペースに食料1ずつ置く」は配置先スペースを3つ列挙したもので、家畜の種類で配置先を変える記述はなく、家畜選択はコストの支払いのみ。 |
+| 採用しなかった点②（理由） | open-agricolaはノードツリー＋リスナー＋アドホックアクションのカードごと命令型実装。当実装は既存の宣言的 `AnytimeSpec` / `FreeAction::CardAnytime` 語彙と、同基盤の `PlaceOnFutureRoundSpaces`（B069）と同じ engine の match アーム群に寄せる。理由：エンジンの再設計は本語彙追加のスコープ外であり、既存バリアントとの語彙整合を優先。 |
+| ルール典拠 | Lookout 2016年改訂版ルール pp.2、6–9 と付録 pp.3–4, 6（ラウンドスペースへの配置とラウンド開始時の受取）: https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf ; B157カード原文（BGA台帳）: https://agricola.cloudfree.jp/?p=3100 |
