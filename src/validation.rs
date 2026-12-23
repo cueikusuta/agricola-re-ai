@@ -31,7 +31,7 @@
 //! `check_full` (if at all) — documented here per review P1-A.
 
 use crate::engine::expected_active_player;
-use crate::model::{Game, Tile};
+use crate::model::{Game, Space, Tile};
 
 /// Result of incremental validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -340,6 +340,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
+        if *added_space == Space::ForestClayGap
+            && !crate::card_action_space_ops::a162_gap_open(&pre.public, actor)
+        {
+            return Verdict::Fail("invalid Forest Tallyman placement".into());
+        }
         // 6b-iii. Space not in available set.
         let available = pre
             .public
@@ -347,6 +352,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if !available.contains(added_space) {
             return Verdict::Fail("a non-revealed action space was used".into());
         }
+    }
+    if !crate::card_action_space_ops::a162_gap_history_is_valid(&post.public) {
+        return Verdict::Fail("invalid Forest Tallyman placement history".into());
     }
     // 7. Major improvements: the union across market + player tables must keep
     //    every physical major improvement in exactly one location (the same

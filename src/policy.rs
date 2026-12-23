@@ -148,6 +148,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
             }
         }
         Space::FarmRedevelopment => 35,
+        Space::ForestClayGap => 42,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -603,7 +604,8 @@ impl DetailPolicy for SimpleDetails {
             | Space::TravelingPlayers
             | Space::FamilyGrowthWithRoom
             | Space::ModestFamilyGrowth
-            | Space::FamilyGrowthNoRoom => Detail::None,
+            | Space::FamilyGrowthNoRoom
+            | Space::ForestClayGap => Detail::None,
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,
