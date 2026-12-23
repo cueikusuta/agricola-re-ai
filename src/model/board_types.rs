@@ -181,6 +181,9 @@ pub enum Space {
     TravelingPlayers,
     ForestClayGap,
     HardworkingMan,
+    /// D023 開拓者の魂 (Pioneering Spirit): owner-only personal action space
+    /// with round-dependent effects (R3–5 Renovation, R6–8 vegetable/boar/cattle).
+    PioneeringSpirit,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {

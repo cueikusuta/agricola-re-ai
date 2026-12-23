@@ -487,6 +487,18 @@ impl Game {
             .all(|(i, other)| i == player || other.rooms() > me.rooms())
     }
 
+    fn can_use_pioneering_spirit(&self, player: usize) -> bool {
+        self.card_set.enabled()
+            && self
+                .public
+                .players
+                .get(player)
+                .is_some_and(|p| {
+                    crate::d023_pioneering_spirit_ops::usable_by_owner(p, self.public.round)
+                })
+            && !self.public.used.contains(&Space::PioneeringSpirit)
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -509,6 +521,9 @@ impl Game {
             ) || self.a162_bassinet_share_allowed(self.public.active_player))
         {
             list.push(Space::ForestClayGap);
+        }
+        if self.can_use_pioneering_spirit(self.public.active_player) {
+            list.push(Space::PioneeringSpirit);
         }
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
