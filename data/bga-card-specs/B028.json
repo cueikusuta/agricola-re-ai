@@ -99,11 +99,8 @@
     "notes": "Stays in play area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0]: V03 returning 2 wood from owner supply back onto the Forest accumulation space (add_good_to_accumulation / return_to: accumulation_space) lacks Rust engine support",
-      "effects[0].steps[1]: after_worker_space optional free occupation play grant (play_occupation, free=true) lacks Rust engine support"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B028-free-occupation",
       "B028-declined",
@@ -111,8 +108,8 @@
       "B028-insufficient-wood"
     ],
     "checked_by": "Unofficial Compendium v4.1 + BGA forum cross-check",
-    "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3229, BGA forum t=27938): cost 2 food, 0 VP, no prerequisite. Strictly triggers after using the Forest accumulation space (not Copse/Grove); optional return of 2 wood to Forest to play 1 occupation from hand waiving the occupation cost (not additional card costs). Kept needs_resolution pending V03 accumulation-return and free-occupation-grant engine support."
+    "checked_on": "2026-12-23",
+    "implementation_status": "tested",
+    "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3229, BGA forum t=27938): cost 2 food, 0 VP, no prerequisite. Strictly triggers after using the Forest accumulation space (not Copse/Grove); optional return of 2 wood to Forest to play 1 occupation from hand waiving the occupation cost (not additional card costs). Implemented and tested in src/cards/per_card/b028.rs (Issue #2872; core wiring landed via PR #2991): the after-worker dispatcher opens the offer only when 2 wood is payable and a hand occupation is playable at fee 0 (prerequisites included); accepting returns 2 wood onto Forest and plays the occupation free through the canonical play helper."
   }
 }
