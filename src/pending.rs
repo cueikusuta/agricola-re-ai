@@ -1000,11 +1000,33 @@ impl PendingDecision {
         // every queued player in turn order (the E144 precedent);
         // interactive callers still receive each player's own decision.
         if self.is_e167_dairy_offer() {
-            if let PendingKind::ChooseGain { options, .. } = &self.kind {
-                return options
-                    .first()
-                    .cloned()
-                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            if let PendingKind::Custom { payload, .. } = &self.kind {
+                // First offered option, matching the legacy projection:
+                // the animal option when present (printed order), else
+                // the first good option.
+                if let Some(animal) = payload
+                    .get("animal_option")
+                    .filter(|value| !value.is_null())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "animal": animal["animal"].clone(),
+                            "amount": animal["amount"].clone(),
+                        }),
+                    });
+                }
+                if let Some(first) = payload
+                    .get("good_options")
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|options| options.first())
+                {
+                    return Some(PendingResolution::Custom {
+                        payload: serde_json::json!({
+                            "good": first["good"].clone(),
+                            "amount": first["amount"].clone(),
+                        }),
+                    });
+                }
             }
         }
         if self.is_stock_protector_offer() {

@@ -29,7 +29,8 @@ pub fn card_definition() -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![CardEffect::OnPlayEachPlayerChooseGain {
-            options: vec![(Good::Sheep, 2), (Good::Food, 2)],
+            good_options: vec![(Good::Food, 2)],
+            animal_option: Some((Animal::Sheep, 2)),
             owner_extra_animal: Animal::Cattle,
             owner_extra_amount: 1,
         }],
@@ -66,11 +67,13 @@ mod tests {
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         match definition.effects.as_slice() {
             [CardEffect::OnPlayEachPlayerChooseGain {
-                options,
+                good_options,
+                animal_option,
                 owner_extra_animal,
                 owner_extra_amount,
             }] => {
-                assert_eq!(options, &vec![(Good::Sheep, 2), (Good::Food, 2)]);
+                assert_eq!(good_options, &vec![(Good::Food, 2)]);
+                assert_eq!(*animal_option, Some((Animal::Sheep, 2)));
                 assert_eq!(*owner_extra_animal, Animal::Cattle);
                 assert_eq!(*owner_extra_amount, 1);
             }

@@ -3254,20 +3254,26 @@ pub enum CardEffect {
         grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
     },
     /// E167 酪農家 (Dairy Crier): on play, every player (including the
-    /// owner) independently chooses one of `options` (printed: 2 sheep or
-    /// 2 food); afterwards the owner gains `owner_extra_amount` of
+    /// owner) independently chooses either one of `good_options`
+    /// (printed: 2 food) or `animal_option` (printed: 2 sheep) — animals
+    /// cannot ride the `Good` enum, which has no animal variants;
+    /// afterwards the owner gains `owner_extra_amount` of
     /// `owner_extra_animal` (printed: 1 cattle). The choices are
     /// `decision_owner: affected_player` decisions resolved sequentially
     /// in turn order from the acting player
     /// (`player_targeting::PlayerSelector::AffectedPlayersTurnOrder`,
     /// `docs/bga-card-effect-vocabulary.md` V12), each through its own
-    /// `PendingKind::ChooseGain` decision owned by the affected player;
-    /// `dispatch_play`'s dedicated scan stamps the queue (the generic
-    /// Before-phase scan stays dormant, C072 precedent). Appended at the
-    /// enum tail so existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    /// decision owned by the affected player; `dispatch_play`'s dedicated
+    /// scan stamps the queue (the generic Before-phase scan stays
+    /// dormant, C072 precedent). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards. Where a single deterministic
+    /// pick is demanded (legacy projection, headless default), the
+    /// animal option counts as the first option, matching the printed
+    /// order.
     OnPlayEachPlayerChooseGain {
-        options: Vec<(Good, u32)>,
+        good_options: Vec<(Good, u32)>,
+        animal_option: Option<(Animal, u32)>,
         owner_extra_animal: Animal,
         owner_extra_amount: u32,
     },
@@ -5100,4 +5106,3 @@ pub fn card_id_to_external(card_id: CardId) -> Option<String> {
         .map(|s| s.to_string())
 }
 
-}

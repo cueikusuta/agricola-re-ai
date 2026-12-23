@@ -1935,7 +1935,7 @@ impl Game {
     fn apply_e167_dairy_choice(
         &mut self,
         pending: &PendingDecision,
-        chosen: &crate::pending::GainOption,
+        payload: &serde_json::Value,
     ) -> Result<(), String> {
         let owner = pending
             .context
@@ -1958,34 +1958,88 @@ impl Game {
                 })
             })
             .ok_or("stale E167 Dairy Crier decision")?;
+        // Validate the pick against the offers stamped into the decision
+        // BEFORE granting anything: an unoffered choice is a hard error
+        // and leaves both the state and this decision untouched.
+        let PendingKind::Custom { payload: offers, .. } = &pending.kind else {
+            return Err("E167 decision must carry its offers".into());
+        };
+        let good_options: Vec<(Good, u32)> = offers
+            .get("good_options")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        let good: Good = serde_json::from_value(item["good"].clone()).ok()?;
+                        let amount = item["amount"].as_u64()?;
+                        u32::try_from(amount).ok().map(|amount| (good, amount))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let animal_option: Option<(Animal, u32)> = offers
+            .get("animal_option")
+            .filter(|value| !value.is_null())
+            .and_then(|item| {
+                let animal: Animal = serde_json::from_value(item["animal"].clone()).ok()?;
+                let amount = item["amount"].as_u64()?;
+                u32::try_from(amount).ok().map(|amount| (animal, amount))
+            });
+        enum Pick {
+            Good(Good, u32),
+            Animal(Animal, u32),
+        }
+        let pick = if payload.get("animal").is_some() {
+            let animal: Animal = serde_json::from_value(payload["animal"].clone())
+                .map_err(|_| "E167 choice names an unknown animal")?;
+            let amount = payload["amount"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or("E167 choice carries no valid amount")?;
+            match animal_option {
+                Some((offered, offered_amount))
+                    if offered == animal && offered_amount == amount =>
+                {
+                    Pick::Animal(animal, amount)
+                }
+                _ => return Err("E167 animal choice was not offered".into()),
+            }
+        } else if payload.get("good").is_some() {
+            let good: Good = serde_json::from_value(payload["good"].clone())
+                .map_err(|_| "E167 choice names an unknown good")?;
+            let amount = payload["amount"]
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or("E167 choice carries no valid amount")?;
+            if good_options.contains(&(good, amount)) {
+                Pick::Good(good, amount)
+            } else {
+                return Err("E167 good choice was not offered".into());
+            }
+        } else {
+            return Err("E167 choice must name an offered good or animal".into());
+        };
         // The choosing player receives their own pick: animals are housed
         // through the canonical placement plan (overflow discarded, as
         // for every other card-granted animal), goods credit the supply.
-        let animal = match chosen.good {
-            Good::Sheep => Some(Animal::Sheep),
-            Good::Boar => Some(Animal::Boar),
-            Good::Cattle => Some(Animal::Cattle),
-            _ => None,
-        };
-        if let Some(animal) = animal {
-            let player = &mut self.public.players[pending.player];
-            let plan = crate::card_events::auto_animal_plan(player, animal, chosen.amount);
-            crate::engine::place_animals(
-                player,
-                &plan,
-                chosen.amount,
-                &self.card_set.definitions,
-            )
-            .map_err(|e| format!("E167 animal placement failed: {e}"))?;
-            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
-        } else {
-            let player = &mut self.public.players[pending.player];
-            let next = player
-                .supply
-                .get(chosen.good)
-                .checked_add(chosen.amount)
-                .ok_or("resource overflow")?;
-            player.supply.set(chosen.good, next);
+        match pick {
+            Pick::Animal(animal, amount) => {
+                let player = &mut self.public.players[pending.player];
+                let plan = crate::card_events::auto_animal_plan(player, animal, amount);
+                crate::engine::place_animals(player, &plan, amount, &self.card_set.definitions)
+                    .map_err(|e| format!("E167 animal placement failed: {e}"))?;
+                crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
+            }
+            Pick::Good(good, amount) => {
+                let player = &mut self.public.players[pending.player];
+                let next = player
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                player.supply.set(good, next);
+            }
         }
         let remaining: Vec<usize> = pending
             .context
@@ -2020,13 +2074,8 @@ impl Game {
             // Queue empty: the owner additionally gains the printed animal.
             let player = &mut self.public.players[owner];
             let plan = crate::card_events::auto_animal_plan(player, extra_animal, extra_amount);
-            crate::engine::place_animals(
-                player,
-                &plan,
-                extra_amount,
-                &self.card_set.definitions,
-            )
-            .map_err(|e| format!("E167 cattle placement failed: {e}"))?;
+            crate::engine::place_animals(player, &plan, extra_amount, &self.card_set.definitions)
+                .map_err(|e| format!("E167 cattle placement failed: {e}"))?;
             crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
         }
         Ok(())
@@ -2281,6 +2330,9 @@ impl Game {
                 crate::paper_knife::answer(self, pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_e167_dairy_offer() {
+                    return self.apply_e167_dairy_choice(pending, payload);
+                }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
                         player,
