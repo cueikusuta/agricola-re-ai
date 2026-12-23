@@ -812,6 +812,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::OnPlayChoiceGain { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_choice_gain")
         }
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_each_player_choose_gain")
+        }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectMeta::new(
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
