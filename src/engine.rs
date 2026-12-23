@@ -539,6 +539,7 @@ impl Game {
         }
         let players = self.config.players;
         let mut list = self.space_pool();
+        list.retain(|&s| self.lasso_allows(self.public.active_player, Some(s)));
         list.retain(|&s| {
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
@@ -694,6 +695,9 @@ impl Game {
             }
         }
         list.retain(|&s| {
+            if !self.lasso_allows(self.public.active_player, Some(s)) {
+                return false;
+            }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
@@ -1002,6 +1006,7 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+        self.record_lasso_first(player, Some(space));
         if self.public.first_non_accum_space_used.is_none()
             && space.accumulation_for(self.config.players).is_none()
         {
@@ -1080,6 +1085,7 @@ impl Game {
     /// Commit a card action space placement (A039, A162, D116, E161).
     /// Increments the worker count.
     pub(crate) fn commit_card_action_space_placement(&mut self, player: usize, _card_id: &str) {
+        self.record_lasso_first(player, None);
         self.public.workers_placed[player] += 1;
         // Card action spaces have their own occupancy tracking in CardActionSpaceRegistry.
         // They are not recorded in RoundPlacementHistory which tracks board spaces.
@@ -1632,6 +1638,9 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        if !self.lasso_allows(player, Some(space)) {
+            return false;
+        }
         if space == Space::ForestClayGap {
             return self.a162_bassinet_share_allowed(player);
         }
@@ -2320,6 +2329,12 @@ impl Game {
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
         let player = self.public.active_player;
+
+        let board_space = (!matches!(action.detail, Detail::UseCardActionSpace { .. }))
+            .then_some(action.space);
+        if !self.lasso_allows(player, board_space) {
+            return Err("B024 requires a livestock market".into());
+        }
 
         // Handle card action spaces (A039, A162, D116, E161) before board space validation.
         if let Detail::UseCardActionSpace { card_id } = &action.detail {
