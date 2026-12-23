@@ -425,23 +425,31 @@ pub fn d128_build_room(
     if owner_seat == actor_seat {
         return Err("D128 triggers only when another player builds rooms".to_string());
     }
-    // Pay 1 food to the acting player (inter-player payment, not to the supply).
-    owner.supply.pay(Good::Food, 1)?;
-    actor.supply.gain(Good::Food, 1);
     // Normal room construction cost.
     let (material_amount, material_good) = match owner.house {
         House::Wood => (5, Good::Wood),
         House::Clay => (5, Good::Clay),
         House::Stone => (5, Good::Stone),
     };
-    owner.supply.pay(material_good, material_amount)?;
-    owner.supply.pay(Good::Reed, 2)?;
     if cell >= owner.farm.len() {
         return Err("D128 room target cell is out of range".to_string());
     }
     if owner.farm[cell].tile != Tile::Empty || owner.farm[cell].stable {
         return Err("D128 room target cell is not an empty farm cell".to_string());
     }
+    // Affordability is validated before any transfer: a refused build is
+    // atomic (no food moves to the actor, no room is built).
+    if owner.supply.get(Good::Food) < 1
+        || owner.supply.get(material_good) < material_amount
+        || owner.supply.get(Good::Reed) < 2
+    {
+        return Err("D128 owner cannot afford the room cost".to_string());
+    }
+    // Pay 1 food to the acting player (inter-player payment, not to the supply).
+    owner.supply.pay(Good::Food, 1)?;
+    actor.supply.gain(Good::Food, 1);
+    owner.supply.pay(material_good, material_amount)?;
+    owner.supply.pay(Good::Reed, 2)?;
     owner.farm[cell].tile = Tile::Room;
     Ok(cell)
 }

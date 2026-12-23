@@ -114,7 +114,8 @@ fn d128_pays_food_to_actor_and_builds_exactly_one_room() {
 fn d128_rejects_self_use_and_unaffordable() {
     let mut owner = Player::new(0, 1);
     owner.supply.set(Good::Food, 1);
-    owner.supply.set(Good::Wood, 5);
+    // Wood 4 is below the 5-wood room cost, so the build is unaffordable.
+    owner.supply.set(Good::Wood, 4);
     owner.supply.set(Good::Reed, 2);
     let mut actor = Player::new(1, 0);
 
