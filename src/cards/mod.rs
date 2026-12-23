@@ -3144,6 +3144,33 @@ pub enum CardEffect {
     /// serde variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterOccupationBakeBread,
+    /// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (ported from PR #809):
+    /// each time the owner uses one of `spaces`, they may pay `cost` (when
+    /// present) to plow `amount` additional fields. Unlike A018's
+    /// once-per-game `AfterWorkerSpacePlowFields`, this fires on every use;
+    /// `first_person_only` (C091) restricts it to the owner's first person
+    /// of the round (`DispatchContext::worker_ordinal == 1`, failing closed
+    /// when the dispatch path does not know the ordinal). The optional
+    /// payment is charged only when the player accepts the plow decision,
+    /// which goes through `PendingKind::PlowFields` (its `cost` field is
+    /// charged in `model.rs` only on a non-empty resolution). Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `content_hash` stay byte-identical for pre-existing card sets.
+    AfterWorkerSpaceOptionalPlow {
+        spaces: Vec<Space>,
+        amount: u32,
+        cost: Option<(Good, u32)>,
+        first_person_only: bool,
+    },
+    /// D112 若い農夫 (PR #809): each time the owner uses `space` (the Major
+    /// Improvement space), grant an extra "sow" action through the
+    /// granted-action store (executed later as `FreeAction::Sow`, only
+    /// granted when `can_sow` holds). The paired grain gain is the card's
+    /// separate `AfterWorkerGain` effect, which resolves first in printed
+    /// order. Appended at the enum tail.
+    AfterWorkerSpaceGrantSowOnSpace {
+        space: Space,
+    },
     /// E146 転売人 (Reseller): once per game, immediately after the owner
     /// plays a minor improvement from hand or builds a major improvement
     /// (including the Fireplace-to-Cooking-Hearth exchange), the owner may
@@ -3994,6 +4021,9 @@ pub(crate) fn apply_on_play_effects_at_round(
             // path; its accept/decline offer is Issue #2700), so the legacy
             // on-play projection intentionally applies nothing here.
             CardEffect::WorkPhaseEndOfferSow { .. } => {}
+            // These offers resolve on worker placement, never when played.
+            CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+            | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {}
             // D080 レンガハンマー (AfterImprovementGainIfPrintedCost): not an
             // on-play effect. The owner's own plays are settled by
             // `dispatch_play`'s after-play scan and the owner's major builds by
