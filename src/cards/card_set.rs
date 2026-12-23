@@ -786,7 +786,6 @@ impl CardSet {
                         // CardStackLoad places tokens on the card instead of
                         // granting them; the token count bounds the sanity
                         // check the same way a grant amount would.
-                        CardEffect::CardStackLoad { tokens } => tokens.len().max(1) as u32,
                         // E146 転売人: gains the triggering improvement's
                         // printed cost, unknown at definition time; report
                         // the neutral unit like other non-resource effects
