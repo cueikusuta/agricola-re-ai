@@ -96,7 +96,10 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, CardKind, CardSet};
+    use crate::cards::{
+        all_per_card_definitions, card_set_for_game, CardDefinition, CardKind, CardSet,
+        PostPlayDestination,
+    };
     use crate::engine::{Action, AnimalLocation, Detail, FreeAction};
     use crate::model::{
         pasture_border, Animal, Config, Game, Good, Improvement, Pasture, Player, RoundCard, Space,
@@ -107,45 +110,83 @@ mod tests {
         cookery_lesson_turn_activity,
     };
 
+    /// A plain zero-cost, prerequisite-free scenario occupation: playable on
+    /// the Lessons space for a 0-food fee (no occupation played yet in these
+    /// scenarios) without depending on the real deal pool's contents.
+    fn scenario_occupation(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    /// A plain zero-cost scenario minor improvement filler.
+    fn scenario_minor(id: &str) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn definition_for(id: &str) -> CardDefinition {
+        if id == "B029" {
+            card_definition()
+        } else if id.ends_with("_OCC") {
+            scenario_occupation(id)
+        } else {
+            scenario_minor(id)
+        }
+    }
+
+    /// Seven occupations and seven minors per seat, with B029 replacing one
+    /// of seat 0's minors (`CardState::from_hands` demands the exact 7+7
+    /// counts; the a003 scenario harness shape). The synthetic fillers keep
+    /// the setup independent of the real deal pool, and every scenario
+    /// occupation is zero-cost and prerequisite-free, so
+    /// `playable_occupation` finds one in either seat's hand. B029 itself is
+    /// the real `card_definition()`, and the improvements / round cards the
+    /// scenarios use are engine-level, so the B029 wiring is exercised
+    /// against the production engine.
     fn b029_game(seed: u64) -> Game {
-        let set = card_set_for_game(2, true);
-        assert!(
-            set.definition("B029").is_some(),
-            "B029 joins the pool through the per-card collection"
-        );
-        let mut zero_cost_occupations: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| {
-                card.kind == CardKind::Occupation
-                    && card.cost.is_empty()
-                    && card.effects.iter().all(|effect| {
-                        !matches!(effect, crate::cards::CardEffect::Prerequisite { .. })
-                    })
-            })
-            .map(|card| card.id.clone())
-            .collect();
-        zero_cost_occupations.truncate(7);
-        assert!(
-            !zero_cost_occupations.is_empty(),
-            "the pool must offer a playable occupation for the Lessons tests"
-        );
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B029")
-            .map(|card| card.id.clone())
-            .collect();
-        minors.sort();
         let mut hands = vec![Vec::new(); 2];
-        hands[0].push("B029".to_owned());
-        hands[0].extend(zero_cost_occupations);
-        hands[1].extend(minors.iter().take(7).cloned());
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for offset in 0..7 {
+                hand.push(format!("B029_SCEN_OCC_{seat}_{offset}"));
+            }
+        }
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for offset in 0..7 {
+                if seat == 0 && offset == 0 {
+                    hand.push("B029".to_owned());
+                } else {
+                    hand.push(format!("B029_SCEN_MIN_{seat}_{offset}"));
+                }
+            }
+        }
+        let mut definitions = Vec::new();
+        for hand in &hands {
+            for id in hand {
+                definitions.push(definition_for(id));
+            }
+        }
+        let set = CardSet { definitions };
+        set.validate(2)
+            .expect("the B029 scenario set must validate");
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed,
-                ..Config::default()
+                additional_action_space_enabled: false,
             },
             set,
             hands,
