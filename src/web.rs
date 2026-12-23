@@ -5736,9 +5736,10 @@ mod tests {
             hands[0].push("B021".to_owned());
         }
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
-            let mut defs = cards.definitions.iter().filter(|card| {
-                !matches!(card.id.as_str(), "D138" | "B021") && card.kind == kind
-            });
+            let mut defs = cards
+                .definitions
+                .iter()
+                .filter(|card| !matches!(card.id.as_str(), "D138" | "B021") && card.kind == kind);
             for (seat, hand) in hands.iter_mut().enumerate() {
                 let kept = usize::from(seat == 0 && (kind == CardKind::Occupation || with_b021));
                 hand.extend(defs.by_ref().take(7 - kept).map(|card| card.id.clone()));
@@ -5846,12 +5847,7 @@ mod tests {
             );
             assert_eq!(
                 player.supply.food,
-                before.food
-                    + if replace {
-                        3 + u32::from(with_b021)
-                    } else {
-                        0
-                    }
+                before.food + if replace { 3 + u32::from(with_b021) } else { 0 }
             );
             if with_b021 {
                 assert_eq!(
@@ -5924,7 +5920,11 @@ mod tests {
         } else {
             vec!["D138", "A147"]
         };
-        let mut hands = vec![feature.iter().map(|id| (*id).to_owned()).collect(), vec![], vec![]];
+        let mut hands = vec![
+            feature.iter().map(|id| (*id).to_owned()).collect(),
+            vec![],
+            vec![],
+        ];
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
             let mut defs = cards
                 .definitions
