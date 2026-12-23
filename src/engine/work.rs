@@ -236,6 +236,16 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        if card_id == "B113" {
+                            return self.play_occupation_with_fee(
+                                player,
+                                card_id,
+                                Some(*option),
+                                0,
+                                None,
+                                None,
+                            );
+                        }
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
                         let double_spec: Option<(u8, Vec<Good>)> =
                             card.effects.iter().find_map(|e| {
@@ -457,6 +467,8 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         crate::card_events::grant_placement_income(
             &self.card_set,
@@ -506,7 +518,7 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() {
+            } else if chosen_option.is_some() && card_id != "B113" {
                 return Err("card does not offer an occupation choice".into());
             }
         }
@@ -537,6 +549,19 @@ impl Game {
             if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
                 *entry = entry.saturating_sub(amount);
             }
+        }
+        // Charge the optional purchase after Lessons, before any play triggers.
+        if card_id == "B113" {
+            use crate::threshold_and_cache_ops::{
+                apply_b113_seedbed_caretaker_on_play, SeedbedCaretakerChoice,
+            };
+            let choice = match chosen_option {
+                Some(0) => SeedbedCaretakerChoice::BuyGrainFor1Food,
+                Some(1) => SeedbedCaretakerChoice::BuyVegetableFor3Food,
+                None | Some(2) => SeedbedCaretakerChoice::Skip,
+                _ => return Err("occupation choice index out of range".into()),
+            };
+            apply_b113_seedbed_caretaker_on_play(choice, &mut self.public.players[id].supply)?;
         }
         // Canonical zone move: hand -> played (2016 Lookout p.6)
         let mut ctx = CardMoveCtx {
@@ -961,6 +986,9 @@ impl Game {
                     || self.a162_bassinet_share_allowed(id)))
         {
             return Err("Forest Tallyman gap is not available".into());
+        }
+        if space == Space::HardworkingMan && !self.can_use_hardworking_man(id) {
+            return Err("Hardworking Man (D127) condition not met".into());
         }
         let p = &mut self.public.players[id];
         match space {
@@ -1388,6 +1416,103 @@ impl Game {
                     Some(space),
                 )?;
             }
+            Space::HardworkingMan => match detail {
+                Detail::None => {
+                    p.supply.food += 2;
+                }
+                Detail::HardworkingMan {
+                    rooms,
+                    improvement,
+                    instant_bake,
+                    mode,
+                } => {
+                    if improvement.is_none() && *instant_bake > 0 {
+                        return Err("instant_bake requires a major improvement".into());
+                    }
+                    // Room-build counter cards (E052): rooms built through
+                    // D127's Build Room sub-action count as room builds.
+                    let room_counter_cards: Vec<(String, Good, u32)> = p
+                        .played_cards
+                        .iter()
+                        .filter_map(|card_id| {
+                            self.card_set.definition(card_id).and_then(|def| {
+                                def.effects.iter().find_map(|effect| match effect {
+                                    crate::cards::CardEffect::AfterRoomBuildPlaceOnCard {
+                                        good,
+                                        amount,
+                                    } => Some((card_id.clone(), *good, *amount)),
+                                    _ => None,
+                                })
+                            })
+                        })
+                        .collect();
+                    // 1. Day Laborer (+2 food; does not trigger Space::DayLaborer
+                    //    combos because the used space is Space::HardworkingMan).
+                    p.supply.food += 2;
+                    // 2. Build Room (optional; 0 or more rooms). The rooms
+                    // follow the ordinary Farm Expansion rules: the
+                    // round-based cost (including C128 木の家増築士 staircase)
+                    // and A123 batch planning apply. D127 grants no stables,
+                    // so no wood is reserved for them.
+                    for (idx, &cell) in rooms.iter().enumerate() {
+                        build_room_for_batch(
+                            p,
+                            cell,
+                            rooms.len() - idx,
+                            0,
+                            Some(self.public.round),
+                        )?;
+                    }
+                    if !rooms.is_empty() {
+                        for (card_id, good, amount) in room_counter_cards {
+                            crate::card_events::apply_room_build_counter(
+                                &mut self.public.card_accumulations,
+                                id,
+                                &card_id,
+                                good,
+                                amount,
+                                rooms.len() as u32,
+                            )?;
+                        }
+                    }
+                    // 3. Major Improvement (optional; major only, not minor).
+                    // The purchase follows the ordinary Major Improvement buy
+                    // path: B067 手押し台車 fires its mandatory before-bake
+                    // gains BEFORE the purchase (the gained grain can fund the
+                    // instant bake), and E144 セールスマン fires after it.
+                    if let Some(imp) = improvement {
+                        if *instant_bake > 0 {
+                            self.apply_before_bake_gains_for(id)?;
+                        }
+                        let p = &mut self.public.players[id];
+                        buy_improvement(
+                            p,
+                            &mut self.public.improvement_market,
+                            &mut self.delayed_well,
+                            &mut self.public.well_food_schedule,
+                            self.public.round,
+                            *imp,
+                            PurchaseArgs {
+                                instant_bake: *instant_bake,
+                                allocation: None,
+                                mode: *mode,
+                                substitution_plan,
+                                card_defs: &self.card_set.definitions,
+                                via_minor: false,
+                            },
+                        )?;
+                        crate::card_events::trigger_wares_salesman_for_building_resources(
+                            &mut self.public.players,
+                            &self.card_set,
+                            crate::card_events::building_resources_converted_to_food_by_improvement(
+                                *imp,
+                            ),
+                            None,
+                        );
+                    }
+                }
+                _ => return Err("Hardworking Man (D127) rejects this detail".into()),
+            },
             Space::DayLaborer => {
                 if let Detail::DayLaborerGain(good) = detail {
                     // Validate against actual played cards before changing the

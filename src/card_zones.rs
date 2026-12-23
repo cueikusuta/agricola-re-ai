@@ -378,7 +378,14 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
-    // E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
+    if id == "D075" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain(id, 1, 2),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // B113 苗床の管理人 and E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
     // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
     // Every engine play path — the action-space arms and the granted-action
     // resolvers alike — funnels through this zone move, so the virtual field
@@ -386,10 +393,10 @@ pub fn play_from_hand_in_round(
     // can address it. Duplicate registration fails closed (a deck holds one
     // copy), and the spec is the shared `CardFieldSpec::standard` shape
     // (counts/plants as 1, any crop, normal sow/harvest stacks).
-    if id == "E072" {
+    if matches!(id, "B113" | "E072") {
         crate::card_field::register_card_field(
             &mut ctx.players[player],
-            crate::card_field::CardFieldSpec::standard("E072"),
+            crate::card_field::CardFieldSpec::standard(id),
         )
         .map_err(CardZoneError::InvalidMove)?;
     }

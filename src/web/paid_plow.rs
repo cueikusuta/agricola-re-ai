@@ -109,7 +109,7 @@ impl HarvestWork {
                 let mut step = step;
                 for answer in answers {
                     if !matches!(step, Transition::Paused(_))
-                        || super::post_work_sequence_offer(game, 0).is_none()
+                        || !super::post_work_sequence_accepts_answer(game, answer)
                     {
                         return Err("労働後のカード選択を再現できません。".into());
                     }

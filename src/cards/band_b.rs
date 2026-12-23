@@ -27,6 +27,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B113 苗床の管理人. The two gains cost 1/3 food respectively.
+        // Plain occupation play declines both. The zone move grants the field.
+        CardDefinition {
+            use_limit: None,
+            id: "B113".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChoiceGain {
+                options: vec![
+                    super::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                    super::ChoiceGainOption {
+                        good: Good::Vegetable,
+                        amount: 1,
+                        per_animal: None,
+                    },
+                ],
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
         // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
         // The decline half (declining a Minor/Major improvement action gives
@@ -533,6 +557,16 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
                 other_amount: 2,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B072 農業愛: the first sow registers one card field per pasture.
+        CardDefinition {
+            use_limit: None,
+            id: "B072".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
         },
         // B073 贈り物かご (Gift Basket): cost 1 reed, 1 VP; prerequisite: at
         // least 3 occupations played. On play, if the owner has exactly
