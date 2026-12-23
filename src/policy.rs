@@ -212,6 +212,12 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
         fields.push(i)
     }
     let mut result = vec![];
+    fields.extend(
+        p.pastures
+            .iter()
+            .filter(|pasture| p.can_sow_b072(pasture))
+            .map(|pasture| pasture.cells[0]),
+    );
     for cell in fields {
         if gr > 0 && !p.vegetable_only_fields.contains(&cell) {
             result.push(Plant {
