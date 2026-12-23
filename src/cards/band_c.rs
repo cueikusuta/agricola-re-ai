@@ -34,6 +34,56 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        CardDefinition {
+            use_limit: None,
+            id: "C037".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 3,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::RoundIn(super::RoundFilter {
+                        rounds: vec![1, 2, 3],
+                    }),
+                },
+                CardEffect::OnFieldPlacedPayCost {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C048".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterUnusedFarmSpaceUsedGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C080".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 1)],
+            points: 0,
+            effects: vec![CardEffect::AfterFieldGainedOptionalExchange {
+                give: Good::Food,
+                give_amount: 1,
+                receive: Good::Stone,
+                receive_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         card(
             "C031",
             minor,

@@ -19,6 +19,18 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     vec![
         CardDefinition {
             use_limit: None,
+            id: "E164".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterFieldGainedGainAnimalPerField {
+                animal: crate::model::Animal::Sheep,
+                amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "E165".into(),
             kind: CardKind::Occupation,
             cost: vec![],

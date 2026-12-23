@@ -229,6 +229,12 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
+                        | CardEffect::OnFieldPlacedPayCost { .. }
+                        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+                        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+                        | CardEffect::AfterFieldGainedOnce { .. }
+                        | CardEffect::AfterFieldGainedGainAnimalPerField { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable

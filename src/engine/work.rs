@@ -446,6 +446,34 @@ impl Game {
             &self.card_use_limits,
         )?;
         self.execute_work(before.id, action)?;
+        let after = &self.public.players[before.id];
+        let fields = after.farm_fields().saturating_sub(before.farm_fields());
+        let unused = |p: &Player| {
+            p.farm
+                .iter()
+                .filter(|c| c.tile == Tile::Empty && !c.stable)
+                .count()
+        };
+        let consumed = unused(before).saturating_sub(unused(after)) as u32;
+        // settle_field_gains below already handles OwnFieldGain (A105).
+        self.apply_field_rewards(before.id, fields as u32, false)?;
+        if consumed > 0 {
+            for id in &before.played_cards {
+                if let Some(def) = self.card_set.definition(id) {
+                    for effect in &def.effects {
+                        if let crate::cards::CardEffect::AfterUnusedFarmSpaceUsedGain {
+                            good,
+                            amount,
+                        } = effect
+                        {
+                            let supply = &mut self.public.players[before.id].supply;
+                            let gain = amount.saturating_mul(consumed);
+                            supply.set(*good, supply.get(*good).saturating_add(gain));
+                        }
+                    }
+                }
+            }
+        }
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,

@@ -522,6 +522,12 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterSowGainIfSownAtLeast { .. }
+        | CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. }
         | CardEffect::AfterSowExtraCropOnPastureAdjacent { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
         | CardEffect::AfterSowGainWithRoundAlternative { .. }
@@ -1494,6 +1500,18 @@ fn farm_and_other_condition_holds(
         CardEffect::Passive { .. } => true,
         CardEffect::OpenAirFarmer => true,
         CardEffect::PlaceClayOnUnusedFarmyard => true,
+        CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => false,
+        CardEffect::AfterSowVegetableGainPerVegField { .. } => {
+            trigger.site == EventKind::AfterSow
+                && player
+                    .last_sow_payload
+                    .as_ref()
+                    .is_some_and(|sow| sow.sown_vegetable_fields > 0)
+        }
         CardEffect::AfterSowGainPerStable { .. } => {
             trigger.site == EventKind::AfterSow
                 && player

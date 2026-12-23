@@ -289,16 +289,17 @@ pub fn validate_player_state(
             return Err("herbal garden: a pasture must stay empty".into());
         }
     }
+    let extra = u8::from(player.played_cards.iter().any(|id| id == "E071"));
     for (cell_index, cell) in player.farm.iter().enumerate() {
         if let Tile::Field { crop, remaining } = cell.tile {
             match crop {
                 None if remaining != 0 => {
                     return Err("empty field carries crops".into());
                 }
-                Some(Crop::Grain) if remaining == 0 || remaining > 3 => {
+                Some(Crop::Grain) if remaining == 0 || remaining > 3 + extra => {
                     return Err("invalid grain stack".into());
                 }
-                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 => {
+                Some(Crop::Vegetable) if remaining == 0 || remaining > 2 + extra => {
                     return Err("invalid vegetable stack".into());
                 }
                 _ => (),

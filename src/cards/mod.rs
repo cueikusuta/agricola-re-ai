@@ -2078,6 +2078,40 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// C037 人工丘の集落 (Terp): must pay `amount` of `good` per field tile placed.
+    OnFieldPlacedPayCost {
+        good: Good,
+        amount: u32,
+    },
+    /// C048 かんがい用池 (Irrigation Pond): gain `amount` of `good` per unused
+    /// farm space consumed.
+    AfterUnusedFarmSpaceUsedGain {
+        good: Good,
+        amount: u32,
+    },
+    /// C080 岩石地帯 (Rocky Ground): when gaining a field, may exchange
+    /// `give_amount` of `give` for `receive_amount` of `receive`.
+    AfterFieldGainedOptionalExchange {
+        give: Good,
+        give_amount: u32,
+        receive: Good,
+        receive_amount: u32,
+    },
+    /// D058 種子散布機 (Gritter): after any Sow planting vegetable, gain
+    /// `amount` of `good` per vegetable field on the farm (including newly sown).
+    AfterSowVegetableGainPerVegField {
+        good: Good,
+        amount: u32,
+    },
+    /// D104 耕作者 (Plowman): gain listed goods once per field-gaining event.
+    AfterFieldGainedOnce {
+        gains: Vec<(Good, u32)>,
+    },
+    /// E164 山の耕作者 (Mountain Plowman): gain `amount` of `animal` per field plowed.
+    AfterFieldGainedGainAnimalPerField {
+        animal: Animal,
+        amount: u32,
+    },
     /// The first occupation awards one bonus point per improvement already owned.
     OnPlayFirstOccupationImprovementBonus,
     /// One bonus point per stage not yet started when this occupation is played.
@@ -3829,6 +3863,14 @@ pub(crate) fn apply_on_play_effects_at_round(
             // `engine::grant_after_improvement_printed_cost_gain`, so the
             // legacy on-play projection intentionally applies nothing here.
             CardEffect::AfterImprovementGainIfPrintedCost { .. } => {}
+            // Field, unused-space and sow effects require a subsequent event.
+            // Playing the card alone neither pays the field cost nor grants income.
+            CardEffect::OnFieldPlacedPayCost { .. }
+            | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+            | CardEffect::AfterFieldGainedOptionalExchange { .. }
+            | CardEffect::AfterSowVegetableGainPerVegField { .. }
+            | CardEffect::AfterFieldGainedOnce { .. }
+            | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -1367,6 +1367,12 @@ fn card_priority(
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                CardEffect::OnFieldPlacedPayCost { .. }
+                                | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                                | CardEffect::AfterFieldGainedOptionalExchange { .. }
+                                | CardEffect::AfterSowVegetableGainPerVegField { .. }
+                                | CardEffect::AfterFieldGainedOnce { .. }
+                                | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => 2,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                                     ..

@@ -465,6 +465,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterSowGainWithRoundAlternative { .. }
                 // E071/E079: both halves fire when the owner's sow resolves.
                 | crate::cards::CardEffect::AfterSowGainIfSownAtLeast { .. }
+                | crate::cards::CardEffect::AfterSowVegetableGainPerVegField { .. }
                 | crate::cards::CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => {
                     EventKind::AfterSow
                 }
@@ -572,7 +573,12 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::Passive {
                     rule: crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock,
                 } => EventKind::WorkerPlaced,
-                crate::cards::CardEffect::Passive { .. }
+                crate::cards::CardEffect::OnFieldPlacedPayCost { .. }
+                | crate::cards::CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterFieldGainedOnce { .. }
+                | crate::cards::CardEffect::AfterFieldGainedGainAnimalPerField { .. }
+                | crate::cards::CardEffect::Passive { .. }
                 | crate::cards::CardEffect::Prerequisite { .. }
                 | crate::cards::CardEffect::PlayCost { .. }
                 | crate::cards::CardEffect::AdditionalPlayCostInRounds { .. } | crate::cards::CardEffect::PlayCostPerFamilyMember { .. }
@@ -1550,6 +1556,12 @@ impl CardRegistryBuilder {
                             ..
                         }
                         | crate::cards::CardEffect::Anytime(_)
+                        | crate::cards::CardEffect::OnFieldPlacedPayCost { .. }
+                        | crate::cards::CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedOptionalExchange { .. }
+                        | crate::cards::CardEffect::AfterSowVegetableGainPerVegField { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedOnce { .. }
+                        | crate::cards::CardEffect::AfterFieldGainedGainAnimalPerField { .. }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {

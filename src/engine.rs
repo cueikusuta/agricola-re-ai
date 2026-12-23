@@ -1418,6 +1418,178 @@ impl Game {
             )
     }
 
+    /// Resolve field-gained triggers (C037 mandatory food cost, A105 per-field,
+    /// D104 once-per-event, E164 sheep per field).
+    pub fn dispatch_after_fields_gained(
+        &mut self,
+        player_id: usize,
+        fields_gained: u32,
+    ) -> Result<()> {
+        self.apply_field_rewards(player_id, fields_gained, true)
+    }
+
+    fn apply_field_rewards(
+        &mut self,
+        player_id: usize,
+        fields_gained: u32,
+        include_passive: bool,
+    ) -> Result<()> {
+        if fields_gained == 0 {
+            return Ok(());
+        }
+        let mut required_costs: Vec<(Good, u32)> = Vec::new();
+        let mut grants: Vec<(Good, u32)> = Vec::new();
+        let mut animals: Vec<(Animal, u32)> = Vec::new();
+        if let Some(p) = self.public.players.get(player_id) {
+            for card_id in &p.played_cards {
+                let Some(def) = self.card_set.definition(card_id) else {
+                    continue;
+                };
+                for eff in &def.effects {
+                    match eff {
+                        crate::cards::CardEffect::OnFieldPlacedPayCost { good, amount } => {
+                            required_costs.push((*good, *amount * fields_gained));
+                        }
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::OwnFieldGain(rule),
+                        } if include_passive => {
+                            for (g, amt) in &rule.per_field_rewards {
+                                grants.push((*g, *amt * fields_gained));
+                            }
+                        }
+                        crate::cards::CardEffect::AfterFieldGainedOnce { gains } => {
+                            for (g, amt) in gains {
+                                grants.push((*g, *amt));
+                            }
+                        }
+                        crate::cards::CardEffect::AfterFieldGainedGainAnimalPerField {
+                            animal,
+                            amount,
+                        } => {
+                            animals.push((*animal, *amount * fields_gained));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let p = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        for (g, cost) in &required_costs {
+            if p.supply.get(*g) < *cost {
+                return Err("insufficient resources to place field tile (C037)".into());
+            }
+        }
+        for (g, cost) in required_costs {
+            let cur = p.supply.get(g);
+            p.supply.set(g, cur - cost);
+        }
+        for (g, amt) in grants {
+            let cur = p.supply.get(g);
+            p.supply.set(g, cur.saturating_add(amt));
+        }
+        for (animal, count) in animals {
+            let mut rem = count;
+            for idx in 0..p.pastures.len() {
+                if rem == 0 {
+                    break;
+                }
+                if p.pastures[idx].animal.is_none() || p.pastures[idx].animal == Some(animal) {
+                    let cap = p.pasture_capacity(&p.pastures[idx]);
+                    let free = cap.saturating_sub(p.pastures[idx].quantity);
+                    if free > 0 {
+                        let put = rem.min(free);
+                        p.pastures[idx].animal = Some(animal);
+                        p.pastures[idx].quantity += put;
+                        rem -= put;
+                    }
+                }
+            }
+            if rem > 0 && p.pet.is_none() {
+                p.pet = Some(animal);
+            }
+        }
+        Ok(())
+    }
+
+    /// A073 農業用肥料 (Agricultural Fertilizers): take the extra Sow action
+    /// granted after consuming 2+ unused farm spaces in a single action.
+    pub fn apply_a073_extra_sow(&mut self, player_id: usize, plantings: &[Plant]) -> Result<()> {
+        use crate::cards::CardEffect;
+        if plantings.is_empty() {
+            return Err("A073 extra sow requires at least one planting".into());
+        }
+        let owns_a073 = self.public.players.get(player_id).is_some_and(|p| {
+            p.played_cards.iter().any(|cid| {
+                self.card_set.definition(cid).is_some_and(|def| {
+                    def.effects.iter().any(|e| {
+                        matches!(
+                            e,
+                            CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+                        )
+                    })
+                })
+            })
+        });
+        if !owns_a073 {
+            return Err("player does not own A073".into());
+        }
+        let p = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        sow(p, plantings)?;
+        let payload = crate::sow_hooks::SowPayload::from_plantings(p, None, true, plantings, &[]);
+        self.dispatch_after_sow_with_payload(player_id, payload)
+    }
+
+    /// C080 岩石地帯 (Rocky Ground): when gaining fields, exchange `count` food
+    /// for `count` stone.
+    pub fn apply_c080_rocky_ground(&mut self, player_id: usize, count: u32) -> Result<()> {
+        if count == 0 {
+            return Err("C080 requires count >= 1".into());
+        }
+        let (give, give_amt, recv, recv_amt) = self
+            .public
+            .players
+            .get(player_id)
+            .and_then(|p| {
+                p.played_cards.iter().find_map(|cid| {
+                    self.card_set.definition(cid).and_then(|def| {
+                        def.effects.iter().find_map(|e| match e {
+                            crate::cards::CardEffect::AfterFieldGainedOptionalExchange {
+                                give,
+                                give_amount,
+                                receive,
+                                receive_amount,
+                            } => Some((*give, *give_amount, *receive, *receive_amount)),
+                            _ => None,
+                        })
+                    })
+                })
+            })
+            .ok_or_else(|| "player does not own C080".to_string())?;
+        let p = self
+            .public
+            .players
+            .get_mut(player_id)
+            .ok_or_else(|| format!("invalid player id {player_id}"))?;
+        let need = give_amt * count;
+        let cur_give = p.supply.get(give);
+        if cur_give < need {
+            return Err("insufficient resources for C080 exchange".into());
+        }
+        p.supply.set(give, cur_give - need);
+        let cur_recv = p.supply.get(recv);
+        p.supply
+            .set(recv, cur_recv.saturating_add(recv_amt * count));
+        Ok(())
+    }
+
     /// Dispatch the after-sow trigger (`card_events::dispatch_after_sow_with_payload`)
     /// for the player who just resolved a Sow, recording the rich `SowPayload` on
     /// `Player::last_sow_payload`. Called by the engine's sow sites

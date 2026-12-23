@@ -314,6 +314,12 @@ pub(super) fn resolve_effect(
         | CardEffect::ReplantLastCropAfterHarvest
         | CardEffect::StableFertilizerExtraHarvest
         | CardEffect::HarvestFinalBonusExchange { .. }
+        | CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterSowVegetableGainPerVegField { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. }
         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
         | CardEffect::HarvestStartBasketCarrierPurchase { .. } => resolve_harvest_and_sow(
             ctx,
@@ -1975,6 +1981,20 @@ fn resolve_harvest_and_sow(
             EffectResult::Resolved
         }
         // B-band ch01 remaining effects (B054/B117/B160)
+        CardEffect::OnFieldPlacedPayCost { .. }
+        | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
+        | CardEffect::AfterFieldGainedOptionalExchange { .. }
+        | CardEffect::AfterFieldGainedOnce { .. }
+        | CardEffect::AfterFieldGainedGainAnimalPerField { .. } => EffectResult::Resolved,
+        CardEffect::AfterSowVegetableGainPerVegField { good, amount } => {
+            let fields =
+                crate::farm_geometry::fields_with_crop(ctx.player, crate::model::Crop::Vegetable);
+            let supply = &mut ctx.player.supply;
+            let gain = amount.saturating_mul(fields.len() as u32);
+            let total = supply.get(*good).saturating_add(gain);
+            supply.set(*good, total);
+            EffectResult::Resolved
+        }
         CardEffect::AfterSowGainPerStable { good, amount } => {
             handle_after_sow_gain_per_stable(ctx, good, *amount)?
         }
