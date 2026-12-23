@@ -6,6 +6,15 @@ use super::{
 };
 use crate::model::{Animal, Good, House, Improvement, Space};
 
+use crate::scoring_and_pair_ops::FieldCaretakerTier;
+
+// PlayOccupationChoice indexes these tiers. Plain play declines the exchange.
+pub(crate) const B141_TIERS: [FieldCaretakerTier; 3] = [
+    FieldCaretakerTier::Clay0ForGrain1,
+    FieldCaretakerTier::Clay1ForGrain2,
+    FieldCaretakerTier::Clay3ForGrain3,
+];
+
 /// B-deck band cards with typed effects (BGA Agricola card wiki;
 /// B122 p=3135, B142 p=3207, B144 p=3113). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools.
@@ -27,6 +36,25 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         amount,
     };
     vec![
+        // B141 畑の世話人. The engine pays for the chosen gain on play.
+        CardDefinition {
+            use_limit: None,
+            id: "B141".into(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayChoiceGain {
+                options: B141_TIERS
+                    .iter()
+                    .map(|tier| super::ChoiceGainOption {
+                        good: Good::Grain,
+                        amount: tier.grain_gain(),
+                        per_animal: None,
+                    })
+                    .collect(),
+            }],
+            post_play: PostPlayDestination::PlayedArea,
+        },
         // B113 苗床の管理人. The two gains cost 1/3 food respectively.
         // Plain occupation play declines both. The zone move grants the field.
         CardDefinition {
