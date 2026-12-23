@@ -134,6 +134,21 @@ impl Game {
         )
     }
 
+    /// Resolve an A003 answer on a disposable clone without entering harvest.
+    pub(crate) fn preview_resume_paper_knife(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !crate::paper_knife::worker_play_space(Some(space)) {
+            return Err("expected a Paper Knife worker space".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Leave staged Farmland work at the real pre-harvest boundary.
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
@@ -436,7 +451,8 @@ impl Game {
                 if let Some(child) = self
                     .pending
                     .as_ref()
-                    .filter(|decision| decision.context.get("ordered_effects").is_some())
+                    .filter(|decision| decision.context.get("ordered_effects").is_some()
+                        || crate::paper_knife::is_child(decision))
                 {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -2001,6 +2017,11 @@ impl Game {
                         effects,
                     },
                 )
+            }
+            (PendingKind::Custom { source_card, .. }, PendingResolution::Custom { payload })
+                if source_card == "A003" =>
+            {
+                crate::paper_knife::answer(self, pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_stock_protector_offer() {

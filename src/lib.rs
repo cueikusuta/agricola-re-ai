@@ -104,6 +104,7 @@ pub mod pass_left_immediate_ops;
 pub mod pass_left_special_ops;
 pub mod payment_plan;
 pub mod pending;
+mod paper_knife;
 pub mod persistent_effects;
 pub mod player_targeting;
 pub mod policy;

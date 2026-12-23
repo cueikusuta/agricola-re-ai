@@ -1490,7 +1490,11 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                 &players[player],
                 card_set,
             ) || crate::on_play_real_actions::can_defer_furrows(card, &players[player]));
-        if !deferred {
+        let paper_knife = card.id == "A003";
+        if paper_knife && !crate::paper_knife::worker_play_space(played_on_space) {
+            return Err("Paper Knife needs its worker-play continuation".into());
+        }
+        if !deferred && !paper_knife {
             let num_players = players.len();
             let mut move_ctx = CardMoveCtx {
                 cards,

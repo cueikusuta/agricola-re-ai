@@ -407,6 +407,8 @@ impl PostWorkStamp {
     fn from_headless(space: Space, pending: &crate::pending::PendingDecision) -> Self {
         if space == Space::Fishing && pending.is_b060_fishing_offer() {
             Self::B060
+        } else if crate::paper_knife::web_offer(pending).is_some() {
+            Self::Default
         } else if pending
             .context
             .get(crate::card_events::BYPASSED_TRIGGER_ORDER)
@@ -2529,6 +2531,7 @@ impl Game {
             };
             if matches!(mode, WorkResolution::LiveWebRoundBoundary)
                 && (crate::returning_home::is_night_school_offer(pending)
+                    || crate::paper_knife::web_offer(pending).is_some()
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer())
             {

@@ -1230,6 +1230,42 @@ if(decision.type==="a019_plow"){
   const d=document.createElement("button");d.textContent="辞退する";
   d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:null});
   $("actions").append(b,d);
+ }else if(decision.type==="a003_select"){
+  $("notice").textContent=`ペーパーナイフ：職業を${decision.count}枚選び、1枚を抽選してください。`;
+  const checked=[];
+  for(const card of decision.eligible){
+   const row=document.createElement("label"),box=document.createElement("input");
+   box.type="checkbox";box.value=card;
+   row.append(box,document.createTextNode(cardLabel(card)));$("actions").append(row);checked.push(box);
+  }
+  const button=document.createElement("button");button.textContent="抽選する";
+  const selected=()=>checked.filter(box=>box.checked).map(box=>box.value);
+  const update=()=>{button.disabled=selected().length!==decision.count;};
+  for(const box of checked)box.onchange=update;
+  button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,paper_knife:{answer:"select",cards:selected()}});
+  update();$("actions").append(button);
+ }else if(decision.type==="a003_drawn"){
+  $("notice").textContent="抽選された職業："+cardLabel(decision.card);
+  const printed=decision.printed_cost.map(([good,n])=>(goods[good]??good)+n).join("＋");
+  if(printed)$("notice").textContent+="。授業料なし。カード記載の費用："+printed;
+  const answer=(label, body)=>{
+   const button=document.createElement("button");button.textContent=label;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,paper_knife:{answer:"play",...body}});
+   $("actions").append(button);
+  };
+  decision.options.forEach((item,index)=>{
+   const label=item.kind==="double_supply"?(goods[item.good]??item.good)+"を倍にする":
+    item.kind==="future_round"?"ラウンド"+item.round+"に食料を置く":printed?"記載の費用で出す":"無料で出す";
+   answer(label,{play:true,option:index});
+  });
+  answer("手札に残す",{play:false});
+ }else if(decision.type==="a003_gain"){
+  $("notice").textContent="小作農：受け取る品物を選んでください。";
+  decision.options.forEach(({good,amount},i)=>{
+   const button=document.createElement("button");button.textContent=(goods[good]??good)+amount;
+   button.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,gain_index:i});
+   $("actions").append(button);
+  });
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
