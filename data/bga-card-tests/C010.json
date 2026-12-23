@@ -6,7 +6,8 @@
       "id": "C010-normal",
       "scope": "effect_only",
       "setup": {
-        "rooms": 4
+        "rooms": 4,
+        "major_improvements": 2
       },
       "action": {
         "play": "C010"
@@ -19,13 +20,14 @@
       "id": "C010-not-triggered",
       "scope": "effect_only",
       "setup": {
-        "rooms": 3
+        "rooms": 3,
+        "major_improvements": 2
       },
       "action": {
         "play": "C010"
       },
       "expected": {
-        "housing_capacity": 4
+        "housing_capacity": 3
       }
     }
   ]

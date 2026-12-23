@@ -273,14 +273,7 @@ jobs:
           }
           run_wave             "m1-off" "./target/release/agricola-re-ai --batch 100 --seed 4200"             "m1-on" "./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space"             "m2-7100-off" "./target/release/agricola-re-ai --benchmark 50 --seed 7100"             "m2-7100-on" "./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space"
           run_wave             "m2-26000-off" "./target/release/agricola-re-ai --benchmark 20 --seed 26000"             "m2-26000-on" "./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space"             "m7-off" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901"             "m7-on" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space"
-          ./target/release/card_pool_report > "$RUNNER_TEMP/card-pool-report.json"
-      - name: Upload M10 card pool report
-        uses: actions/upload-artifact@v4
-        with:
-          name: m10-card-pool-report
-          path: ${{ runner.temp }}/card-pool-report.json
-          if-no-files-found: error
-          retention-days: 7
+          ./target/release/card_pool_report
 
   gate:
     name: CI required

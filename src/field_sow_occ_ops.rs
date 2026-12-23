@@ -463,6 +463,10 @@ pub fn pay_animal_play_cost(
         // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
         // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
+        // B029 料理教室: cooking an animal to pay a card's animal play cost is
+        // the pot-improvement half of the printed same-turn pair (this runs
+        // inside the owner's own work turn).
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(player);
     }
     Ok(food_gained)
 }
@@ -761,6 +765,26 @@ impl FlexibleCostSubstitutionRule {
             to_units_per_payment: 1,
             max_from_units_per_good: Some(2),
             max_total_payments: Some(1),
+        }
+    }
+}
+
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
         }
     }
 }
