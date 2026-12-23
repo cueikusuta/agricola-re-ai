@@ -170,7 +170,8 @@ pub fn apply_on_play_effects_legacy(
                     player.feeding_discount_per_person =
                         player.feeding_discount_per_person.saturating_add(*n)
                 }
-                crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                crate::cards::PassiveRule::Swagman
+                | crate::cards::PassiveRule::BassinetFirstOccupied => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -244,6 +245,9 @@ pub fn apply_on_play_effects_legacy(
                     player.sow_yield_delta =
                         player.sow_yield_delta.saturating_sub(*per_field as i32);
                 }
+                // C125 夜間労働者: the offer is created by the engine's
+                // round-start path and read live through played-card scans.
+                crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 crate::cards::PassiveRule::PastureWithoutStableBonus(n) => {
                     player.pasture_without_stable_bonus += n
                 }
@@ -278,6 +282,13 @@ pub fn apply_on_play_effects_legacy(
                     }),
                 crate::cards::PassiveRule::ForbidRenovation => {
                     player.renovation_forbidden = true;
+                    crate::persistent_effects::register_action_prohibition(
+                        player,
+                        crate::persistent_effects::ActionProhibition::new(
+                            id,
+                            crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                        ),
+                    );
                 }
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
@@ -330,6 +341,12 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B027 工具箱: the post-turn workshop build offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
+            // projection intentionally does nothing here (the legacy
+            // `cards::play` helper never re-scans after-worker effects).
+            CardEffect::AfterTurnBuildWorkshopGrant => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.
@@ -338,6 +355,7 @@ pub fn apply_on_play_effects_legacy(
             // work-phase triggers pause through the dispatcher and harvest
             // triggers run plan-driven in src/harvest.rs. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
             // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
             // — field-phase rewards and yields only (no market/hand here, so
@@ -380,6 +398,11 @@ pub fn apply_on_play_effects_legacy(
             // no-op arm here: the coverage guard treats any `CardEffect::`
             // reference in this file as handled and would flag the allowlist
             // entry as stale.
+            // B025: the bake grant belongs to dispatch_play's occupation-play
+            // scan (PendingKind::BakeBread); playing the card itself never
+            // bakes. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::AfterOccupationBakeBread => {}
             _ => {}
         }
     }

@@ -3,7 +3,9 @@ use super::{
     AccumulationMatcher, CardDefinition, CardEffect, CardKind, CardRequirement, ChoiceGainOption,
     CountKind, FeedingExchangeOption, HarvestFieldRule, PassiveRule, ScoreBonusRule,
 };
+use crate::card_stack::CardStackToken;
 use crate::model::{Animal, Crop, Good, House, Improvement, Space};
+use std::collections::BTreeMap;
 
 /// C-deck band 070-120 cards whose printed effects are fully expressible with
 /// the current typed effect vocabulary, sourced from the BGA Agricola card
@@ -34,6 +36,36 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
+        // C090 畑番 (Field Watchman, PR #809): occupation, no cost, 0 points.
+        // Each time the owner uses the Grain Seeds space, they may plow 1
+        // additional field (no cost). Spec: data/bga-card-specs/C090.json
+        // (bga_checked, BGA wiki p=2999).
+        card(
+            "C090",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::GrainSeeds],
+                amount: 1,
+                cost: None,
+                first_person_only: false,
+            }],
+        ),
+        // C091 耕作の英雄 (Plow Hero, PR #809): occupation, no cost, 0 points.
+        // When the owner's first person of the round uses Farmland or
+        // Cultivation, they may pay 1 food to plow 1 additional field.
+        // Spec: data/bga-card-specs/C091.json (BGA wiki p=2998).
+        card(
+            "C091",
+            occupation,
+            vec![],
+            vec![CardEffect::AfterWorkerSpaceOptionalPlow {
+                spaces: vec![Space::Farmland, Space::Cultivation],
+                amount: 1,
+                cost: Some((Good::Food, 1)),
+                first_person_only: true,
+            }],
+        ),
         card(
             "C031",
             minor,
@@ -536,6 +568,17 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C112 脱穀者 (Thresher), ledger source p=2977.
+        card(
+            "C112",
+            occupation,
+            vec![],
+            vec![CardEffect::Passive {
+                rule: PassiveRule::ActionTiming(
+                    crate::action_timing_ops::ActionTimingRule::c112_thresher(),
+                ),
+            }],
+        ),
         // C111 小動物飼育員 (Small Animal Breeder): no cost; at each round
         // start, if food stock >= current round number, gain 1 food. The
         // judgement reads the food stock BEFORE the round's well food
@@ -764,7 +807,8 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
         // C059 シュナップス蒸留所 (Schnapps Distillery): cost 2 stone and 1
         // vegetable, 2 printed points; in each feeding phase the owner may
         // cook 1 vegetable into 5 food (BGA spec C059). At end scoring, 1
-        // bonus point for the 5th vegetable and 1 more for the 6th
+        // bonus point for the 5th vegetable and 1 more for the 6th, counting
+        // supply and planted vegetables like the ordinary vegetable category
         // (VegetablesFifthSixth; BGA spec C059 end_scoring threshold_table).
         CardDefinition {
             use_limit: None,
@@ -1642,6 +1686,229 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 alternate_amount: 1,
                 alternate_from_round: 11,
             }],
+        ),
+        CardDefinition {
+            use_limit: None,
+            id: "C036".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Food, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C036".to_owned(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Clay,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: false,
+                    gain_goods: vec![],
+                    gain_animal: None,
+                    gain_bonus_points: 1,
+                    plow_fields: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C093".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                card_id: "C093".to_owned(),
+                pair: crate::accum_hetero_ops::SpacePair::ForestClayPit,
+                give_good: Good::Food,
+                give_amount: 1,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C102".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                card_id: "C102".to_owned(),
+                spaces: vec![Space::Forest, Space::Copse, Space::Grove],
+                give_good: Good::Wood,
+                give_amount: 4,
+                place_on_space: true,
+                place_only_if_min_players: None,
+                is_extra_good: false,
+                gain_goods: vec![
+                    (Good::Stone, 2),
+                    (Good::Clay, 1),
+                    (Good::Reed, 1),
+                    (Good::Grain, 1),
+                ],
+                gain_animal: None,
+                gain_bonus_points: 0,
+                plow_fields: 0,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C114".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C114".to_owned(),
+                    spaces: vec![Space::ClayPit, Space::Hollow],
+                    give_good: Good::Food,
+                    give_amount: 1,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: true,
+                    gain_goods: vec![(Good::Grain, 2)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
+                CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+                    card_id: "C114".to_owned(),
+                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+                    give_good: Good::Clay,
+                    give_amount: 2,
+                    place_on_space: true,
+                    place_only_if_min_players: None,
+                    is_extra_good: true,
+                    gain_goods: vec![(Good::Vegetable, 1)],
+                    gain_animal: None,
+                    gain_bonus_points: 0,
+                    plow_fields: 0,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C130".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+                    card_id: "C130".to_owned(),
+                    pair: crate::accum_hetero_ops::SpacePair::Custom(Space::Copse, Space::Hollow),
+                    give_good: Good::Reed,
+                    give_amount: 2,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
+            id: "C156".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
+                    space: Space::CattleMarket,
+                    animal: Animal::Cattle,
+                    add_amount: 1,
+                    gain_grain: 1,
+                    gain_food_per_animal: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+
+        // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
+        // `unstarted_rounds(round)` food to grow family without room.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        CardDefinition {
+            use_limit: None,
+            id: "C127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind:
+                    crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
+        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
+        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
+        CardDefinition {
+            use_limit: None,
+            id: "C165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C081 資源拠点 (Material Hub): cost 1 wood + 1 clay, 0 points.
+        // Prerequisites: stock with 1+ reed AND 1+ stone (spec
+        // resource_at_least x2; the base ledger's ストックに葦1と石材1 is
+        // all-of, cross-checked against the card page ?p=3008). On play, 2
+        // markers of EACH building material (wood/clay/reed/stone) are placed
+        // on this card as a multiset. Whenever ANY player (the owner
+        // included) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker
+        // action, the owner takes 1 matching marker from this card (no gain
+        // once that kind is exhausted; the card holds 2 of each).
+        // Spec: data/bga-card-specs/C081.json; contract:
+        // data/bga-card-tests/C081.json (C081-normal, C081-trigger-wood,
+        // C081-threshold-not-met, C081-owner-take, C081-exhausted,
+        // C081-prerequisite-not-met).
+        card(
+            "C081",
+            minor,
+            vec![(Good::Wood, 1), (Good::Clay, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Reed,
+                        number: 1,
+                    },
+                },
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::ResourceAtLeast {
+                        good: Good::Stone,
+                        number: 1,
+                    },
+                },
+                CardEffect::CardStackLoadMultiset {
+                    tokens: vec![
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Wood),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Clay),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Reed),
+                        CardStackToken::Good(Good::Stone),
+                        CardStackToken::Good(Good::Stone),
+                    ],
+                },
+                CardEffect::AfterAnyTakeGainFromCardStack {
+                    thresholds: BTreeMap::from([
+                        (Good::Wood, 5),
+                        (Good::Clay, 4),
+                        (Good::Reed, 3),
+                        (Good::Stone, 3),
+                    ]),
+                },
+            ],
         ),
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)

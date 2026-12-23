@@ -6,7 +6,7 @@
 //! - `A150` 舞台の裏方 (Stagehand)
 //! - `A154` 主計官 (Paymaster)
 //! - `A156` 買い付け人 (Buyer)
-//! - `A158` 台所の芸術家 (Kitchen Artist)
+//! - `A158` 台所の芸術家 (Culinary Artist)
 //! - `A160` リュート奏者 (Lute Player)
 //! - `C149` 資材再生業者 (Material Recycler)
 //! - `C151` 種まきの指導者 (Sow Instructor)
@@ -41,9 +41,6 @@ pub enum OtherPlayerInterruptCardKind {
     /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
     /// major improvement).
     D161CabbageBuyer,
-    /// E167 酪農家 (Dairy Crier): on play, each player (including the owner) chooses 2 sheep
-    /// or 2 food; the owner also gains 1 cattle.
-    E167DairyCrier,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -289,20 +286,45 @@ pub fn a156_buy_from_space(
     Ok(gained)
 }
 
-/// A158 台所の芸術家 (Kitchen Artist): when another player uses `Forest`, owner may
-/// exchange 4 Food for 1 Wood.
-pub fn a158_on_other_forest(
+/// Which good A158 台所の芸術家 (Culinary Artist) exchanges for food.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum A158ExchangeChoice {
+    /// 1 wheat for 4 food.
+    Wheat,
+    /// 1 sheep for 5 food.
+    Sheep,
+    /// 1 vegetable for 7 food.
+    Vegetable,
+}
+
+/// A158 台所の芸術家 (Culinary Artist): whenever another player uses the
+/// Traveling Players (小劇場) accumulation space, the owner may exchange
+/// 1 wheat, sheep, or vegetable for 4, 5, or 7 food respectively
+/// (ledger card_text; BGA wiki `?p=3267`).
+pub fn a158_exchange_on_other_traveling_players(
     owner: &mut Player,
     acting_player: usize,
     owner_seat: usize,
     space: Space,
+    choice: A158ExchangeChoice,
 ) -> Result<(), String> {
-    if acting_player == owner_seat || space != Space::Forest {
-        return Err("A158 triggers only when another player uses Forest".to_string());
+    if acting_player == owner_seat || space != Space::TravelingPlayers {
+        return Err("A158 triggers only when another player uses Traveling Players".to_string());
     }
-    owner.supply.pay(Good::Food, 4)?;
-    let wood = owner.supply.get(Good::Wood);
-    owner.supply.set(Good::Wood, wood.saturating_add(1));
+    match choice {
+        A158ExchangeChoice::Wheat => {
+            owner.supply.pay(Good::Grain, 1)?;
+            owner.supply.gain(Good::Food, 4);
+        }
+        A158ExchangeChoice::Sheep => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(owner, Animal::Sheep, 1)?;
+            owner.supply.gain(Good::Food, 5);
+        }
+        A158ExchangeChoice::Vegetable => {
+            owner.supply.pay(Good::Vegetable, 1)?;
+            owner.supply.gain(Good::Food, 7);
+        }
+    }
     Ok(())
 }
 
@@ -483,39 +505,6 @@ pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Resu
     Ok(())
 }
 
-/// E167 酪農家 (Dairy Crier): on play, each player (including the owner) chooses 2 sheep or
-/// 2 food; the owner also gains 1 cattle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum E167Choice {
-    Sheep,
-    Food,
-}
-
-pub fn e167_on_play(
-    players: &mut [Player],
-    owner_seat: usize,
-    choices: &[E167Choice],
-) -> Result<(), String> {
-    if players.len() != choices.len() {
-        return Err("E167 needs one choice per player".to_string());
-    }
-    for (i, choice) in choices.iter().enumerate() {
-        match choice {
-            E167Choice::Sheep => {
-                let plan = crate::card_events::auto_animal_plan(&mut players[i], Animal::Sheep, 2);
-                crate::engine::place_animals(&mut players[i], &plan, 2, &[])?;
-            }
-            E167Choice::Food => {
-                players[i].supply.gain(Good::Food, 2);
-            }
-        }
-    }
-    // The owner also gains 1 cattle.
-    let plan = crate::card_events::auto_animal_plan(&mut players[owner_seat], Animal::Cattle, 1);
-    crate::engine::place_animals(&mut players[owner_seat], &plan, 1, &[])?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -637,11 +626,66 @@ mod tests {
     }
 
     #[test]
-    fn a158_kitchen_artist_exchanges_four_food_for_one_wood_on_other_forest() {
-        let mut owner = Player::new(0, 5);
-        a158_on_other_forest(&mut owner, 1, 0, Space::Forest).expect("4 food -> 1 wood");
-        assert_eq!(owner.supply.get(Good::Food), 1);
-        assert_eq!(owner.supply.get(Good::Wood), 1);
+    fn a158_culinary_artist_exchanges_wheat_sheep_vegetable_for_food_on_other_theater_use() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.set(Good::Grain, 1);
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Wheat,
+        )
+        .expect("1 wheat -> 4 food");
+        assert_eq!(owner.supply.get(Good::Grain), 0);
+        assert_eq!(owner.supply.get(Good::Food), 4);
+
+        owner.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![12],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Sheep,
+        )
+        .expect("1 sheep -> 5 food");
+        assert_eq!(owner.animal_count(Animal::Sheep), 0);
+        assert_eq!(owner.supply.get(Good::Food), 9);
+
+        owner.supply.set(Good::Vegetable, 1);
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Vegetable,
+        )
+        .expect("1 vegetable -> 7 food");
+        assert_eq!(owner.supply.get(Good::Vegetable), 0);
+        assert_eq!(owner.supply.get(Good::Food), 16);
+
+        // The owner's own use and any other space never trigger.
+        assert!(a158_exchange_on_other_traveling_players(
+            &mut owner,
+            0,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Wheat,
+        )
+        .is_err());
+        assert!(a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::Fishing,
+            A158ExchangeChoice::Wheat,
+        )
+        .is_err());
     }
 
     #[test]

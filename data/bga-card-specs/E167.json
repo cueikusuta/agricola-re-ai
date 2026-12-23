@@ -35,8 +35,7 @@
     "action": "occupation",
     "cost": [],
     "prerequisites": [],
-    "printed_points": 0,
-    "alternative_cost_notes": null
+    "printed_points": 0
   },
   "effects": [
     {
@@ -47,15 +46,47 @@
           "operation": "other",
           "target": "all_other_players",
           "params": {
-            "kind": "each_player_chooses_sheep_or_food",
-            "amount": 2,
-            "options": ["sheep", "food"],
-            "owner_extra": {
-              "animal": "cattle",
-              "amount": 1
-            }
+            "kind": "choice",
+            "chooser": "affected_player",
+            "options": [
+              {
+                "good": "sheep",
+                "amount": 2
+              },
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
           },
-          "notes": "On play, each player (including the owner) chooses 2 sheep or 2 food; the owner also gains 1 cattle."
+          "notes": "Each other player chooses 2 sheep or 2 food."
+        },
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "choice",
+            "chooser": "owner",
+            "options": [
+              {
+                "good": "sheep",
+                "amount": 2
+              },
+              {
+                "good": "food",
+                "amount": 2
+              }
+            ]
+          },
+          "notes": "The owner makes the same choice."
+        },
+        {
+          "operation": "gain_resource",
+          "target": "owner",
+          "params": {
+            "good": "cattle",
+            "amount": 1
+          }
         }
       ],
       "optional": false,
@@ -63,7 +94,8 @@
       "duration": "instant",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "affected_player"
+      "decision_owner": "affected_player",
+      "notes": "On play: every player (including the owner) chooses 2 sheep or 2 food; the owner also gains 1 cattle."
     }
   ],
   "post_play": {
@@ -77,9 +109,9 @@
       "E167-other-sheep",
       "E167-other-food"
     ],
-    "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with BGA wiki",
-    "checked_on": "2026-12-24",
-    "implementation_status": "tested",
-    "notes": "実装確定（Issue #2679）: 「このカードを出したとき、あなたを含めた各プレイヤーは羊2を得るか食料2を得るかを選ぶ。あなたはさらに牛1を得る。」語彙は `CardEffect::OtherPlayerInterruptCard { kind: E167DairyCrier }`（`src/cards/band_e.rs`）＋ハンドラ `e167_on_play`（`src/other_player_interrupt_t3_ops.rs`）。トリガーはon_play。全プレイヤー（所有者を含む）が羊2または食料2を独立に選択（`decision_owner: affected_player`、解決順はアクティブプレイヤーから時計回り、V12）。所有者はさらに牛1を獲得。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2586 の効果記述と一致。"
+    "checked_by": "AI source comparison",
+    "checked_on": "2026-11-14",
+    "implementation_status": "not_started",
+    "notes": "On play: every player (including the owner) chooses 2 sheep or 2 food; the owner also gains 1 cattle. Resolved 2026-12-23 (Issue #2321): decision_owner affected_player with resolution_order turn_order_from_active is settled by the B6 V12 rule in docs/bga-card-effect-vocabulary.md (affected players decide sequentially in turn order starting from the acting player, each through their own decision); implementation_status stays not_started here to keep the base-ledger record consistent, reconciled by the batch step. Third-party BGA wiki cross-check only; not official Lookout verification."
   }
 }

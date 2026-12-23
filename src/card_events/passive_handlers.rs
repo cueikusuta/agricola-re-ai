@@ -243,6 +243,12 @@ pub(super) fn handle_prerequisite(
                 .sum::<u32>()
                 >= u32::from(*min)
         }
+        // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum,
+        // judged against the live post-placement stock (the play validator
+        // already rejected unaffordable plays before the card moved).
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
+        }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),
@@ -295,7 +301,7 @@ pub(super) fn handle_passive(
         }
         // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
         // reset at round start; nothing to do on play.
-        crate::cards::PassiveRule::BassinetFirstOccupied => {}
+        crate::cards::PassiveRule::Swagman | crate::cards::PassiveRule::BassinetFirstOccupied => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -361,6 +367,9 @@ pub(super) fn handle_passive(
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // C125 夜間労働者: the placement offer is created by the engine's
+        // round-start path and read live through played-card scans.
+        crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
         // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
         // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
         // 1-good sowing payment is unchanged.
@@ -391,7 +400,16 @@ pub(super) fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
-        crate::cards::PassiveRule::ForbidRenovation => p.renovation_forbidden = true,
+        crate::cards::PassiveRule::ForbidRenovation => {
+            p.renovation_forbidden = true;
+            crate::persistent_effects::register_action_prohibition(
+                p,
+                crate::persistent_effects::ActionProhibition::new(
+                    card_id,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                ),
+            );
+        }
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
         crate::cards::PassiveRule::StrawThatchedRoof => {
             crate::persistent_effects::register_cost_waiver(

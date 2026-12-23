@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Each time another player renovates you immediately gain 1 reed; when you play this card in a 3-player game you immediately gain 1 reed."
   }
 }

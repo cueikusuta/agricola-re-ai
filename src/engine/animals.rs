@@ -154,6 +154,10 @@ pub fn place_animals(
         // D056 屠畜場 (Fatstock Stretcher): cooking animals taken from a
         // market or granted by a card is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, plan.animal, plan.cook);
+        // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle lets the
+        // owner place 1 of that food on the card (best-effort from the yield
+        // that just landed in the supply).
+        crate::d_round_and_cooking_ops::place_e085_food_from_supply(p, plan.animal, plan.cook);
         // B029 料理教室: accommodating overflow animals by cooking them is the
         // pot-improvement half of the printed same-turn pair. Harvest breeding
         // runs after the work phase's per-turn flags are cleared
