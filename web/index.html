@@ -1142,10 +1142,11 @@ if(decision.type==="a019_plow"){
   decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,sites:[]});
   $("actions").append(accept,decline);
  }else if(decision.type==="final_harvest_bonus"){
-  $("notice").textContent="土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
+  const veggieLover=decision.source_card==="E132";
+  $("notice").textContent=veggieLover?"野菜愛好家：小麦と野菜を1組につき2点に交換できます。支払った作物は通常得点に含まれません。":"土器作り：最後の収穫が終わりました。払うレンガの数を選んでください。レンガ1につきボーナス1点です。";
   for(let count=0;count<=decision.maximum;count++){
    const b=document.createElement("button");b.type="button";b.id=`finalHarvestBonus${count}`;
-   b.textContent=count===0?"辞退する":`レンガ${count}を払う（＋${count}点）`;
+   b.textContent=count===0?"辞退する":veggieLover?`小麦と野菜を${count}組払う（＋${count*2}点）`:`レンガ${count}を払う（＋${count}点）`;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,count});
    $("actions").append(b);
   }
@@ -1154,11 +1155,23 @@ if(decision.type==="a019_plow"){
   $("notice").textContent=beerTable
    ?"ビアテーブル：小麦1で2点を得ます。他の各プレイヤーは食料1を得ます。"
    :"サイコロ彫り：木材1と食料1でボーナス1点を得るか、辞退してください。";
+  const e112=decision.e112_fields??[];
+  if(e112.length){
+   const group=document.createElement("fieldset");
+   const legend=document.createElement("legend");legend.textContent="穀物泥棒：収穫前に小麦を残す畑を選ぶ";
+   group.append(legend);
+   for(const cell of e112){
+    const label=document.createElement("label"), box=document.createElement("input");
+    box.type="checkbox"; box.id="e112BeforeC098_"+cell;
+    label.append(box,document.createTextNode("畑 "+cell+" の小麦を残す"));group.append(label);
+   }
+   $("actions").append(group);
+  }
   for(const confirmed of [true,false]){
    const b=document.createElement("button");b.type="button";
    b.id=confirmed?"acceptCubeCutter":"declineCubeCutter";
    b.textContent=confirmed?(beerTable?"小麦1を払う（＋2点）":"木材1・食料1を払う（＋1点）"):"辞退する";
-   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed});
+   b.onclick=()=>request("/api/decision",{cube_cutter:true,decision_id:decision.decision_id,confirmed,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112BeforeC098_"+cell))}:{})});
    $("actions").append(b);
   }
  }else if(decision.type==="build_rooms"){
@@ -1169,6 +1182,13 @@ if(decision.type==="a019_plow"){
   $("notice").textContent=freePlow?name+"：無料で畑を1枚耕すか、辞退してください。":"種子図鑑：食料1を払って畑1枚を耕すか、支払わずに辞退してください。";
   const b=document.createElement("button");b.id="paidPlowDecision";b.textContent=name+"：畑を選ぶ";b.onclick=openPaidPlow;
   $("actions").append(b);
+ }else if(decision.type==="a073_sow"){
+  $("notice").textContent="農業用肥料：追加の種まき先を選ぶか、辞退してください。";
+  const b=document.createElement("button");b.id="a073SowDecision";b.textContent="種まきを選ぶ";
+  b.onclick=()=>{openEditor("農業用肥料：追加の種まき","空いている畑と作物を指定してください。","a073_sow",null);plantFields();};
+  const d=document.createElement("button");d.textContent="辞退する";
+  d.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,plantings:null});
+  $("actions").append(b,d);
  }else if(decision.type==="furrows_sow"){
   $("notice").textContent="あぜの溝：畑1枚への種まきか、辞退を選んでください。確定するまで保存はできません。";
   const b=document.createElement("button");b.id="furrowsDecision";b.textContent="あぜの溝：種まきを選ぶ";b.onclick=openFurrows;$("actions").append(b);
@@ -1213,6 +1233,7 @@ for(const [key,value] of values){const o=document.createElement("option");o.valu
 }
 const explicitMinorPayments={
  B043:["木2","レンガ2"],
+ B044:["木1","レンガ1"],
  C044:["葦1＋木2","葦1＋レンガ2"],
  A064:["木1＋レンガ4","木1＋石2"]
 };
@@ -1869,6 +1890,15 @@ const location=val("sourceType"),source=location==="Pet"?"Pet":{[location]:num("
 return {[kind]:{animal:val("animal"),source,quantity:num("quantity")}};
 }
 function feedingFields(){
+const retained=state.harvest.e112_fields??[];
+if(retained.length){
+  const title=document.createElement("p");title.textContent="穀物泥棒：小麦を畑に残し、代わりに共通の倉庫から1つ取る（畑ごとに任意）";$("fields").append(title);
+  for(const cell of retained)add("畑 "+cell+" の小麦を残す","e112_"+cell,"checkbox",false);
+}
+const owner=state.harvest.preview.players[0];
+if(owner.played_cards?.includes("E132")&&owner.supply.grain>0&&owner.supply.vegetable>0&&!owner.c108_next_harvest_skip?.armed){
+ add("野菜愛好家：小麦1と野菜1を食料6に交換する","e132Exchange","checkbox",false);
+}
 const fh=state.feeding_hints;if(fh){const p=document.createElement("p");p.className="minor";p.textContent="必要食料: "+fh.owed_food+" / 所持食料: "+fh.stored_food+" / 変換: "+(fh.options.filter(o=>o.available>0&&o.food_each>0).map(o=>feeds[o.source]+"×"+o.available+"→食料"+o.food_each).join("、")||"なし");$("fields").append(p);}
 feedOrder=Object.keys(feeds);const list=document.createElement("div");list.id="feedOrder";list.className="details";$("fields").append(list);
 function showOrder(){list.replaceChildren();for(let i=0;i<feedOrder.length;i++){const row=document.createElement("div");row.className="buttons";row.textContent=(i+1)+". "+feeds[feedOrder[i]]+" ";for(const [text,step] of [["↑",-1],["↓",1]]){const b=document.createElement("button");b.type="button";b.textContent=text;b.disabled=i+step<0||i+step>=feedOrder.length;b.onclick=()=>{const j=i+step;[feedOrder[i],feedOrder[j]]=[feedOrder[j],feedOrder[i]];showOrder();};row.append(b);}list.append(row);}}
@@ -1888,7 +1918,10 @@ function openHarvest(){const phase=state.harvest.phase;openEditor(phase==="feedi
 function harvestPayload(){
 const id=state.harvest?.decision_id;
 const stage=typeof id==="number"?{decision_id:id,cube_cutter:true}:{};
-if(mode==="feeding")return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id))}};
+if(mode==="feeding"){
+ const e112=state.harvest?.e112_fields??[];
+ return {...stage,feeding:{priorities:feedOrder,preserve_pairs_first:checked("preserve"),extra_crafting:["joinery","pottery","basketry"].filter(id=>checked("craft_"+id)),e132_exchange:$("e132Exchange")?.checked??false,...(e112.length?{e112_leave_crop_fields:e112.filter(cell=>checked("e112_"+cell))}:{})}};
+}
 const births=$("fields").dataset.eligible.split(",").filter(Boolean).map(species=>{
   const selected=val("birth_"+species);
   let destination=selected;
@@ -1920,6 +1953,11 @@ function editorPayload(){
     const cell=value==="decline"?null:Number(value);
     if(!["paid_plow","additional_plow"].includes(decision?.type)||!value||(cell!==null&&!decision.valid_sites.includes(cell)))throw Error("畑を選ぶか、辞退してください。");
     return {paid_plow:true,decision_id:decision.decision_id,cell};
+  }
+  if(mode==="a073_sow"){
+    const decision=state?.decision,plantings=parsePlant();
+    if(decision?.type!=="a073_sow"||!plantings.length)throw Error("種まきする畑を指定してください。");
+    return {decision_id:decision.decision_id,plantings};
   }
   if(mode==="furrows_sow"){
     const decision=state?.decision,value=val("furrowsPlant");
@@ -1984,7 +2022,12 @@ for(const event of ["input","change"])$("fields").addEventListener(event,invalid
 $("fields").addEventListener("click",event=>{if(event.target.closest("button"))invalidateActionPreview();},true);
 
 async function request(path,payload,rawBody){
-if(busy)return false;invalidateActionPreview();busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
+if(busy)return false;
+// A live clock polls this endpoint without changing the current form.
+// Wait for the authoritative revision before invalidating its preview.
+const clockRevision=path==="/api/state"?(state?.clock?.work_revision??null):null;
+if(clockRevision===null)invalidateActionPreview();
+busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
 try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:rawBody}:payload===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
 const response=await fetch(path,opts),result=await response.json();
 if(!response.ok){
@@ -2000,6 +2043,8 @@ if(!response.ok){
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
 const prevTimeouts=state?.clock?.players?.[0]?.timeouts??null;
+const sameTimedWork=clockRevision!==null&&result.clock?.work_revision===clockRevision;
+if(clockRevision!==null&&!sameTimedWork)invalidateActionPreview();
 state=result;clockSeen=performance.now();
 const newTimeouts=state?.clock?.players?.[0]?.timeouts;
 const timedOut=prevTimeouts!=null&&newTimeouts!=null&&newTimeouts>prevTimeouts;
@@ -2015,7 +2060,9 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  $("actionFeedback").classList.add("changed");
 }else if(path==="/api/new")$("actionFeedback").textContent="新しい対戦を開始";
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
-viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
+viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;
+if(!sameTimedWork)clearAlert();
+if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
 }finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
@@ -2050,7 +2097,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

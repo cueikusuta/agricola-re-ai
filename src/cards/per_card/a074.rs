@@ -362,6 +362,129 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a074_a015_build_is_logged_once_in_both_play_orders() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+
+        let cards = card_set_for_game(2, true);
+        let mut hands = vec![vec!["A074".to_owned(), "A015".to_owned()], Vec::new()];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut remaining = cards.definitions.iter().filter(|card| {
+                card.kind == kind && !matches!(card.id.as_str(), "A074" | "A015")
+            });
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let filled = if seat == 0 && kind == CardKind::MinorImprovement {
+                    2
+                } else {
+                    0
+                };
+                hand.extend(
+                    remaining.by_ref().take(7 - filled).map(|card| card.id.clone()),
+                );
+            }
+        }
+
+        for order in [["A074", "A015"], ["A015", "A074"]] {
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    seed: 74015,
+                    ..Config::default()
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            let work = |game: &mut Game, actor, space, detail| {
+                assert_eq!(game.public.active_player, actor);
+                assert_eq!(
+                    game.apply_with_decisions(Action { space, detail }).unwrap(),
+                    Transition::Completed
+                );
+            };
+            for card_id in order {
+                work(&mut game, 0, Space::Forest, Detail::None);
+                work(&mut game, 1, Space::DayLaborer, Detail::None);
+                work(
+                    &mut game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: card_id.to_owned(),
+                    },
+                );
+                work(&mut game, 1, Space::ClayPit, Detail::None);
+            }
+            assert_eq!(game.public.round, 3);
+            let Transition::Paused(decision) = game
+                .apply_with_decisions(Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                })
+                .unwrap()
+            else {
+                panic!("A015 must offer to build after 3 normal Forest placements");
+            };
+            let PendingKind::BuildStable {
+                source_card,
+                valid_sites,
+                ..
+            } = &decision.kind
+            else {
+                panic!("expected A015 stable choice");
+            };
+            assert_eq!(source_card, "A015");
+            assert!(!valid_sites.is_empty());
+            assert_eq!(game.public.players[0].supply.wood, 7);
+            assert!(game.public.players[0].round_space_deliveries.is_empty());
+
+            let mut declined = game.clone();
+            assert_eq!(
+                declined
+                    .resolve_pending_and_resume(PendingResolution::BuildStable { site_index: None })
+                    .unwrap(),
+                Transition::Completed
+            );
+            assert_eq!(declined.public.players[0].occupied_stables(), 0);
+            assert!(declined.public.players[0].round_space_deliveries.is_empty());
+
+            assert_eq!(
+                game.resolve_pending_and_resume(PendingResolution::BuildStable {
+                    site_index: Some(0),
+                })
+                .unwrap(),
+                Transition::Completed
+            );
+            let actor = &game.public.players[0];
+            assert_eq!(actor.occupied_stables(), 1);
+            assert_eq!(actor.supply.wood, 6);
+            let schedule = &actor.round_space_deliveries;
+            assert_eq!(schedule.keys().copied().collect::<Vec<_>>(), [4, 5, 6]);
+            for entries in schedule.values() {
+                assert_eq!(entries.len(), 1, "played order: {order:?}");
+                assert_eq!(entries[0].card_id, "A074");
+                assert_eq!(entries[0].payload, wood_payload());
+            }
+            assert!(game.public.players[1].round_space_deliveries.is_empty());
+
+            let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+            let replayed = Game::replay_with_setup_and_start_player(
+                game.config.clone(),
+                cards.clone(),
+                Some(hands.clone()),
+                Some(0),
+                &game.log.events,
+            )
+            .unwrap();
+            assert_eq!(restored.public, game.public);
+            assert_eq!(replayed.public, game.public);
+            assert_eq!(replayed.integrity_hash(), game.integrity_hash());
+        }
+    }
+
     /// Engine production path (B044's proven fixture shape): fixed 7+7 hands
     /// per seat, A074 played from seat 0's hand through the Meeting Place
     /// action (paying the printed 1 wood), then one stable built through the
