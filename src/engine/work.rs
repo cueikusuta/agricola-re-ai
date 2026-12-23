@@ -885,26 +885,29 @@ impl Game {
                 ) | (
                     Space::Fencing,
                     Detail::Fence { .. } | Detail::FenceDetailed { .. }
-                ) | (
-                    Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
-                    Detail::GrowWithMinor { .. }
-                ) | (
-                    Space::MajorImprovement,
-                    Detail::PlayMinor { .. }
-                        | Detail::PlayMinorChoice { .. }
-                        | Detail::Buy { .. }
-                        | Detail::BuyDetailed { .. }
-                        | Detail::BuyWithMode { .. }
-                ) | (
-                    Space::HouseRedevelopment,
-                    Detail::Renovate {
-                        bonus_improvement: Some(_),
-                        ..
-                    } | Detail::RenovateDetailed {
-                        bonus_improvement: Some(_),
-                        ..
-                    }
-                )
+                ) | (Space::GrainUtilization, Detail::AgrarianFences { .. })
+                    | (
+                        Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth,
+                        Detail::GrowWithMinor { .. }
+                    )
+                    | (
+                        Space::MajorImprovement,
+                        Detail::PlayMinor { .. }
+                            | Detail::PlayMinorChoice { .. }
+                            | Detail::Buy { .. }
+                            | Detail::BuyDetailed { .. }
+                            | Detail::BuyWithMode { .. }
+                    )
+                    | (
+                        Space::HouseRedevelopment,
+                        Detail::Renovate {
+                            bonus_improvement: Some(_),
+                            ..
+                        } | Detail::RenovateDetailed {
+                            bonus_improvement: Some(_),
+                            ..
+                        }
+                    )
             ) || matches!(
                 (space, detail),
                 (
@@ -1547,6 +1550,46 @@ impl Game {
                 grow(p, false, round)?;
             }
             Space::GrainUtilization => match detail {
+                Detail::AgrarianFences {
+                    pastures,
+                    occupancy,
+                    plantings,
+                    baking,
+                    fence_first,
+                } => {
+                    if !p.played_cards.iter().any(|id| id == "B026") {
+                        return Err("Agrarian Fences must be in play".into());
+                    }
+                    if !plantings.is_empty() && !baking.is_empty() {
+                        return Err("fencing replaces one of sowing or baking".into());
+                    }
+                    let fence = |p: &mut crate::model::Player| {
+                        build_pastures_with_plan(
+                            p,
+                            pastures,
+                            occupancy.as_deref(),
+                            substitution_plan,
+                        )
+                    };
+                    if *fence_first {
+                        fence(p)?;
+                    }
+                    if !plantings.is_empty() || !baking.is_empty() {
+                        self.execute_work_with_substitution(
+                            id,
+                            space,
+                            &Detail::SowDetailed {
+                                plantings: plantings.clone(),
+                                baking: baking.clone(),
+                            },
+                            None,
+                            major_or_minor_action,
+                        )?;
+                    }
+                    if !*fence_first {
+                        fence(&mut self.public.players[id])?;
+                    }
+                }
                 Detail::Sow { plantings, bake } => {
                     if plantings.is_empty() && *bake == 0 {
                         return Err("must sow or bake".into());
