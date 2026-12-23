@@ -416,6 +416,8 @@ impl CardSet {
                         | CardEffect::AfterOtherPlayerFifthPersonGain { amount, .. }
                         | CardEffect::AfterOtherPlayerWorkerGain { amount, .. }
                         | CardEffect::AfterAnyWorkerWoodlandPairGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerQuarryGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. }
                         | CardEffect::HarvestStartGainIfFields { amount, .. }
                         | CardEffect::HarvestStartGain { amount, .. }
                         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {

@@ -203,6 +203,23 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
+        // C164 黒羊飼い (German Heath Keeper): 4+ players. Each time any
+        // player (owner included) uses the Pig Market, the owner gains 1
+        // sheep. Spec: data/bga-card-specs/C164.json.
+        card(
+            "C164",
+            occupation,
+            vec![],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::AfterAnyWorkerPigMarketGainAnimal {
+                    animal: Animal::Sheep,
+                    amount: 1,
+                },
+            ],
+        ),
         // C043 農舎 (Farm Building): each time you build a major improvement,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
