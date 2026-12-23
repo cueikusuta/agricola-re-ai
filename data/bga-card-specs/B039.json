@@ -135,7 +135,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-19",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified cost 2 wood via Lookout Rules/Appendix PDFs and Compendium v4.1 (PR #778 review notes), cross-checked against fixed BGA bug #42953 on 2026-12-19. Req: 2 occupations, 1 VP. Field phase: 1/4/7+ sheep -> 1/2/3 food. Scoring: 1 bonus pt per 3 sheep."
   }
 }

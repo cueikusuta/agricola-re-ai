@@ -74,7 +74,7 @@
     ],
     "checked_by": "AI source comparison & Rust implementation",
     "checked_on": "2026-12-10",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "The existing HardworkingManPersonalSpace passive enables the owner-only space when all opponents have more rooms. Detail::HardworkingMan supports building rooms and buying a major improvement after gaining two food without Day Laborer triggers."
   }
 }

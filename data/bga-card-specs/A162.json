@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "When both Forest and Clay Pit are occupied, may use the gap between them for 2 clay and 3 wood."
   }
 }

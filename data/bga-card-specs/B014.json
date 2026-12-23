@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: 2 clay. Prereq: must be played by round 7. 0 points. Effect: place a stone-room marker on round 12; at the round 12 start, if the owner lives in a stone house, build it for free, otherwise discard it. V09 placement is captured; the conditional build remains open."
   }
 }

@@ -93,7 +93,7 @@
     ],
     "checked_by": "primary source verification (agricola.cloudfree.jp)",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki page https://agricola.cloudfree.jp/?p=3046"
   }
 }

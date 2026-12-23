@@ -131,7 +131,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Resolved from Revised Edition Compendium v4.1 and BGA wiki hints. If played in round 11 or earlier, choose one animal type and immediately gain an equal number to those already on your farm. Stays in played area. Implemented as CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost with a post-work ChooseAnimalDouble pending decision (options are the pre-effect per-species counts, card-held animals included); rounds 12-14 and zero kept animals gain nothing and queue no decision."
   }
 }
