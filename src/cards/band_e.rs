@@ -988,6 +988,38 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E132 野菜愛好家: spend one stock pair to feed, or up to three
+        // remaining pairs in the separate final-scoring window.
+        CardDefinition {
+            use_limit: None,
+            id: "E132".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::HarvestFeedingOptionalExchange {
+                    options: vec![FeedingExchangeOption {
+                        give: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        take_field_grain: false,
+                        receive_food: 6,
+                        receive_points: 0,
+                        receive_animal: false,
+                    }],
+                },
+                CardEffect::HarvestFinalBonusExchange {
+                    rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                        card_id: "E132".into(),
+                        phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                        cost_per_exchange: vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                        points_per_exchange: 2,
+                        cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                        max_play_round: None,
+                        other_players_gain: None,
+                    },
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // E121 丘の耕作者 (Hill Cultivator): no cost, 0 points. Each use of
         // the Grain Seeds action space grants 2 clay; each use of the
         // Vegetable Seeds action space grants 3 clay (agricola.cloudfree.jp
