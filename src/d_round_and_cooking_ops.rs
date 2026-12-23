@@ -1,5 +1,5 @@
 //! Round-start hand-comparison, cooking bonus, harvest-round grain, and greenhouse vegetable
-//! helpers for `D048`, `D056`, `D067`, and `D069`.
+//! helpers for `D048`, `D056`, `D067`, `D069`, and `E085`.
 //!
 //! Covered cards:
 //! - `D048` 市民のはりぼて (Civic Facade): Before the start of each round, if you have more
@@ -11,6 +11,10 @@
 //! - `D069` 小温室 (Small Greenhouse): Add 4 and 7 to the current round and place 1 vegetable on
 //!   each corresponding round space; at the start of those rounds, you may pay 1 food to buy that
 //!   vegetable.
+//! - `E085` 皮なめし職人 (Master Tanner): each boar/cattle-to-food conversion lets the owner
+//!   place 1 of that food on the card (`e085_placement_allowance`); while the card's food equals
+//!   the owner's physical room count the card is a room for 1 person
+//!   (`Player::e085_counts_as_room`).
 
 use crate::model::{Animal, Good, Player, Supply};
 
@@ -77,6 +81,40 @@ pub fn apply_slaughterhouse_bonus(owner: &mut Player, animal: Animal, animals_co
         owner.supply.gain(Good::Food, bonus);
     }
     bonus
+}
+
+/// Returns how many of `conversions` boar/cattle-to-food conversions may still
+/// place 1 food on the owner's `E085` 皮なめし職人 (Master Tanner). The printed
+/// 「その食料のうち1つをこのカードの上に置いてもよい」 is resolved as: place while
+/// the card's food count is still below the owner's physical room count —
+/// placements at or above the threshold have no printed effect, and the
+/// threshold is re-reached after building more rooms (the BGA wiki reading).
+/// Owners without `E085`, sheep conversions, and zero-conversion calls
+/// place nothing.
+pub fn e085_placement_allowance(owner: &Player, species: Animal, conversions: u32) -> u32 {
+    if conversions == 0
+        || !matches!(species, Animal::Boar | Animal::Cattle)
+        || !owner.played_cards.iter().any(|id| id == "E085")
+    {
+        return 0;
+    }
+    (owner.rooms() as u32)
+        .saturating_sub(owner.e085_food_on_card)
+        .min(conversions)
+}
+
+/// Supply-side `E085` placement for conversion paths whose yield lands in the
+/// supply first (`AnimalPlan` cook flows via `place_animals` and the
+/// `FreeAction::CookAnimal` free action): moves at most one food per conversion
+/// from the supply onto the card, capped by the threshold allowance and by the
+/// food actually available (best-effort, like the sibling optional exchanges).
+pub fn place_e085_food_from_supply(owner: &mut Player, species: Animal, conversions: u32) {
+    let allowance = e085_placement_allowance(owner, species, conversions);
+    let placed = allowance.min(owner.supply.food);
+    if placed > 0 {
+        owner.supply.food -= placed;
+        owner.e085_food_on_card += placed;
+    }
 }
 
 /// Returns up to the next 3 upcoming harvest rounds (`> current_round`) from `[4, 7, 9, 11, 13, 14]`
