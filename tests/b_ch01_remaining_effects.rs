@@ -655,6 +655,144 @@ fn b160_all_three_watched_spaces_occupied_grants_grain() {
     game.validate().expect("invariants survive the round end");
 }
 
+#[test]
+fn b160_closes_b021_before_feeding_and_notifies_godmother_once() {
+    use agricola_re_ai::cards::CardKind;
+    use Space::*;
+
+    let set = card_set_for_game(4, true);
+    let deal = |kind, preferred: &[&str]| -> Vec<String> {
+        let mut ids: Vec<_> = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == kind)
+            .map(|card| card.id.clone())
+            .collect();
+        for (i, id) in preferred.iter().enumerate() {
+            let index = ids.iter().position(|c| c == id).unwrap();
+            ids.swap(i, index);
+        }
+        ids
+    };
+    let occupations = deal(CardKind::Occupation, &["B160", "E113"]);
+    let minors = deal(CardKind::MinorImprovement, &["B021"]);
+    let hands: Vec<Vec<_>> = (0..4)
+        .map(|seat| {
+            let i = 7 * seat;
+            occupations[i..i + 7]
+                .iter()
+                .chain(&minors[i..i + 7])
+                .cloned()
+                .collect()
+        })
+        .collect();
+    let config = Config {
+        players: 4,
+        seed: 42,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+
+    let count = |g: &Game| {
+        g.public.card_accumulations[&0]["B021"]
+            .get(&Good::Food)
+            .copied()
+            .unwrap_or_default()
+    };
+    let occupy = |g: &mut Game, spaces: &[Space]| {
+        for space in spaces {
+            place(g, *space, Detail::None);
+        }
+    };
+    place(
+        &mut game,
+        Lessons,
+        Detail::PlayOccupation {
+            card_id: "B160".into(),
+        },
+    );
+    occupy(
+        &mut game,
+        &[ClayPit, ReedBank, Fishing, Forest, DayLaborer, Copse, Grove],
+    );
+    assert_eq!(game.public.round, 2);
+    place(
+        &mut game,
+        MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "B021".into(),
+        },
+    );
+    occupy(
+        &mut game,
+        &[ClayPit, ReedBank, Fishing, GrainSeeds, Forest, Copse, Grove],
+    );
+    assert_eq!(
+        count(&game),
+        2,
+        "seed collection and B160 at end of work each count once"
+    );
+
+    place(
+        &mut game,
+        Lessons,
+        Detail::PlayOccupation {
+            card_id: "E113".into(),
+        },
+    );
+    occupy(
+        &mut game,
+        &[ClayPit, ReedBank, Fishing, Forest, DayLaborer, Copse, Grove],
+    );
+    assert_eq!(game.public.round, 4);
+    assert_eq!(count(&game), 1);
+    assert_eq!(game.public.players[0].family, 2);
+
+    let save = game.save_json().unwrap();
+    for pays in [false, true] {
+        let mut branch = Game::load_json(&save).unwrap();
+        let watched = if pays { ReedBank } else { Hollow };
+        occupy(
+            &mut branch,
+            &[
+                Forest,
+                ClayPit,
+                watched,
+                Fishing,
+                DayLaborer,
+                Copse,
+                Grove,
+                TravelingPlayers,
+            ],
+        );
+        assert_eq!(branch.public.round, 5);
+        assert_eq!(count(&branch), u32::from(!pays));
+        assert_eq!(branch.public.players[0].family, 2 + u8::from(pays));
+        assert_eq!(
+            branch.public.players[0].supply.vegetable,
+            u32::from(pays),
+            "Godmother's vegetable must survive ordinary feeding and be given exactly once"
+        );
+        assert_eq!(
+            Game::load_json(&branch.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.public
+        );
+        let replay = Game::replay_with_setup_and_start_player(
+            config.clone(),
+            set.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+    }
+}
+
 /// B151/B160's MinimumPlayers(4) guard also gates their residual effects: in
 /// a projected 2/3-player set the cards (and their residual effects) are
 /// gone, so no set can ever dispatch them there.

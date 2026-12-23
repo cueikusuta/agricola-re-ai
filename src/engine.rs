@@ -1580,6 +1580,7 @@ impl Game {
     /// harvest begins.
     fn dispatch_work_phase_end(&mut self) -> Result<()> {
         self.dispatch_owner_work_phase_end()?;
+        let family_before: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
         crate::card_events::dispatch_work_phase_end_with_accumulations(
             &self.card_set,
             &mut self.cards,
@@ -1595,6 +1596,13 @@ impl Game {
             &self.card_use_limits,
             &mut self.pending,
         )?;
+        // A final work-phase receipt (such as B160) can empty B021. Notify
+        // listeners before returning home and the ensuing feeding stage.
+        for (seat, before) in family_before.into_iter().enumerate() {
+            if self.public.players[seat].family > before {
+                crate::card_events::settle_family_growth(self, seat, before)?;
+            }
+        }
         Ok(())
     }
 
