@@ -181,12 +181,20 @@ mod tests {
 
     /// Removes every seat-0 occupation except `keep` (`None` removes all):
     /// the gate tests need hands holding no occupation, or exactly one.
+    /// Removed ids are parked in the undealt zone so the card location
+    /// partition invariant (`validate_location_invariant`) still holds for
+    /// later validated applies.
     fn remove_seat0_occupations(game: &mut Game, keep: Option<&str>) {
         let mut removals = seat0_occupations(game);
         if let Some(keep) = keep {
             removals.retain(|id| id.as_str() != keep);
         }
         game.cards.hands[0].retain(|id| !removals.contains(id));
+        for id in &removals {
+            if !game.cards.undealt.contains(id) {
+                game.cards.undealt.push(id.clone());
+            }
+        }
     }
 
     /// Plays B028 at the Meeting Place (the printed 2-food cost is paid).
