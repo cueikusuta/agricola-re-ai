@@ -4303,3 +4303,211 @@ mod c069_land_consolidation_tests {
         assert!(game.apply_free(0, replace_action(2)).is_err());
     }
 }
+
+/// C094 厩掃除人 (Stable Cleaner): anytime Build Stables without a person,
+/// 1 wood + 1 food per stable on legal stable sites, with atomic rejection
+/// of illegal locations, insufficient payment, and the 4-stable farm limit.
+/// The own-turn pre-work window is exercised; other-turn/harvest windows stay
+/// unresolved pending Issue #2677.
+#[cfg(test)]
+mod c094_stable_cleaner_tests {
+    use crate::cards::{
+        verified_band_c_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
+        AnytimeWindowKind, CardEffect, CardKind, CommitBoundary, PostPlayDestination,
+    };
+    use crate::engine::{AnytimePayload, FreeAction};
+    use crate::model::{Config, Game, Good, Tile};
+
+    fn game_with_c094() -> Game {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.extend(
+            verified_band_c_cards()
+                .into_iter()
+                .filter(|card| card.id == "C094"),
+        );
+        let config = Config {
+            players: 2,
+            seed: 94,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards(config, set).expect("game setup");
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != "C094");
+        }
+        game.cards.undealt.retain(|id| id != "C094");
+        game.public.players[0].played_cards.push("C094".to_owned());
+        game.public.active_player = 0;
+        game
+    }
+
+    fn build_action(count: u8, cells: &[usize]) -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: "C094".to_owned(),
+            effect_index: 0,
+            payload: AnytimePayload::BuildStables {
+                count,
+                cells: cells.to_vec(),
+            },
+        }
+    }
+
+    #[test]
+    fn c094_definition_matches_printed_spec() {
+        let def = verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C094")
+            .expect("C094 must be in verified_band_c_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+        assert_eq!(def.effects.len(), 1);
+        match &def.effects[0] {
+            CardEffect::Anytime(spec) => {
+                assert_eq!(
+                    spec.allowed_windows,
+                    vec![AnytimeWindowKind::OwnTurnBeforeWork]
+                );
+                assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
+                assert_eq!(spec.commit_boundary, CommitBoundary::HardCommitImmediate);
+                assert!(!spec.triggers_downstream);
+                assert_eq!(
+                    spec.action,
+                    AnytimeActionKind::BuildStablesWithoutPerson {
+                        cost_per_stable: vec![(Good::Wood, 1), (Good::Food, 1)],
+                        max_stables_per_use: 4,
+                    }
+                );
+            }
+            other => panic!("C094 effect must be Anytime, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn c094_build_one_stable_pays_wood_and_food_no_person() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        p.farm[14].tile = Tile::Empty;
+        p.supply.set(Good::Wood, 1);
+        p.supply.set(Good::Food, 1);
+        let workers_before = game.public.workers_placed.clone();
+        let before = game.save_json().expect("save before");
+
+        let action = build_action(1, &[14]);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        assert!(game.legal_anytime_actions(1).is_empty());
+        game.apply_free(0, action)
+            .expect("C094 one stable should succeed");
+
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.get(Good::Wood), 0);
+        assert_eq!(p.supply.get(Good::Food), 0);
+        assert!(p.farm[14].stable);
+        assert_eq!(game.public.workers_placed, workers_before);
+        assert_ne!(game.save_json().expect("save after"), before);
+    }
+
+    #[test]
+    fn c094_build_two_stables_cost_per_stable() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        p.farm[13].tile = Tile::Empty;
+        p.farm[14].tile = Tile::Empty;
+        p.supply.set(Good::Wood, 2);
+        p.supply.set(Good::Food, 2);
+
+        let action = build_action(2, &[13, 14]);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0, action)
+            .expect("C094 two stables should succeed");
+
+        let p = &game.public.players[owner];
+        assert_eq!(p.supply.get(Good::Wood), 0);
+        assert_eq!(p.supply.get(Good::Food), 0);
+        assert!(p.farm[13].stable);
+        assert!(p.farm[14].stable);
+        assert_eq!(p.occupied_stables(), 2);
+    }
+
+    #[test]
+    fn c094_insufficient_resources_rejected_atomically() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        p.farm[14].tile = Tile::Empty;
+        p.supply.set(Good::Wood, 1);
+        p.supply.set(Good::Food, 0); // missing food
+        let before = game.save_json().expect("save before");
+
+        assert!(game.apply_free(0, build_action(1, &[14])).is_err());
+        assert_eq!(game.save_json().expect("save after"), before);
+        assert!(!game.public.players[owner].farm[14].stable);
+        assert_eq!(game.public.players[owner].supply.get(Good::Wood), 1);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 0);
+    }
+
+    #[test]
+    fn c094_illegal_location_rejected_atomically() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        p.farm[14].tile = Tile::Room; // not a legal stable site
+        p.supply.set(Good::Wood, 1);
+        p.supply.set(Good::Food, 1);
+        let before = game.save_json().expect("save before");
+
+        assert!(game.apply_free(0, build_action(1, &[14])).is_err());
+        assert_eq!(game.save_json().expect("save after"), before);
+        assert!(!game.public.players[owner].farm[14].stable);
+    }
+
+    #[test]
+    fn c094_count_beyond_max_rejected() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        p.supply.set(Good::Wood, 20);
+        p.supply.set(Good::Food, 20);
+        let before = game.save_json().expect("save before");
+
+        assert!(game
+            .apply_free(0, build_action(5, &[0, 1, 2, 3, 4]))
+            .is_err());
+        assert_eq!(game.save_json().expect("save after"), before);
+    }
+
+    #[test]
+    fn c094_exceeds_farm_stable_limit_rejected() {
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let p = &mut game.public.players[owner];
+        // Pre-build 3 stables directly so only 1 remains in the 4-stable limit.
+        for &cell in &[12, 13, 14] {
+            p.farm[cell].tile = Tile::Empty;
+            p.farm[cell].stable = true;
+        }
+        assert_eq!(p.occupied_stables(), 3);
+        p.supply.set(Good::Wood, 2);
+        p.supply.set(Good::Food, 2);
+        let before = game.save_json().expect("save before");
+
+        // Asking for 2 more would break the 4-stable farm limit -> whole batch rejected.
+        assert!(game.apply_free(0, build_action(2, &[0, 1])).is_err());
+        assert_eq!(game.save_json().expect("save after"), before);
+        assert_eq!(game.public.players[owner].supply.get(Good::Wood), 2);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 2);
+    }
+
+    #[test]
+    fn c094_closed_on_other_player_turn() {
+        let mut game = game_with_c094();
+        game.public.players[0].farm[14].tile = Tile::Empty;
+        game.public.players[0].supply.set(Good::Wood, 1);
+        game.public.players[0].supply.set(Good::Food, 1);
+        game.public.active_player = 1;
+        assert!(game.legal_anytime_actions(0).is_empty());
+        assert!(game.apply_free(0, build_action(1, &[14])).is_err());
+    }
+}
