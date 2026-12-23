@@ -81,6 +81,25 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     };
     vec![
         e146_reseller(),
+        // E013 Stone House Reconstruction: one stone to play, one printed point.
+        CardDefinition {
+            use_limit: None,
+            id: "E013".into(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Stone, 1)],
+            points: 1,
+            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
+                allowed_windows: vec![
+                    super::AnytimeWindowKind::OwnTurnBeforeWork,
+                    super::AnytimeWindowKind::OwnTurnAfterWork,
+                ],
+                frequency: super::AnytimeFrequency::Unlimited,
+                commit_boundary: super::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: true,
+                action: super::AnytimeActionKind::RenovateClayToStone,
+            })],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         CardDefinition {
             use_limit: None,
             id: "E165".into(),
