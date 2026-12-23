@@ -90,6 +90,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
                     0
                 }
         }
+        Space::HardworkingMan => 20,
         Space::DayLaborer => {
             if p.supply.food < 4 {
                 15
@@ -612,6 +613,7 @@ impl DetailPolicy for SimpleDetails {
             | Space::ClayPit
             | Space::ReedBank
             | Space::Fishing
+            | Space::HardworkingMan
             | Space::DayLaborer
             | Space::GrainSeeds
             | Space::VegetableSeeds
