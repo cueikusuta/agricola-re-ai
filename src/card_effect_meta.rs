@@ -219,6 +219,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_improvement_gain_if_printed_cost",
         ),
+        CardEffect::AfterImprovementGainPrintedCost => {
+            EffectMeta::new(TriggerPhase::After, "after_improvement_gain_printed_cost")
+        }
         CardEffect::AfterImprovementPlayedGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_improvement_played_gain")
         }
@@ -233,6 +236,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
         ),
+        CardEffect::AfterOccupationBakeBread => {
+            EffectMeta::new(TriggerPhase::After, "after_occupation_bake_bread")
+        }
         CardEffect::AfterOccupationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_occupation_gain")
         }
@@ -531,6 +537,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_build_stable")
         }
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_build_pasture_from_gained_wood",
+        ),
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_family_growth")
         }
@@ -549,6 +559,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_worker_space_place_stone_build_fences",
         ),
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_optional_plow")
+        }
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_worker_space_grant_sow_on_space")
+        }
         CardEffect::AfterWorkerSpacePlowFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
         }
@@ -646,6 +662,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_gain_points_per_newborn_from_space",
         ),
+        CardEffect::ReturningHomeOptionalPayment { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_optional_payment")
+        }
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }
@@ -703,6 +722,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::HarvestFinalBonusExchange { .. } => {
             EffectMeta::new(TriggerPhase::Before, "harvest_final_bonus_exchange")
+        }
+        CardEffect::LazybonesReserveStables { .. } => {
+            EffectMeta::new(TriggerPhase::After, "lazybones_reserve_stables")
         }
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_buy_animal_per_pasture")
@@ -1130,6 +1152,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::CardStackLoad { .. } => {
             EffectMeta::new(TriggerPhase::Before, "card_stack_load")
         }
+        CardEffect::CardStackLoadMultiset { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "card_stack_load_multiset")
+        }
+        CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_any_take_gain_from_card_stack")
+        }
         CardEffect::HarvestFeedingGainIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_gain_if_house")
         }
@@ -1167,6 +1195,21 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         // end-of-work-phase trigger chapter.
         CardEffect::WorkPhaseEndOfferSow { .. } => {
             EffectMeta::new(TriggerPhase::After, "work_phase_end_offer")
+        }
+        // E085 皮なめし職人 (Master Tanner): convert animal to food triggers
+        CardEffect::ConvertAnimalToFoodBoar => {
+            EffectMeta::new(TriggerPhase::After, "convert_animal_to_food_boar")
+        }
+        CardEffect::ConvertAnimalToFoodCattle => {
+            EffectMeta::new(TriggerPhase::After, "convert_animal_to_food_cattle")
+        }
+        // E085 皮なめし職人: check if card becomes a room
+        CardEffect::CheckCardBecomesRoom => {
+            EffectMeta::new(TriggerPhase::After, "check_card_becomes_room")
+        }
+        // E142 密輸業者 (Smuggler): harvest feeding exchange
+        CardEffect::HarvestFeedingExchange => {
+            EffectMeta::new(TriggerPhase::After, "harvest_feeding_exchange")
         }
     }
 }

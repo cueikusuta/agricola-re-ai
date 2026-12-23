@@ -151,7 +151,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Three independent permanent cost reductions: wood rooms -2 wood, 3rd/4th stables -1 wood each, 13th-15th fences free. All confirmed from BGA wiki Japanese and English pages. Stage 3 per classification (ROOM payload - room cost reduction)."
   }
 }

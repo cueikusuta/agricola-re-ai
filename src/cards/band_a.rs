@@ -365,6 +365,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A162 provides an owner-only conditional worker space in the
+        // public placement engine, not an on-play resource grant.
+        CardDefinition {
+            use_limit: None,
+            id: "A162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // A153 豚持ち (Pig Owner): after any animal acquisition, if the owner
         // has at least 5 wild boars, +3 bonus points. Once per game.
         // Spec eligibility (data/bga-card-specs/A153.json) is 4 players only;
@@ -1792,6 +1805,17 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
+            id: "A129".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Passive {
+                rule: crate::cards::PassiveRule::Swagman,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        CardDefinition {
+            use_limit: None,
             id: "A132".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -1845,6 +1869,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A158 台所の芸術家 (Culinary Artist): 4-player-only occupation, no cost,
+        // 0 points. Whenever another player uses the Traveling Players (小劇場)
+        // accumulation space, the owner may exchange 1 wheat/sheep/vegetable for
+        // 4/5/7 food (ledger card_text; BGA wiki ?p=3267). Helper-only semantics
+        // live in `other_player_interrupt_t3_ops::a158_exchange_on_other_traveling_players`.
         CardDefinition {
             use_limit: None,
             id: "A158".to_owned(),

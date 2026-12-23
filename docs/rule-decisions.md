@@ -390,7 +390,7 @@ A帯で `review.status: needs_resolution` となっていたカード（対象�
 
 ### A089 厩設計士（Stable Planner、職業）
 
-- **確定した解釈**：現在ラウンドに +3/+6/+9 を足した値が 14 を超える場合、対応するラウンドスペースが存在しないためマーカーは置かない（14以下のみ配置する）。また、ラウンド開始時に建てる厩は自分の手番の行動ではないため、手番中の厩建設トリガー（A074 等）を発火しない。
+- **確定した解釈**：プレイ時に、現在ラウンド +3/+6/+9 のうち実在する14以下のラウンドを、手元の厩の数まで所有者が個別に選ぶ。どこにも置かなくてよい。選んだ厩は予約したラウンドまで建てられず、そのラウンドの開始時だけ無料で建設するか辞退できる。ラウンド開始時の建設では、手番中の厩建設トリガー（A074 等）は発火しない。配置を「置いてもよい」とする根拠は[日本語の印刷カード画像](https://agricola.cloudfree.jp/wp-content/uploads/A089.jpg)。
 - **根拠**：公式ルールブック p.6（全14ラウンド・ラウンドスペース1〜14）、公式付録 p.2（Well の項：残りラウンド数が不足する場合は実際に残っているラウンドスペースのみに置く）、Compendium v4.1 A089 注釈。
 - **仕様JSONの扱い**：`A089.json` に `max_round: 14` / `overflow: "ignore"` を明記し、`review.status` を `bga_checked` へ昇格。`data/bga-card-tests/A089.json` の境界ケースを更新。
 - **出典**：
@@ -2885,6 +2885,9 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **4人戦限定の実装方式**: 台帳の `eligible_2/3/4` は一次資料に人数記載がなく（BGA wiki・カードリストに人数欄なし）`unknown` のまま維持する。プール除外は `verified_band_e_cards()` 冒頭の `Prerequisite { MinimumPlayers(4) }` が `registry::merge_card_variants` の既定導出で eligibility `{4}` を作り、2/3人戦の `CardPool` から外す方式（`A155`/`B153` と同じ）に依拠する。
 - **C3a 遵守**: 新規 `Player` フィールド `feeding_discount_per_person` は `data/player-model-allowlist.json` に登録した。既存の型付き拡張スロット（`cost_waivers` 等）に食料要求の修正を表現する場所がないためで、理由は当該 PR 本文に記録する。フィールドは `u32_is_zero` でゼロ時スキップ、`PlayerHashMaterialV5` には含めない（`LOG_VERSION=5` のまま）。
 
+## 2026-12-23 A158 台所の芸術家（Culinary Artist）— 小劇場交換への定義修正（tier-2）
+
+- **A158 台所の芸術家（Culinary Artist）**：誤転記されていた「他者の森使用時に食料4→木材1」を、印刷本文どおり「他のプレイヤーが累積スペース小劇場（`traveling_players`）を使うたび、小麦/羊/野菜1つを食料4/5/7に交換できる」へ修正。ヘルパ `a158_exchange_on_other_traveling_players`（`src/other_player_interrupt_t3_ops.rs`、選択肢 enum `A158ExchangeChoice`）、仕様 `data/bga-card-specs/A158.json`・テスト契約 `data/bga-card-tests/A158.json`（`scripts/build_bga_card_specs.py` の CARDS 表も同期）・シナリオテスト `src/card_events/a158_culinary_artist_scenario_tests.rs` も同期。小麦・野菜は所有者の供給から、羊は牧場・厩・カード家畜保有小屋・ペットのいずれかの有効な場所から1頭支払う（既存の `remove_animals_from_any_location` を再利用）。レート 4/5/7 は小麦/羊/野菜の記載順に対応する。出典：BGA wiki (`?p=3267`, 2026-12-23 再確認、印刷本文＝台帳 `card_text` と一致) / 英語カードリスト (`cardlist_en`, A158 = Culinary Artist)。4人戦限定の資格は台帳の `eligibility_basis: consul_dirigens_rule`（小劇場は4人戦のみの累積スペース）に依拠。先行例：A149 の小劇場修正（2026-12-04）。旧解釈（森・食料4→木材1）には印刷上の根拠がなく却下。エンジン配線は A154 と同じヘルパ専用定義（未配線・配布プール外）を維持する。
 ## 2026-12-20 A150 舞台の裏方（Stagehand）— 仕様の農地/耕作誤転記を小劇場＋柵/厩/部屋へ修正（シナリオテスト追加PR）
 
 - **確定した解釈（印刷本文どおり）**: 他のプレイヤーが累積スペース「小劇場」（`traveling_players`、4人盤面のみ）を使うたびに、所有者は任意で「柵の建設」「厩の建設」「部屋の建設」から1つを選んで実行できる。発動は他者のみ（`other_player_only`）、頻度は使うたび（`every_use`）、任意（`optional: true`、`decision_owner: owner`）。
@@ -2937,3 +2940,13 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **実装結果**: `verified_band_e_cards` に無料・0点の職業として登録。Fishing / Traveling Players の通常 worker dispatch で使用前累積食料を確認し、使用前に1個以上ある時だけ所有者へ任意選択を提示する。受諾時は通常獲得食料1の支払い、対スペースへの食料1加算、牛1の配置・家畜獲得フックをpending再開時に一括処理し、辞退は状態を変えない。
 - **検証契約**: `data/bga-card-tests/E166.json` を integration ケースにし、Rust のE166固有シナリオテストは Fishing の受諾、Traveling Players の辞退、使用前0個で選択肢を出さない境界を確認する。
 - **状態**: `data/bga-card-specs/E166.json` の `unresolved_fields` を空にし `bga_checked` / `tested`、`data/bga-card-base-ledger.csv` も `bga_checked` / `tested` とした。公式印刷物の監査状態（`docs/card-catalog-ae-audit.csv`）は変更していない。
+
+## 2026-12-23 C059 シュナップス蒸留所：5つ目・6つ目の野菜の数え方（PR #919 切り分け）
+
+- **決定**: 終了時の「5つ目と6つ目の野菜」は、通常の野菜の得点カテゴリと同じ合計で数える。対象は供給、農場の畑、カード畑の野菜と、B133 が得点計算のはじめに与える野菜。5個で1点、6個以上で2点の上限は変えない。
+- **変更前**: `ScoreBonusRule::VegetablesFifthSixth` は供給の野菜だけを数えていた（PR #546）。同 PR は畑の野菜を対象外としたが、典拠は記していない。
+- **公式の根拠**: 採点時の野菜は、供給と畑にある物の合計で数え、畑と名乗るカードの上の野菜も含む。[公式付録 p.11「The Scoring in Detail」](https://www.lookout-spiele.de/upload/en_agricolare.html_Appendix_Agricola-RE_EN.pdf#page=11)、[公式ルールブック p.12「Details on Scoring」](https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=12)。同じ付録は、工房3種のボーナスについては供給にある建築資材だけが対象だと明記している。C059 の本文（台帳 `card_text`）に、供給に限る語は無い。
+- **既存の判断との整合**: 本書「畑タイル・カード畑・作物の数え方（#728）」は、終了時の作物点に畑に残る所有作物を含める。D031・D100・E135 も `Player::total_crop` を使い、D100 は B133 の野菜も加える。
+- **曖昧な点**: C059 を名指しした公式裁定は見つかっていない。上の決定は一般の採点規定の適用である。非公式の OSS 実装は割れており、`titanxxh/open-agricola`（`C059_SchnappsDistillery.ts`、`e0e69a3`）は供給と畑の合計、`dennishorte/battlestar`（`SchnappsDistillery.js`、`ca86146`）は供給だけを数える。BGA の実機ログでの確認は未取得。
+- **影響**: C059 を出したプレイヤーで、供給の野菜が6個未満、かつ畑・カード畑・B133 の野菜を足した合計が5個以上になる場合に、終了時得点が1〜2点増えることがある。点が減る場合は無い。給餌フェイズの交換は供給の野菜だけを払い、変更しない。
+- **残る制約**: Web の給餌画面には C059 の交換を選ぶ項目が無い（エンジンと給餌の入力 `c059_cook` は対応済み）。このため仕様・台帳の `implementation_status` は `in_progress` のままにする。

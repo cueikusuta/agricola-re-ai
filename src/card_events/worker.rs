@@ -16,6 +16,16 @@ pub(super) fn handle_after_worker_gain(
             .checked_add(amount)
             .ok_or("resource overflow")?;
         p.supply.set(*good, next);
+        if *good == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -2157,6 +2167,84 @@ pub(super) fn handle_after_worker_space_plow_fields(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// C090 畑番 / C091 耕作の英雄 / D090 鋤鍛冶 (PR #809): every time the owner
+/// uses one of `spaces`, optionally pay `cost` and plow `amount` extra
+/// fields. The payment is deferred into the plow decision
+/// (`PendingKind::PlowFields::cost`, charged in `model.rs` only on accept),
+/// so declining costs nothing. C091's first-person gate reads
+/// `worker_ordinal` (1 = owner's first person this round; 0 = unknown
+/// dispatch path, which fails closed).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn handle_after_worker_space_optional_plow(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    amount: u32,
+    cost: Option<(Good, u32)>,
+    first_person_only: bool,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) || amount == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    if first_person_only && ctx.worker_ordinal != 1 {
+        return Ok(EffectResult::Resolved);
+    }
+    if cost.is_some_and(|(good, price)| ctx.player.supply.get(good) < price) {
+        return Ok(EffectResult::Resolved);
+    }
+    let valid_sites = valid_plow_sites_for_player(ctx.player);
+    if valid_sites.len() < amount as usize {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::PlowFields {
+        source_card: card_id.to_string(),
+        valid_sites,
+        amount,
+        trigger_space: space,
+        once_per_game: false,
+        cost,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space, "amount": amount }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// D112 若い農夫 (PR #809): grant a "sow" action (stored in the player's
+/// granted-action store and later executed as `FreeAction::Sow`, exactly
+/// like A073's grant in the original PR branch) when the owner uses the
+/// Major Improvement space. Only granted when `can_sow` holds.
+pub(super) fn handle_after_worker_space_grant_sow_on_space(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced || trigger.space != Some(space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if !crate::engine::can_sow(ctx.player) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .granted_actions
+        .push(crate::model::GrantedAction {
+            kind: "sow".to_string(),
+            source_card: "D112".to_string(),
+        });
+    Ok(EffectResult::Resolved)
+}
+
 /// All farm indices where `player` may legally plow a field (delegates to `crate::sow_hooks`).
 pub(super) fn valid_plow_sites_for_player(player: &Player) -> Vec<usize> {
     crate::sow_hooks::valid_plow_sites_for_player(player)
@@ -2443,6 +2531,7 @@ pub(super) fn handle_after_worker_space_improvement_action(
 // grant an additional Bake Bread action.
 pub(super) fn handle_after_worker_space_bake_bread(
     ctx: &mut DispatchContext<'_>,
+    source_card: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
@@ -2474,7 +2563,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
     // `Game::apply_pending_resolution`, which uses the same shared
     // grain -> food helpers (`bake_bread_max` / explicit allocation).
     let kind = crate::pending::PendingKind::BakeBread {
-        source_card: "A024".to_string(),
+        source_card: source_card.to_owned(),
         trigger_space: space,
     };
     let decision = PendingDecision::new(
@@ -2482,7 +2571,7 @@ pub(super) fn handle_after_worker_space_bake_bread(
         ctx.card_owner,
         kind,
         String::new(),
-        serde_json::json!({ "card": "A024", "space": space }),
+        serde_json::json!({ "card": source_card, "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
@@ -2945,10 +3034,7 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     if trigger.space != Some(space) {
         return Ok(EffectResult::Resolved);
     }
-    // A replaced action must be one that stayed unused: a Grain
-    // Utilization use that performed both sow and bake bread offers
-    // nothing.
-    if grain_utilization_performed_both_actions(trigger.sow_detail.as_ref()) {
+    if !grain_utilization_has_fence_replacement(trigger.sow_detail.as_ref()) {
         return Ok(EffectResult::Resolved);
     }
     let can_perform = crate::engine::can_fence(ctx.player);
@@ -2976,25 +3062,139 @@ pub(super) fn handle_after_worker_space_build_fences_replacement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
-/// Whether a Grain Utilization action detail performed BOTH printed
-/// actions (sow and bake bread). Cost-substitution wrappers are unwrapped
-/// because they carry the same sow/bake payload underneath. Details that
-/// are not sow details (or a missing detail on legacy save paths) never
-/// count as "both performed".
-fn grain_utilization_performed_both_actions(detail: Option<&crate::engine::Detail>) -> bool {
-    let Some(detail) = detail else {
-        return false;
+/// B015 工作台 (Carpenter's Bench): after the owner uses a printed wood
+/// accumulation space, they may build exactly one NEW pasture whose fence
+/// payment comes only from the wood that use paid out, one fence segment
+/// free. The offer exists only when at least one legal new single-cell
+/// pasture fits the gained-wood budget; the accepted resolution re-checks
+/// the plan through the canonical fencing builder
+/// (`model::pending_resume`'s B015 arm), so a stale or tampered answer
+/// can never overpay.
+pub(super) fn handle_after_worker_space_build_pasture_from_gained_wood(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    free_fence_segments: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
     };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // Only the owner's OWN use opens the offer (the E015 guard: the
+    // after-worker scan only walks the actor's played cards, and the
+    // explicit check keeps that contract in the handler too).
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    // The payment budget is the wood THIS use paid out, measured as the
+    // supply delta against the pre-placement snapshot the after-worker
+    // dispatcher threads (the same source E140 uses). Without the
+    // snapshot the budget is unknowable; resolve with no offer rather
+    // than guessing (the B015 guard on `trigger.previous_player`).
+    let Some(previous) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let gained = ctx.player.supply.wood.saturating_sub(previous.supply.wood);
+    // Offer only when at least one legal NEW single-cell pasture is
+    // affordable: empty cell, not locked by a future building site,
+    // adjacent to an existing pasture when one exists (the canonical
+    // adjacency rule), inside the 15-segment fence supply, and payable
+    // from the gained wood after every free segment the owner already
+    // holds (standing discounts apply automatically at resolution). The
+    // cheapest legal new region is always a single cell, so this scan is
+    // a sound existence check for the larger regions the resolution also
+    // accepts.
+    let free_total = ctx
+        .player
+        .free_fence_wood
+        .saturating_add(free_fence_segments);
+    let affordable_site = (0..crate::model::FARM_CELLS).any(|i| {
+        // Shared reborrow: the closure must not move the dispatch context's
+        // `&mut Player` out of `ctx`.
+        let player = &*ctx.player;
+        if !matches!(player.farm[i].tile, crate::model::Tile::Empty) {
+            return false;
+        }
+        if crate::cards::future_site_locked(player, i) {
+            return false;
+        }
+        if !player.pastures.is_empty()
+            && !crate::model::neighbors(i)
+                .iter()
+                .any(|&j| matches!(player.farm[j].tile, crate::model::Tile::Pasture { .. }))
+        {
+            return false;
+        }
+        let new_segments = crate::model::cell_edges(i)
+            .iter()
+            .filter(|edge| !player.fences.contains(*edge))
+            .count() as u32;
+        if player.fence_budget_used() + new_segments as usize > 15 {
+            return false;
+        }
+        new_segments.saturating_sub(free_total) <= gained
+    });
+    if !affordable_site {
+        return Ok(EffectResult::Resolved);
+    }
+    // E115/E015/B016 precedent: when this dispatch cannot represent a
+    // pause (one-shot headless apply, `pause_permitted == false`) the
+    // optional effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or build on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerBuildPastureFromGainedWood {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+        wood_budget: gained,
+        free_fence_segments,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "space": space,
+            "wood_budget": gained,
+            "free_fence_segments": free_fence_segments
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+/// Whether Grain Utilization still has one printed action to replace.
+/// Running this in the trigger predicate prevents offering an order choice
+/// for a replacement already performed as part of the worker placement.
+pub(super) fn grain_utilization_has_fence_replacement(
+    detail: Option<&crate::engine::Detail>,
+) -> bool {
+    let Some(detail) = detail else {
+        return true;
+    };
+    use crate::engine::Detail;
     let detail = match detail {
-        crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
         other => other,
     };
     match detail {
-        crate::engine::Detail::Sow { plantings, bake } => !plantings.is_empty() && *bake > 0,
-        crate::engine::Detail::SowDetailed {
+        Detail::AgrarianFences { .. } => false,
+        Detail::Sow { plantings, bake } => plantings.is_empty() || *bake == 0,
+        Detail::SowDetailed {
             plantings, baking, ..
-        } => !plantings.is_empty() && !baking.is_empty(),
-        _ => false,
+        } => plantings.is_empty() || baking.is_empty(),
+        _ => true,
     }
 }
 
