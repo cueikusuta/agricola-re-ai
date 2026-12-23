@@ -1780,6 +1780,16 @@ pub enum ScoreBonusRule {
     /// (`cards::supply_after_soldier_pairs`). Appended at the enum tail so
     /// existing serde variants and saved-game bytes are unchanged.
     StoneWoodPairExclusive,
+    /// D031 貯蔵部屋 (Storeroom): at end-game scoring, 0.5 bonus point
+    /// (rounded up) per complete grain+vegetable pair, counting all crops in
+    /// stock and on fields. Both totals reuse `Player::total_crop` (the same
+    /// supply + planted-field + card-field total the standard grain/vegetable
+    /// categories read) and the pair count plus ceiling arithmetic live in
+    /// `player_targeting::storeroom_grain_vegetable_pair_bonus` (BGA wiki
+    /// ?p=2890: 4 grain + 4 vegetable -> +2 points; odd pair counts round up).
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    GrainVegetablePairsHalfPoint,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

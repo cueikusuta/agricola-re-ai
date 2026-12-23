@@ -11,7 +11,8 @@
 //! - Atomic cross-player [`transfer_resource`] and [`SpaceUseTax`] enforcement
 //!   (`if_cannot_pay: Illegal` per BGA rules).
 //! - End-scoring helpers: [`ceil_div`] (0.5pt rounded up),
-//!   [`per_entity_threshold_sum`], [`max_scoring_categories_count`] (4-pt max
+//!   [`grain_vegetable_pairs`] / [`storeroom_grain_vegetable_pair_bonus`]
+//!   (`D031` 貯蔵部屋), [`per_entity_threshold_sum`], [`max_scoring_categories_count`] (4-pt max
 //!   categories for `D100`/`E127`), [`meets_player_count_threshold`] (`B035`),
 //!   [`negate_unused_space_penalty`] (`D132`), and
 //!   [`override_family_scoring_delta`] (`E159`).
@@ -349,6 +350,27 @@ pub const fn ceil_div(numerator: u32, divisor: u32) -> u32 {
         return 0;
     }
     numerator.div_ceil(divisor)
+}
+
+/// Count the owner's complete grain+vegetable pairs across stock and fields
+/// (`grain_vegetable_pairs` for `D031` 貯蔵部屋). Both totals reuse
+/// [`Player::total_crop`] — the same supply + planted-field + card-field crop
+/// total the ordinary grain/vegetable scoring categories read in
+/// `score::score` — so the pair count can never disagree with standard crop
+/// scoring about what counts as a crop (「ストックと畑の上にある全ての農作物を
+/// 数える」, BGA wiki ?p=2890).
+pub fn grain_vegetable_pairs(player: &Player) -> u32 {
+    player
+        .total_crop(Crop::Grain)
+        .min(player.total_crop(Crop::Vegetable))
+}
+
+/// `D031` 貯蔵部屋 (Storeroom) end-game bonus: 0.5 bonus point (rounded up)
+/// per complete grain+vegetable pair, so `pairs * 0.5` is rounded up as one
+/// total (`ceil_div(pairs, 2)`; BGA wiki ?p=2890: 4 grain + 4 vegetable -> +2
+/// points, and odd pair counts gain from the rounding). No crops -> 0.
+pub fn storeroom_grain_vegetable_pair_bonus(player: &Player) -> i32 {
+    ceil_div(grain_vegetable_pairs(player), 2) as i32
 }
 
 /// Evaluate a per-entity threshold table across `values` and sum the resulting
