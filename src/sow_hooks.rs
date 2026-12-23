@@ -509,12 +509,12 @@ pub fn evaluate_before_sow_hook(
                 Detail::Cultivate { plow, plantings } => {
                     Some((plow.as_slice(), plantings.as_slice()))
                 }
-                Detail::CultivateTwo { cells, plantings }
-                | Detail::CultivateWithWood {
-                    plow: cells,
-                    plantings,
-                    ..
-                } => Some((cells.as_slice(), plantings.as_slice())),
+                Detail::CultivateTwo { cells, plantings } => {
+                    Some((cells.as_slice(), plantings.as_slice()))
+                }
+                Detail::CultivateWithWood {
+                    plow, plantings, ..
+                } => Some((plow.as_slice(), plantings.as_slice())),
                 _ => None,
             };
             if let Some((cells, plantings)) = cultivation {
