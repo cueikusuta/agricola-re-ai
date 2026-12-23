@@ -617,6 +617,8 @@ impl CardSet {
                         // offset, at most 13 (round 1 -> round 14).
                         CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B065: the materialized placement pays 1 grain per round.
+                        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         CardEffect::AfterRenovationInRounds { goods, points, .. }
                         | CardEffect::OnPlayGainInRounds { goods, points, .. }
                         | CardEffect::StartRoundGainInRounds { goods, points, .. }

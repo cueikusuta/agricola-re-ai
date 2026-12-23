@@ -1317,6 +1317,11 @@
       "tag": "on_play_place_food_on_chosen_future_round"
     },
     {
+      "variant": "OnPlayPlaceGrainByPaidMaterial",
+      "phase": "before",
+      "tag": "on_play_place_grain_by_paid_material"
+    },
+    {
       "variant": "OnPlayPlaceOnCard",
       "phase": "before",
       "tag": "on_play_place_on_card"
