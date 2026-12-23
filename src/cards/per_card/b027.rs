@@ -72,8 +72,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, CardDefinition, CardEffect, CardKind,
-        PostPlayDestination,
+        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Improvement, RoundCard, Space, Tile};
@@ -336,9 +335,11 @@ mod tests {
     #[test]
     fn b027_turn_without_build_offers_nothing() {
         let mut game = b027_game();
+        // Day Laborer is already taken by seat 1 in the fixture, so the
+        // inert no-build action is Fishing (a free fixed round-1 space).
         let done = game
             .apply_with_decisions(Action {
-                space: Space::DayLaborer,
+                space: Space::Fishing,
                 detail: Detail::None,
             })
             .unwrap();
