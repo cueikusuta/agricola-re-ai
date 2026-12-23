@@ -974,6 +974,13 @@ if(decision.type==="a019_plow"){
     $("actions").append(b);
    }
   }
+ }else if(decision.type==="wares_salesman"){
+  $("notice").textContent="セールスマン："+cardLabel(decision.converter)+"で得る資材を1種類選んでください。葦1も得ます。";
+  for(const [index,option] of decision.options.entries()){
+   const b=document.createElement("button");b.type="button";b.textContent=goods[option.good]+"1を受け取る";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,wares_salesman_option:index});
+   $("actions").append(b);
+  }
  }else if(decision.type==="b094_followup"){
   $("notice").textContent="家畜警護：残っている人物を今すぐもう1人配置しますか？";
   for(const extra of [true,false]){
@@ -1041,7 +1048,14 @@ if(decision.type==="a019_plow"){
   }
   const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
   cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});$("actions").append(cancel);
- }else if(decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
+ }else if(decision.type==="e013_renovation_stable"){
+  $("notice").textContent="改築後の無料の厩を建てるか、辞退してください。";
+  for(const cell of [...decision.cells,null]){
+   const b=document.createElement("button");b.textContent=cell===null?"辞退":`マス${cell}に厩を建てる`;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,stable_cell:cell});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="e013_trigger_order"||decision.type==="b094_trigger_order"||decision.type==="b166_trigger_order"||decision.type==="a108_trigger_order"||decision.type==="b166_c142_choice"||decision.type==="farmland_trigger_order"){
   const order=decision.type.endsWith("_trigger_order");
   $("notice").textContent=order?"先に解決するカードを選んでください。":"てき屋：小麦と野菜を受け取ると、他の全員も小麦1を得ます。";
   if(order){
@@ -1067,7 +1081,7 @@ if(decision.type==="a019_plow"){
   }
   const choices=order?[]:
    [{text:"受け取る",body:{confirmed:true}},{text:"辞退する",body:{confirmed:false}}];
-  if(decision.type!=="b094_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
+  if(decision.type!=="b094_trigger_order"&&decision.type!=="e013_trigger_order") choices.push({text:"この手を取り消す",body:{cancel:true}});
   for(const choice of choices){
    const b=document.createElement("button");b.type="button";b.textContent=choice.text;
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...choice.body});
@@ -1950,14 +1964,15 @@ const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  const move=choice.payload.move_crop;
  return ["crop-move:"+i,cardLabel(card.id)+" 作物移動: 畑"+move.from_field+" → 畑"+move.to_field];
 });
-const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves]);
+const e013=fh?.e013_renovation?[["e013-renovation","石の家改築：粘土の家を石に改築"]]:[];
+const picker=select("操作","freeKind",[["ConvertCrop","作物を食料へ"],["CookAnimal","家畜を調理"],["DiscardGood","資源を返す"],["DiscardAnimal","家畜を返す"],["RearrangeAnimals","家畜を配置換え"],...exchanges,...cropMoves,...e013]);
 const detail=document.createElement("small");detail.id="freeExchangeDetail";detail.hidden=true;
 picker.parentElement.append(detail);
 const firstInput=$("fields").children.length;
 select("資源","good",Object.entries(goods));select("家畜","animal",Object.entries(animals));
 add("個数","quantity","number",1);sourceField();arrangeFields();
 picker.onchange=()=>{
- const fixed=picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
+ const fixed=picker.value==="e013-renovation"||picker.value.startsWith("exchange:")||picker.value.startsWith("crop-move:");
  detail.hidden=!fixed;
  detail.textContent=fixed?picker.selectedOptions[0].textContent:"";
  for(const field of Array.from($("fields").children).slice(firstInput))field.style.display=fixed?"none":"";
@@ -1965,6 +1980,7 @@ picker.onchange=()=>{
 }
 function freeAction(){
 const kind=val("freeKind");
+if(kind==="e013-renovation")return state.free_action_hints.e013_renovation;
 if(kind.startsWith("exchange:"))return state.free_action_hints.exchanges[Number(kind.slice(9))];
 if(kind.startsWith("crop-move:"))return state.free_action_hints.crop_moves[Number(kind.slice(10))];
 if(kind==="RearrangeAnimals")return {[kind]:getArrangement()};

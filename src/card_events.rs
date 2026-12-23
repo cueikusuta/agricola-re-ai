@@ -66,6 +66,7 @@ pub(crate) use animal_bonuses::{
     auto_animal_plan, award_animal_acquisition_bonuses_with_definitions,
     build_choose_animal_double_decision,
 };
+pub(crate) use dispatch::dispatch_clay_construction_phases;
 pub use dispatch::{
     building_resources_converted_to_food_by_card,
     building_resources_converted_to_food_by_improvement, dispatch_after_bake_bread,
@@ -91,7 +92,7 @@ pub use dispatch::{
 };
 pub(crate) use dispatch::{
     dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions, wares_salesman_work_offer,
 };
 use passive_handlers::*;
 
@@ -1063,6 +1064,9 @@ pub fn execute_chosen_triggers(
     if chosen_order.iter().any(|&i| i >= triggerable.len()) {
         return Err("invalid trigger index".into());
     }
+    // Preserve the legacy immediate contract. The resumable E013 caller
+    // constructs its own context and explicitly permits a typed child.
+    ctx.pause_permitted = false;
     if let Some((_, child)) = execute_ordered_effects(
         ctx,
         player,
@@ -1120,9 +1124,9 @@ fn execute_ordered_effects_with_card_play<'a>(
     effects: impl Iterator<Item = &'a TriggerableEffect>,
     card_play_accumulation_people: Option<u32>,
 ) -> Result<Option<(usize, PendingDecision)>, String> {
-    // Keep the existing opt-out of handlers gated by pause_permitted (B016).
-    ctx.pause_permitted = false;
-    // Map card_id to its definition for quick lookup
+    // Respect the caller's pause policy. Legacy workers expect an immediate
+    // scan, while E013's saved ordered suffix can resume a typed B016 child.
+    // Map card_id to its definition for quick lookup.
     let mut card_defs: std::collections::BTreeMap<String, &crate::cards::CardDefinition> =
         std::collections::BTreeMap::new();
     for card_id in &ctx.player.played_cards {
