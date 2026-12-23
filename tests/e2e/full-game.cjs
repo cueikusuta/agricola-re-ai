@@ -235,6 +235,7 @@ async function verifyRanking(page, players) {
 async function verifyMultiplayerCardsAreDealt(page) {
   for (const players of [3, 4]) {
     await page.goto(baseUrl);
+    await page.waitForFunction(() => !!state && !busy);
     await page.locator("#players").selectOption(String(players));
     await page.locator("#cards").selectOption("implemented");
     await page.locator("#seed").fill("46");
@@ -242,6 +243,7 @@ async function verifyMultiplayerCardsAreDealt(page) {
       && r.request().method() === "POST");
     await page.locator("#new").click();
     const response = await pending;
+    assert.equal(response.request().postDataJSON().players, players, "the configured player count was actually sent");
     assert.ok(response.ok(), await response.text());
     const view = await response.json();
     assert.equal(view.public.players.length, players);
