@@ -23,7 +23,9 @@ impl Game {
             return;
         };
         for effect in &card.effects {
-            if let crate::cards::CardEffect::CardStackLoad { tokens } = effect {
+            if let crate::cards::CardEffect::CardStackLoad { tokens }
+            | crate::cards::CardEffect::CardStackLoadMultiset { tokens } = effect
+            {
                 if tokens.is_empty() {
                     continue;
                 }
@@ -31,9 +33,19 @@ impl Game {
                     player,
                     card_id: card_id.to_string(),
                 };
-                self.public
-                    .card_stacks
-                    .insert(key, CardStack::new_stack(tokens.clone()));
+                // C081 資源拠点 loads an unordered multiset (counts per kind);
+                // the LIFO sibling keeps its bottom-to-top order.
+                let stack = match effect {
+                    crate::cards::CardEffect::CardStackLoadMultiset { .. } => {
+                        let mut counts = std::collections::BTreeMap::new();
+                        for token in tokens {
+                            *counts.entry(token.clone()).or_insert(0) += 1;
+                        }
+                        CardStack::new_multiset(counts)
+                    }
+                    _ => CardStack::new_stack(tokens.clone()),
+                };
+                self.public.card_stacks.insert(key, stack);
             }
         }
     }

@@ -334,6 +334,7 @@
       "C077",
       "C078",
       "C079",
+      "C081",
       "C082",
       "C083",
       "C084",
@@ -355,7 +356,6 @@
       "C122",
       "C123",
       "C124",
-      "C125",
       "C126",
       "C128",
       "C129",
@@ -20154,6 +20154,81 @@
       }
     },
     {
+      "card_id": "C081",
+      "name_ja": "資源拠点",
+      "name_en": "Material Hub",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "ResourceAtLeast"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C082",
       "name_ja": "よろず屋",
       "name_en": "Hardware Store",
@@ -21407,60 +21482,6 @@
       "implemented": true,
       "files": [
         "src/cards/band_c.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
-      "card_id": "C125",
-      "name_ja": "夜間労働者",
-      "name_en": "Nightworker",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "passive"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "round_start"
-      ],
-      "players_code": null,
-      "players_spec": [
-        2,
-        3,
-        4
-      ],
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_c_cards"
-      ],
-      "enclosing_functions": [
-        "per_card_c125"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/per_card/c125.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -34463,7 +34484,6 @@
       "per_card_b081",
       "per_card_c010",
       "per_card_c069",
-      "per_card_c125",
       "per_card_d009",
       "per_card_d036",
       "scoring",
