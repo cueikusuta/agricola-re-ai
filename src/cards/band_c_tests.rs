@@ -5595,7 +5595,18 @@ fn c127_real_first_worker_notifies_midwife_once_but_second_does_not() {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Space};
 
-    let set = card_set_for_game(4, true);
+    let mut set = card_set_for_game(4, true);
+    assert!(set.definition("C127").is_some());
+    // D160's canonical definition is not in the ordinary four-player
+    // pool. Extend the test-only deal, not the production registration.
+    if set.definition("D160").is_none() {
+        set.definitions.push(
+            crate::cards::verified_band_d_cards()
+                .into_iter()
+                .find(|card| card.id == "D160")
+                .expect("canonical Midwife definition"),
+        );
+    }
     let mut hands = vec![vec!["C127".into()], vec!["D160".into()], vec![], vec![]];
     for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
         let mut filler = set
