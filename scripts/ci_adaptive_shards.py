@@ -2,6 +2,7 @@
 """Adaptive nextest shard planner and Cargo build-timings summarizer for Rust CI.
 
 Usage:
+  python3 scripts/ci_adaptive_shards.py plan-build
   python3 scripts/ci_adaptive_shards.py plan
   python3 scripts/ci_adaptive_shards.py timings [path/to/cargo-timing.html]
 
@@ -32,6 +33,39 @@ DEFAULT_MAX_CONCURRENT_JOBS = 20
 DEFAULT_MAX_SHARDS = 4
 API_TIMEOUT_SECONDS = 5.0
 MAX_RUNS_TO_INSPECT = 25
+
+
+def choose_build_mode(
+    active_in_progress: int,
+    queued: int,
+    *,
+    max_concurrent: int = DEFAULT_MAX_CONCURRENT_JOBS,
+    allow_split: bool = True,
+) -> tuple[str, str]:
+    """Choose between `split` (2 parallel runners: `--lib` vs `--tests --bins`)
+    and `single` (1 combined runner) before Rust compilation starts.
+
+    Splitting `--lib` from `--tests --bins` eliminates 4-vCPU contention
+    between `agricola_re_ai "lib"` and `agricola_re_ai "lib" (test)` (the sole
+    build critical path in `--timings`) at the cost of +1 runner slot. Under
+    congestion (`queued > 0` or `free_slots < 5`), degrade to `single`.
+    """
+    if not allow_split:
+        return "single", "allow_split=false -> single"
+    if queued > 0:
+        return "single", f"queued={queued}>0 (active={active_in_progress}) -> single"
+
+    effective_other_active = max(0, active_in_progress - 1)
+    free_slots = max(0, max_concurrent - effective_other_active)
+    if free_slots < 5:
+        mode = "single"
+    else:
+        mode = "split"
+    reason = (
+        f"active={active_in_progress} other={effective_other_active} "
+        f"queued={queued} free={free_slots}/{max_concurrent} -> {mode}"
+    )
+    return mode, reason
 
 
 def choose_shard_count(
@@ -155,6 +189,39 @@ def _write_github_outputs(outputs: dict[str, str]) -> None:
         print(f"[adaptive-shards] {k}={v}")
 
 
+def cmd_plan_build() -> int:
+    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+    max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS", str(DEFAULT_MAX_CONCURRENT_JOBS)))
+    allow_split = os.environ.get("CI_ALLOW_SPLIT_BUILD", "true").strip().lower() not in ("0", "false", "no")
+
+    if not allow_split:
+        build_mode, reason = "single", "CI_ALLOW_SPLIT_BUILD=false -> single"
+    elif not repo or not token:
+        build_mode, reason = "single", "missing GITHUB_REPOSITORY/GITHUB_TOKEN -> single"
+    else:
+        try:
+            active, queued = query_live_job_counts(repo, token, api_base=api_base)
+            build_mode, reason = choose_build_mode(
+                active,
+                queued,
+                max_concurrent=max_concurrent,
+                allow_split=allow_split,
+            )
+        except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError) as exc:
+            build_mode = "single"
+            reason = f"api_error({type(exc).__name__}: {exc}) -> single"
+
+    _write_github_outputs(
+        {
+            "build_mode": build_mode,
+            "reason": reason,
+        }
+    )
+    return 0
+
+
 def cmd_plan() -> int:
     max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS") or DEFAULT_MAX_CONCURRENT_JOBS)
     max_shards = int(os.environ.get("CI_MAX_SHARDS") or DEFAULT_MAX_SHARDS)
@@ -276,9 +343,11 @@ def cmd_timings(path_arg: str | None) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[1] not in ("plan", "timings"):
-        print("usage: ci_adaptive_shards.py {plan|timings [cargo-timing.html]}", file=sys.stderr)
+    if len(argv) < 2 or argv[1] not in ("plan-build", "plan", "timings"):
+        print("usage: ci_adaptive_shards.py {plan-build|plan|timings [cargo-timing.html]}", file=sys.stderr)
         return 2
+    if argv[1] == "plan-build":
+        return cmd_plan_build()
     if argv[1] == "plan":
         return cmd_plan()
     return cmd_timings(argv[2] if len(argv) > 2 else None)

@@ -26,6 +26,7 @@ jobs:
       rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
       runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
     steps:
       # On pull_request, dorny/paths-filter queries the GitHub API directly and
       # does not need a git clone. Only check out a shallow 2-commit history on push.
@@ -73,6 +74,24 @@ jobs:
               - 'scripts/run-windows.ps1'
             data_specs:
               - 'data/bga-card-specs/**'
+      # Fetch only the tiny planner script on non-push events so we can decide
+      # before Rust compilation whether to split --lib vs --tests/--bins across
+      # 2 runners (idle/moderate load) or keep 1 runner (congested fallback).
+      - name: Checkout adaptive planner script
+        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            scripts/ci_adaptive_shards.py
+          sparse-checkout-cone-mode: false
+      - name: Plan adaptive test build topology
+        id: build_plan
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
+          CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
+        run: python3 scripts/ci_adaptive_shards.py plan-build
 
   lint:
     name: rustfmt & clippy
@@ -122,7 +141,7 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true' }}
+    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode != 'split') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     outputs:
       mode: ${{ steps.shard_plan.outputs.mode || 'inline' }}
@@ -210,15 +229,130 @@ jobs:
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
 
+  test-unit:
+    name: cargo test (unit)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-bundle-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'true'
+          save-if: 'false'
+      - name: Restore Cargo registry index
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build Rust unit test binary (nextest ci-test --lib)
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --lib
+      - name: Summarize Cargo build timings
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Run Rust unit tests inline (--lib)
+        run: cargo nextest run --cargo-profile ci-test --locked --lib
+
+  test-integration:
+    name: cargo test (integration)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split' }}
+    runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.shard_plan.outputs.mode || 'inline' }}
+      shards: ${{ steps.shard_plan.outputs.shards || '1' }}
+      matrix: ${{ steps.shard_plan.outputs.matrix || '[]' }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-bundle-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'true'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build Rust integration & bin test binaries (nextest ci-test)
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+      - name: Summarize Cargo build timings
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Plan adaptive integration test shards
+        id: shard_plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
+          CI_MAX_SHARDS: ${{ vars.CI_MAX_INTEGRATION_SHARDS || '3' }}
+        run: python3 scripts/ci_adaptive_shards.py plan
+      - name: Run integration & bin tests inline
+        if: ${{ steps.shard_plan.outputs.mode != 'sharded' }}
+        run: cargo nextest run --cargo-profile ci-test --locked --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+      - name: Archive integration & bin test binaries for parallel shards
+        if: ${{ steps.shard_plan.outputs.mode == 'sharded' }}
+        run: |
+          cargo nextest archive --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst" --cargo-profile ci-test --locked --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+          ls -lh "$RUNNER_TEMP/nextest-archive.tar.zst"
+      - name: Upload nextest test archive
+        if: ${{ steps.shard_plan.outputs.mode == 'sharded' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextest-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nextest-archive.tar.zst
+          retention-days: 1
+          compression-level: 0
+      - name: Check inline browser JavaScript syntax
+        run: |
+          sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
+          node --check /tmp/agricola-web.js
+
   test-shard:
-    name: cargo test (shard ${{ matrix.shard }}/${{ needs.test.outputs.shards }})
-    needs: [changes, test]
-    if: ${{ needs.test.result == 'success' && needs.test.outputs.mode == 'sharded' }}
+    name: cargo test (shard ${{ matrix.shard }}/${{ needs.test-integration.outputs.shards || needs.test.outputs.shards }})
+    needs: [changes, test, test-integration]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && ((needs.test.result == 'success' && needs.test.outputs.mode == 'sharded') || (needs.test-integration.result == 'success' && needs.test-integration.outputs.mode == 'sharded')) }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJson(needs.test.outputs.matrix || '[1]') }}
+        shard: ${{ fromJson(needs.test-integration.outputs.matrix || needs.test.outputs.matrix || '[1]') }}
     steps:
       - uses: actions/checkout@v6
       - name: Install nextest (prebuilt v0.9.151)
@@ -230,8 +364,10 @@ jobs:
         with:
           name: nextest-archive-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}
-      - name: Run Rust test shard ${{ matrix.shard }}/${{ needs.test.outputs.shards }}
+      - name: Run Rust test shard ${{ matrix.shard }}/${{ needs.test-integration.outputs.shards || needs.test.outputs.shards }}
         shell: bash
+        env:
+          TOTAL_SHARDS: ${{ needs.test-integration.outputs.shards || needs.test.outputs.shards }}
         run: |
           set -euo pipefail
           # Expose extracted target/ at the workspace path so integration tests
@@ -245,7 +381,7 @@ jobs:
             --extract-to "$RUNNER_TEMP/nextest-extract" \
             --extract-overwrite \
             --workspace-remap . \
-            --partition "hash:${{ matrix.shard }}/${{ needs.test.outputs.shards }}"
+            --partition "hash:${{ matrix.shard }}/${TOTAL_SHARDS}"
 
   benchmark:
     name: M1/M2/M7 seeded performance
@@ -323,16 +459,20 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() }}
-    needs: [changes, lint, test, test-shard, benchmark]
+    needs: [changes, lint, test, test-unit, test-integration, test-shard, benchmark]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
       RUST: ${{ needs.changes.outputs.rust }}
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
+      BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
       TEST_MODE: ${{ needs.test.outputs.mode }}
+      TEST_UNIT: ${{ needs.test-unit.result }}
+      TEST_INTEGRATION: ${{ needs.test-integration.result }}
+      TEST_INTEGRATION_MODE: ${{ needs.test-integration.outputs.mode }}
       TEST_SHARD: ${{ needs.test-shard.result }}
       PERFORMANCE: ${{ needs.benchmark.result }}
     steps:
@@ -340,21 +480,37 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME"
-          echo "rustfmt_and_clippy=$LINT test=$TEST test_mode=$TEST_MODE test_shard=$TEST_SHARD benchmark=$PERFORMANCE"
+          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
+          echo "rustfmt_and_clippy=$LINT test=$TEST test_mode=$TEST_MODE test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION test_integration_mode=$TEST_INTEGRATION_MODE test_shard=$TEST_SHARD benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
-            [[ "$LINT" == success && "$TEST" == success ]] || exit 1
-            if [[ "$TEST_MODE" == sharded ]]; then
-              [[ "$TEST_SHARD" == success ]] || exit 1
-            elif [[ "$TEST_MODE" == inline ]]; then
-              [[ "$TEST_SHARD" == skipped ]] || exit 1
+            [[ "$LINT" == success ]] || exit 1
+            if [[ "$BUILD_MODE" == split ]]; then
+              [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success ]] || exit 1
+              if [[ "$TEST_INTEGRATION_MODE" == sharded ]]; then
+                [[ "$TEST_SHARD" == success ]] || exit 1
+              elif [[ "$TEST_INTEGRATION_MODE" == inline ]]; then
+                [[ "$TEST_SHARD" == skipped ]] || exit 1
+              else
+                echo "unexpected TEST_INTEGRATION_MODE=$TEST_INTEGRATION_MODE"
+                exit 1
+              fi
+            elif [[ "$BUILD_MODE" == single ]]; then
+              [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
+              if [[ "$TEST_MODE" == sharded ]]; then
+                [[ "$TEST_SHARD" == success ]] || exit 1
+              elif [[ "$TEST_MODE" == inline ]]; then
+                [[ "$TEST_SHARD" == skipped ]] || exit 1
+              else
+                echo "unexpected TEST_MODE=$TEST_MODE"
+                exit 1
+              fi
             else
-              echo "unexpected TEST_MODE=$TEST_MODE"
+              echo "unexpected BUILD_MODE=$BUILD_MODE"
               exit 1
             fi
           elif [[ "$DATA_SPECS" == true ]]; then
-            [[ "$TEST" == success && "$TEST_SHARD" == skipped ]] || exit 1
+            [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped && "$TEST_SHARD" == skipped ]] || exit 1
           fi
           if [[ "$RUNTIME" == true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1

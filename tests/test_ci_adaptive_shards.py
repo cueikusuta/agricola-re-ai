@@ -118,5 +118,47 @@ class CargoTimingsSummaryTests(unittest.TestCase):
         self.assertIn("135.5s", summary)
 
 
+
+
+class ChooseBuildModeTests(unittest.TestCase):
+    def test_degrades_to_single_when_queued(self) -> None:
+        mode, reason = mod.choose_build_mode(active_in_progress=2, queued=1, max_concurrent=20)
+        self.assertEqual(mode, "single")
+        self.assertIn("queued=1>0", reason)
+
+    def test_degrades_to_single_when_free_slots_below_five(self) -> None:
+        # active=17 -> other=16 -> free=4 < 5 -> single
+        mode, _ = mod.choose_build_mode(active_in_progress=17, queued=0, max_concurrent=20)
+        self.assertEqual(mode, "single")
+
+    def test_selects_split_when_free_slots_at_least_five(self) -> None:
+        # active=16 -> other=15 -> free=5 >= 5 -> split
+        mode, reason = mod.choose_build_mode(active_in_progress=16, queued=0, max_concurrent=20)
+        self.assertEqual(mode, "split")
+        self.assertIn("free=5/20 -> split", reason)
+
+    def test_respects_allow_split_false(self) -> None:
+        mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split=False)
+        self.assertEqual(mode, "single")
+
+    def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "gh_out.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": "20",
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                mod, "query_live_job_counts", side_effect=OSError("network down")
+            ):
+                rc = mod.cmd_plan_build()
+            self.assertEqual(rc, 0)
+            text = out_file.read_text(encoding="utf-8")
+            self.assertIn("build_mode=single\n", text)
+            self.assertIn("api_error", text)
+
+
 if __name__ == "__main__":
     unittest.main()
