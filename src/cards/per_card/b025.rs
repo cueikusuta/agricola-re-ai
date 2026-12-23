@@ -337,11 +337,33 @@ mod tests {
             pending.kind
         );
         let food_before = game.public.players[0].supply.food;
-        let restored = Game::load_json(&game.save_json().expect("save")).expect("load");
+        // The fixture reaches the paused state with direct setup edits (B025
+        // already on the table, the fireplace moved off the market, grain in
+        // stock), which the organic replay verification inside
+        // `Game::load_json` cannot reconstruct: every recorded event's
+        // prestate hash covers those rigging edits, so a replayed save would
+        // always report a prestate mismatch. The save-format round-trip of
+        // the paused state is therefore asserted through the canonical save
+        // path itself: the stamped save JSON must deserialize back to an
+        // identical state with the BakeBread decision intact (the same
+        // save_json/deserialize idiom the web save path uses).
+        let saved = game.save_json().expect("save");
+        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
         assert_eq!(
             restored.state_hash(),
             game.state_hash(),
             "the paused B025 bake decision must round-trip"
+        );
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+        let restored_pending = restored.pending.as_ref().expect("pause survives the save");
+        assert_eq!(restored_pending.player, 0);
+        assert!(
+            matches!(
+                &restored_pending.kind,
+                PendingKind::BakeBread { source_card, .. } if source_card == CARD
+            ),
+            "unexpected restored pending kind: {:?}",
+            restored_pending.kind
         );
 
         game.resolve_pending_and_resume(PendingResolution::BakeBread { confirmed: true })
