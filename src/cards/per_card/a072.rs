@@ -2,7 +2,7 @@
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
-use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
 use crate::model::Space;
 
 /// Returns the CardDefinition for A072 石灰肥料 (Calcium Fertilizers).
@@ -29,9 +29,9 @@ use crate::model::Space;
 /// "exactly 1 remaining token" reading.
 ///
 /// The spec's play prerequisite `field_count = 0` (ledger column
-/// 「畑タイルなし」) maps to the vacuous `CardRequirement::MinimumFields(0)`
-/// ("at least 0 field tiles"), so the definition carries no `Prerequisite`
-/// effect. The ledger keeps `implementation_status: not_started` for this
+/// 「畑タイルなし」) means no physical farmyard field tiles at play time.
+/// Card fields are not farmyard tiles. The ledger keeps
+/// `implementation_status: not_started` for this
 /// wave and the spec JSON must match the ledger
 /// (`scripts/validate_bga_card_specs.py`), so the status flip is left to the
 /// batch step that owns the ledger CSV.
@@ -47,9 +47,14 @@ pub fn card_definition() -> CardDefinition {
         kind: CardKind::MinorImprovement,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields {
-            spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
-        }],
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::ExactFieldCount(0),
+            },
+            CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields {
+                spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
+            },
+        ],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -57,7 +62,9 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{card_set_for_game, verified_basic_card_set, CardEffect, CardKind};
+    use crate::cards::{
+        card_set_for_game, verified_basic_card_set, CardEffect, CardKind, CardRequirement,
+    };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Crop, Game, RoundCard, Space, Tile};
 
@@ -86,7 +93,9 @@ mod tests {
             crate::cards::PostPlayDestination::PlayedArea
         );
         match definition.effects.as_slice() {
-            [CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces }] => {
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::ExactFieldCount(0),
+            }, CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { spaces }] => {
                 assert_eq!(
                     spaces,
                     &vec![Space::WesternQuarry, Space::EasternQuarry],
@@ -103,7 +112,7 @@ mod tests {
         assert_eq!(spec["play"]["action"], "minor_improvement");
         assert_eq!(spec["play"]["cost"], serde_json::json!([]));
         assert_eq!(spec["play"]["printed_points"], 0);
-        // 畑タイルなし = the vacuous "at least 0 field tiles" prerequisite.
+        // 畑タイルなし = exactly zero physical field tiles.
         assert_eq!(
             spec["play"]["prerequisites"],
             serde_json::json!([{ "predicate": "field_count", "params": { "n": 0 } }])
@@ -166,13 +175,78 @@ mod tests {
                 .expect("A072 must join the collected per-card pool");
             assert_eq!(card.kind, CardKind::MinorImprovement);
             assert!(card.cost.is_empty());
-            assert_eq!(
-                card.effects,
-                vec![CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields {
-                    spaces: vec![Space::WesternQuarry, Space::EasternQuarry],
-                }]
-            );
+            assert_eq!(card.effects, card_definition().effects);
         }
+    }
+
+    #[test]
+    fn a072_play_requires_no_physical_field_tiles_in_an_ordinary_game() {
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec![CARD.to_owned()], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != CARD);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let already = usize::from(seat == 0 && kind == CardKind::MinorImprovement);
+                hand.extend(pool.by_ref().take(7 - already).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 2,
+            seed: 72,
+            additional_action_space_enabled: false,
+        };
+        let game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .unwrap();
+        let play = Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: CARD.to_owned(),
+            },
+        };
+        let mut legal = game.clone();
+        legal.apply(play.clone()).unwrap();
+        assert!(legal.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == CARD));
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &legal.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, legal.public);
+
+        let mut blocked = game;
+        blocked
+            .apply(Action {
+                space: Space::Farmland,
+                detail: Detail::Plow { cell: 2 },
+            })
+            .unwrap();
+        blocked
+            .apply(Action {
+                space: Space::DayLaborer,
+                detail: Detail::None,
+            })
+            .unwrap();
+        assert_eq!(blocked.public.players[0].farm_fields(), 1);
+        let before = blocked.public.clone();
+        let events = blocked.log.events.len();
+        assert!(blocked.apply(play).is_err());
+        assert_eq!(blocked.public, before, "invalid placement changes nothing");
+        assert_eq!(blocked.log.events.len(), events);
+        assert!(blocked.cards.hands[0].iter().any(|id| id == CARD));
     }
 
     // ---------------- real-engine behaviour ----------------
