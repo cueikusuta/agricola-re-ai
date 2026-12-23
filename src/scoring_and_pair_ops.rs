@@ -125,6 +125,19 @@ pub struct SoldierScoringOutcome {
     pub remaining_wood_for_other_scoring: u32,
 }
 
+/// Number of `[1 stone + 1 wood]` pairs available in `supply` for `C133` Soldier (兵士).
+///
+/// The printed effect is automatic (spec `optional: false`,
+/// `decision_owner: none`), so at scoring every available pair is spent from
+/// the shared scoring pool. The paired resources stay in the player's real
+/// stock — E124's per-wood/per-stone penalty still applies to them (BGA
+/// developer answer #101927, docs/rule-decisions.md) — while other positive
+/// scoring sources must read the pool after the pairs
+/// (`crate::cards::supply_after_soldier_pairs`).
+pub fn available_stone_wood_pairs(supply: &Supply) -> u32 {
+    supply.get(Good::Stone).min(supply.get(Good::Wood))
+}
+
 /// Resolves `C133` Soldier (兵士) end-game scoring.
 ///
 /// Awards 1 bonus point per `[1 stone + 1 wood]` pair in `supply` (up to `requested_pairs`,
@@ -135,9 +148,7 @@ pub fn apply_c133_soldier_scoring(
     requested_pairs: Option<u32>,
     scoring_pool_supply: &mut Supply,
 ) -> Result<SoldierScoringOutcome, String> {
-    let available = scoring_pool_supply
-        .get(Good::Stone)
-        .min(scoring_pool_supply.get(Good::Wood));
+    let available = available_stone_wood_pairs(scoring_pool_supply);
     let pairs = match requested_pairs {
         Some(n) if n > available => {
             return Err(format!(

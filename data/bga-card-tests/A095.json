@@ -63,6 +63,94 @@
         "major_or_minor_improvement_action_granted": 0
       },
       "notes": "Do not use the post-collection empty pile for the 2-food threshold."
+    },
+    {
+      "id": "A095-zero-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "space_food_before_use": 0,
+        "space_food_after_use": 0
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "major_or_minor_improvement_action_granted": 1
+      },
+      "notes": "The printed bound is at most 2 food, so an empty pile also qualifies."
+    },
+    {
+      "id": "A095-one-food",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "space_food_before_use": 1,
+        "space_food_after_use": 0
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "major_or_minor_improvement_action_granted": 1
+      }
+    },
+    {
+      "id": "A095-owner-only",
+      "scope": "effect_only",
+      "setup": {
+        "card_played_by_actor": false,
+        "card_owner_is_other_player": true,
+        "space_food_before_use": 2,
+        "space_food_after_use": 0
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "major_or_minor_improvement_action_granted": 0
+      },
+      "notes": "Only the owner receives the granted action when the owner uses the Fishing space."
+    },
+    {
+      "id": "A095-no-legal-candidate",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "space_food_before_use": 2,
+        "space_food_after_use": 0,
+        "affordable_candidate_count": 0
+      },
+      "action": {
+        "use_space": "fishing"
+      },
+      "expected": {
+        "major_or_minor_improvement_action_granted": 0
+      },
+      "notes": "The condition holds but no major or hand minor is payable, so the mandatory action resolves without raising a decision."
+    },
+    {
+      "id": "A095-cost-minor-payment",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "space_food_before_use": 2,
+        "space_food_after_use": 0,
+        "hand_minor_cost": {
+          "wood": 2
+        },
+        "wood_before": 5
+      },
+      "action": {
+        "use_space": "fishing",
+        "resolve_granted_action": "hand_minor"
+      },
+      "expected": {
+        "major_or_minor_improvement_action_granted": 1,
+        "wood_delta": -2,
+        "minor_played": 1
+      },
+      "notes": "The Fishing food is collected before the granted-action decision; the chosen minor's printed cost is paid when the decision resolves."
     }
   ]
 }

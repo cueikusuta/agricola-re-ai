@@ -22,6 +22,9 @@ fn filler_card(kind: CardKind, index: usize) -> CardDefinition {
     let prefix = match kind {
         CardKind::Occupation => "A149_TEST_OCC",
         CardKind::MinorImprovement => "A149_TEST_MINOR",
+        // Fillers are only built for the two deck kinds; MultiType rides the
+        // minor-improvement channel (D025 gate).
+        CardKind::MultiType => "A149_TEST_MINOR",
     };
     CardDefinition {
         id: format!("{prefix}_{index}"),

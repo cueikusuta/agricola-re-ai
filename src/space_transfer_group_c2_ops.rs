@@ -22,9 +22,9 @@ pub fn apply_c102_tree_guard(
         ));
     }
     registry.place_from_player_supply(space_id, Good::Wood, 4, supply)?;
-    supply.stone += 2;
-    supply.clay += 1;
-    supply.reed += 1;
+    supply.gain(Good::Stone, 2);
+    supply.gain(Good::Clay, 1);
+    supply.gain(Good::Reed, 1);
     supply.grain += 1;
     Ok(())
 }

@@ -7,7 +7,7 @@
 - **両カード種別の受け渡しは右回り（時計回り）固定**。表示上の1P→2P→3P→4P→1Pは内部seat 0→1→2→3→0を指す。2人・3人も同一循環。左回り・職業と小進歩の逆方向指定は本プロジェクトのパス式ドラフトで拒否する。
 - **ドラフト開始より前に初回スタートプレイヤーをランダムに選び、公開する**。抽選はドラフトseedから独立した乱数ストリームで公平に選び、同一seedなら再現する。ゲーム開始時の別のseedで再抽選しない。初期食料、手番、初期ログ、保存・再演に同じ席を引き継ぐ。
 - **右回りはユーザー指定のプロジェクトルール**。公式Appendixの7-7左パス紹介例とは異なる。7-7の職業/小進歩のフェーズ順や10-7の同時ピック/時間切れなどは引き続き#155の未決定事項で、右回りの確定を理由に推測固定しない。（これらの項目は2026-12-18に決定。§13参照。）
-- `DraftState` schema v2で従来v1の方向意味の保存データを無言で再解釈しない。ゲームセーブではドラフトで決めた`start_player`を`GameLog.initial_start_player_override`で復元する。**ドラフト由来のブラウザセーブ自体は観測履歴未保存のため引き続き拒否**（PR #195）。ここでの保存・再演とはエンジン層の検証を意味する。
+- `DraftState` schema v2で従来v1の方向意味の保存データを無言で再解釈しない。ゲームセーブではドラフトで決めた`start_player`を`GameLog.initial_start_player_override`で復元する。**ドラフト由来のブラウザセーブ自体は観測履歴未保存のため引き続き拒否**（PR #195）。ここでの保存・再演とはエンジン層の検証を意味する。（2026-12-21追補: 観測履歴ごと保存可能になった。§14を参照）
 
 ## 1. 典拠と分類
 
@@ -153,7 +153,7 @@ python3 scripts/paired_eval_stats.py --root target/paired-107 --players 2 \
 
 ## 13. 2026-12-18 ドラフト慣行の決定（Issue #155）と既定値反映（Issue #2063）
 
-#155の未決定4点が2026-12-18に本人決定され、`DraftRuleset` の既定値へ反映された（コード本体はPR #2176、既定値化と記録は#2063）。パス方向（職業・小進歩とも右回り）と初回スタートプレイヤー（ドラフト前ランダム抽選）は2026-11-09決定を継続する。
+#155の未決定4点が2026-12-18に本人決定され、`DraftRuleset` の既定値へ反映された（コード本体はPR #2176、エンジン層の既定値化と記録は#2063分割1/2、ドラフト開始時の適用配線は#2063分割2/2・Issue #2173）。パス方向（職業・小進歩とも右回り）と初回スタートプレイヤー（ドラフト前ランダム抽選）は2026-11-09決定を継続する。
 
 | 項目 | 確定値 | 根拠 |
 |---|---|---|
@@ -165,5 +165,34 @@ python3 scripts/paired_eval_stats.py --root target/paired-107 --players 2 \
 実装上の対応:
 
 - `DraftRuleset::default()` が上記の確定値（右回り・右回り・職業先行・`draft-10-7-clockwise`）を返す。方向やフェーズ順を明示しなくてもドラフトを開始でき、#104残件の「明示入力がない場合の開始拒否」をエンジン層で解消した。カスタム慣行は引き続き `DraftRuleset::explicit` で明示する。
+- ドラフト開始の適用配線（#2063分割2/2、Issue #2173）: `draft_game::draft_setup_from_card_set` がカードセットから `DraftRuleset::default()` を用いた開始準備済み `DraftSetup` を構築する。方向・フェーズ順の明示入力がなくても検証込みでドラフトを開始でき、供給不足・人数範囲外・空ラベルは構築時に拒否する。7-7の既定値での開始から実ゲーム移行と再演は `tests/m11_draft_game.rs` と `tests/m11_draft_observation.rs` で確認する。
 - 時間切れ補完は canonical ruleset ではドラフトseed由来の乱数で各席の提示束から1枚ずつ選び、記録されたアクションだけで完全再演できる。旧ID・独自 `ruleset_id` の保存データは従来の辞書順フォールバックを維持し、過去の再演結果を変えない。
 - ブラウザUIは職業先行チェックボックスを既定ON、受渡方向セレクトは右回りのみで、確定値を既定表示する。Web API（`/api/draft/new`）が `draft_7_7` の `occupation_phase_first` 明示を要求する契約は#104の「設定として明示」仕様に基づく現行のままで、この文書の範囲では変更しない。
+## 14. 2026-12-21 ドラフト由来対局の保存・観測履歴復元（Issue #2639）
+
+ドラフトで開始した対局をブラウザ保存（`/api/save`）できるようになり、復元後も観測履歴（`history`）が保存前と一致し、再演ハッシュが一致する。
+
+実装（`src/web.rs`）:
+
+- 保存エンベロープに `draft` サイドカー（`setup` / `state` / `pool_kind` / `draft_ai` / `card_set`）を同梱する。中身はエンジンの Game セーブと同じく本人だけが持つ非公開ファイルであり、公開APIには出さない。
+- 復元は fail-closed。カードセット→`DraftState::from_json_verified`（構造不変条件）→ 完了済み検証 → setup との整合（mode / player_count / seed / deck_version / ruleset）→ 人数・`initial_start_player_override`・ドラフト最終手札と Game の初期手札の一致、をすべて検証し、どれか1つでも崩れていれば復元全体を拒否して実行中の対戦を無変更に保つ。
+- 観測用カタログはファイル内の値を信用せず `card_set` から再構築する（改竄した catalog で偽カードを注入できない）。
+- 復元後の `draft_view()` は保存前と JSON 完全一致し、内部 seed・他席の手札・`packets` / `commitments` / `discarded` などの非公開キーを一切含まない。相手の最終手札も観測には出ない。
+- 未完了ドラフトの保存は引き続き拒否（完了前のチェックポイントは従来どおり `AGRICOLA_WEB_DRAFT_CHECKPOINT_DIR` のプライベートストア経由、`src/web/draft_save.rs`）。ドラフト完了後・ゲーム開始前も保存不可（ゲームの初期手札と突き合わせる対象がないため）。
+- 再演ハッシュは `Game::load_json` の再演検証（イベント列の再適用と state_hash 照合）に加え、E2Eテストで `replay_with_setup_and_start_player` の結果と復元後 state_hash の一致を直接検証する。
+
+現行 main で実装済みだった部分（今回の変更対象外・証拠）:
+
+- エンジン層のドラフト由来ゲームの保存/復元: `Game::save_json` / `load_json` は `initial_hands` と `initial_start_player_override` を往復し、`tests/m11_draft_game.rs::draft_seeded_game_saves_loads_and_replays_by_hash` が save→load→replay のハッシュ一致を既に検証済み。
+- サーバ側の未完了ドラフトの任意チェックポイント: `src/draft/checkpoint.rs` + `src/web/draft_save.rs`（形式 `agricola-private-web-draft`、内容ハッシュ付き、Linux 限定のプライベートディレクトリ）。
+- エンジンから見た観測履歴の座席別再構成: `src/draft_save_restore_ops.rs::DraftSaveEnvelope::reconstruct_seat_observation_history`（サーバ内部用の参照実装。Web 復元経路には未接続）。
+- ブラウザ保存拒否の旧挙動（PR #195）: 「ドラフト由来の対戦は履歴を復元できないため保存できません」と拒否していた。本節の変更でこの制約は解消され、完了済みドラフト由来ゲームは保存可能になった。
+
+著名OSSの同種機構の調査（取り入れた点／取り入れなかった点）:
+
+- boardgame.io（https://boardgame.io/documentation/secret-state.html 、ソース: https://github.com/boardgameio/boardgame.io）: 権威状態はサーバ側に保持し、`playerView({ G, ctx, playerID })` で観測者ごとに秘匿情報を除去した投影だけを返す方式。本実装も同型（`DraftObservation` / `draft_view` がビュアー投影、保存ファイルは権威状態を含む所有者専用ファイル）であり、投影側を保存形式にしない方針を採用した。boardgame.io 本体の導入は見送り: 既存エンジン（`Game` / イベントログ再演）と二重管理になり、依存も増えるため。案内にある「`secret` キーや他プレイヤーの `players` エントリを除去する規約」的な場当たり除去ではなく、本プロジェクトでは構造体分離（`DraftState` vs `DraftObservation`）で強制している。
+- Lichess（https://database.lichess.org/ 、https://github.com/lichess-org/lila）: 棋譜（初期配置＋着手列）から完全再演できるため、配布・保存・検証のすべてを「初期状態＋操作列」の再演で担保する。本実装も `load_json` の再演検証と E2E での `replay_with_setup_and_start_player` 一致確認を採用。一方で PGN のような公開テキスト棋譜形式は採用しない: 本エンジンの保存はバージョン管理付き JSON＋ハッシュ照合のほうが強く、公開配布を前提にしない。
+- OpenSpiel（https://openspiel.readthedocs.io/ 、https://github.com/google-deepmind/open_spiel）: 状態（state）と情報状態（information state）を別物として扱い、非公開情報を観測に含めない設計を強制する。本実装の `DraftState`（権威・非公開）と `DraftObservation`（投影・公開）の分離はこの考え方に沿う。一方、CFR 用の information-set サンプリング基盤は本件のスコープ外のため採用しない。
+- Vassal Engine（https://www.vassalengine.org/）: セーブファイルに非公開情報を含む完全な対局状態を保存し、ファイルの秘匿性に委ねる方式。本実装も「保存ファイルは本人専用」を前提にする点は同じだが、それだけに頼らず、復元時の再検証（ハンド一致・ハッシュ一致）と観測APIの非漏洩を併用する。Vassal 方式そのものの模倣（検証なしの生読み込み）は採用しない。
+
+E2Eテスト: `src/web.rs` の `a_draft_game_save_restores_observation_history_and_replays` が、ドラフト完走→ゲーム開始→数手指した後の保存→新規セッションへの復元→観測履歴の一致・非公開キー非含有・相手手札の非露出・再演ハッシュ一致・サイドカー改竄時の拒否、を検証する。`a_draft_in_progress_still_cannot_be_saved` が未完了ドラフトの保存拒否を検証する。検証は CI（`cargo test` 相当）に委ね、ローカルでは fmt とスクリプト検証のみ実施。
