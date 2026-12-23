@@ -301,7 +301,7 @@ pub(super) fn handle_passive(
         }
         // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
         // reset at round start; nothing to do on play.
-        crate::cards::PassiveRule::BassinetFirstOccupied => {}
+        crate::cards::PassiveRule::Swagman | crate::cards::PassiveRule::BassinetFirstOccupied => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
