@@ -656,6 +656,34 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
+        // E037 牛の頭骨 (Ox Skull): minor improvement, no cost, prerequisite
+        // 1 cattle, 0 printed points. When played, gain 1 food (English card
+        // text / Compendium v4.1; the Japanese wiki summary omitted it). At
+        // final scoring, if the owner has no cattle, gain 3 bonus points.
+        // Spec: data/bga-card-specs/E037.json (bga_checked 2026-11-09).
+        CardDefinition {
+            use_limit: None,
+            id: "E037".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumAnimals {
+                        animal: Animal::Cattle,
+                        number: 1,
+                    },
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                CardEffect::EndGameBonus {
+                    rule: ScoreBonusRule::NoCattle,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // reed/stone the owner already holds at least 4 of, gain 1 of that
         // good, then pass the card to the left neighbor's hand
         // (PostPlayPassLeft). The card does not remain in the owner's
