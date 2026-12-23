@@ -873,8 +873,26 @@ impl Game {
                 return Err("cost substitution is not supported for this action".into());
             }
         }
+        if space == Space::ForestClayGap
+            && (!self.card_set.enabled()
+                || !(crate::card_action_space_ops::a162_gap_open(&self.public, id)
+                    || self.a162_bassinet_share_allowed(id)))
+        {
+            return Err("Forest Tallyman gap is not available".into());
+        }
         let p = &mut self.public.players[id];
         match space {
+            Space::ForestClayGap => {
+                require_none(detail)?;
+                for (good, amount) in crate::card_action_space_ops::A162_REWARD {
+                    let total = p
+                        .supply
+                        .get(good)
+                        .checked_add(amount)
+                        .ok_or("resource overflow")?;
+                    p.supply.set(good, total);
+                }
+            }
             Space::Forest
             | Space::ClayPit
             | Space::ReedBank
