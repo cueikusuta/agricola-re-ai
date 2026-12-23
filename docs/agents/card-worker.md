@@ -33,20 +33,10 @@
 - 公式PDF・カード画像・カード原文テキストはリポジトリおよびPR本文に含めない。自作コードと自分の言葉による要約のみを用いる。
 - 効果の未実装部分をダミー（空効果・無条件化・近似）でごまかさない。
 
-## 5. 提出前ローカル必須ゲート4本
-PR作成・push前に、次のローカル必須ゲート4本をすべて通過させること。
+## 5. 提出と検証
 
-1. **フォーマット検査**: `cargo fmt --all -- --check`
-2. **静的解析**: `cargo clippy --locked --all-targets --all-features -- -D warnings`
-3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`
-3. **対象テスト実行**: `tests/<arg>.rs` があれば `cargo test --locked --test <arg>`、なければ `cargo test --locked --lib <arg>`。後者は大文字小文字を区別する部分一致。実行結果で対象テスト名を確認する。
-4. **Python仕様・台帳・ブロッカーゲート（3本一式）**:
-   - `python3 scripts/validate_bga_card_specs.py`（2026-12-11以降、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するかの突合も含む。詳細は [Rust効果移行](rust-effect-migration.md)）
-   - `python3 scripts/card_verification_blockers.py`
-   - `python3 scripts/validate_card_catalog.py`
+ワーカー・DeepAI・レビュー担当はローカルで Cargo や rustc を実行しない。旧指示や CI 混雑時も同様。作業ブランチを push して PR を作成・更新する。Atelier 内部ワーカーの push は監督プロセスが行う。最新 HEAD の GitHub Actions で `CI required` と適用対象のチェックが成功するまでマージしない。未実行・待機・中断・旧 SHA の結果で代替しない。
 
-両環境とも [共通スクリプト](../../scripts/pre_pr_gate.py) を呼び出す。成功したテストが0件なら停止する。例えば `tests/a006_storage_barn.rs` の場合は次のように指定する。
-- Linux / macOS / Git Bash: `scripts/pre_pr_gate.sh a006_storage_barn`
-- Windows PowerShell: `.\scripts\pre_pr_gate.ps1 a006_storage_barn`
+必要なら scripts/pre_pr_gate.py にカード名を渡して Python 検査のみ実行できる。Rust の検証結果は Actions のログで確認する。
 
 PRでは[変更パス別の実行条件](../ci-performance.md)に沿って `CI required` と `Pipeline gates (spec/catalog/blockers)`、該当する各ジョブを確認し、PR本文にチェック名・結論・run URLを記録する（AGENTS.md 第18項）。

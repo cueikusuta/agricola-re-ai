@@ -23,7 +23,7 @@ fn pin() -> Detail {
 
 fn standard_deal() -> Game {
     let set = card_set_for_game(2, true);
-    (1..=1024)
+    (1..=100_000)
         .find_map(|seed| {
             let game = Game::with_cards(
                 Config {

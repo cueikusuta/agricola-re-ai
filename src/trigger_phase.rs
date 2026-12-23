@@ -372,8 +372,18 @@ impl PhaseTriggerCondition {
             PhaseEvent::BeforeImprovement {
                 is_major,
                 improvement_id,
+            } => {
+                // `cost_includes_good` applies to `after_improvement` only: a
+                // before-improvement event fires before the cost is paid, so
+                // no paid cost exists to check.
+                let kind_ok = self
+                    .improvement_kind
+                    .is_none_or(|filter| filter.matches(*is_major));
+                let id_ok = self.improvement_ids.is_empty()
+                    || self.improvement_ids.iter().any(|id| id == improvement_id);
+                kind_ok && id_ok
             }
-            | PhaseEvent::AfterImprovement {
+            PhaseEvent::AfterImprovement {
                 is_major,
                 improvement_id,
                 paid_cost,
@@ -669,7 +679,7 @@ pub fn emit_after_minor_improvement_event(card_id: &str, paid_cost: &BTreeMap<Go
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Good, Improvement};
+    use crate::model::Good;
 
     #[test]
     fn after_improvement_event_includes_paid_cost() {
