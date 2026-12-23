@@ -26,7 +26,7 @@ const occupation = card_id => ["lessons", {PlayOccupation: {card_id}}];
 // can follow the wood space, so the returned wood stays visible on it.
 const ready = view => view.public.workers_placed[0] === 0 && Boolean(freeWood(view));
 
-test("A164: the owner sees where the sheep goes before exchanging wood", {timeout: 180000}, async t => {
+test("A164: the owner sees where the sheep goes before exchanging wood", {timeout: 120000}, async t => {
   const browser = await chromium.launch({
     ...(chrome ? {executablePath: chrome} : {channel: "chrome"}),
     headless: true,
@@ -98,19 +98,20 @@ test("A164: the owner sees where the sheep goes before exchanging wood", {timeou
     view = await api("/api/decision", {decision_id: view.decision.decision_id, a164_exchange: true});
     const full = await reach(view, player => player.pet === "sheep", idle);
 
-    const stable = full && await reach(await load(home), player => player.farm.some(cell => cell.stable), current => {
+    const both = full && await reach(await load(home), player => player.played_cards.includes("A108"), current =>
+      current.legal.includes("lessons") ? occupation("A108") : idle(current));
+    const stable = both && await reach(await load(home), player => player.farm.some(cell => cell.stable), current => {
       const cell = current.detail_hints.farm_expansion?.stable_cells?.[0];
       if (owner(current).supply.wood < 2) return [freeWood(current) ?? idle(current)[0]];
       return current.legal.includes("farm_expansion") && cell !== undefined
         ? ["farm_expansion", {Build: {rooms: [], stables: [cell]}}] : idle(current);
     });
-    const pasture = stable && await reach(await load(home), player => player.pastures.length > 0, current => {
+    // Continue the same game: a pasture is preferred to the empty stable.
+    const pasture = stable && await reach(await load(stable), player => player.pastures.length > 0, current => {
       if (owner(current).supply.wood < 4) return [freeWood(current) ?? idle(current)[0]];
       return current.legal.includes("fencing") ? ["fencing", {Fence: {pastures: [[2]]}}] : idle(current);
     });
-    const both = pasture && await reach(await load(home), player => player.played_cards.includes("A108"), current =>
-      current.legal.includes("lessons") ? occupation("A108") : idle(current));
-    return both && {home, full, stable, pasture, both};
+    return pasture && {home, full, both, stable, pasture};
   }
 
   await page.goto(base);
@@ -118,23 +119,23 @@ test("A164: the owner sees where the sheep goes before exchanging wood", {timeou
   const standard = await api("/api/new", {players: 4, seed: 42, budget: 1, preset: "implemented"});
   const cards = ["A164", "A108"].map(id => standard.card_definitions.find(card => card.id === id));
   assert.ok(cards.every(Boolean), "A164 and A108 must come from the real four-player registry");
-  const filler = (kind, index) => ({
+  const fillers = ["occupation", "minor_improvement"].flatMap(kind => Array.from({length: 28}, (_, index) => ({
     id: `A164_${kind}_${index}`, kind, cost: [], points: 0,
     effects: [{Prerequisite: {rule: {minimum_round: 14}}}],
-  });
-  const card_set = {definitions: [
-    ...cards,
-    ...Array.from({length: 26}, (_, i) => filler("occupation", i)),
-    ...Array.from({length: 28}, (_, i) => filler("minor_improvement", i)),
-  ]};
+  })));
+  const deal = (seed, definitions) =>
+    api("/api/new", {players: 4, seed, budget: 1, card_set: {definitions}});
   let saves = null;
-  for (let seed = 1; !saves && seed <= 160; seed++) {
-    const dealt = await api("/api/new", {players: 4, seed, budget: 1, card_set});
-    if (cards.every(card => dealt.hand.includes(card.id)) && dealt.legal.includes("lessons")) {
-      saves = await prepare();
-    }
+  for (let seed = 1; !saves && seed <= 16; seed++) {
+    // A deal depends on card positions, not identities: replacing two of the
+    // human's own fillers in place deals both real cards without a search.
+    const {hand} = await deal(seed, fillers);
+    const slots = hand.filter(id => id.startsWith("A164_occupation_")).slice(0, 2);
+    const dealt = await deal(seed, fillers.map(card => cards[slots.indexOf(card.id)] ?? card));
+    assert.ok(cards.every(card => dealt.hand.includes(card.id)));
+    saves = await prepare();
   }
-  assert.ok(saves, "no ordinary deal reached every A164 position");
+  assert.ok(saves, "no ordinary game reached every A164 position");
 
   async function useWood(text) {
     const before = await load(text);
