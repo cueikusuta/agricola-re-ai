@@ -645,16 +645,22 @@ impl Game {
                         }
                         return Ok(Transition::Completed);
                     }
-                    if (night_school || paper_maker || follow_up)
+                    let copy = crate::returning_home::is_copy_offer(&pending);
+                    if (copy || night_school || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
+                        if copy {
+                            if let Some(next) = self.pause_at_night_school()? {
+                                return Ok(next);
+                            }
+                        }
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
                             return self.open_night_school_harvest();
                         }
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !night_school
+                            if !(night_school || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
