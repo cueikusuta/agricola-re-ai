@@ -598,13 +598,16 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
-                // E085 皮なめし職人 (Master Tanner): convert animal to food and check
-                // card becomes room are executed by the engine's harvest step.
+                // E085 皮なめし職人 (Master Tanner): convert animal to food runs
+                // at the engine's cooking-conversion sites
+                // (`d_round_and_cooking_ops::e085_placement_allowance`); check
+                // card becomes room is the live `Player::e085_counts_as_room`
+                // condition inside `Player::housing_capacity`.
                 | crate::cards::CardEffect::ConvertAnimalToFoodBoar
                 | crate::cards::CardEffect::ConvertAnimalToFoodCattle
                 | crate::cards::CardEffect::CheckCardBecomesRoom
-                // E142 密輸業者 (Smuggler): harvest feeding exchange executed by
-                // the engine's harvest step.
+                // E142 密輸業者 (Smuggler): harvest feeding exchange executed
+                // plan-driven by `harvest::execute_harvest_feeding_exchanges`.
                 | crate::cards::CardEffect::HarvestFeedingExchange
                 | crate::cards::CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable {
                     ..

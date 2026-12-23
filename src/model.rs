@@ -554,6 +554,15 @@ pub struct Player {
     /// D036: whether any sheep were converted to food during the game.
     #[serde(default, skip_serializing_if = "bool_is_false")]
     pub sheep_converted_to_food: bool,
+    /// E085 皮なめし職人 (Master Tanner): food accumulated on this card by
+    /// converting boar/cattle to food. While this equals the owner's physical
+    /// room count (`Player::rooms`), the card is a room for 1 person
+    /// (`Player::e085_counts_as_room`, counted by `housing_capacity`). Skipped
+    /// when zero so saves written before the field existed stay byte-identical
+    /// (the `sheep_converted_to_food` pattern); like `card_housing_latches` it
+    /// lives outside the v5-pinned `state_hash` material.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub e085_food_on_card: u32,
     /// E033 ビーバーの巣 (Beaver Colony): one pasture with a stable must stay
     /// empty of animals until game end.
     #[serde(default, skip_serializing_if = "bool_is_false")]

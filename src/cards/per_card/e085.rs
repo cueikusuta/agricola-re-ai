@@ -7,10 +7,19 @@ use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 /// Returns the CardDefinition for E085 皮なめし職人 (Master Tanner).
 ///
 /// Two effects:
-/// 1. When converting a boar or cattle to food during the harvest feeding phase,
-///    the owner may place 1 food on this card.
-/// 2. When the food on this card equals the owner's room count, this card
-///    becomes a room for 1 person (checked at the end of each harvest).
+/// 1. When converting a boar or cattle to food, the owner may place 1 of that
+///    food on this card. Executed at every engine conversion site
+///    (`harvest::feed_animals`, `place_animals` cook plans and the
+///    `FreeAction::CookAnimal` free action) via
+///    `d_round_and_cooking_ops::e085_placement_allowance`; the printed
+///    「〜置いてもよい」 is resolved as: place while the card's food is still
+///    below the owner's physical room count (placements at or above the
+///    threshold have no printed effect, and the threshold is re-reached after
+///    building more rooms — the BGA wiki reading).
+/// 2. While the food on this card equals the owner's physical room count, this
+///    card is a room for 1 person: a live condition checked by
+///    `Player::e085_counts_as_room` inside `Player::housing_capacity`
+///    (spec effect snapshot `live_state`, not a permanent latch).
 ///
 /// Spec: data/bga-card-specs/E085.json, test contract:
 /// data/bga-card-tests/E085.json. The ledger keeps
