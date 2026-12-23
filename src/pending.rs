@@ -187,6 +187,12 @@ pub enum Continuation {
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
     /// The field phase is settled; obtain new inputs before resuming the harvest.
     HarvestReplan(Box<crate::harvest::HarvestReplanContinuation>),
+    /// Complete the ordinary renovation effect phases without consuming a worker.
+    FreeRenovation {
+        player: usize,
+        previous: Box<crate::model::Player>,
+        resume_interrupt: bool,
+    },
 }
 
 /// The kind of decision pending.
