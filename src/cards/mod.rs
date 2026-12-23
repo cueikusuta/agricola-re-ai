@@ -4180,6 +4180,14 @@ pub(crate) fn apply_on_play_with_receipts(
             // AfterCardPlay scan (the play executor cannot pause); this
             // hand-less projection has no round context and no-ops.
             CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => {}
+            // B065 小麦貯蔵庫: the placement span depends on the
+            // PlayMinorChoice option the real play pays, which this
+            // hand-less projection never sees. The action layer
+            // materializes the concrete NextN placement before dispatch
+            // (engine::selected_paid_material_round_space_card_set),
+            // so the legacy projection intentionally applies nothing
+            // here, mirroring OnPlayPlaceAlternatingPayloads.
+            CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => {}
             CardEffect::OnPlayPayAlternativeCost { options } => {
                 let chosen = options
                     .iter()

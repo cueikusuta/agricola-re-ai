@@ -3653,9 +3653,9 @@ pub(super) fn selected_paid_material_round_space_card_set(
     // The paid good is the first entry of the chosen alternative-cost
     // branch (B065's branches are single-good: 2 wood / 2 clay / 2 stone).
     let paid_good = card.effects.iter().find_map(|effect| match effect {
-        CardEffect::OnPlayPayAlternativeCost { options } => {
-            options.get(option).and_then(|branch| branch.first().map(|&(good, _)| good))
-        }
+        CardEffect::OnPlayPayAlternativeCost { options } => options
+            .get(option)
+            .and_then(|branch| branch.first().map(|&(good, _)| good)),
         _ => None,
     });
     let paid_good = paid_good.ok_or("card does not offer a paid-material alternative cost")?;
