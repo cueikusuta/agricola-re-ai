@@ -235,6 +235,7 @@ async function verifyRanking(page, players) {
 async function verifyMultiplayerCardsAreDealt(page) {
   for (const players of [3, 4]) {
     await page.goto(baseUrl);
+    await page.waitForFunction(() => !!state && !busy);
     await page.locator("#players").selectOption(String(players));
     await page.locator("#cards").selectOption("implemented");
     await page.locator("#seed").fill("46");
@@ -242,6 +243,7 @@ async function verifyMultiplayerCardsAreDealt(page) {
       && r.request().method() === "POST");
     await page.locator("#new").click();
     const response = await pending;
+    assert.equal(response.request().postDataJSON().players, players, "the configured player count was actually sent");
     assert.ok(response.ok(), await response.text());
     const view = await response.json();
     assert.equal(view.public.players.length, players);
@@ -363,6 +365,15 @@ async function attemptManualOperations(page, coverage, roomAndHearthFallback = f
         await proposals.nth(i).click();
         chosen = true;
         break;
+      }
+    }
+    // The chosen proposal fits in wood. D088 can make the tender an explicit
+    // UI choice; leaving it blank prevents the submission from reaching the server.
+    if (chosen) {
+      const tender = page.locator("#fenceTender");
+      if (await tender.count() && (await tender.inputValue()) === "") {
+        await tender.selectOption("wood");
+        note("fence:explicit-wood");
       }
     }
     if (chosen && await submitOrCancel(page, "manual fence")) {

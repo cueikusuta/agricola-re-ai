@@ -32,7 +32,52 @@
         "stone_used_for_bonus": 2,
         "wood_used_for_bonus": 2
       },
-      "notes": "3 stone + 2 wood = 2 pairs = 2 bonus points; 1 stone remains for other scoring"
+      "notes": "3 stone + 2 wood = 2 pairs = 2 bonus points; 1 stone remains for other scoring. The pairing is automatic (spec optional=false, decision_owner=none) and the resources stay in the personal stock"
+    },
+    {
+      "id": "C133-scoring-exclusive-with-a136",
+      "scope": "effect_only",
+      "setup": {
+        "resources": {
+          "stone": 2,
+          "wood": 2,
+          "clay": 1,
+          "reed": 1
+        },
+        "also_played": [
+          "A136"
+        ]
+      },
+      "action": {
+        "play": "C133",
+        "then_score": true
+      },
+      "expected": {
+        "bonus_points": 2,
+        "a136_bonus_points": 0
+      },
+      "notes": "Exclusivity: the 2 automatic stone+wood pairs empty the wood side of the scoring pool, so A136's all-building-resources tier reads min 0 and scores nothing (A136 alone would score 1 at min(2,1,1,2)); the same stone or wood never scores twice"
+    },
+    {
+      "id": "C133-scoring-e124-penalty-still-applies",
+      "scope": "effect_only",
+      "setup": {
+        "resources": {
+          "stone": 1,
+          "wood": 1
+        },
+        "also_played": [
+          "E124"
+        ]
+      },
+      "action": {
+        "play": "C133",
+        "then_score": true
+      },
+      "expected": {
+        "bonus_points": -1
+      },
+      "notes": "C133's 1 pair scores +1, but the paired stone and wood stay in the personal stock, so E124's -1 per remaining wood and stone still applies (-2): BGA developer answer #101927"
     }
   ]
 }
