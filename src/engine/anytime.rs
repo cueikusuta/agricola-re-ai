@@ -1353,7 +1353,6 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::engine::ActionWindow;
     use crate::model::{Config, Game};
     use crate::pending::{Continuation, PendingDecision, PendingKind};
