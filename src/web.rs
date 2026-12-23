@@ -2363,8 +2363,23 @@ impl Session {
                     if let Ok(mut value) = serde_json::to_value(&hints) {
                         let player = &self.game.public.players[0];
                         let set = &self.game.card_set;
+                        if self.game.offers_swagman(0, space) {
+                            let build = self.game.detail_hints(Space::FarmExpansion);
+                            if !build.room_cells.is_empty() || !build.stable_cells.is_empty() {
+                                value["swagman"] = json!(true);
+                                // The second space may already be occupied; its ordinary
+                                // construction aids are still needed for the A129 option.
+                                if space == Space::GrainSeeds {
+                                    value["room_cells"] = json!(build.room_cells);
+                                    value["stable_cells"] = json!(build.stable_cells);
+                                }
+                            }
+                        }
                         let quote = match space {
                             Space::FarmExpansion => crate::engine::room_quote(player, 0, set),
+                            Space::GrainSeeds if value["swagman"] == true => {
+                                crate::engine::room_quote(player, 0, set)
+                            }
                             Space::HouseRedevelopment | Space::FarmRedevelopment => {
                                 crate::engine::renovation_quote(player, set)
                             }
@@ -5278,6 +5293,137 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn a129_web_can_accept_or_decline_after_either_work_space() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::model::Good;
+
+        for (from, to) in [
+            (Space::FarmExpansion, Space::GrainSeeds),
+            (Space::GrainSeeds, Space::FarmExpansion),
+        ] {
+            let config = Config {
+                players: 3,
+                seed: 129,
+                additional_action_space_enabled: false,
+            };
+            let set = card_set_for_game(3, true);
+            let mut hands = vec![vec!["A129".to_owned()], Vec::new(), Vec::new()];
+            for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+                let mut cards = set
+                    .definitions
+                    .iter()
+                    .filter(|c| c.kind == kind && c.id != "A129");
+                for (seat, hand) in hands.iter_mut().enumerate() {
+                    let take = if seat == 0 && kind == CardKind::Occupation {
+                        6
+                    } else {
+                        7
+                    };
+                    hand.extend(cards.by_ref().take(take).map(|card| card.id.clone()));
+                }
+            }
+            let mut game =
+                Game::with_cards_and_hands_with_start_player(config.clone(), set, hands, 0)
+                    .unwrap();
+            let mut unused = Session::new(config.clone()).unwrap();
+            unused.game = game.clone();
+            assert!(unused.view()["detail_hints"]["grain_seeds"]["swagman"].is_null());
+
+            let use_space = |game: &mut Game, seat, space, detail| {
+                assert_eq!(game.public.active_player, seat);
+                game.apply(Action { space, detail }).unwrap();
+            };
+            use_space(
+                &mut game,
+                0,
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A129".into(),
+                },
+            );
+            use_space(&mut game, 1, Space::Fishing, Detail::None);
+            use_space(&mut game, 2, Space::Forest, Detail::None);
+            use_space(&mut game, 0, Space::Grove, Detail::None);
+            use_space(&mut game, 1, Space::DayLaborer, Detail::None);
+            use_space(&mut game, 2, Space::MeetingPlace, Detail::None);
+            assert_eq!(game.public.round, 2);
+            let construction = Detail::Build {
+                rooms: vec![],
+                stables: vec![2],
+            };
+            use_space(
+                &mut game,
+                2,
+                to,
+                if to == Space::FarmExpansion {
+                    construction.clone()
+                } else {
+                    Detail::None
+                },
+            );
+            let before = game.public.players[0].clone();
+            let mut session = Session::new(config).unwrap();
+            session.game = game;
+            let space = serde_json::to_value(from).unwrap();
+            let key = space.as_str().unwrap();
+            let hints = session.view()["detail_hints"][key].clone();
+            assert_eq!(hints["swagman"], true);
+            assert!(hints["stable_cells"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|site| site == 2));
+            for accept in [false, true] {
+                let mut branch = session.clone();
+                let detail = if accept {
+                    Detail::WithConstructionPayment {
+                        detail: Box::new(construction.clone()),
+                        payment: crate::engine::ConstructionPayment::SwagmanBuild,
+                    }
+                } else if from == Space::FarmExpansion {
+                    construction.clone()
+                } else {
+                    Detail::None
+                };
+                branch
+                    .play(&json!({"space":space,"detail":detail}))
+                    .unwrap();
+                let after = &branch.game.public.players[0];
+                assert_eq!(
+                    after.supply.get(Good::Grain),
+                    before.supply.get(Good::Grain) + u32::from(accept || from == Space::GrainSeeds)
+                );
+                let built = accept || from == Space::FarmExpansion;
+                assert_eq!(after.farm[2].stable, built);
+                assert_eq!(
+                    after.supply.wood,
+                    before.supply.wood - if built { 2 } else { 0 }
+                );
+                assert_eq!(branch.game.public.workers_placed[0], 1);
+                for (space, expected) in [(from, !accept), (to, accept)] {
+                    let occupants = branch
+                        .game
+                        .public
+                        .space_occupancy_ledger
+                        .occupants_of(space);
+                    assert_eq!(occupants.iter().any(|token| token.player == 0), expected);
+                }
+                let saved = branch.export_save().unwrap();
+                branch.import_save(&saved).unwrap();
+                let replay = Game::replay_with_setup_and_start_player(
+                    branch.game.config.clone(),
+                    (*branch.game.card_set).clone(),
+                    branch.game.log.initial_hands.clone(),
+                    branch.game.log.initial_start_player_override,
+                    &branch.game.log.events,
+                )
+                .unwrap();
+                assert_eq!(replay.public, branch.game.public);
+            }
+        }
+    }
 
     #[test]
     fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {

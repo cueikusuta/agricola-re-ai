@@ -1440,14 +1440,25 @@ function woodExpertPaymentField(quotes){
 function fenceFields(fh){add("牧場のマス（例：2,3;7,8）","pastures","text","","牧場ごとに ; で区切る。既存牧場を含む場合も新しい全区画を指定");add("移動後の家畜（例：羊:2;なし:0）","fenceAnimals","text","","指定した牧場順。空欄なら従来の配置を維持");if(fh&&fh.proposals&&fh.proposals.length){const head=document.createElement("p");head.className="minor";head.textContent="合法候補（全"+fh.proposals.length+"件・クリックで入力。手入力も可）: 残り柵 "+fh.remaining_segments+"本 / 木材 "+fh.available_wood+(fh.free_fence_wood?" + 無料"+fh.free_fence_wood:"");$("fields").append(head);const box=document.createElement("div");box.className="chips";fh.proposals.forEach(p=>{const b=document.createElement("button");b.type="button";b.dataset.kind=p.kind;b.dataset.multicell=p.pastures.some(r=>r.length>=2)?"true":"false";b.textContent=(p.kind==="split"?"分割":p.kind==="new"?"新規":"変更")+" "+p.cost_wood+"本 ("+p.pastures.map(r=>r.join(",")).join(" / ")+")";b.title="牧場: "+p.pastures.map(r=>r.join(",")).join(" / ");b.onclick=()=>{document.getElementById("pastures").value=p.pastures.map(r=>r.join(",")).join(";");const a=document.getElementById("fenceAnimals");a.value=p.occupancy&&p.occupancy.length?p.occupancy.map(o=>o.animal?(animals[o.animal]||o.animal)+":"+o.quantity:"なし:0").join(";"):"";};box.append(b);});$("fields").append(box);}}
 function buyFields(prefix){select("買う主要改善",prefix+"buy",[["","買わない"]].concat(Object.entries(improvements)));select("支払い方法",prefix+"mode",[["Auto","通常（自動交換）"],["Pay","材料で支払う"]].concat(["fireplace2","fireplace3"].map(x=>["exchange_"+x,"手持ちの"+improvements[x]+"を交換"])));add("購入直後のパン焼き",prefix+"baking","text","","改善名:麦の個数（日本語名または内部ID）");}
 function choiceFrom(ids,optional){return (optional?[["","使用しない"]]:[]).concat(ids.map(id=>[id,cardLabel(id)]));}
+function buildWorkFields(hints){
+ add("建てる部屋のマス","rooms","text","",hints.room_cells?.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");
+ add("建てる厩のマス","stables","text","",hints.stable_cells?.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");
+}
+function swagmanSelected(){return $("swagmanMove")?.value==="move";}
 function workFields(space,hints){
 hints=hints||{};
+if(hints.swagman&&["farm_expansion","grain_seeds"].includes(space)){
+ const next=space==="farm_expansion"?"穀物":"部屋・厩";
+ select("放浪者","swagmanMove",[["stay","移動しない"],["move","同じ人で「"+next+"」も使う"]],"stay");
+ buildWorkFields(hints);
+ return;
+}
 const none=["forest_clay_gap","forest","clay_pit","reed_bank","fishing","day_laborer","grain_seeds","vegetable_seeds","western_quarry","eastern_quarry","copse","grove","hollow","traveling_players","family_growth_no_room"];
 if(none.includes(space)){add("追加の指定はありません","nothing","text","None").disabled=true;return;}
 switch(space){
 case "resource_market":if(state.public.players.length===3)select("選ぶ資源","market",[["stone","石"],["reed","葦"]]);break;
 case "farmland":add("耕すマス（0〜14）","cell","number",hints.plow_cells&&hints.plow_cells.length?hints.plow_cells[0]:2);skimmerFields("cell",hints.skimmer_plow_pairs);break;
-case "farm_expansion":add("建てる部屋のマス","rooms","text","",hints.room_cells&&hints.room_cells.length?"例："+hints.room_cells.join(","):"建てられる部屋マスなし");add("建てる厩のマス","stables","text","",hints.stable_cells&&hints.stable_cells.length?"例："+hints.stable_cells.join(","):"建てられる厩マスなし");break;
+case "farm_expansion":buildWorkFields(hints);break;
 case "fencing":fencePaymentField(state.fence_hints);fenceFields(state.fence_hints);break;
 case "grain_utilization":
  if(state.b026_fence_only){
@@ -1523,8 +1534,8 @@ function paymentLabels(q){
 function tenderOptions(q){
  return q.ordinary?paymentLabels(q):[["","支払いを選ぶ"],paymentLabels(q)[1]];
 }
-function roomTenders(){
- const q=state.detail_hints?.farm_expansion?.payment,container=$("roomPayments");
+function roomTenders(space){
+ const q=state.detail_hints?.[space]?.payment,container=$("roomPayments");
  const bundle=state.public.players[0].played_cards?.includes("A014");
  if(!container||!q)return;
  let sites;
@@ -1579,7 +1590,7 @@ function constructionDetail(space,detail){
  }
  const q=state.detail_hints?.[space]?.payment;
  if(!q)return detail;
- if(space==="farm_expansion"){
+ if((space==="farm_expansion"||space==="grain_seeds")&&detail.Build){
   const sites=detail.Build.rooms;
   if(sites.some(site=>!$("roomTender"+site)?.value))throw Error("各部屋の支払いを選んでください。");
   const wood_sites=sites.filter(site=>val("roomTender"+site)==="wood");
@@ -1590,7 +1601,10 @@ function constructionDetail(space,detail){
  return value==="wood"?{WithConstructionPayment:{detail,payment:"Renovation"}}:detail;
 }
 function workDetailWithPayments(space){
- const work=workDetail(space),detail=constructionDetail(space,work);
+ const work=workDetail(space);
+ if(space==="grain_seeds"&&!swagmanSelected())return work;
+ const detail=constructionDetail(space,work);
+ if(swagmanSelected())return {WithConstructionPayment:{detail,payment:"SwagmanBuild"}};
  if(space==="meeting_place"&&$("d131Major")&&$("buyKind")?.value==="major"){
   if(!work.BuyWithMode)return detail;
   const tender=val("d131Tender");
@@ -1634,6 +1648,9 @@ if(showingA020(space)){
 switch(space){
 case "resource_market":return state.public.players.length===3?{"MarketChoice":val("market")}:"None";
 case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),num("skimmerSecond")]}}:{"Plow":{cell:num("cell")}};
+case "grain_seeds":if(!swagmanSelected())return "None";
+ // The accepted movement needs the same construction detail as the ordinary space.
+ // falls through
 case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stables")}};
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
 case "grain_utilization":
@@ -1845,13 +1862,23 @@ function openWork(space){const hints=(state.detail_hints&&state.detail_hints[spa
  if(hints.renovation_payments?.length){
    renovationFields(hints.renovation_payments);
  }else if(hints.payment){
-   if(space==="farm_expansion"){
+   if(space==="farm_expansion"||(space==="grain_seeds"&&hints.swagman)){
     const host=document.createElement("div");host.id="roomPayments";$("fields").append(host);
     $("rooms").placeholder="例：1,6（選んだ部屋ごとに支払いを指定）";
    }else select("改築費用","renovationTender",tenderOptions(hints.payment),hints.payment.ordinary?"reed":"");
  }
  woodExpertPaymentField(hints.wood_expert);
  attachFarmPicker(space);
+ if(space==="grain_seeds"&&hints.swagman){
+  const sync=()=>{
+   const hidden=!swagmanSelected();
+   for(const el of [$("rooms")?.parentElement,$("stables")?.parentElement,$("roomPayments"),$("farmPicker")])
+    if(el)el.style.display=hidden?"none":"";
+   invalidateActionPreview();
+  };
+  $("swagmanMove").addEventListener("change",sync);
+  sync();
+ }
  if($("minor")){
   if(!hints.minors?.includes("A020"))$("minor").querySelector('option[value="A020"]')?.remove();
   function a020Changed(){
@@ -1868,7 +1895,7 @@ function attachFarmPicker(space,a020=false){
  // Purely an input aid: the existing Detail payload and server validation remain authoritative.
  const animalSpaces=["sheep_market","pig_market","cattle_market","animal_market"];
  const modes=a020?[["a020","畝立て鋤で耕す"]]:space==="farmland"?[["plow","耕す"]]:
-  space==="farm_expansion"?[["rooms","部屋"],["stables","厩"]]:
+  (space==="farm_expansion"||(space==="grain_seeds"&&$("swagmanMove")))?[["rooms","部屋"],["stables","厩"]]:
   ["fencing","farm_redevelopment"].includes(space)?[["fence","柵の1グループ"]]:
   space==="grain_utilization"?[["grain","小麦"],["vegetable","野菜"]]:
   space==="cultivation"?[["plow","耕す"],["grain","小麦"],["vegetable","野菜"]]:
@@ -1977,7 +2004,7 @@ function attachFarmPicker(space,a020=false){
    if(a020Declined||a020Sites.length)host.dataset.plowChoices=a020Sites.join(",");else delete host.dataset.plowChoices;
    values.push(a020Declined?"耕さない":a020Sites.length?"耕す順："+a020Sites.join(" → "):"畑を選ぶか、耕さないを選んでください。");
   }
-  if(space==="farm_expansion")roomTenders();
+  if($("roomPayments"))roomTenders(space);
   preview.textContent="入力プレビュー（未確定）\n"+values.join("\n");
  }
  $("fields").append(host);

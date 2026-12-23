@@ -21,7 +21,15 @@ impl Action {
         else {
             return None;
         };
-        if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. }) {
+        let construction = match detail.as_ref() {
+            Detail::Build { .. } => true,
+            Detail::WithConstructionPayment {
+                detail: build,
+                payment: ConstructionPayment::Rooms { .. },
+            } => matches!(build.as_ref(), Detail::Build { .. }),
+            _ => false,
+        };
+        if destination(space).is_none() || !construction {
             return None;
         }
         Some(Action {
@@ -36,6 +44,12 @@ impl Action {
 }
 
 impl Game {
+    pub(crate) fn offers_swagman(&self, player: usize, space: Space) -> bool {
+        self.config.players >= 3
+            && destination(space).is_some()
+            && self.player_has_passive(player, PassiveRule::Swagman)
+    }
+
     pub(crate) fn is_swagman_arrival(&self, player: usize, space: Space) -> bool {
         self.public
             .round_placement_history
