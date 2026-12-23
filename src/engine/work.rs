@@ -171,6 +171,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action: Minor-only grant, not Major or Minor
                             None,
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         return Ok(());
                     }
@@ -391,6 +393,10 @@ impl Game {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
+            // B029 料理教室: the next player's work turn begins here, so the
+            // printed 「同じ手番中に」 pair can never span two turns.
+            self.public.players[next].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -535,6 +541,8 @@ impl Game {
             &mut self.pending,
             false, // is_improvement_action
             played_on_space,
+            &self.public.accumulations,
+            &mut self.public.card_stacks,
         )?;
         if let Some(opt) = chosen_option {
             if let Some(card) = self.card_set.definition(card_id) {
@@ -978,6 +986,8 @@ impl Game {
                             &mut self.pending,
                             false, // is_improvement_action
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         self.apply_post_play_engine_effects(id, card_id)?;
                     }
@@ -1068,6 +1078,8 @@ impl Game {
                             &mut self.pending,
                             false,
                             Some(space),
+                            &self.public.accumulations,
+                            &mut self.public.card_stacks,
                         )?;
                         // Points were applied centrally by dispatch_play; do not
                         // apply them a second time on this choice-play path.
@@ -1303,12 +1315,12 @@ impl Game {
             }
             Space::ResourceMarket => {
                 match (self.config.players, detail) {
-                    (2, Detail::None) => p.supply.stone += 1,
-                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.reed += 1,
-                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.stone += 1,
+                    (2, Detail::None) => p.supply.gain(Good::Stone, 1),
+                    (3, Detail::MarketChoice(Good::Reed)) => p.supply.gain(Good::Reed, 1),
+                    (3, Detail::MarketChoice(Good::Stone)) => p.supply.gain(Good::Stone, 1),
                     (4, Detail::None) => {
-                        p.supply.reed += 1;
-                        p.supply.stone += 1;
+                        p.supply.gain(Good::Reed, 1);
+                        p.supply.gain(Good::Stone, 1);
                     }
                     _ => return Err("incorrect resource market selection".into()),
                 }
@@ -1404,13 +1416,13 @@ impl Game {
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         return Err(format!("{card_id} requires a selected payment"));
                     }
                     Detail::GrowWithMinor { card_id } => Some((card_id, None)),
                     Detail::PlayMinorChoice { card_id, option }
-                        if matches!(card_id.as_str(), "A064" | "C044") =>
+                        if matches!(card_id.as_str(), "A064" | "B044" | "C044") =>
                     {
                         Some((card_id, Some(*option)))
                     }
@@ -1471,6 +1483,8 @@ impl Game {
                         &mut self.pending,
                         false, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 } else if !matches!(detail, Detail::None) {
@@ -1686,6 +1700,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     self.apply_post_play_engine_effects(id, card_id)?;
                 }
@@ -1782,6 +1798,8 @@ impl Game {
                         &mut self.pending,
                         major_or_minor_action, // is_improvement_action
                         Some(space),
+                        &self.public.accumulations,
+                        &mut self.public.card_stacks,
                     )?;
                     // Apply the chosen on-play gain or stable-return option
                     // (C007/E076), after any explicit alternative payment that

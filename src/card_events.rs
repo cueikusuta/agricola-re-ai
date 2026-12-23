@@ -31,10 +31,14 @@ use on_play::*;
 mod worker;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
-pub use worker::{apply_after_worker_optional_decision, apply_resolved_spend_option};
+pub use worker::{
+    apply_after_worker_optional_decision, apply_resolved_spend_option, decide_hand_discard,
+    resolve_discard_for_building_resource,
+};
 mod harvest;
 use harvest::*;
 mod round;
+pub(crate) use round::collect_round_deliveries;
 use round::*;
 mod counters;
 pub(crate) use counters::apply_room_build_counter;
@@ -1314,6 +1318,12 @@ mod a156_buyer_scenario_tests;
 // B082 printed prices, owner choice and ordinary harvest replay.
 #[cfg(test)]
 pub(crate) mod b082_asset_value_scenario_tests;
+
+// D132 隠れ農夫 (Hide Farmer): the round-14 EndOfHarvest exemption decision —
+// the offer, the paying/declining resolutions, headless-default agreement,
+// partial selections, and tamper refusal.
+#[cfg(test)]
+mod d132_unused_space_exemption_scenario_tests;
 
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass

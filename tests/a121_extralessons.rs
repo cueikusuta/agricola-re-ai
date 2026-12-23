@@ -1,5 +1,9 @@
-//! A121 レンガの刻印打ち (Clay Puncher): the after-worker clay bonus must also
-//! fire on the ExtraLessons space (追加授業), not only on Lessons/Clay Pit.
+//! A121 レンガの刻印打ち (Clay Puncher): the printed text fires the
+//! after-worker clay bonus on the action space 「授業」 (Lessons) and the
+//! accumulation space 「粘土坑」 (Clay Pit) only. 追加授業 (ExtraLessons) is a
+//! separate action space and must NOT trigger (Issue #2728, printed text per
+//! `data/bga-card-base-ledger.csv` card_text; reverses the old #2552 reading
+//! pinned here before).
 //!
 //! Three consumer routes are pinned to the single card definition in
 //! `cards::presets::verified_minor_worker_cards`:
@@ -20,7 +24,7 @@ use agricola_re_ai::model::{Config, Game, Player, Space};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A121 plus effect-free fillers, so exactly one card effect (A121's
-/// ExtraLessons clay) can fire during a dispatched action.
+/// Lessons/Clay Pit clay) can fire during a dispatched action.
 fn a121_card_set(players: usize) -> CardSet {
     let mut definitions = verified_minor_worker_cards(players);
     let needed = 7 * players;
@@ -44,7 +48,7 @@ fn a121_card_set(players: usize) -> CardSet {
 /// R2: the phase-dispatcher route. The engine's post-work chain calls exactly
 /// this function, so a fix that patched only the legacy hook fails here.
 #[test]
-fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
+fn a121_extra_lessons_stays_silent_through_the_after_worker_dispatcher() {
     let set = a121_card_set(2);
     let mut cards = agricola_re_ai::cards::CardState::default();
     let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
@@ -56,8 +60,8 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
     let card_use_limits = BTreeMap::new();
     let mut pending = None;
 
-    // The owner uses ExtraLessons: exactly one clay to the owner, none to the
-    // other player.
+    // The owner uses ExtraLessons: no clay for anyone — 追加授業 is not one of
+    // the printed trigger spaces.
     dispatch_after_worker(
         &set,
         0,
@@ -81,11 +85,13 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &mut BTreeMap::new(),
     )
     .unwrap();
-    assert_eq!(players[0].supply.clay, 1, "the owner gains the clay");
+    assert_eq!(
+        players[0].supply.clay, 0,
+        "ExtraLessons must not fire the bonus"
+    );
     assert_eq!(players[1].supply.clay, 0, "the other player gains nothing");
 
-    // Another player's ExtraLessons use fires nothing for the owner: the
-    // recipient stays the card's owner.
+    // Another player's ExtraLessons use also fires nothing for the owner.
     dispatch_after_worker(
         &set,
         1,
@@ -110,7 +116,7 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
     )
     .unwrap();
     assert_eq!(
-        players[0].supply.clay, 1,
+        players[0].supply.clay, 0,
         "a non-owner's use grants nothing"
     );
     assert_eq!(players[1].supply.clay, 0);
@@ -139,16 +145,49 @@ fn a121_extra_lessons_fires_through_the_after_worker_dispatcher() {
         &mut BTreeMap::new(),
     )
     .unwrap();
-    assert_eq!(players[0].supply.clay, 1, "Forest does not trigger");
+    assert_eq!(players[0].supply.clay, 0, "Forest does not trigger");
     assert_eq!(players[1].supply.clay, 0);
+
+    // The printed spaces do fire: each Lessons/Clay Pit use grants the owner
+    // exactly one clay.
+    for space in [Space::Lessons, Space::ClayPit, Space::Lessons] {
+        dispatch_after_worker(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut vec![],
+            &mut BTreeMap::new(),
+            1,
+            0,
+            &used_spaces,
+            &mut BTreeMap::new(),
+            &BTreeMap::new(),
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            true,
+            &mut BTreeMap::new(),
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        players[0].supply.clay, 3,
+        "Lessons + Clay Pit + Lessons grant one clay each"
+    );
+    assert_eq!(players[1].supply.clay, 0, "the recipient stays the owner");
 }
 
 /// R3: the full engine route. A real `Game::apply` work action on ExtraLessons
 /// (which requires playing an occupation from hand and costs a 2-food fee in a
-/// 3-player game) must fire A121's bonus: the owner gains exactly 1 clay, the
-/// fee is paid, both cards end up in the played area, and the state validates.
+/// 3-player game) must NOT fire A121's bonus: no clay is granted, the fee is
+/// still paid, both cards end up in the played area, and the state validates.
 #[test]
-fn a121_extra_lessons_fires_through_a_full_engine_action() {
+fn a121_extra_lessons_stays_silent_through_a_full_engine_action() {
     let config = Config {
         players: 3,
         seed: 4242,
@@ -208,13 +247,13 @@ fn a121_extra_lessons_fires_through_a_full_engine_action() {
 
     let after = &game.public.players[owner];
     assert_eq!(
-        after.supply.clay, 1,
-        "A121's ExtraLessons bonus grants exactly 1 clay"
+        after.supply.clay, 0,
+        "A121's bonus must stay silent on an ExtraLessons use"
     );
     assert_eq!(
         after.supply.food,
         food_before_fee - 2,
-        "ExtraLessons costs a 2-food fee with 3 players"
+        "ExtraLessons still costs a 2-food fee with 3 players"
     );
     assert!(
         after.played_cards.contains(&"A121".to_string()),
@@ -225,9 +264,10 @@ fn a121_extra_lessons_fires_through_a_full_engine_action() {
         "the occupation played on ExtraLessons moves to the played area"
     );
     for (index, player) in game.public.players.iter().enumerate() {
-        if index != owner {
-            assert_eq!(player.supply.clay, 0, "only the owner gains the clay");
-        }
+        assert_eq!(
+            player.supply.clay, 0,
+            "nobody gains clay from ExtraLessons (seat {index})"
+        );
     }
     game.validate().unwrap();
 }

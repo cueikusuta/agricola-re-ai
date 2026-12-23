@@ -714,24 +714,31 @@ fn a019_automatic_field_precedes_d091_owner_candidates() {
     for players in [2, 3, 4] {
         let game = d091_with_real_a019(players, 23);
         let owner = &game.public.players[0];
-        let auto = owner
-            .farm
-            .iter()
-            .position(|cell| matches!(cell.tile, Tile::Field { .. }))
-            .unwrap();
-        assert_eq!(owner.fields(), 1);
+        assert_eq!(owner.fields(), 0);
         let pending = game.pending().unwrap();
         let PendingKind::RoundSpace { round, entries } = &pending.kind else {
-            panic!("expected D091 after A019")
+            panic!("expected A019 and D091 round-space choices")
         };
         assert_eq!(*round, 6);
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].card_id, "D091");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].card_id, "A019");
+        assert_eq!(entries[1].card_id, "D091");
 
         let mut session = Session::new(game.config.clone()).unwrap();
         let mut wrapper = session.export_save().unwrap();
         wrapper["game"] = serde_json::from_str(&game.save_json().unwrap()).unwrap();
         session.import_save(&wrapper).unwrap();
+        let a019_offer = session.view()["decision"].clone();
+        assert_eq!(a019_offer["type"], "a019_plow");
+        let auto = a019_offer["cells"][0].as_u64().unwrap() as usize;
+        session
+            .resolve_decision(&json!({"decision_id":a019_offer["decision_id"],"a019_cell":auto}))
+            .unwrap();
+        let wrapper = session.export_save().unwrap();
+        let after_a019 = Game::load_json(&wrapper["game"].to_string()).unwrap();
+        let owner = &after_a019.public.players[0];
+        assert_eq!(owner.fields(), 1);
+        assert!(matches!(owner.farm[auto].tile, Tile::Field { .. }));
         let offer = session.view()["decision"].clone();
         assert_eq!(offer["type"], "d091_plow");
         assert!(!offer["cells"].as_array().unwrap().contains(&json!(auto)));
