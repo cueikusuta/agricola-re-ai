@@ -971,6 +971,7 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    Swagman,
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.

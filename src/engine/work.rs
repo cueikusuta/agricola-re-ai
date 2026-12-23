@@ -449,6 +449,8 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        let first = action.swagman_step(action.space);
+        let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
         crate::card_events::grant_placement_income(
             &self.card_set,
