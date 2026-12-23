@@ -228,7 +228,7 @@ fn b021_receipt(c: &mut CounterCtx, seat: usize, grain: u32) {
 /// though the owner has no free room (the printed no-room family growth).
 #[test]
 fn b021_empty_food_trigger_grows_family_once_without_a_room() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     assert_eq!(
@@ -266,7 +266,7 @@ fn b021_empty_food_trigger_grows_family_once_without_a_room() {
 /// of 5").
 #[test]
 fn b021_empty_food_trigger_at_family_cap_is_a_no_op() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].family = 5;
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
@@ -303,7 +303,7 @@ fn b021_empty_food_trigger_at_family_cap_is_a_no_op() {
 /// played-card keys.
 #[test]
 fn b021_empty_trigger_latch_lives_outside_the_resource_map() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     for _ in 0..4 {
@@ -353,7 +353,7 @@ fn b021_empty_trigger_latch_lives_outside_the_resource_map() {
 /// the card and pays it to the card owner.
 #[test]
 fn b021_grain_receipt_takes_one_card_food_to_the_owner() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     assert_eq!(
@@ -387,7 +387,7 @@ fn b021_grain_receipt_takes_one_card_food_to_the_owner() {
 /// reading would watch. The space is not a grain receipt.
 #[test]
 fn b021_non_trigger_space_leaves_card_and_owner_supply_untouched() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     let owner_food_before = c.players[0].supply.food;
@@ -416,7 +416,7 @@ fn b021_non_trigger_space_leaves_card_and_owner_supply_untouched() {
 /// never again (once-per-game latch).
 #[test]
 fn b021_last_food_take_empties_the_card_then_grants_family_growth() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     let owner_food_before = c.players[0].supply.food;
@@ -484,7 +484,7 @@ fn b021_last_food_take_empties_the_card_then_grants_family_growth() {
 /// played cards for the actual receipt.
 #[test]
 fn b021_other_players_grain_receipt_does_not_touch_the_card() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     play_card(&mut c, "B021");
     let owner_food_before = c.players[0].supply.food;
@@ -512,7 +512,7 @@ fn b021_other_players_grain_receipt_does_not_touch_the_card() {
 /// starts the counter at the printed 4 food, and only then does a use pay.
 #[test]
 fn b021_grain_receipt_before_play_does_not_retroactively_trigger() {
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.grain = 4;
     let owner_food_before = c.players[0].supply.food;
 
@@ -566,7 +566,7 @@ fn b021_printed_cost_is_exactly_three_wood() {
         "printed cost is wood 3 with no reed"
     );
 
-    let mut c = counter_ctx(&[]);
+    let mut c = counter_ctx(&["FILLER_OCC"]);
     c.players[0].supply.wood = 2;
     c.players[0].supply.reed = 9;
     assert!(
@@ -1429,7 +1429,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
     use crate::engine::{Action, Detail, Plant};
     use crate::model::{Config, Crop, Game, Space};
 
-    let mut set = card_set_for_game(2, true);
+    let mut set = card_set_for_game(3, true);
     if set.definition("B021").is_none() {
         let b021 = verified_band_b_counter_cards()
             .into_iter()
@@ -1439,7 +1439,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
     }
     let featured = ["B021", "B066", "D126", "A142"];
     assert!(featured.iter().all(|card| set.definition(card).is_some()));
-    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
+    let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![], vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
             .definitions
@@ -1451,7 +1451,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
         }
     }
     let config = Config {
-        players: 2,
+        players: 3,
         seed: 21,
         additional_action_space_enabled: false,
     };
@@ -1503,6 +1503,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
         };
         work(&mut game, 0, first, first_detail);
         work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 2, Space::Grove, Detail::None);
         work(&mut game, 0, second, second_detail);
         if round == 4 {
             assert_eq!(counter(&game), 3);
@@ -1510,6 +1511,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
             game = Game::load_json(&saved).unwrap();
         }
         work(&mut game, 1, Space::ClayPit, Detail::None);
+        work(&mut game, 2, Space::Hollow, Detail::None);
     }
     assert_eq!(game.public.round, 5);
     assert_eq!(counter(&game), 2, "B066 reserved grain has just arrived");
@@ -1531,6 +1533,7 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
     assert_eq!(counter(&game), 2, "spending the seed is not a receipt");
     assert!(game.public.accumulations[&Space::ReedBank] >= 2);
     work(&mut game, 1, Space::ReedBank, Detail::None);
+    work(&mut game, 2, Space::Grove, Detail::None);
     assert_eq!(
         counter(&game),
         1,
@@ -1540,13 +1543,16 @@ fn b021_reservation_and_other_players_reed_use_are_separate_stock_receipts() {
     assert_eq!(game.public.players[0].supply.food, supplies.food + 1);
     work(&mut game, 0, Space::Forest, Detail::None);
     work(&mut game, 1, Space::ClayPit, Detail::None);
+    work(&mut game, 2, Space::Hollow, Detail::None);
     for round in 6..=7 {
         work(&mut game, 0, Space::Forest, Detail::None);
         work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 2, Space::Grove, Detail::None);
         work(&mut game, 0, Space::ClayPit, Detail::None);
         let wood = game.public.players[0].supply.wood;
         let grain = game.public.players[0].supply.grain;
         work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(&mut game, 2, Space::Hollow, Detail::None);
         if round == 7 {
             assert_eq!(
                 game.public.players[0].supply.wood,
