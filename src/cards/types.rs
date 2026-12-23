@@ -1162,6 +1162,8 @@ pub enum PassiveRule {
     /// C010: four physical rooms let the house fit five people. Derived from
     /// the played area at the housing check, rather than copied into Player.
     BunkBeds,
+    /// D138: choose the alternative receipt for a singleton animal market pile.
+    LeaveSingleMarketAnimal,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

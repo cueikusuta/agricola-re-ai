@@ -1893,6 +1893,20 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D138 動物好き (Pet Lover): choose to leave one accumulated animal
+        // and instead gain one of the same species plus food and grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(3) },
+                CardEffect::Passive { rule: PassiveRule::LeaveSingleMarketAnimal },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // D157 pays only for a new fifth person after the occupation is played.
         CardDefinition {
             use_limit: None,
