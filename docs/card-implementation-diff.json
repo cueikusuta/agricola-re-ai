@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 577,
-    "default_registry_cards": 566,
-    "code_definitions": 579,
+    "code_cards": 578,
+    "default_registry_cards": 567,
+    "code_definitions": 580,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 546,
+    "cards_with_findings": 547,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 533,
+    "cards_with_informational_findings_only": 534,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 8,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 525,
+      "preliminary-says-unimplemented": 526,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -188,6 +188,7 @@
       "B017",
       "B018",
       "B020",
+      "B025",
       "B026",
       "B029",
       "B030",
@@ -10446,6 +10447,70 @@
         "hard": [],
         "informational": [
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B025",
+      "name_ja": "パン焼き棒",
+      "name_en": "Bread Paddle",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_occupation",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_occupation",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b025"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b025.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -34044,6 +34109,7 @@
       "per_card_a099",
       "per_card_b014",
       "per_card_b018",
+      "per_card_b025",
       "per_card_b026",
       "per_card_b029",
       "per_card_b032",
