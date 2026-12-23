@@ -1043,6 +1043,16 @@ fn card_priority(
                                     points_per_newborn,
                                     ..
                                 } => i64::from(*points_per_newborn).max(0) * horizon,
+                                // A029 ビールベンチ: optional 1-grain payment
+                                // for 1 bonus point; the owner can decline, so
+                                // value only the point side per remaining
+                                // round at the weight the sibling point arm
+                                // uses (the avoidable 1-grain cost is not
+                                // charged to the heuristic).
+                                CardEffect::ReturningHomeOptionalPayment {
+                                    gain_points,
+                                    ..
+                                } => i64::from(*gain_points).max(0) * horizon,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1225,6 +1235,13 @@ fn card_priority(
                                     card_good_value(Good::Food) * i64::from(*amount) * horizon / 2
                                 }
                                 CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => 0,
+                                // C081 資源拠点: the multiset load's trickle is
+                                // opponent-driven (one marker per threshold
+                                // take by ANY player). The heuristic cannot
+                                // count takes, so it stays neutral; the
+                                // sibling LIFO load keeps its harvest estimate.
+                                CardEffect::CardStackLoadMultiset { .. } => 0,
+                                CardEffect::AfterAnyTakeGainFromCardStack { .. } => 0,
                                 // D126 畑の耕作者: seven goods trickle in one per
                                 // field harvest. The heuristic cannot count
                                 // harvests, so value one building-resource good
@@ -1273,6 +1290,7 @@ fn card_priority(
                                 // D080 only pays on printed clay >= 2, which the
                                 // printed-cost judgment decides at build time; the
                                 // choice heuristic stays neutral.
+                                CardEffect::AfterImprovementGainPrintedCost => 0,
                                 CardEffect::AfterImprovementGainIfPrintedCost { .. } => 0,
                                 CardEffect::AfterImprovementChooseGain { options } => options
                                     .iter()

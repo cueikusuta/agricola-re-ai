@@ -220,6 +220,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        // C081: resolved by the engine's dedicated after-worker scan, not by
+        // `resolve_after_worker` (which only no-ops it below).
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }
         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
@@ -338,6 +341,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
         | CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. }
         | CardEffect::Prerequisite { .. }
@@ -410,6 +414,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+        | CardEffect::AfterImprovementGainPrintedCost
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -423,6 +428,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -1414,7 +1420,11 @@ fn resolve_after_worker(
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
         // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
+        // C081 資源拠点: resolved by the engine's dedicated after-worker scan
+        // (`dispatch_after_any_take_card_stacks`); the generic after-worker
+        // resolver only no-ops it.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -2114,8 +2124,11 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterOccupationBakeBread => EffectResult::Resolved,
         // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
         // created by the engine's play executor, so the dispatcher resolves it
-        // as a no-op (never a double creation).
-        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
+        // as a no-op (never a double creation). C081 資源拠点's multiset
+        // sibling behaves identically.
+        CardEffect::CardStackLoad { .. } | CardEffect::CardStackLoadMultiset { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::Prerequisite { rule } => {
@@ -2503,6 +2516,9 @@ fn resolve_misc_effects(
         } => handle_after_animal_acquisition_bonus_points(
             ctx, card_id, *animal, *threshold, *points, *food,
         )?,
+        CardEffect::AfterImprovementGainPrintedCost => {
+            handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -2550,6 +2566,10 @@ fn resolve_misc_effects(
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        // A029 ビールベンチ: the optional payment is scheduled and resolved by
+        // the returning-home RoundEnd machinery, never by the generic
+        // dispatcher.
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
