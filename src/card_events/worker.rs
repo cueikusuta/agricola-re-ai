@@ -3368,6 +3368,65 @@ pub(super) fn handle_after_worker_space_place_stone_build_fences(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// B028 林学教育 (Forestry Studies): after the owner uses the printed Forest
+// accumulation space (`spaces`; B028's definition lists Forest only), they
+// may return 2 wood from supply onto that space (for the next player to
+// take) and play 1 occupation from hand without paying its occupation cost
+// (data/bga-card-specs/B028.json: `spend_resource` with
+// `return_to: accumulation_space` + `grant_action play_occupation, free`,
+// `optional: true`, frequency `every_use`). The wood return and the free
+// occupation play both happen when the owner ACCEPTS the decision;
+// declining (or never offering it) changes nothing.
+pub(super) fn handle_after_worker_space_place_wood_play_occupation(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    // The printed cost is 2 wood from the owner's supply, and the granted
+    // free occupation play needs an occupation still in hand (E115's
+    // `can_perform` gate, applied to the fee-0 occupation play).
+    let can_perform = ctx.player.supply.wood >= 2
+        && ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+            hand.iter().any(|held| {
+                ctx.card_set
+                    .definition(held)
+                    .is_some_and(|card| card.kind == crate::cards::CardKind::Occupation)
+            })
+        });
+    // E115/B016/E015 precedent: when this dispatch cannot represent a pause
+    // (one-shot headless apply, `pause_permitted == false`) the optional
+    // effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall
+    // or spend on it, and interactive callers (pause permitted) still
+    // pause for the owner's accept/decline.
+    if !can_perform || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card: card_id.to_string(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // B026 耕地の垣根 (Agrarian Fences): after the owner uses Grain
 // Utilization, they may take a Build Fences action at the normal cost in
 // place of one of the space's two printed actions (sow / bake bread;

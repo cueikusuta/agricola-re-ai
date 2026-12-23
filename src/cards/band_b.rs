@@ -1373,20 +1373,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
-            id: "B028".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Food, 2)],
-            points: 0,
-            effects: vec![CardEffect::AfterWorkerForestReturnToPlayFreeOcc {
-                card_id: "B028".to_owned(),
-                space: Space::Forest,
-                give_good: Good::Wood,
-                give_amount: 2,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
             id: "B155".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -1567,6 +1553,50 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![CardEffect::AfterHarvestOptionalPurchase],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B123 屋根付け (Roofer): occupation, no cost, 0 points. On play, optionally
+        // pay 1 food to gain `rooms()` stone. Implemented in
+        // `on_play_immediate_batch_ops::apply_b123_roofer`.
+        CardDefinition {
+            use_limit: None,
+            id: "B123".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B123RooferStonePerRoom,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B127 女たらし (Lothario): occupation, no cost, 0 points. On play, if
+        // round >= 5 and family < 5, pay 1 stone + 1 grain + 1 veg + 1 sheep
+        // to grow family without room. Implemented in
+        // `on_play_immediate_batch_ops::apply_b127_lothario`.
+        CardDefinition {
+            use_limit: None,
+            id: "B127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B127LotharioFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // B167 厩舎長 (Stable Master): occupation, no cost, 0 points. On play,
+        // pay 2 food to gain 1 sheep + 1 boar + 1 cattle ONLY IF all 3 can be
+        // housed simultaneously (strict all-or-nothing). Implemented in
+        // `on_play_immediate_batch_ops::apply_b167_stable_master`.
+        CardDefinition {
+            use_limit: None,
+            id: "B167".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::B167StableMasterThreeAnimals,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // B136 執事 (House Steward): free occupation, 0 printed points, only

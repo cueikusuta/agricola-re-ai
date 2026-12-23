@@ -2,6 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
     /// Read-only legality probe for free actions. Reuse the *same* transactional
@@ -15,18 +16,36 @@ impl Game {
 
     /// Current V10 action window for `player`.
     ///
-    /// An ordinary turn starts before work even when rotation skips players
-    /// who have no people left and returns to the same seat. Only an explicit
-    /// continuation of the just-committed placement opens the after-work window.
-    /// This does not add new placement stops or harvest windows (#2636).
+    /// Deterministic and observation-independent: depends only on public phase,
+    /// active player, and pending state.
+    ///
+    /// - Non-active players always get `Closed` to prevent arbitrary intervention.
+    /// - When a pending decision exists, `FeedingPhase` and `RoundBoundary` are
+    ///   determined from the pending decision rather than stubbed as `Closed`;
+    ///   any other pending keeps `Closed`. These two windows only report the
+    ///   real phase: no `AnytimeWindowKind` matches them yet, and
+    ///   `apply_free` still refuses every free action while a decision is
+    ///   pending (the harvest sub-windows stay closed, #2636).
+    /// - An ordinary turn starts before work even when rotation skips players
+    ///   who have no people left and returns to the same seat. Only an explicit
+    ///   continuation of the just-committed placement opens the after-work window.
+    ///   This does not add new placement stops or harvest windows (#2636).
     pub fn current_action_window(&self, player: usize) -> ActionWindow {
         if self.public.finished || player >= self.public.players.len() {
             return ActionWindow::Closed;
         }
-        if self.pending.is_some() {
+        // Non-active players: always Closed to prevent arbitrary intervention.
+        if self.public.active_player != player {
             return ActionWindow::Closed;
         }
-        if self.public.active_player != player {
+        // Active player's turn: determine window from phase/pending state.
+        if self.pending.is_some() {
+            if self.is_in_feeding_phase() {
+                return ActionWindow::FeedingPhase { player };
+            }
+            if self.is_at_round_boundary() {
+                return ActionWindow::RoundBoundary { player };
+            }
             return ActionWindow::Closed;
         }
         if self.public.round_placement_history.retained_work_turn_for == Some(player) {
@@ -34,6 +53,39 @@ impl Game {
         } else {
             ActionWindow::OwnTurnBeforeWork
         }
+    }
+
+    /// Check if the game is in the feeding phase.
+    ///
+    /// The feeding phase occurs after a harvest, before the round starts, when
+    /// players must confirm how to feed their animals. In the engine this is
+    /// signaled exactly by a pending [`PendingKind::HarvestFeedingPlans`]
+    /// decision, so the window is derived from the pending decision rather than
+    /// a round/animals heuristic.
+    fn is_in_feeding_phase(&self) -> bool {
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                kind: PendingKind::HarvestFeedingPlans,
+                ..
+            })
+        )
+    }
+
+    /// Check if the game is at a round boundary.
+    ///
+    /// A round boundary occurs between rounds, when round-boundary offers
+    /// (e.g. `B070`, `E102`) are resolved before the next round's work begins.
+    /// In the engine this is signaled exactly by a pending
+    /// [`Continuation::RoundBoundary`] continuation.
+    fn is_at_round_boundary(&self) -> bool {
+        matches!(
+            self.pending,
+            Some(PendingDecision {
+                continuation: Continuation::RoundBoundary(..),
+                ..
+            })
+        )
     }
 
     /// Whether executing `free` crosses an irreversible hard-commit boundary
@@ -64,6 +116,13 @@ impl Game {
     /// `player` in the current window. Depends strictly on `self.public` and
     /// `self.card_set` (never on hidden hands or undealt decks).
     pub fn legal_anytime_actions(&self, player: usize) -> Vec<FreeAction> {
+        // `apply_free` refuses every free action while a decision is pending,
+        // so the probe must stay empty there too: the `FeedingPhase` and
+        // `RoundBoundary` windows only report the phase and authorize no
+        // card anytime action (probe/executor agreement, #2636).
+        if self.pending.is_some() {
+            return Vec::new();
+        }
         let window = self.current_action_window(player);
         if window == ActionWindow::Closed
             || self.free_actions_this_turn >= MAX_FREE_ACTIONS_PER_TURN
@@ -1289,5 +1348,100 @@ impl Game {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::ActionWindow;
+    use crate::model::{Config, Game};
+    use crate::pending::{Continuation, PendingDecision, PendingKind};
+    use crate::round_boundary::{RoundBoundaryContinuation, RoundBoundaryStage};
+
+    fn fresh_game() -> Game {
+        let mut game = Game::new(Config::default());
+        game.public.start_player = 0;
+        game.public.active_player = 0;
+        game
+    }
+
+    fn with_pending(game: &mut Game, player: usize, kind: PendingKind) {
+        game.pending = Some(PendingDecision::new(
+            1,
+            player,
+            kind,
+            game.state_hash(),
+            serde_json::Value::Null,
+        ));
+    }
+
+    /// 手番プレイヤーに pending がない場合は OwnTurnBeforeWork、
+    /// 他プレイヤーは Closed（任意介入を許可しない）.
+    #[test]
+    fn current_action_window_active_player_without_pending_is_own_turn_before_work() {
+        let game = fresh_game();
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// HarvestFeedingPlans の pending 中は FeedingPhase 窓が開き、
+    /// 他プレイヤーは介入できない（pending 中でも正当な窓が開く）.
+    #[test]
+    fn current_action_window_feeding_phase_pending_opens_feeding_window() {
+        let mut game = fresh_game();
+        with_pending(&mut game, 0, PendingKind::HarvestFeedingPlans);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::FeedingPhase { player: 0 }
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// RoundBoundary の pending 中は RoundBoundary 窓が開き、
+    /// 他プレイヤーは介入できない.
+    #[test]
+    fn current_action_window_round_boundary_pending_opens_round_boundary_window() {
+        let mut game = fresh_game();
+        with_pending(
+            &mut game,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+        );
+        game.pending.as_mut().unwrap().continuation =
+            Continuation::RoundBoundary(Box::new(RoundBoundaryContinuation {
+                round: game.public.round,
+                current_stage: RoundBoundaryStage::BeforeRoundStart,
+                remaining: vec![],
+                next_decision_id: game.next_decision_id,
+            }));
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::RoundBoundary { player: 0 }
+        );
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
+    }
+
+    /// それ以外の pending（ChooseGain、B094 の手番保持提案等）中は
+    /// Closed のままにし、RoundBoundary/FeedingPhase に誤って分類しない.
+    /// 判定中の pending は apply_free も拒否するため、窓も閉じている.
+    #[test]
+    fn current_action_window_other_pending_stays_closed() {
+        let mut game = fresh_game();
+        with_pending(
+            &mut game,
+            0,
+            PendingKind::ChooseGain {
+                source_card: "TEST".into(),
+                options: vec![],
+            },
+        );
+        assert_eq!(game.current_action_window(0), ActionWindow::Closed);
+        assert_eq!(game.current_action_window(1), ActionWindow::Closed);
     }
 }

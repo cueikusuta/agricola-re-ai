@@ -1813,6 +1813,35 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
 
+        // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
+        // `unstarted_rounds(round)` food to grow family without room.
+        // Implemented in `on_play_immediate_batch_ops::apply_c127_lover`.
+        CardDefinition {
+            use_limit: None,
+            id: "C127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind:
+                    crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
+        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
+        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
+        CardDefinition {
+            use_limit: None,
+            id: "C165".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C081 資源拠点 (Material Hub): cost 1 wood + 1 clay, 0 points.
         // Prerequisites: stock with 1+ reed AND 1+ stone (spec
         // resource_at_least x2; the base ledger's ストックに葦1と石材1 is

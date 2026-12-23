@@ -170,6 +170,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
+        | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
@@ -180,6 +181,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -252,6 +254,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
         | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+        | CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -937,6 +940,16 @@ fn resolve_on_play(
         // On-play effects handled by apply_on_play_effects in the play path
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
+        CardEffect::OnPlayImmediateAction { kind } => {
+            crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                ctx.player,
+                ctx.card_set,
+                Some(ctx.improvement_market),
+                ctx.round,
+                *kind,
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
             crate::pass_left_special_ops::apply_c001_overhaul_auto(
                 ctx.player,
@@ -1032,6 +1045,9 @@ fn resolve_on_play(
             // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
+        // E167: owned by `dispatch_play`'s dedicated affected-player queue
+        // scan; the generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));
@@ -1576,6 +1592,15 @@ fn resolve_after_worker(
         // B026 耕地の垣根
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { space } => {
             handle_after_worker_space_build_fences_replacement(ctx, card_id, *space, trigger_data)?
+        }
+        // B028 林学教育
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces } => {
+            handle_after_worker_space_place_wood_play_occupation(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {

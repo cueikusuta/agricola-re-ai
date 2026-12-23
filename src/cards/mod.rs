@@ -233,6 +233,11 @@ pub enum CardEffect {
     OnPlayChoiceGain {
         options: Vec<ChoiceGainOption>,
     },
+    /// Issue #573 / Kanban `t_b3cca13c`: immediate on-play actions, exchanges,
+    /// purchases, and constructions (15 cards).
+    OnPlayImmediateAction {
+        kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind,
+    },
     /// C001 オーバーホール (Overhaul): raze all fences, add up to `free_fences`
     /// free fences (max 15 total), and rebuild pastures while preserving animals.
     OnPlayRebuildPasturesWithFreeFences {
@@ -3365,6 +3370,47 @@ pub enum CardEffect {
         spaces: Vec<Space>,
         free_fence_segments: u32,
     },
+    /// E167 酪農家 (Dairy Crier): on play, every player (including the
+    /// owner) independently chooses either one of `good_options`
+    /// (printed: 2 food) or `animal_option` (printed: 2 sheep) — animals
+    /// cannot ride the `Good` enum, which has no animal variants;
+    /// afterwards the owner gains `owner_extra_amount` of
+    /// `owner_extra_animal` (printed: 1 cattle). The choices are
+    /// `decision_owner: affected_player` decisions resolved sequentially
+    /// in turn order from the acting player
+    /// (`player_targeting::PlayerSelector::AffectedPlayersTurnOrder`,
+    /// `docs/bga-card-effect-vocabulary.md` V12), each through its own
+    /// decision owned by the affected player; `dispatch_play`'s dedicated
+    /// scan stamps the queue (the generic Before-phase scan stays
+    /// dormant, C072 precedent). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards. Where a single deterministic
+    /// pick is demanded (legacy projection, headless default), the
+    /// animal option counts as the first option, matching the printed
+    /// order.
+    OnPlayEachPlayerChooseGain {
+        good_options: Vec<(Good, u32)>,
+        animal_option: Option<(Animal, u32)>,
+        owner_extra_animal: Animal,
+        owner_extra_amount: u32,
+    },
+    /// B028 林学教育 (Forestry Studies): each time the owner uses the Forest
+    /// accumulation space (`spaces`; B028's definition lists Forest only —
+    /// Copse and Grove never trigger it), they may return 2 wood from their
+    /// supply onto that space (spec `spend_resource` with
+    /// `return_to: accumulation_space`, data/bga-card-specs/B028.json) and
+    /// play 1 occupation from hand without paying its occupation cost
+    /// (spec `grant_action play_occupation`, `free: true`, `optional: true`,
+    /// frequency `every_use`). Mirrors the E015 釘入れかご shape:
+    /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
+    /// accept/decline decision after the worker placement, and the wood
+    /// payment plus the free occupation play both happen when the owner
+    /// accepts. Appended after the main-side tail variants so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterWorkerSpacePlaceWoodPlayOccupation {
+        spaces: Vec<Space>,
+    },
 }
 
 impl CardEffect {
@@ -4006,6 +4052,15 @@ pub(crate) fn apply_on_play_with_receipts(
                     usize::from(*free_fences),
                 )?;
             }
+            CardEffect::OnPlayImmediateAction { kind } => {
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                    player,
+                    set,
+                    None,
+                    round.unwrap_or(1),
+                    *kind,
+                )?;
+            }
             CardEffect::OnPlayAddGoodToSingleRemainingFields => {
                 crate::pass_left_special_ops::apply_c008_plant_fertilizer(player);
             }
@@ -4022,6 +4077,30 @@ pub(crate) fn apply_on_play_with_receipts(
                     if matches!(cell.tile, Tile::Field { crop: None, .. }) {
                         cell.field_stones = cell.field_stones.saturating_add(*amount);
                     }
+                }
+            }
+            CardEffect::OnPlayEachPlayerChooseGain {
+                good_options,
+                animal_option,
+                owner_extra_animal,
+                owner_extra_amount,
+            } => {
+                // Single-player projection: the owner takes the deterministic
+                // first option (the animal option when present, matching
+                // the printed order) and the printed extra animal; the
+                // other seats' independent choices belong to the live
+                // `dispatch_play` queue and cannot be projected here
+                // (the `OnPlayGainEachOtherPlayer` precedent, but handled
+                // explicitly so the owner's share never silently drops).
+                if let Some((animal, amount)) = animal_option {
+                    for _ in 0..*amount {
+                        accommodate_one_animal(player, id, *animal, set);
+                    }
+                } else if let Some((good, amount)) = good_options.first() {
+                    safe_gain(player, *good, *amount)?;
+                }
+                for _ in 0..*owner_extra_amount {
+                    accommodate_one_animal(player, id, *owner_extra_animal, set);
                 }
             }
             CardEffect::OnPlayChoiceGain { options } => {
@@ -4187,6 +4266,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
             // the on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {}
+            // B028 林学教育: the wood return and the granted free
+            // occupation play are after-worker decisions
+            // (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

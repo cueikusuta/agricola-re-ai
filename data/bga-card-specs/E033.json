@@ -112,7 +112,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "One pasture with a stable cannot hold animals; each time you get reed from any action space gives 1 bonus point."
   }
 }
