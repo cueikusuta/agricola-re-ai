@@ -236,6 +236,16 @@ impl Game {
                     Detail::PlayOccupationChoice { card_id, option }
                         if options.contains(&RoundSpaceGrantedAction::FreeOccupation) =>
                     {
+                        if card_id == "B113" {
+                            return self.play_occupation_with_fee(
+                                player,
+                                card_id,
+                                Some(*option),
+                                0,
+                                None,
+                                None,
+                            );
+                        }
                         let card = self.card_set.definition(card_id).ok_or("unknown card")?;
                         let double_spec: Option<(u8, Vec<Good>)> =
                             card.effects.iter().find_map(|e| {
@@ -500,7 +510,7 @@ impl Game {
                             .into(),
                     );
                 }
-            } else if chosen_option.is_some() {
+            } else if chosen_option.is_some() && card_id != "B113" {
                 return Err("card does not offer an occupation choice".into());
             }
         }
@@ -511,6 +521,19 @@ impl Game {
             fee,
             substitution_plan,
         )?;
+        // Charge the optional purchase after Lessons, before any play triggers.
+        if card_id == "B113" {
+            use crate::threshold_and_cache_ops::{
+                apply_b113_seedbed_caretaker_on_play, SeedbedCaretakerChoice,
+            };
+            let choice = match chosen_option {
+                Some(0) => SeedbedCaretakerChoice::BuyGrainFor1Food,
+                Some(1) => SeedbedCaretakerChoice::BuyVegetableFor3Food,
+                None | Some(2) => SeedbedCaretakerChoice::Skip,
+                _ => return Err("occupation choice index out of range".into()),
+            };
+            apply_b113_seedbed_caretaker_on_play(choice, &mut self.public.players[id].supply)?;
+        }
         // Canonical zone move: hand -> played (2016 Lookout p.6)
         let mut ctx = CardMoveCtx {
             cards: &mut self.cards,
