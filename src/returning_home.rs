@@ -1069,6 +1069,15 @@ pub(crate) fn is_night_school_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+pub(crate) fn keep_live_web_home_offer(pending: &PendingDecision) -> bool {
+    is_night_school_offer(pending) || is_ale_benches_offer(pending)
+}
+
+pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "A029")
+        && is_returning_home_optional_payment_offer(pending)
+}
+
 pub(crate) fn night_school_choices(
     pending: &PendingDecision,
 ) -> Option<Vec<NightSchoolOccupationChoice>> {
