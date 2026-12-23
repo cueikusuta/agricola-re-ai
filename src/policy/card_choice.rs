@@ -367,6 +367,13 @@ fn card_priority(
                                         * horizon
                                         / 4
                                 }
+                                // A082 労働証明書: one free building resource
+                                // per action use, gated by the printed 4+
+                                // pile threshold, so value one wood per four
+                                // remaining uses of the horizon.
+                                CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 4
+                                }
                 CardEffect::OnPlayFirstOccupationImprovementBonus
                 | CardEffect::OnPlayUnstartedStageBonus => {
                     (i64::from(after.bonus_points) - i64::from(player.bonus_points)) * 6
@@ -799,6 +806,15 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
                                     horizon * 6
+                                }
+                                // A072 石灰肥料: one extra crop token per planted
+                                // field per Quarry use; the heuristic cannot
+                                // count quarry uses or farm growth, so value one
+                                // per-field grant per remaining round at the
+                                // conditional half-weight like the sibling
+                                // conditional arms.
+                                CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {
+                                    card_good_value(Good::Grain) * horizon / 2
                                 }
                                 // E115 Seed Servant: a granted Bake Bread or
                                 // Sow action after the matching seed space,

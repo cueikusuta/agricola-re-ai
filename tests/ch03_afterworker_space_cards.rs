@@ -845,11 +845,18 @@ fn a023_no_payable_stone_improvement_does_not_trigger() {
 
 #[test]
 fn a023_non_stone_payable_only_does_not_trigger() {
-    // Stone without clay/wood/reed: the affordable set is empty, so even
-    // though stone-costing improvements exist in the market, none is payable.
+    // Offer an affordable clay-only Fireplace and no minor candidates. A
+    // deterministic hand matters: the normal deal can include A075, a minor
+    // that is payable with stone alone.
     let (mut game, owner) = dispatch_setup("A023", 2);
+    let hand = std::mem::take(&mut game.cards.hands[owner]);
+    game.cards.undealt.extend(hand);
+    game.public
+        .improvement_market
+        .retain(|improvement| *improvement == Improvement::Fireplace2);
+    assert_eq!(game.public.improvement_market, vec![Improvement::Fireplace2]);
     game.public.players[owner].supply.stone = 5;
-    game.public.players[owner].supply.clay = 0;
+    game.public.players[owner].supply.clay = 2;
     game.public.players[owner].supply.wood = 0;
     game.public.players[owner].supply.reed = 0;
 

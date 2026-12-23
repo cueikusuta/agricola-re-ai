@@ -577,6 +577,11 @@
       "tag": "after_worker_optional_pay_good_gain_animal"
     },
     {
+      "variant": "AfterWorkerOptionalTakeBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_take_building_resource"
+    },
+    {
       "variant": "AfterWorkerOptionalTakeOtherAccumulation",
       "phase": "after",
       "tag": "after_worker_optional_take_other_accumulation"
@@ -610,6 +615,11 @@
       "variant": "AfterWorkerScheduleFood",
       "phase": "after",
       "tag": "after_worker_schedule_food"
+    },
+    {
+      "variant": "AfterWorkerSpaceAddCropToSingleCropTypeFields",
+      "phase": "after",
+      "tag": "after_worker_space_add_crop_to_single_crop_type_fields"
     },
     {
       "variant": "AfterWorkerSpaceBakeBread",

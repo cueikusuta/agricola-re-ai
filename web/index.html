@@ -2011,7 +2011,12 @@ for(const event of ["input","change"])$("fields").addEventListener(event,invalid
 $("fields").addEventListener("click",event=>{if(event.target.closest("button"))invalidateActionPreview();},true);
 
 async function request(path,payload,rawBody){
-if(busy)return false;invalidateActionPreview();busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
+if(busy)return false;
+// A live clock polls this endpoint without changing the current form.
+// Wait for the authoritative revision before invalidating its preview.
+const clockRevision=path==="/api/state"?(state?.clock?.work_revision??null):null;
+if(clockRevision===null)invalidateActionPreview();
+busy=true;let refreshed=false;$("new").disabled=true;$("confirm").disabled=true;
 try{const opts=rawBody!==undefined?{method:"POST",headers:{"Content-Type":"application/json"},body:rawBody}:payload===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
 const response=await fetch(path,opts),result=await response.json();
 if(!response.ok){
@@ -2027,6 +2032,8 @@ if(!response.ok){
 const first=state===null;
 const oldSupply=state?.public?.players?.[0]?.supply||null;
 const prevTimeouts=state?.clock?.players?.[0]?.timeouts??null;
+const sameTimedWork=clockRevision!==null&&result.clock?.work_revision===clockRevision;
+if(clockRevision!==null&&!sameTimedWork)invalidateActionPreview();
 state=result;clockSeen=performance.now();
 const newTimeouts=state?.clock?.players?.[0]?.timeouts;
 const timedOut=prevTimeouts!=null&&newTimeouts!=null&&newTimeouts>prevTimeouts;
@@ -2042,7 +2049,9 @@ if(["/api/play","/api/free","/api/harvest","/api/decision"].includes(path)){
  $("actionFeedback").classList.add("changed");
 }else if(path==="/api/new")$("actionFeedback").textContent="新しい対戦を開始";
 if(first){$("players").value=String(state.public.players.length);$("extra").checked=state.public.additional_action_space_enabled;$("ai").value=state.mcts?"mcts":"eval";$("seed").value=String(state.seed);}
-viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;clearAlert();if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
+viewPlayer=Math.min(viewPlayer,state.public.players.length-1);if(path!=="/api/state")actionPage=0;refreshed=true;
+if(!sameTimedWork)clearAlert();
+if(timedOut)showAlert("時間切れ: 持ち時間を使い切りました。");return true;
 }catch(e){$("notice").textContent=e.message;$("editorHint").textContent=e.message;showAlert(e.message);return false;
 }finally{busy=false;$("new").disabled=false;$("confirm").disabled=false;if(refreshed)render();restoreEditorFocus();}
 }
