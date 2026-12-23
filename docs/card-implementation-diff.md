@@ -682,6 +682,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | E140 | 荷馬車の運転手 | Carter | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E144 | セールスマン | Wares Salesman | occupation/occupation/occupation | 0/0 | 0/0 | other/after_card_played_or_built | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E145 | 成金 | Parvenu | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
+| E146 | 転売人 | Reseller | occupation/occupation/occupation | 0/0 | 0/0 | after_improvement/after_improvement | 未記録/未記録 | resolved | band_e.rs; 未登録=e146_reseller | `preliminary-says-unimplemented` |
 | E147 | 家畜追い立て人 | Animal Driver | occupation/occupation/occupation | 0/0 | 0/0 | harvest_start, prerequisite/harvest_start | 3, 4/3, 4 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented` |
 | E148 | 怠け者 | Lazybones | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/after_worker_space, on_play | 4/未記録 | resolved | band_e.rs; 未登録=e148_lazybones | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | E150 | 石打ち | Rock Beater | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive, when_buying | 未記録/未記録 | resolved | band_e.rs; pool=verified_band_e_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
