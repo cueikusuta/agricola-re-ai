@@ -1034,6 +1034,13 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-player remaining consecutive (extra) worker placements granted by
+    /// B024 投げ縄 (Lasso). When nonzero, the player who just placed may
+    /// place again immediately instead of yielding to the next player.
+    /// Cleared at each round boundary; skipped when empty so pre-existing
+    /// saves and `LOG_VERSION=5` `state_hash` stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consecutive_bonus_remaining: Vec<u8>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1628,6 +1635,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            consecutive_bonus_remaining: vec![0; config.players],
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -2709,6 +2717,11 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.consecutive_bonus_remaining = vec![0; self.public.players.len()];
+        // Grant B024 投げ縄's consecutive-placement bonus to the starting
+        // player when conditions are met; subsequent turns are covered by
+        // `next_worker_or_round` in `src/engine/work.rs`.
+        self.grant_b024_consecutive_bonus(self.public.start_player);
         for p in &mut self.public.players {
             p.newborns = 0;
         }

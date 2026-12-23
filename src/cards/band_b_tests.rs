@@ -4203,4 +4203,131 @@ mod b092_little_stick_knitter_tests {
         assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
         assert_eq!(public.work_quota, vec![3, 2]);
     }
+
+    /* ---------------------------------------------------------------- B024 */
+
+    #[test]
+    fn b024_definition_matches_spec() {
+        let cards = verified_band_b_cards();
+        let card = cards
+            .iter()
+            .find(|c| c.id == "B024")
+            .expect("B024 in band B");
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Reed, 1)]);
+        assert_eq!(card.points, 0);
+        assert!(
+            card.effects.is_empty(),
+            "B024's grant is wired in the engine"
+        );
+        assert_eq!(
+            card.post_play,
+            PostPlayDestination::PlayedArea,
+            "not a traveling card"
+        );
+    }
+
+    #[test]
+    fn b024_grants_consecutive_bonus_when_conditions_met() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.grant_b024_consecutive_bonus(0);
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 1,
+            "2 workers + market available -> bonus granted"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_with_only_one_worker_left() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed[0] = 1; // only 1 of 2 workers remains
+        game.grant_b024_consecutive_bonus(0);
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 0,
+            "need 2 remaining workers for the ability"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_without_livestock_market() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        // Occupy every livestock market.
+        for s in [Space::SheepMarket, Space::PigMarket, Space::CattleMarket] {
+            game.public.used.insert(s);
+        }
+        game.grant_b024_consecutive_bonus(0);
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 0,
+            "need an available livestock market"
+        );
+    }
+
+    #[test]
+    fn b024_no_bonus_without_the_card() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        // No B024 in played_cards.
+        game.grant_b024_consecutive_bonus(0);
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 0,
+            "no card, no bonus"
+        );
+    }
+
+    #[test]
+    fn b024_consecutive_bonus_keeps_owner_turn() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed[0] = 1; // first of the pair already placed
+        game.public.consecutive_bonus_remaining[0] = 1; // bonus active
+        game.public.active_player = 0;
+
+        game.next_worker_or_round(None, None)
+            .expect("consecutive turn advances");
+        assert_eq!(game.public.active_player, 0, "owner places again");
+        assert_eq!(
+            game.public.consecutive_bonus_remaining[0], 0,
+            "bonus consumed by the second placement"
+        );
+    }
+
+    #[test]
+    fn b024_consecutive_bonus_consumed_passes_turn() {
+        let mut game = Game::with_cards(
+            Config::default(),
+            verified_basic_card_set(2).expect("two-player base set"),
+        )
+        .unwrap();
+        game.public.players[0].played_cards.push("B024".to_string());
+        game.public.workers_placed = vec![2, 0]; // player 0 done, player 1 pending
+        game.public.work_quota = vec![2, 2];
+        game.public.consecutive_bonus_remaining[0] = 0; // bonus already consumed
+        game.public.active_player = 0;
+
+        game.next_worker_or_round(None, None)
+            .expect("turn advances");
+        assert_eq!(game.public.active_player, 1, "turn passes to next player");
+    }
 }

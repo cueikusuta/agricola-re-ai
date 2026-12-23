@@ -1071,6 +1071,30 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B024 投げ縄 (Lasso): minor improvement, cost 1 reed, 0 printed
+        // points. Permanent optional ability on the owner's own work turn:
+        // place 2 family members on two consecutive turns (not three), with
+        // at least 1 on Sheep/Boar/Cattle Market; needs 2 remaining family
+        // members and an available livestock market. Playing the card is one
+        // ordinary turn and does not start the ability. Stays in the played
+        // area (not a traveling card). Sources: ledger card_text row B024 and
+        // data/bga-card-specs/B024.json (Lookout official Appendix confirms
+        // only deck numbers 001-009 pass left). Turn-scoped state follows the
+        // same pattern as boardgame.io's turn-order docs
+        // (https://boardgame.io/documentation/turn-order.html): per-turn
+        // bookkeeping resets on the turn/round boundary rather than being
+        // hand-managed per move. The consecutive-placement mechanism is wired
+        // in `src/engine/work.rs` (`consecutive_bonus_remaining` and
+        // `grant_b024_consecutive_bonus`).
+        CardDefinition {
+            use_limit: None,
+            id: "B024".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Reed, 1)],
+            points: 0,
+            effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
         // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 — the
         // major Pottery in front of the player. Its upgrade 大製陶所 (D060

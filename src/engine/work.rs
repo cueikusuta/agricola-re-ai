@@ -384,6 +384,33 @@ impl Game {
         breeding: Option<&[BreedingPlan]>,
     ) -> Result<()> {
         let n = self.public.players.len();
+        // B024 投げ縄: consecutive placement. If the player who just placed
+        // still has a consecutive bonus remaining and workers left this round,
+        // they place again immediately instead of yielding to the next player.
+        let current = self.public.active_player;
+        let bonus = self
+            .public
+            .consecutive_bonus_remaining
+            .get(current)
+            .copied()
+            .unwrap_or(0);
+        if bonus > 0
+            && self
+                .public
+                .workers_placed
+                .get(current)
+                .copied()
+                .unwrap_or(0)
+                < self.public.work_quota.get(current).copied().unwrap_or(0)
+        {
+            self.public.consecutive_bonus_remaining[current] -= 1;
+            self.free_actions_this_turn = 0;
+            self.card_uses_turn.clear();
+            self.public.players[current].cookery_lesson_turn =
+                crate::model::CookeryLessonTurnActivity::default();
+            return Ok(());
+        }
+
         let next = expected_active_player(
             self.public.active_player,
             &self.public.workers_placed,
@@ -397,6 +424,11 @@ impl Game {
             // printed 「同じ手番中に」 pair can never span two turns.
             self.public.players[next].cookery_lesson_turn =
                 crate::model::CookeryLessonTurnActivity::default();
+            // B024 投げ縄: when the owner's work turn starts, grant a
+            // consecutive-placement bonus if they hold the card, have at
+            // least two unplaced workers, and a livestock market space is
+            // available.
+            self.grant_b024_consecutive_bonus(next);
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -432,6 +464,39 @@ impl Game {
             self.start_round()?;
         }
         Ok(())
+    }
+
+    /// B024 投げ縄 (Lasso): grant a consecutive-placement bonus to `player`
+    /// when their work turn starts, if they hold the card, have at least two
+    /// unplaced workers remaining this round, and an unoccupied livestock
+    /// market space (Sheep/Pig/Cattle Market) is available. The bonus lets
+    /// the owner place one extra worker immediately after their current
+    /// placement (two consecutive placements total).
+    pub(crate) fn grant_b024_consecutive_bonus(&mut self, player: usize) {
+        let has_card = self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "B024");
+        if !has_card {
+            return;
+        }
+        let quota = self.public.work_quota.get(player).copied().unwrap_or(0);
+        let placed = self.public.workers_placed.get(player).copied().unwrap_or(0);
+        if quota.saturating_sub(placed) < 2 {
+            return;
+        }
+        let market_available = [Space::SheepMarket, Space::PigMarket, Space::CattleMarket]
+            .iter()
+            .any(|&s| !self.public.used.contains(&s));
+        if !market_available {
+            return;
+        }
+        if self.public.consecutive_bonus_remaining.len() <= player {
+            self.public
+                .consecutive_bonus_remaining
+                .resize(player + 1, 0);
+        }
+        self.public.consecutive_bonus_remaining[player] = 1;
     }
     /// Regular, resumed and harvest-preview work share this boundary. A
     /// reservation calls execute_work directly: its decision owns the delta.
