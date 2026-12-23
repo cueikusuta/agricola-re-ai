@@ -875,7 +875,11 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => 1,
-                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop => 0,
+                        // A113 異端教師: the placed under-crop vegetable
+                        // grants no good by itself, so the resource-amount
+                        // sanity check has nothing to measure and reports
+                        // the neutral unit (same as A095/A115 above).
+                        crate::cards::CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         crate::cards::CardEffect::OnPlayGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerGain { amount, .. }
                         | crate::cards::CardEffect::AfterWorkerSpendPlowField { amount, .. }
