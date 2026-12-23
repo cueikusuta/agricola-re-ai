@@ -662,9 +662,9 @@ impl Game {
                     can_sow(&payer)
                         || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
-                        || self.c112_grain_payer(&payer, s).is_some_and(|projected| {
-                            can_sow(&projected) || can_bake(&projected)
-                        })
+                        || self
+                            .c112_grain_payer(&payer, s)
+                            .is_some_and(|projected| can_sow(&projected) || can_bake(&projected))
                         || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
                 }
                 Space::MajorImprovement => {
@@ -723,7 +723,9 @@ impl Game {
                     let payer = round_space_payer(s);
                     available_field(me)
                         || can_sow(&payer)
-                        || self.c112_grain_payer(&payer, s).is_some_and(|projected| can_sow(&projected))
+                        || self
+                            .c112_grain_payer(&payer, s)
+                            .is_some_and(|projected| can_sow(&projected))
                 }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
@@ -2570,7 +2572,8 @@ impl Game {
         if !player.played_cards.iter().any(|id| id == &card.id) {
             return None;
         }
-        let (pay, cost, gain, amount) = crate::action_timing_ops::c112_exchange(player, card, space)?;
+        let (pay, cost, gain, amount) =
+            crate::action_timing_ops::c112_exchange(player, card, space)?;
         let mut projected = player.clone();
         projected.supply.pay(pay, cost).ok()?;
         let total = projected.supply.get(gain).checked_add(amount)?;

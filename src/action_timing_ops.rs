@@ -140,7 +140,8 @@ pub(crate) fn c112_exchange(
     card.effects.iter().find_map(|effect| {
         let crate::cards::CardEffect::Passive {
             rule: crate::cards::PassiveRule::ActionTiming(rule),
-        } = effect else {
+        } = effect
+        else {
             return None;
         };
         match (&rule.phase, &rule.condition, &rule.effect) {
@@ -155,7 +156,8 @@ pub(crate) fn c112_exchange(
                 },
             ) if rule.optional
                 && spaces.contains(&space)
-                && player.supply.get(*give_good) >= *give_amount => {
+                && player.supply.get(*give_good) >= *give_amount =>
+            {
                 Some((*give_good, *give_amount, *receive_good, *receive_amount))
             }
             _ => None,
@@ -170,7 +172,8 @@ pub(crate) fn c112_requested_grain(
 ) -> u32 {
     use crate::engine::Detail;
     let seed_cost = |plantings: &[crate::engine::Plant]| {
-        plantings.iter()
+        plantings
+            .iter()
             .filter(|p| p.crop == crate::model::Crop::Grain)
             .map(|p| 1 + u32::from(p.extra && player.extra_sow_crop_per_field > 0))
             .fold(0u32, u32::saturating_add)
@@ -178,14 +181,17 @@ pub(crate) fn c112_requested_grain(
     match detail {
         Detail::Sow { plantings, bake } => seed_cost(plantings).saturating_add(*bake),
         Detail::SowDetailed { plantings, baking }
-        | Detail::AgrarianFences { plantings, baking, .. } => baking
+        | Detail::AgrarianFences {
+            plantings, baking, ..
+        } => baking
             .iter()
             .map(|entry| entry.grain)
             .fold(seed_cost(plantings), u32::saturating_add),
         Detail::WithCostSubstitution { detail, plan } => {
             let requested = c112_requested_grain(detail, player);
             if matches!(detail.as_ref(), Detail::AgrarianFences { .. }) {
-                plan.substitutions.iter()
+                plan.substitutions
+                    .iter()
                     .filter(|payment| payment.material_to == crate::model::Good::Grain)
                     .map(|payment| payment.amount)
                     .fold(requested, u32::saturating_add)

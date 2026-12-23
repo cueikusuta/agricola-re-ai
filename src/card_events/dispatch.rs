@@ -3881,12 +3881,13 @@ pub fn dispatch_before_work_step(
                 // Preserve the ordinary headless policy: only buy grain if the
                 // submitted action actually requires it rather than buying by default.
                 let stock = players[actor].supply.grain;
-                let required = crate::action_timing_ops::c112_requested_grain(
-                    &action.detail, &players[actor],
-                );
+                let required =
+                    crate::action_timing_ops::c112_requested_grain(&action.detail, &players[actor]);
                 let auto_take = gain_good == Good::Grain
                     && required > stock
-                    && stock.checked_add(gain_amount).is_some_and(|paid| required <= paid);
+                    && stock
+                        .checked_add(gain_amount)
+                        .is_some_and(|paid| required <= paid);
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
                 check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
@@ -3936,17 +3937,27 @@ pub fn dispatch_before_work_step(
                     // chain, include its seed only in that disposable check.
                     if matches!(action.space, Space::Cultivation) && card_id == "D017" {
                         let requested_grain = crate::action_timing_ops::c112_requested_grain(
-                            &action.detail, &actor_snapshot,
+                            &action.detail,
+                            &actor_snapshot,
                         );
                         if requested_grain > actor_snapshot.supply.grain
-                            && players[actor].played_cards[card_idx + 1..].iter().any(|id| id == "C112")
+                            && players[actor].played_cards[card_idx + 1..]
+                                .iter()
+                                .any(|id| id == "C112")
                         {
-                            if let Some((pay, fee, gain, amount)) = card_set.definition("C112")
-                                .and_then(|card| crate::action_timing_ops::c112_exchange(
-                                    &actor_snapshot, card, action.space,
-                                ))
+                            if let Some((pay, fee, gain, amount)) =
+                                card_set.definition("C112").and_then(|card| {
+                                    crate::action_timing_ops::c112_exchange(
+                                        &actor_snapshot,
+                                        card,
+                                        action.space,
+                                    )
+                                })
                             {
-                                let total = actor_snapshot.supply.get(gain).checked_add(amount)
+                                let total = actor_snapshot
+                                    .supply
+                                    .get(gain)
+                                    .checked_add(amount)
                                     .ok_or("resource overflow")?;
                                 actor_snapshot.supply.pay(pay, fee)?;
                                 actor_snapshot.supply.set(gain, total);
