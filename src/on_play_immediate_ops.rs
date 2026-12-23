@@ -101,6 +101,23 @@ pub const fn can_grow_family_without_room(current_family_members: u8) -> bool {
     current_family_members < MAX_FAMILY_MEMBERS
 }
 
+/// C127: validate the food and growth together so neither mutates on failure.
+pub(crate) fn grow_for_remaining_round_food(
+    player: &mut crate::model::Player,
+    round: u8,
+) -> Result<(), String> {
+    if !(1..=14).contains(&round) {
+        return Err("family growth payment requires a normal round".into());
+    }
+    let cost = u32::from(14 - round);
+    if player.supply.food < cost {
+        return Err("not enough food for remaining rounds".into());
+    }
+    crate::engine::grow(player, false, round)?;
+    player.supply.food -= cost;
+    Ok(())
+}
+
 /// Error returned when a capacity-gated animal gain cannot be completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimalHousingError {
@@ -614,6 +631,22 @@ mod tests {
         assert!(pay_bundle_atomic(&mut supply, &cost));
         assert_eq!(supply.get(Good::Clay), 0);
         assert_eq!(supply.get(Good::Stone), 0);
+    }
+
+    #[test]
+    fn c127_caps_growth_without_charging_and_round_fourteen_is_free() {
+        let mut full = crate::model::Player::new(0, 8);
+        full.family = 5;
+        assert!(grow_for_remaining_round_food(&mut full, 10).is_err());
+        assert_eq!(full.supply.food, 8);
+        assert_eq!(full.family, 5);
+        assert_eq!(full.newborns, 0);
+
+        let mut after_last_reveal = crate::model::Player::new(0, 0);
+        grow_for_remaining_round_food(&mut after_last_reveal, 14).unwrap();
+        assert_eq!(after_last_reveal.supply.food, 0);
+        assert_eq!(after_last_reveal.family, 3);
+        assert_eq!(after_last_reveal.newborns, 1);
     }
 
     #[test]

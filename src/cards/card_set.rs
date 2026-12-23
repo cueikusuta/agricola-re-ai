@@ -187,6 +187,7 @@ impl CardSet {
                         | CardEffect::OnPlayGainChoice { .. }
                         | CardEffect::OnPlayFirstOccupationImprovementBonus
                         | CardEffect::OnPlayUnstartedStageBonus
+                        | CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood
                         | CardEffect::OnPlayPayAnimal { .. }
                         | CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
                         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }

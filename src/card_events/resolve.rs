@@ -126,6 +126,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainByRemainingRounds { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood
         | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayGainPerCount { .. }
@@ -627,6 +628,10 @@ fn resolve_on_play(
         }
         CardEffect::OnPlayUnstartedStageBonus => {
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
+            EffectResult::Resolved
+        }
+        CardEffect::OnPlayGrowWithoutRoomForRemainingRoundFood => {
+            crate::on_play_immediate_ops::grow_for_remaining_round_food(ctx.player, round_now)?;
             EffectResult::Resolved
         }
         CardEffect::OnPlayPayAnimal { animal, amount } => {

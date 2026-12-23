@@ -460,6 +460,46 @@ impl Game {
         )?;
         self.execute_work(before.id, action)?;
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
+        // C127 creates the growth inside a real occupation placement, not
+        // on the growth board space. Settle its D160 reaction at the core
+        // work boundary, which runs once even when post-work choices pause.
+        let owner = &self.public.players[before.id];
+        if owner.family > before.family
+            && owner.played_cards.iter().any(|card| card == "C127")
+            && !before.played_cards.iter().any(|card| card == "C127")
+            && self.public.workers_placed[before.id] == 0
+        {
+            use crate::other_player_reactions::{
+                collect_other_player_reaction_rules, evaluate_action_space_reactions,
+                ActionSpaceReactionContext,
+            };
+            let mut rules =
+                collect_other_player_reaction_rules(&self.card_set, &self.public.players);
+            rules.retain(|rule| rule.card_id == "D160");
+            if !rules.is_empty() {
+                let context = ActionSpaceReactionContext {
+                    action_uid: format!("c127-r{}-p{}", self.public.round, before.id),
+                    round: self.public.round,
+                    turn_index_in_round: 0,
+                    acting_player: before.id,
+                    used_space: action.space,
+                    performed_family_growth: true,
+                    adjacent_occupied_spaces: Default::default(),
+                };
+                for grant in evaluate_action_space_reactions(&rules, &context, self.config.players)
+                {
+                    self.public.players[grant.recipient]
+                        .supply
+                        .gain(grant.good, grant.amount);
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        grant.recipient,
+                        grant.amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+            }
+        }
         let source = match action.space {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
             _ => FieldGainSource::CardPlow,
