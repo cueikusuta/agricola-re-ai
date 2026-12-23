@@ -674,6 +674,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_gain_points_per_newborn_from_space",
         ),
+        CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {
+            EffectMeta::new(TriggerPhase::After, "returning_home_optional_family_growth")
+        }
         CardEffect::ReturningHomeOptionalPayment { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_optional_payment")
         }

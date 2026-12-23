@@ -451,6 +451,49 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::BuildStablesWithoutPerson {
+                        cost_per_stable,
+                        max_stables_per_use,
+                    } => {
+                        let max_stables = usize::from(*max_stables_per_use);
+                        let p = &self.public.players[player];
+                        let sites: Vec<usize> = (0..FARM_CELLS)
+                            .filter(|&i| stable_site_available(p, i))
+                            .collect();
+                        let n = sites.len();
+                        // A batch of `k` stables is affordable iff the supply covers
+                        // `k` times the per-stable cost and the 4-stable farm limit
+                        // still holds. Cost depends only on `k`, not on the sites.
+                        let affordable_count = (1..=max_stables.min(n))
+                            .rev()
+                            .find(|&k| {
+                                p.stables_budget_used().saturating_add(k) <= 4
+                                    && cost_per_stable.iter().all(|(good, amt)| {
+                                        p.supply.get(*good) >= amt.saturating_mul(k as u32)
+                                    })
+                            })
+                            .unwrap_or(0);
+                        for mask in 1usize..(1usize << n) {
+                            let k = mask.count_ones() as usize;
+                            if k > max_stables || k > affordable_count {
+                                continue;
+                            }
+                            let mut cells = Vec::with_capacity(k);
+                            for (idx, &site) in sites.iter().enumerate() {
+                                if (mask >> idx) & 1 == 1 {
+                                    cells.push(site);
+                                }
+                            }
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::BuildStables {
+                                    count: k as u8,
+                                    cells,
+                                },
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -552,6 +595,7 @@ impl Game {
                 self.public.players[player].family,
             )?;
             next.dispatch_room_build_rewards(player, &self.public.players[player])?;
+            next.dispatch_stable_build_rewards(player, &self.public.players[player])?;
         }
         next.free_actions_this_turn = next
             .free_actions_this_turn
@@ -1494,6 +1538,56 @@ impl Game {
                     }
                 }
                 finish_anytime_stone_renovation(p);
+            }
+            crate::cards::AnytimeActionKind::BuildStablesWithoutPerson {
+                cost_per_stable,
+                max_stables_per_use,
+            } => {
+                let AnytimePayload::BuildStables { count, cells } = payload else {
+                    return Err("expected build stables payload for C094".into());
+                };
+                let count = usize::from(*count);
+                if count == 0 || count > usize::from(*max_stables_per_use) {
+                    return Err("stable count out of range for C094".into());
+                }
+                let p = &self.public.players[id];
+                if cells.len() != count {
+                    return Err("stable cell count does not match requested count".into());
+                }
+                // Validate every site and distinctness before mutating anything,
+                // so an illegal location rejects the whole batch atomically.
+                let mut seen = std::collections::HashSet::new();
+                for &cell in cells {
+                    if cell >= FARM_CELLS || !stable_site_available(p, cell) || !seen.insert(cell) {
+                        return Err("stable location illegal for C094".into());
+                    }
+                }
+                // The 4-stable farm limit must hold for the whole batch too.
+                if p.stables_budget_used().saturating_add(count) > 4usize {
+                    return Err("not enough stables in personal stock for C094".into());
+                }
+                let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
+                for &(good, amt) in cost_per_stable {
+                    let scaled = amt.checked_mul(count as u32).ok_or("cost overflow")?;
+                    let entry = total_cost.entry(good).or_insert(0);
+                    *entry = entry.checked_add(scaled).ok_or("cost overflow")?;
+                }
+                for (&good, &amt) in &total_cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for C094 stable building"));
+                    }
+                }
+                let p = &mut self.public.players[id];
+                for (good, amt) in total_cost {
+                    p.supply.pay(good, amt)?;
+                }
+                // The card cost is already paid, so each site goes through the
+                // ordinary stable builder at 0 wood (site rules, A040 clay).
+                for &cell in cells {
+                    build_stable_with_wood(p, cell, 0)?;
+                }
+                let built = &mut p.special_ops.free_action_stables_this_turn;
+                *built = built.saturating_add(count as u8);
             }
         }
 
