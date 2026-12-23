@@ -365,6 +365,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A162 provides an owner-only conditional worker space in the
+        // public placement engine, not an on-play resource grant.
+        CardDefinition {
+            use_limit: None,
+            id: "A162".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(4),
+            }],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
         // A153 豚持ち (Pig Owner): after any animal acquisition, if the owner
         // has at least 5 wild boars, +3 bonus points. Once per game.
         // Spec eligibility (data/bga-card-specs/A153.json) is 4 players only;

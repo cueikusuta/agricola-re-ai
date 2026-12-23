@@ -1293,6 +1293,13 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        // This is the structural board used by validation, not the active
+        // player's placement menu (Game::available_spaces).
+        if card_set_enabled
+            && (0..players).any(|seat| crate::card_action_space_ops::a162_owns_gap(self, seat))
+        {
+            available.insert(Space::ForestClayGap);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
@@ -3048,6 +3055,9 @@ impl Game {
         );
         if !p.used.is_subset(&available) {
             return Err("a non-revealed action space was used".into());
+        }
+        if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
+            return Err("invalid Forest Tallyman placement history".into());
         }
         if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
             return Err("game ended before all workers were placed".into());

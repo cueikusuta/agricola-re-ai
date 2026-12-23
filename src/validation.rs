@@ -334,6 +334,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
+        if *added_space == Space::ForestClayGap
+            && (!crate::card_action_space_ops::a162_gap_open(&pre.public, actor)
+                || !crate::card_action_space_ops::a162_gap_history_is_valid(&post.public))
+        {
+            return Verdict::Fail("invalid Forest Tallyman placement".into());
+        }
         // 6b-iii. Space not in available set.
         let available = pre
             .public

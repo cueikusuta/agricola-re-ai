@@ -4,8 +4,48 @@
 //! fixed-reward or personal accumulation spaces, and conditionally enabled spaces) plus the
 //! passive `allow_major_via_minor` rule required by `E161` (Elder Baker).
 
-use crate::model::{Good, Supply};
+use crate::model::{Good, PublicState, Space, Supply};
 use std::collections::BTreeMap;
+
+pub(crate) const A162_REWARD: [(Good, u32); 2] = [(Good::Clay, 2), (Good::Wood, 3)];
+
+pub(crate) fn a162_owns_gap(public: &PublicState, seat: usize) -> bool {
+    public.players.len() == 4
+        && public
+            .players
+            .get(seat)
+            .is_some_and(|player| player.played_cards.iter().any(|card| card == "A162"))
+}
+
+/// Historical validation of the gap does not infer eligibility from the
+/// present actor or present occupants of Forest/Clay Pit.
+pub(crate) fn a162_gap_history_is_valid(public: &PublicState) -> bool {
+    if !public.used.contains(&Space::ForestClayGap) {
+        return true;
+    }
+    let Some(&owner) = public.space_occupant_owner.get(&Space::ForestClayGap) else {
+        return false;
+    };
+    a162_owns_gap(public, owner)
+        && public.space_occupants.get(&Space::ForestClayGap).copied() == Some(1)
+        && matches!(
+            public.space_occupancy_ledger.occupants_of(Space::ForestClayGap),
+            [token] if token.player == owner
+        )
+}
+
+/// Use the live worker occupancy, never the number of goods in either pile.
+/// The gap itself is occupied and released by the normal worker ledger.
+pub(crate) fn a162_gap_open(public: &PublicState, seat: usize) -> bool {
+    let board = BoardOccupancySnapshot {
+        forest_occupied: public.used.contains(&Space::Forest),
+        clay_pit_occupied: public.used.contains(&Space::ClayPit),
+    };
+    a162_owns_gap(public, seat)
+        && board.is_occupied(BoardSpaceRef::Forest)
+        && board.is_occupied(BoardSpaceRef::ClayPit)
+        && !public.used.contains(&Space::ForestClayGap)
+}
 
 /// Access policy for a card-provided action space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,7 +225,7 @@ impl CardActionSpaceRegistry {
                 second: BoardSpaceRef::ClayPit,
             },
             non_owner_toll: None,
-            effect: CardSpaceEffect::FixedResources(vec![(Good::Clay, 2), (Good::Wood, 3)]),
+            effect: CardSpaceEffect::FixedResources(A162_REWARD.to_vec()),
             accumulated_goods: 0,
             occupied_by: None,
         });
@@ -413,5 +453,117 @@ impl CardActionSpaceRegistry {
             resources_gained,
             bonus_points_gained,
         })
+    }
+}
+
+#[cfg(test)]
+mod a162_live_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
+
+    #[test]
+    fn a162_regular_four_player_gap_needs_both_workers_and_replays() {
+        for players in [2, 3] {
+            assert!(card_set_for_game(players, true).definition("A162").is_none());
+        }
+        let set = card_set_for_game(4, true);
+        assert!(set.definition("A162").is_some());
+        let mut hands = vec![vec!["A162".into()], vec![], vec![], vec![]];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|definition| definition.kind == kind && definition.id != "A162");
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let count = if seat == 0 && kind == CardKind::Occupation {
+                    6
+                } else {
+                    7
+                };
+                hand.extend(pool.by_ref().take(count).map(|card| card.id.clone()));
+            }
+        }
+        let config = Config {
+            players: 4,
+            seed: 7,
+            additional_action_space_enabled: false,
+        };
+        let mut game =
+            Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+                .unwrap();
+        let action = |space| Action {
+            space,
+            detail: Detail::None,
+        };
+        let gap = Space::ForestClayGap;
+        assert!(!game.available_spaces().contains(&gap));
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A162".into(),
+            },
+        })
+        .unwrap();
+        game.apply(action(Space::Forest)).unwrap();
+        let mut one = game.clone();
+        one.apply(action(Space::DayLaborer)).unwrap();
+        one.apply(action(Space::ReedBank)).unwrap();
+        assert_eq!(one.public.active_player, 0);
+        assert!(!one.available_spaces().contains(&gap));
+        let before = one.save_json().unwrap();
+        assert!(one.apply(action(gap)).is_err());
+        assert_eq!(one.save_json().unwrap(), before);
+
+        game.apply(action(Space::ClayPit)).unwrap();
+        assert_eq!(game.public.active_player, 3);
+        assert!(!game.available_spaces().contains(&gap));
+        assert!(game.apply(action(gap)).is_err());
+        game.apply(action(Space::ReedBank)).unwrap();
+        assert_eq!(game.public.active_player, 0);
+        assert!(game.available_spaces().contains(&gap));
+        assert!(game.legal_spaces().contains(&gap));
+        let saved = game.save_json().unwrap();
+        game = Game::load_json(&saved).unwrap();
+        let before = game.public.players[0].supply.clone();
+        let forest = game.public.accumulations[&Space::Forest];
+        let clay_pit = game.public.accumulations[&Space::ClayPit];
+        game.apply(action(gap)).unwrap();
+        assert_eq!(game.public.players[0].supply.wood, before.wood + 3);
+        assert_eq!(game.public.players[0].supply.clay, before.clay + 2);
+        assert_eq!(game.public.accumulations[&Space::Forest], forest);
+        assert_eq!(game.public.accumulations[&Space::ClayPit], clay_pit);
+        assert_eq!(game.public.space_occupant_owner[&gap], 0);
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(!game.available_spaces().contains(&gap));
+        assert_eq!(game.public.active_player, 1);
+        game.validate()
+            .expect("the occupied gap remains structurally valid on another turn");
+        let mut wrong_owner = game.clone();
+        wrong_owner.public.space_occupant_owner.insert(gap, 1);
+        assert!(wrong_owner
+            .validate()
+            .unwrap_err()
+            .contains("Forest Tallyman"));
+        let mut forest_moved = game.public.clone();
+        forest_moved.used.remove(&Space::Forest);
+        assert!(super::a162_gap_history_is_valid(&forest_moved));
+        let reopened = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(reopened.public, game.public);
+        let replay = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, game.public);
+        for space in [Space::DayLaborer, Space::Fishing, Space::Grove] {
+            game.apply(action(space)).unwrap();
+        }
+        assert_eq!(game.public.round, 2);
+        assert!(!game.public.used.contains(&gap));
+        assert!(!game.available_spaces().contains(&gap));
     }
 }

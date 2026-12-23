@@ -160,6 +160,7 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    ForestClayGap,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {

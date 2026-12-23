@@ -440,6 +440,11 @@ impl Game {
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
+        if self.card_set.enabled()
+            && crate::card_action_space_ops::a162_gap_open(&self.public, self.public.active_player)
+        {
+            list.push(Space::ForestClayGap);
+        }
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
         }
@@ -1354,6 +1359,9 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
+        if space == Space::ForestClayGap {
+            return false;
+        }
         // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
         // 2-room wooden house — no exactly-one-occupant condition (unlike
