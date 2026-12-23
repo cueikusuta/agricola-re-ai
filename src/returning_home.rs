@@ -843,6 +843,77 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
     effects
 }
 
+/// Collect the card-declared optional payments scheduled at the `RoundEnd`
+/// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`).
+/// Only played owners' effects are collected; the once-per-round cap
+/// (`max_per_round: Some(1)`) encodes the printed frequency, and affordability
+/// is judged at execution time so an owner without the grain never pauses the
+/// queue (spec case `A029-not-triggered`).
+pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    if !game.card_set.enabled() {
+        return Vec::new();
+    }
+    let stage = ReturningHomeStage::RoundEnd;
+    let mut effects = Vec::new();
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            for (order, effect) in card.effects.iter().enumerate() {
+                let CardEffect::ReturningHomeOptionalPayment {
+                    cost,
+                    gain_goods,
+                    gain_points,
+                    grant_to_others,
+                } = effect
+                else {
+                    continue;
+                };
+                effects.push(ScheduledHomeEffect {
+                    stage,
+                    owner,
+                    card_id: card_id.clone(),
+                    effect_order: order as u16,
+                    max_per_round: Some(1),
+                    worker_index: None,
+                    op: ReturningHomeOp::OptionalPayment {
+                        cost: cost.clone(),
+                        gain_goods: gain_goods.clone(),
+                        gain_points: *gain_points,
+                        grant_to_others: grant_to_others.clone(),
+                        extra_action: None,
+                        workerless_space: None,
+                    },
+                });
+            }
+        }
+    }
+    effects
+}
+
+/// Whether `pending` is a returning-home optional-payment offer
+/// (`ReturningHomeOp::OptionalPayment`, e.g. A029 ビールベンチ). The one-shot
+/// headless path declines it — the printed 「may」 is never spent without a
+/// decision.
+pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { .. })
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| matches!(effect.op, ReturningHomeOp::OptionalPayment { .. }))
+    .unwrap_or(false)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NightSchoolOccupationChoice {
     pub card_id: String,
@@ -2326,7 +2397,11 @@ mod tests {
         assert_eq!(reloaded.public.players[2].bonus_points, 1);
         assert_eq!(reloaded.public.players[2].supply.get(Good::Wood), 2);
         assert_eq!(reloaded.public.players[0].bonus_points, 3);
-        assert!(reloaded
+        // A029 ビールベンチ wiring: a completed RoundEnd-stage queue finishes
+        // the round tail (start_round), so the paused round advanced and the
+        // per-round returning-home ledger is fresh again.
+        assert_eq!(reloaded.public.round, 2);
+        assert!(!reloaded
             .public
             .returning_home
             .is_stage_completed(ReturningHomeStage::RoundEnd));

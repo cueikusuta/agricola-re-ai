@@ -282,32 +282,10 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// D-deck counter cards (D020, D118, D158)
+/// D-deck counter cards (D118, D158)
 pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
-    let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
-        // D020 折り返し鋤 (Turnwrest Plow): place 2 field tiles on card; each use
-        // of Farmland or Cultivation action may plow up to 2 additional fields from here.
-        CardDefinition {
-            post_play: PostPlayDestination::PlayedArea,
-            use_limit: None,
-            id: "D020".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Wood, 2), (Good::Stone, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Farmland,
-                    max: 2,
-                },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Cultivation,
-                    max: 2,
-                },
-            ],
-        },
         // D118 唐変木 (Bonehead): on play place 6 wood on card; each time you play
         // a card (including this), gain 1 wood from card.
         CardDefinition {

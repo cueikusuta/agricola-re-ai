@@ -3815,7 +3815,7 @@ mod b103_field_merchant_tests {
     use super::super::super::*;
     use crate::card_special_ops::{register_played_card_special_ops, DeclineImprovementGrantRule};
     use crate::engine::{Action, Detail};
-    use crate::model::{pasture_border, Config, Game, Good, Pasture, Player, Space};
+    use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
         CardSet {
@@ -3972,267 +3972,6 @@ mod b103_field_merchant_tests {
                 .decline_improvement_grants,
             vec![DeclineImprovementGrantRule::field_merchant_b103()]
         );
-    }
-
-    // ---- B035 装蹄刀 (Hook Knife): 人数別の羊しきい値で即時に2点 ----
-
-    /// A `CardSet` holding only B035, projected for `players` through the
-    /// shared player-count guard grammar, so the other band cards' own guards
-    /// (MinimumPlayers(3)/(4) cards that lose every effect at low counts) stay
-    /// out of the way.
-    fn b035_projected(players: usize) -> CardSet {
-        // B035 moved to src/cards/per_card/B035.rs; per_card definitions are
-        // chained to band_a output in verified_band_a_cards().
-        let raw = verified_band_a_cards()
-            .into_iter()
-            .find(|card| card.id == "B035")
-            .expect("B035 must be defined in verified_band_a_cards (from per_card/B035.rs)");
-        CardSet {
-            definitions: vec![raw],
-        }
-        .projected_for_players(players)
-        .expect("B035 projects for every printed player count")
-    }
-
-    /// The surviving sheep threshold after projection (exactly one run stays).
-    fn b035_threshold(set: &CardSet) -> u32 {
-        let card = set.definition("B035").expect("B035 in the projected set");
-        let mut thresholds = Vec::new();
-        for effect in &card.effects {
-            if let CardEffect::AfterAnimalAcquisitionBonusPoints {
-                animal: Animal::Sheep,
-                threshold,
-                points,
-                food,
-            } = effect
-            {
-                assert_eq!(*points, 2, "B035 pays two bonus points");
-                assert_eq!(*food, 0, "B035 pays no food");
-                thresholds.push(*threshold);
-            }
-        }
-        assert_eq!(
-            thresholds.len(),
-            1,
-            "exactly one sheep threshold survives the player-count projection"
-        );
-        thresholds[0]
-    }
-
-    #[test]
-    fn b035_thresholds_follow_the_printed_player_count_table() {
-        // Printed table: 9/8/7/6/5/5 sheep for 1/2/3/4/5/6 players.
-        for (players, expected) in [(1usize, 9u32), (2, 8), (3, 7), (4, 6), (5, 5), (6, 5)] {
-            assert_eq!(
-                b035_threshold(&b035_projected(players)),
-                expected,
-                "B035 threshold at {players} players"
-            );
-        }
-    }
-
-    #[test]
-    fn b035_is_reachable_in_the_two_player_pool_with_the_eight_sheep_threshold() {
-        let set = crate::cards::card_set_for_game(2, true);
-        let card = set
-            .definition("B035")
-            .expect("B035 joins the two-player registry pool");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 1)], "printed cost is 1 wood");
-        assert_eq!(card.points, 0, "printed points are 0");
-        assert_eq!(b035_threshold(&set), 8, "two-player threshold is 8 sheep");
-    }
-
-    fn b035_game(players: usize) -> Game {
-        Game::with_cards(
-            Config {
-                seed: 7,
-                // The animal-market acquisition route (the A153 scenario
-                // shape) needs the additional action spaces on: AnimalMarket
-                // is an extra space at every supported player count, so the
-                // two-player threshold case exercises it with the flag on.
-                additional_action_space_enabled: true,
-                players,
-            },
-            crate::cards::card_set_for_game(players, true),
-        )
-        .expect("card-enabled game")
-    }
-
-    /// Mirror a played B035: the acquisition scan reads `played_cards` only.
-    /// Seat 0 is forced active (tests/a010 precedent) so the seat-0 setup and
-    /// assertions below hold at every player count regardless of the
-    /// seed-drawn start player.
-    fn b035_played_game(players: usize) -> Game {
-        let mut game = b035_game(players);
-        game.public.active_player = 0;
-        game.public.players[0].played_cards.push("B035".to_owned());
-        game
-    }
-
-    /// Seat 0 keeps `count` sheep in one four-cell pasture (capacity 8, enough
-    /// for the one-sheep acquisitions used here).
-    fn give_seat0_sheep(game: &mut Game, count: u32) {
-        let player = &mut game.public.players[0];
-        for &cell in &[5, 6, 7, 8] {
-            player.farm[cell].tile = Tile::Pasture { id: 2 };
-        }
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: count,
-        });
-    }
-
-    /// Acquire exactly one sheep through the AnimalMarket space, placed into
-    /// pasture id 2.
-    fn acquire_one_sheep_via_market(game: &mut Game) {
-        game.apply(Action {
-            space: Space::AnimalMarket,
-            detail: Detail::Animals(crate::engine::AnimalPlan {
-                animal: Animal::Sheep,
-                to_pastures: vec![(2, 1)],
-                to_stables: vec![],
-                pet: false,
-                cook: 0,
-                discard: 0,
-                to_cards: vec![],
-            }),
-        })
-        .expect("one sheep via the animal market");
-    }
-
-    #[test]
-    fn b035_pays_two_points_immediately_on_the_eighth_sheep_at_two_players() {
-        let mut game = b035_played_game(2);
-        give_seat0_sheep(&mut game, 7);
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 0,
-            "seven sheep are below the two-player threshold"
-        );
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 8);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 2,
-            "B035: +2 bonus points as soon as the eighth sheep arrives"
-        );
-        assert!(game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
-    }
-
-    #[test]
-    fn b035_stays_silent_below_the_two_player_threshold() {
-        let mut game = b035_played_game(2);
-        give_seat0_sheep(&mut game, 6);
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 7);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 0,
-            "seven sheep still miss the eight-sheep threshold"
-        );
-        assert!(!game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
-    }
-
-    #[test]
-    fn b035_uses_the_six_sheep_threshold_at_four_players() {
-        let mut game = b035_played_game(4);
-        give_seat0_sheep(&mut game, 5);
-
-        acquire_one_sheep_via_market(&mut game);
-
-        assert_eq!(game.public.players[0].animal_count(Animal::Sheep), 6);
-        assert_eq!(
-            game.public.players[0].animal_acquisition_bonus_points, 2,
-            "B035: the fourth-player threshold is six sheep"
-        );
-        assert!(game.public.players[0]
-            .animal_acquisition_bonus_fired
-            .contains("B035"));
-    }
-
-    #[test]
-    fn b035_pays_only_once_when_the_flock_drops_and_recovers() {
-        let set = b035_projected(2);
-        let mut player = Player::new(0, 0);
-        player.played_cards.push("B035".to_owned());
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: 8,
-        });
-
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(player.animal_acquisition_bonus_points, 2);
-        assert!(player.animal_acquisition_bonus_fired.contains("B035"));
-
-        // Count drops below the threshold: the award is not repeated.
-        player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == 2)
-            .unwrap()
-            .quantity = 7;
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        // ... and recovering to eight sheep again stays at the single award.
-        player
-            .pastures
-            .iter_mut()
-            .find(|p| p.id == 2)
-            .unwrap()
-            .quantity = 8;
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-
-        assert_eq!(
-            player.animal_acquisition_bonus_points, 2,
-            "once per game: no second award after recovery"
-        );
-        assert_eq!(
-            player.animal_acquisition_bonus_fired.len(),
-            1,
-            "B035 recorded as fired exactly once"
-        );
-    }
-
-    #[test]
-    fn b035_does_not_score_retroactively_for_sheep_kept_before_the_play() {
-        // Same settled rule as A153/B154: the threshold is observed on an
-        // acquisition after the card is in play, so a flock that already
-        // exceeds it pays nothing when the card itself is played.
-        let set = b035_projected(2);
-        let mut player = Player::new(0, 0);
-        player.fences.extend(pasture_border(&[5, 6, 7, 8]));
-        player.pastures.push(Pasture {
-            id: 2,
-            cells: vec![5, 6, 7, 8],
-            animal: Some(Animal::Sheep),
-            quantity: 8,
-        });
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(
-            player.animal_acquisition_bonus_points, 0,
-            "B035 is not in play yet"
-        );
-
-        player.played_cards.push("B035".to_owned());
-        crate::card_events::award_animal_acquisition_bonuses(&set, &mut player)
-            .expect("scan must not fail");
-        assert_eq!(player.animal_acquisition_bonus_points, 2);
     }
 }
 
@@ -4464,5 +4203,279 @@ mod b092_little_stick_knitter_tests {
         let public = &scenario.game().public;
         assert_eq!(public.round, 6, "the newborn adds no round-5 placement");
         assert_eq!(public.work_quota, vec![3, 2]);
+    }
+}
+
+/// Tests for B136 執事 (House Steward) (Issue #2367): the on-play
+/// remaining-rounds wood table (1/3/6/9 rounds -> 1/2/3/4 wood) and the
+/// all-player end-scoring most-rooms 3-point bonus. The immediate-gain cases
+/// ride the production play dispatcher, which owns the remaining-rounds
+/// determination (`15 - current_round`, counting the play round — the merged
+/// A135 convention); the scoring cases ride the shared
+/// `all_player_end_game_bonuses` / `standings_with_cards` integration.
+#[cfg(test)]
+mod b136_house_steward_tests {
+    use super::super::super::*;
+    use crate::cards::CardState;
+    use std::collections::BTreeMap;
+
+    fn b136_set() -> CardSet {
+        CardSet {
+            definitions: verified_band_b_cards(),
+        }
+    }
+
+    /// Dispatches the B136 play at `round` (1..=14) through the production
+    /// play dispatcher (`card_events::dispatch_play`).
+    fn dispatch_b136_play(set: &CardSet, player: &mut Player, round: u8) {
+        let mut cards = CardState {
+            hands: vec![vec!["B136".to_owned()], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![player.clone(), Player::new(1, 0)];
+        // dispatch_play runs after the card enters the played area.
+        players[0].played_cards.push("B136".to_owned());
+        let mut market = vec![];
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_play(
+            set,
+            0,
+            "B136",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("dispatch_play B136");
+        assert!(pending.is_none(), "B136 must not create a pending decision");
+        *player = players[0].clone();
+    }
+
+    #[test]
+    fn b136_definition_matches_printed_table_and_most_rooms_bonus() {
+        let set = b136_set();
+        let card = set.definition("B136").expect("B136 is defined");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        // 3+ players only (ledger eligible_2 = no; same guard as A135 家畜官).
+        assert!(matches!(
+            card.effects.first(),
+            Some(CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            })
+        ));
+        // Printed table rows, in print order.
+        let rows: Vec<(u8, Good, u32)> = card
+            .effects
+            .iter()
+            .filter_map(|effect| match effect {
+                CardEffect::OnPlayGainIfRemainingRounds {
+                    remaining_rounds,
+                    good,
+                    amount,
+                } => Some((*remaining_rounds, *good, *amount)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (1, Good::Wood, 1),
+                (3, Good::Wood, 2),
+                (6, Good::Wood, 3),
+                (9, Good::Wood, 4),
+            ]
+        );
+        // End scoring: all players tied for the most rooms get 3 points.
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::AllPlayerEndGameBonus {
+                rule: AllPlayerScoreBonusRule::MostRooms(3)
+            }
+        )));
+    }
+
+    /// Printed table: 1/3/6/9 not-yet-started rounds -> 1/2/3/4 wood,
+    /// granted immediately on play (remaining rounds = 15 - current round,
+    /// the merged A135 convention: round 6/9/12/14 -> 9/6/3/1 remaining).
+    #[test]
+    fn b136_remaining_rounds_table_gains_wood_immediately() {
+        let set = b136_set();
+        for (round, expected_wood) in [(6u8, 4u32), (9, 3), (12, 2), (14, 1)] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            assert_eq!(player.supply.wood, expected_wood, "round {round}");
+            for good in [
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// Remaining-round counts outside the printed table grant nothing.
+    #[test]
+    fn b136_non_table_remaining_rounds_gain_nothing() {
+        let set = b136_set();
+        // Round 1 -> 14 remaining; round 10 -> 5 remaining. Neither is a row.
+        for round in [1u8, 10u8] {
+            let mut player = Player::new(0, 0);
+            dispatch_b136_play(&set, &mut player, round);
+            for good in [
+                Good::Wood,
+                Good::Clay,
+                Good::Reed,
+                Good::Stone,
+                Good::Food,
+                Good::Grain,
+                Good::Vegetable,
+            ] {
+                assert_eq!(player.supply.get(good), 0, "round {round} good {good:?}");
+            }
+        }
+    }
+
+    /// At end scoring every player tied for the most rooms scores the 3-point
+    /// bonus — holder or not — through the shared standings integration.
+    #[test]
+    fn b136_most_rooms_tie_scores_every_leader_in_standings() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0); // 2 rooms (starting hut)
+        owner.played_cards.push("B136".to_owned());
+        owner.farm[2].tile = Tile::Room; // 3 rooms
+        let tied_non_owner = {
+            let mut p = Player::new(1, 0);
+            p.farm[2].tile = Tile::Room; // 3 rooms
+            p
+        };
+        let lower = Player::new(2, 0); // 2 rooms
+        let players = vec![owner, tied_non_owner, lower];
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &players),
+            vec![3, 3, 0],
+            "both most-rooms leaders score even when only one owns B136"
+        );
+        let standings = crate::score::standings_with_cards(&players, &set);
+        for score in &standings.scores[..2] {
+            assert_eq!(score.categories.get("card_bonus"), Some(&3));
+        }
+        assert_eq!(standings.scores[2].categories.get("card_bonus"), Some(&0));
+    }
+
+    /// A sole most-rooms leader scores alone. Every player always keeps the
+    /// 2-room starting hut, so the family all-zero policy cannot trigger for
+    /// rooms in a real game.
+    #[test]
+    fn b136_most_rooms_sole_non_owner_leader_scores() {
+        let set = b136_set();
+        let mut owner = Player::new(0, 0);
+        owner.played_cards.push("B136".to_owned());
+        let mut leader = Player::new(1, 0);
+        leader.farm[2].tile = Tile::Room;
+        assert_eq!(
+            all_player_end_game_bonuses(&set, &[owner, leader]),
+            vec![0, 3]
+        );
+    }
+
+    /// The card joins the deal pools at 3/4 players (ledger eligibility) and
+    /// stays out of the two-player pool.
+    #[test]
+    fn b136_pools_at_three_plus_players_only() {
+        assert!(
+            crate::cards::card_set_for_game(2, true)
+                .definition("B136")
+                .is_none(),
+            "B136 must stay out of the two-player pool"
+        );
+        for seats in [3usize, 4] {
+            assert!(
+                crate::cards::card_set_for_game(seats, true)
+                    .definition("B136")
+                    .is_some(),
+                "B136 must be dealable at {seats} players"
+            );
+        }
+    }
+
+    #[test]
+    fn b136_reachable_via_default_registry() {
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        let card_id = registry.card_id("B136").expect("B136 has a CardId");
+        let card = registry.get(card_id).expect("B136 is retrievable");
+        assert_eq!(card.external_id, "B136");
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayGainIfRemainingRounds { .. })));
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AllPlayerEndGameBonus { .. })));
+    }
+
+    /// Engine-level scenario: playing B136 at 3 players in round 6 (9 rounds
+    /// not yet started) grants 4 wood through the real Lessons play path.
+    #[test]
+    fn b136_game_play_at_round_6_grants_4_wood() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut hands = vec![vec!["B136".to_owned()], vec![], vec![]];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|c| c.id != "B136" && c.kind == kind);
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 0,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("B136 test game");
+        // Round 6 leaves 15 - 6 = 9 rounds not yet started.
+        game.public.round = 6;
+        let wood_before = game.public.players[0].supply.wood;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B136".into(),
+            },
+        })
+        .expect("playing B136 at round 6 succeeds");
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "B136"));
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 4);
     }
 }

@@ -1938,16 +1938,54 @@ CARDS = {
     },
     "C081": {
         "post": "played_area",
-        "effects": None,
-        "notes": "On play: place 2 material markers of each kind on this card; whenever any player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone, you take 1 marker of the matching kind from this card.",
-        "status": "needs_resolution",
-        "unresolved": [
-            "effects[0].steps: material markers stacked on this card have no vocabulary representation (stack_goods_on_card needs a fixed goods list)",
-            "effects[1].trigger/conditions: watching every player's accumulation takes against per-good thresholds (wood 5 / clay 4 / reed 3 / stone 3) is not in the predicate vocabulary",
+        "implementation_status": "tested",
+        "effects": [
+            effect("on_play",
+                   [{"operation": "other", "target": "owner",
+                     "params": {"description": (
+                         "Place 2 material markers of each kind (wood, clay, reed, stone) on "
+                         "this card. Thereafter, whenever any player (including you) takes "
+                         "5+ wood, 4+ clay, 3+ reed or 3+ stone in one worker action, take "
+                         "1 marker of the matching kind from this card (none once that kind "
+                         "is exhausted).")}}],
+                   freq="once_per_play", dur="permanent",
+                   notes="Engine vocabulary: CardStackLoadMultiset (unordered on-card multiset "
+                         "in PublicState::card_stacks, created by the play executor) + "
+                         "AfterAnyTakeGainFromCardStack thresholds wood 5 / clay 4 / reed 3 / "
+                         "stone 3, resolved by the dedicated after-worker scan "
+                         "dispatch_after_any_take_card_stacks; prerequisite resource_at_least "
+                         "reed 1 + stone 1 (all-of) as CardRequirement::ResourceAtLeast."),
         ],
+        "notes": "Cost: 1 wood + 1 clay. Prerequisite: stock has 1+ reed and 1+ stone (all-of). "
+                 "On play: place 2 material markers of each kind on this card; whenever any "
+                 "player (including you) takes 5+ wood, 4+ clay, 3+ reed or 3+ stone in one "
+                 "worker action, take 1 marker of the matching kind from this card (limited to "
+                 "the 2 markers per kind; an exhausted kind grants nothing).",
+        "status": "bga_checked",
         "tests": [
-            case("C081-normal", {}, {"play": "C081"},
-                 {"review_status": "needs_resolution"}),
+            case("C081-normal", {"wood": 2, "clay": 2, "reed": 1, "stone": 1},
+                 {"play": "C081"},
+                 {"markers": {"wood": 2, "clay": 2, "reed": 2, "stone": 2}},
+                 notes="Play through the MajorImprovement space; cost wood 1 + clay 1 paid."),
+            case("C081-trigger-wood", {"card_played": True, "markers_wood": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 6}},
+                 {"owner_wood_delta": 1, "markers_wood": 1}),
+            case("C081-threshold-not-met", {"card_played": True, "markers_wood": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 4}},
+                 {"owner_wood_delta": 0, "markers_wood": 2}),
+            case("C081-owner-take", {"card_played": True, "markers_wood": 2},
+                 {"owner_takes": {"good": "wood", "amount": 5}},
+                 {"owner_wood_delta": 6, "markers_wood": 1},
+                 notes="The owner's own take counts (あなたを含む): 5 taken + 1 granted."),
+            case("C081-exhausted", {"card_played": True, "markers_wood": 0,
+                                    "markers_clay": 2, "markers_reed": 2, "markers_stone": 2},
+                 {"other_player_takes": {"good": "wood", "amount": 6}},
+                 {"owner_wood_delta": 0},
+                 notes="Only 2 markers per kind exist; an exhausted kind grants nothing."),
+            case("C081-prerequisite-not-met", {"wood": 2, "clay": 2, "reed": 0, "stone": 1},
+                 {"play": "C081"},
+                 {"play_rejected": True},
+                 notes="resource_at_least reed 1 (and stone 1) is all-of."),
         ],
     },
     "C082": {
@@ -5850,19 +5888,50 @@ CARDS = {
     },
     "A158": {
         "post": "played_area",
+        "checked_on": "2026-12-23",
         "effects": [
             effect("after_worker_space",
-                   [exchange(give=[{"good": "food", "amount": 4}],
-                             receive=[{"good": "wood", "amount": 1}])],
-                   cond=[cond("other_player_uses", space="forest")],
+                   [choice(options=[
+                       {"kind": "exchange",
+                        "give": [{"good": "grain", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 4}]},
+                       {"kind": "exchange",
+                        "give": [{"good": "sheep", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 5}]},
+                       {"kind": "exchange",
+                        "give": [{"good": "vegetable", "amount": 1}],
+                        "receive": [{"good": "food", "amount": 7}]},
+                   ])],
+                   cond=[cond("other_player_uses", space="traveling_players")],
                    optional=True, freq="every_use", dur="permanent", decision="owner"),
         ],
-        "notes": "Another player's Forest use: may exchange 4 food for 1 wood.",
+        "notes": "Corrected to the printed text (ledger card_text; BGA wiki ?p=3267, "
+                 "re-checked 2026-12-23): whenever another player uses the Traveling Players "
+                 "(小劇場) accumulation space, the owner may exchange 1 wheat, sheep, or "
+                 "vegetable for 4, 5, or 7 food. The earlier forest / 4-food-for-1-wood "
+                 "reading had no printed basis and is dropped. Trigger and step vocabulary "
+                 "follow the t_bcf3ae94 batch (after_worker_space + other_player_uses) and "
+                 "the choice-of-exchange-options shape used by A142; the sheep comes from the "
+                 "owner's farm animals, wheat and vegetable from their supply.",
         "tests": [
-            case("A158-normal", {"other_player_uses": "forest", "food": 4}, {"exchange": True},
-                 {"food_delta": -4, "wood_delta": 1}),
-            case("A158-not-triggered", {"owner_uses": "forest", "food": 4}, {"exchange": True},
-                 {"wood_delta": 0}),
+            case("A158-wheat", {"other_player_uses": "traveling_players", "grain": 1},
+                 {"exchange": "grain"}, {"grain_delta": -1, "food_delta": 4}),
+            case("A158-sheep", {"other_player_uses": "traveling_players", "sheep": 1},
+                 {"exchange": "sheep"}, {"sheep_delta": -1, "food_delta": 5}),
+            case("A158-vegetable", {"other_player_uses": "traveling_players", "vegetable": 1},
+                 {"exchange": "vegetable"}, {"vegetable_delta": -1, "food_delta": 7}),
+            case("A158-declined", {"other_player_uses": "traveling_players", "grain": 1},
+                 {"exchange": None}, {"grain_delta": 0, "food_delta": 0},
+                 notes="Optional (〜できる): declining is a choice, not a failure."),
+            case("A158-missing-good", {"other_player_uses": "traveling_players", "sheep": 0},
+                 {"exchange": "sheep"}, {"legal": False, "food_delta": 0},
+                 notes="Without the chosen good the exchange refuses atomically."),
+            case("A158-not-triggered", {"owner_uses": "traveling_players", "grain": 1},
+                 {"exchange": "grain"}, {"grain_delta": 0, "food_delta": 0},
+                 notes="The owner's own use does not trigger (ほかのプレイヤー)."),
+            case("A158-other-space", {"other_player_uses": "forest", "grain": 1},
+                 {"exchange": "grain"}, {"legal": False, "food_delta": 0},
+                 notes="Only the 小劇場 (traveling_players) accumulation space triggers."),
         ],
     },
     "A159": {
