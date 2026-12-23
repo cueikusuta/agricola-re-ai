@@ -69,9 +69,38 @@ pub(super) fn resolve_effect(
     all_players: &[Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
+    // These legacy effect bodies can only add grain, never pay it, move it
+    // onto a field, or recursively resolve another card. Observe this single
+    // grant's destination, not the net change across an action or a trade.
+    let legacy_grant = matches!(
+        effect,
+        CardEffect::OnPlayGainPerCount { .. }
+            | CardEffect::OnPlayGainIfRoomCount { .. }
+            | CardEffect::OnPlayGainEachWithAtLeast { .. }
+            | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
+            | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+            | CardEffect::HarvestFieldGain { .. }
+            | CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. }
+            | CardEffect::AfterSowGain { .. }
+            | CardEffect::AfterSowGainWithRoundAlternative { .. }
+            | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
+            | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+            | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+            | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+            | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
+            | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
+    );
+    let prior_grain = ctx.player.supply.grain;
+    let prior_card_food = ctx
+        .card_accumulations
+        .get(&ctx.player.id)
+        .and_then(|cards| cards.get("B021"))
+        .and_then(|goods| goods.get(&Good::Food))
+        .copied();
     // Dispatch exhaustively by effect category (no wildcard arm so new
     // `CardEffect` variants are caught at compile time).
-    match effect {
+    let result = match effect {
         // E148: the engine's dedicated post-work scans own both halves
         // (on-play reservation pause and other-player trigger pause).
         CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
@@ -474,7 +503,30 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
+    }?;
+    if legacy_grant
+        && matches!(&result, EffectResult::Resolved)
+        && prior_card_food
+            == ctx
+                .card_accumulations
+                .get(&ctx.player.id)
+                .and_then(|cards| cards.get("B021"))
+                .and_then(|goods| goods.get(&Good::Food))
+                .copied()
+    {
+        let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
+        if grain > 0 {
+            settle_grain_receipt(
+                ctx.player,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                grain,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
+    Ok(result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -977,6 +1029,19 @@ fn resolve_after_worker(
         } => handle_after_worker_gain(ctx, player, space, good, *amount, trigger_data)?,
         CardEffect::AfterWorkerGainBundle { goods, .. } => {
             crate::cards::gain_worker_goods(ctx.player, goods)?;
+            let grain = goods
+                .iter()
+                .filter(|(good, _)| *good == Good::Grain)
+                .map(|(_, amount)| *amount)
+                .sum();
+            settle_grain_receipt(
+                ctx.player,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                grain,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainIfUsed {
@@ -2797,7 +2862,7 @@ fn resolve_misc_effects(
                 for ord in (prev_s + 1)..=post_s {
                     for &(o, good, amt) in good_rewards {
                         if o == ord && amt > 0 {
-                            grant_goods_and_points(ctx.player, &[(good, amt)], 0)?;
+                            gain_good(ctx, good, amt)?;
                         }
                     }
                     for &(o, animal, amt) in animal_rewards {
