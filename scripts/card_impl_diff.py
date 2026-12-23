@@ -201,6 +201,13 @@ ENGINE_WIRED_EFFECTS = {
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "D075": (
+        "play_from_hand_in_round registers one card field with two wood-only "
+        "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
+        "harvest consume and yield wood through this field (src/engine.rs; "
+        "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
+        "This records the runtime hook, not a complete card rules verification."
+    ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "
         "execution are wired via PublicState::card_action_spaces and "
