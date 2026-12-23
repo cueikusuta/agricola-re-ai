@@ -10,7 +10,10 @@ const GROWTH: [Space; 2] = [Space::FamilyGrowthWithRoom, Space::ModestFamilyGrow
 
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
     assert_eq!(game.public.active_player, seat, "acting seat");
-    assert!(game.legal_spaces().contains(&space), "{space:?} unavailable");
+    assert!(
+        game.legal_spaces().contains(&space),
+        "{space:?} unavailable"
+    );
     game.apply(Action { space, detail }).unwrap();
 }
 
@@ -122,7 +125,11 @@ fn assert_paid(before: &Game, after: &Game, space: Space, option: usize) {
     );
     assert_eq!(owner.card_points, original.card_points + 1);
     assert_eq!(
-        owner.played_cards.iter().filter(|id| id.as_str() == CARD).count(),
+        owner
+            .played_cards
+            .iter()
+            .filter(|id| id.as_str() == CARD)
+            .count(),
         1
     );
 
