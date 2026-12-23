@@ -4356,8 +4356,8 @@ mod b024_lasso_tests {
         game.public.players[0].played_cards.push("B024".to_string());
         game.public.workers_placed[0] = 1; // only 1 of 2 workers remains
         game.grant_b024_consecutive_bonus(0);
-        assert_eq!(
-            game.public.consecutive_bonus_remaining[0], 0,
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
             "need 2 remaining workers for the ability"
         );
     }
@@ -4375,8 +4375,8 @@ mod b024_lasso_tests {
             game.public.used.insert(s);
         }
         game.grant_b024_consecutive_bonus(0);
-        assert_eq!(
-            game.public.consecutive_bonus_remaining[0], 0,
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
             "need an available livestock market"
         );
     }
@@ -4390,8 +4390,8 @@ mod b024_lasso_tests {
         .unwrap();
         // No B024 in played_cards.
         game.grant_b024_consecutive_bonus(0);
-        assert_eq!(
-            game.public.consecutive_bonus_remaining[0], 0,
+        assert!(
+            game.public.consecutive_bonus_remaining.is_empty(),
             "no card, no bonus"
         );
     }
@@ -4405,6 +4405,7 @@ mod b024_lasso_tests {
         .unwrap();
         game.public.players[0].played_cards.push("B024".to_string());
         game.public.workers_placed[0] = 1; // first of the pair already placed
+        game.public.consecutive_bonus_remaining.resize(1, 0);
         game.public.consecutive_bonus_remaining[0] = 1; // bonus active
         game.public.active_player = 0;
 
@@ -4427,7 +4428,7 @@ mod b024_lasso_tests {
         game.public.players[0].played_cards.push("B024".to_string());
         game.public.workers_placed = vec![2, 0]; // player 0 done, player 1 pending
         game.public.work_quota = vec![2, 2];
-        game.public.consecutive_bonus_remaining[0] = 0; // bonus already consumed
+        // no bonus active: an empty ledger reads as 0 for every seat
         game.public.active_player = 0;
 
         game.next_worker_or_round(None, None)
