@@ -565,6 +565,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -1304,6 +1305,7 @@ fn round_phase_condition_holds(
         // A035 水泳教室: the returning-home phase machinery owns the trigger
         // check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
