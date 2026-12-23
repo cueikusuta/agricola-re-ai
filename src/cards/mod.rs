@@ -3095,6 +3095,24 @@ pub enum CardEffect {
         stone_min: u32,
         take_amount: u32,
     },
+    /// B079 荷揚げかご (Corf): each time any player (the owner included) takes
+    /// at least `min_taken` stone from a quarry accumulation space, the card
+    /// owner gains `amount` of `good` from the general supply. The taken
+    /// amount is the pre-placement pile of the used space. Appended at the
+    /// enum tail so existing serde bytes stay unchanged.
+    AfterAnyWorkerQuarryGain {
+        min_taken: u32,
+        good: Good,
+        amount: u32,
+    },
+    /// C164 黒羊飼い (German Heath Keeper): each time any player (the owner
+    /// included) uses the Pig Market, the card owner receives `amount` of
+    /// `animal`, accommodated by the shared deterministic placement plan
+    /// (overflow is discarded).
+    AfterAnyWorkerPigMarketGainAnimal {
+        animal: Animal,
+        amount: u32,
+    },
     /// B028 林学教育 (Forestry Studies): each time the owner uses the Forest
     /// accumulation space (`spaces`; B028's definition lists Forest only —
     /// Copse and Grove never trigger it), they may return 2 wood from their
@@ -3106,9 +3124,9 @@ pub enum CardEffect {
     /// `PendingKind::AfterWorkerPlaceWoodPlayOccupation` opens the
     /// accept/decline decision after the worker placement, and the wood
     /// payment plus the free occupation play both happen when the owner
-    /// accepts. Appended at the enum tail so existing serde variants,
-    /// saved-game bytes and `CardSet::content_hash` stay byte-identical for
-    /// unaffected cards.
+    /// accepts. Appended after the main-side tail variants so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
     AfterWorkerSpacePlaceWoodPlayOccupation {
         spaces: Vec<Space>,
     },
