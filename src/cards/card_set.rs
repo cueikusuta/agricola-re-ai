@@ -229,7 +229,6 @@ impl CardSet {
                         // report the printed single unit for the sanity check.
                         CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
                         | CardEffect::AfterWorkerRoundGatedGain { .. }
-                        | CardEffect::AfterUnusedSpacesUsedGrantSow { .. }
                         | CardEffect::OnFieldPlacedPayCost { .. }
                         | CardEffect::AfterUnusedFarmSpaceUsedGain { .. }
                         | CardEffect::AfterFieldGainedOptionalExchange { .. }
@@ -397,6 +396,7 @@ impl CardSet {
                         // non-resource effects.
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
                         CardEffect::AfterHarvestChooseGainIfAtLeast {
@@ -498,9 +498,11 @@ impl CardSet {
                         // accumulations at resolution time, not fixed here.
                         // A137: one item moves from the paired space, so the
                         // per-effect ceiling is the single unit.
+                        // A082: one building resource per qualifying use.
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         CardEffect::AfterWorkerGainOtherAccumulationFood { .. }
                         | CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. }
+                        | CardEffect::AfterWorkerOptionalTakeBuildingResource { .. }
                         | CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
@@ -528,6 +530,9 @@ impl CardSet {
                             amount(first).max(amount(second))
                         }
                         CardEffect::OnPlayPlaceOnRoundSpaces { payloads, .. }
+                        | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking {
+                            payloads, ..
+                        }
                         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { payloads, .. } => {
                             payloads
                                 .iter()
@@ -590,7 +595,13 @@ impl CardSet {
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
-                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => 1,
+                        | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
+                        | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+                        // B026 耕地の垣根: the granted Build Fences action
+                        // grants no good by itself (the fences' wood is paid
+                        // by the canonical builder), so the neutral unit
+                        // applies.
+                        | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..
@@ -604,6 +615,11 @@ impl CardSet {
                         // A115 森林官: the granted sow grants no good either;
                         // the same neutral unit applies.
                         | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        // A072 石灰肥料: the printed unit is one crop per
+                        // planted field per Quarry use, so the dynamic total
+                        // is state-dependent and the per-unit 1 bounds the
+                        // sanity check.
+                        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => 1,
                         CardEffect::HarvestFeedingGain { amount, .. }
                         | CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                         | CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. } => {
