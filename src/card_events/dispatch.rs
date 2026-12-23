@@ -1364,7 +1364,7 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
                     }
                 }
             }
-            // B025 パン焼き棒 (Baking Peel): after the owner plays an
+            // B025 パン焼き棒 (Bread Paddle): after the owner plays an
             // occupation, the owner may immediately take 1 Bake Bread action.
             // B025 is a minor improvement, so the scan covers the EARLIER
             // played cards only (the new card is an occupation and never
