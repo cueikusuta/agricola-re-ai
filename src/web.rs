@@ -20,7 +20,7 @@ use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::mcts::MctsPolicy;
 use crate::model::{Animal, Config, Game, Good, Improvement, Observation, PublicState, Space};
 use crate::pending::OwnerPlowSource;
-use crate::pending::{PendingKind, PendingResolution, Transition};
+use crate::pending::{PendingDecision, PendingKind, PendingResolution, Transition};
 use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
     SpacePolicy,
@@ -964,13 +964,26 @@ fn preview_resume_post_work_sequence(
     preview_resume_animal_purchase(game, space, choice)
 }
 
+fn cpu_paper_knife_work_default(
+    game: &Game,
+    pending: &PendingDecision,
+) -> Option<PendingResolution> {
+    if pending.player == 0 {
+        return None;
+    }
+    if crate::paper_knife::web_sequence_offer(game, pending).is_some() {
+        pending.headless_default_resolution()
+    } else {
+        crate::paper_knife::fishing_sibling_default(pending)
+    }
+}
+
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
     post_work_sequence_offer(game, 0).is_some()
-        || game
-            .pending()
-            .and_then(crate::paper_knife::fishing_sibling_default)
-            .as_ref()
-            == Some(answer)
+        || game.pending().is_some_and(|pending| {
+            crate::paper_knife::fishing_sibling_default(pending).as_ref() == Some(answer)
+                || cpu_paper_knife_work_default(game, pending).as_ref() == Some(answer)
+        })
 }
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
@@ -1622,6 +1635,35 @@ impl Session {
                     };
                     prior_answers.push(answer);
                     step = next;
+                }
+            }
+            let worker = self.game.public.active_player;
+            if worker != 0 && self.game.cards.hands[worker].iter().any(|id| id == "A003") {
+                // The ordinary final-work preview dispatches older optional
+                // effects without a pause. A real Paper Knife purchase needs
+                // its continuation, even when all of its answers are CPU
+                // defaults. Record those answers at the same staged boundary
+                // used for the human and replay them with the submitted plans.
+                let (mut step, mut projected) = self.game.probe_action(&action)?;
+                if matches!(&step, Transition::Paused(offer)
+                    if crate::paper_knife::web_sequence_offer(&projected, offer).is_some())
+                {
+                    let mut answers = Vec::new();
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(offer) = &step else {
+                            return self
+                                .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                        };
+                        let answer = cpu_paper_knife_work_default(&projected, offer)
+                            .ok_or("the CPU Paper Knife continuation needs a choice")?;
+                        step = preview_resume_post_work_sequence(
+                            &mut projected,
+                            action.space,
+                            answer.clone(),
+                        )?;
+                        answers.push(answer);
+                    }
+                    return Err("CPU Paper Knife choices before harvest did not converge".into());
                 }
             }
             self.queue_harvest(HarvestWork::Ordinary(action))
@@ -6945,6 +6987,14 @@ mod tests {
         let mut session = Session::new(config.clone()).unwrap();
         session.game = game;
         session.queue_or_apply(action).unwrap();
+        assert!(matches!(
+            session.pending,
+            Some(PendingHarvest::Feeding(
+                HarvestWork::PostWorkSequence { .. }
+            ))
+        ));
+        assert!(session.export_save().is_err());
+        assert!(session.game.pending().is_none());
         session
             .harvest(&json!({"feeding":FeedingPlan::default()}))
             .unwrap();
@@ -6978,6 +7028,9 @@ mod tests {
         .unwrap();
         assert_eq!(replay.public, session.game.public);
         assert_eq!(replay.cards.hands, session.game.cards.hands);
+        let save = session.export_save().unwrap();
+        session.import_save(&save).unwrap();
+        assert_eq!(replay.public, session.game.public);
     }
 
     #[test]
