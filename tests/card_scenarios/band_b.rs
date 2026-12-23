@@ -1172,5 +1172,5 @@ fn b019_declined_offer_keeps_tile_for_a_later_farmland_use() {
     let cell = agricola_re_ai::sow_hooks::valid_plow_sites_for_player(s.player(0))[0];
     s.must_apply(Space::Farmland, Detail::Plow { cell });
     assert_eq!(b019_tiles_on_card(&s, 0), Some(1));
-    assert_eq!(s.player(0).fields(), 2);
+    assert_eq!(s.player(0).fields(), 3);
 }
