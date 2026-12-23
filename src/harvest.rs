@@ -122,7 +122,7 @@ pub struct FeedingPlan {
     pub d062_grain: u32,
     /// E142 密輸業者: number of exchanges performed during this harvest's
     /// feeding phase (max 2, reset at start of next harvest).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub e142_exchanges: u32,
     /// D084 飼料ペレット (Feed Pellets): during the feeding phase of each
     /// harvest the owner may convert 1 vegetable into 1 animal of a type

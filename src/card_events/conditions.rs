@@ -1417,6 +1417,10 @@ fn harvest_condition_holds(
         CardEffect::HarvestFinalBonusExchange { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::HarvestStartBuyAnimalPerPasture { .. } => false,
         CardEffect::HarvestStartBasketCarrierPurchase { .. } => false,
+        CardEffect::ConvertAnimalToFoodBoar
+        | CardEffect::ConvertAnimalToFoodCattle
+        | CardEffect::CheckCardBecomesRoom
+        | CardEffect::HarvestFeedingExchange => false,
         _ => unreachable!("unexpected effect variant in harvest_condition_holds"),
     }
 }
