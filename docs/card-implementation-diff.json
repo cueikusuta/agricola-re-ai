@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 602,
-    "default_registry_cards": 591,
-    "code_definitions": 604,
+    "code_cards": 605,
+    "default_registry_cards": 594,
+    "code_definitions": 607,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 571,
+    "cards_with_findings": 574,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 558,
+    "cards_with_informational_findings_only": 561,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 550,
+      "preliminary-says-unimplemented": 553,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
@@ -187,6 +187,7 @@
       "B011",
       "B012",
       "B014",
+      "B015",
       "B016",
       "B017",
       "B018",
@@ -250,6 +251,7 @@
       "B110",
       "B111",
       "B112",
+      "B113",
       "B114",
       "B115",
       "B116",
@@ -591,7 +593,8 @@
       "E160",
       "E161",
       "E165",
-      "E166"
+      "E166",
+      "E167"
     ],
     "code_ids_not_in_default_registry": [
       "A036",
@@ -10270,6 +10273,68 @@
       }
     },
     {
+      "card_id": "B015",
+      "name_ja": "工作台",
+      "name_en": "Carpenter's Bench",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b015"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/B015.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B016",
       "name_ja": "解体ハンマー",
       "name_en": "Mining Hammer",
@@ -14834,6 +14899,58 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B113",
+      "name_ja": "苗床の管理人",
+      "name_en": "Patch Caregiver",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -35408,6 +35525,54 @@
         ],
         "parser_gap": []
       }
+    },
+    {
+      "card_id": "E167",
+      "name_ja": "酪農家",
+      "name_en": "Dairy Crier",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e167"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e167.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
     }
   ],
   "source_index": {
@@ -35469,6 +35634,7 @@
       "per_card_a082",
       "per_card_a099",
       "per_card_b014",
+      "per_card_b015",
       "per_card_b018",
       "per_card_b025",
       "per_card_b026",
@@ -35485,6 +35651,7 @@
       "per_card_d036",
       "per_card_e085",
       "per_card_e142",
+      "per_card_e167",
       "scoring",
       "verified_after_worker_space_cards",
       "verified_animal_holding_cards",

@@ -478,6 +478,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
@@ -503,6 +504,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
@@ -1043,6 +1045,14 @@ fn worker_condition_holds(
                 && ctx.actor == ctx.card_owner
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
         }
+        // B015 工作台: only the owner's OWN use of a printed wood
+        // accumulation space opens the pasture-build offer (same contract
+        // as the sibling E015 nail basket above).
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { spaces, .. } => {
+            trigger.event_kind == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         // B026 耕地の垣根: only the owner's OWN use of Grain Utilization
         // opens the offer (E015's explicit actor guard). Whether the use
         // still has a replaceable action is checked before the trigger-order scan.
@@ -1211,6 +1221,10 @@ fn on_play_condition_holds(
         // grant must pause through the post-work chain, which the generic
         // Before-phase scan cannot represent), so it never fires here.
         CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => false,
+        // E167: owned by `dispatch_play`'s dedicated affected-player queue
+        // scan (each affected player decides in turn order, which the
+        // generic Before-phase scan cannot represent), so it never fires here.
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => false,
         CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => true,
         CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => true,
         CardEffect::OnPlayGainByHandOccupationCount { .. } => true,

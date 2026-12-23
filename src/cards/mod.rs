@@ -3263,6 +3263,51 @@ pub enum CardEffect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         grant_to_others: Option<(crate::returning_home::OtherPlayerFilter, Good, u32)>,
     },
+    /// B015 工作台 (Carpenter's Bench): every time the owner uses a wood
+    /// accumulation space (printed: Forest / Copse / Grove), immediately
+    /// afterwards they MAY build exactly one NEW pasture whose fence
+    /// payment comes only from the wood gained on that space use, with
+    /// one fence segment of it free (printed 「柵1本分は無料」). The offer
+    /// pauses through `PendingKind::AfterWorkerBuildPastureFromGainedWood`
+    /// only when at least one legal new single-cell pasture fits the
+    /// gained-wood budget; the accepted resolution runs the canonical
+    /// `engine::build_pastures_with_plan_on_space` with the printed free
+    /// segment applied as a temporary `free_fence_wood` bump and an EMPTY
+    /// substitution plan (the printed 「そこで得た木材（だけ）」 forbids
+    /// flexible substitutions), and rejects any build whose actual wood
+    /// spend exceeds the trigger use's payout. Splitting or extending an
+    /// existing pasture is not 建設 (construction), so every region cell
+    /// must be empty. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterWorkerSpaceBuildPastureFromGainedWood {
+        spaces: Vec<Space>,
+        free_fence_segments: u32,
+    },
+    /// E167 酪農家 (Dairy Crier): on play, every player (including the
+    /// owner) independently chooses either one of `good_options`
+    /// (printed: 2 food) or `animal_option` (printed: 2 sheep) — animals
+    /// cannot ride the `Good` enum, which has no animal variants;
+    /// afterwards the owner gains `owner_extra_amount` of
+    /// `owner_extra_animal` (printed: 1 cattle). The choices are
+    /// `decision_owner: affected_player` decisions resolved sequentially
+    /// in turn order from the acting player
+    /// (`player_targeting::PlayerSelector::AffectedPlayersTurnOrder`,
+    /// `docs/bga-card-effect-vocabulary.md` V12), each through its own
+    /// decision owned by the affected player; `dispatch_play`'s dedicated
+    /// scan stamps the queue (the generic Before-phase scan stays
+    /// dormant, C072 precedent). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards. Where a single deterministic
+    /// pick is demanded (legacy projection, headless default), the
+    /// animal option counts as the first option, matching the printed
+    /// order.
+    OnPlayEachPlayerChooseGain {
+        good_options: Vec<(Good, u32)>,
+        animal_option: Option<(Animal, u32)>,
+        owner_extra_animal: Animal,
+        owner_extra_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3904,7 +3949,35 @@ pub(crate) fn apply_on_play_with_receipts(
                     }
                 }
             }
+            CardEffect::OnPlayEachPlayerChooseGain {
+                good_options,
+                animal_option,
+                owner_extra_animal,
+                owner_extra_amount,
+            } => {
+                // Single-player projection: the owner takes the deterministic
+                // first option (the animal option when present, matching
+                // the printed order) and the printed extra animal; the
+                // other seats' independent choices belong to the live
+                // `dispatch_play` queue and cannot be projected here
+                // (the `OnPlayGainEachOtherPlayer` precedent, but handled
+                // explicitly so the owner's share never silently drops).
+                if let Some((animal, amount)) = animal_option {
+                    for _ in 0..*amount {
+                        accommodate_one_animal(player, id, *animal, set);
+                    }
+                } else if let Some((good, amount)) = good_options.first() {
+                    safe_gain(player, *good, *amount)?;
+                }
+                for _ in 0..*owner_extra_amount {
+                    accommodate_one_animal(player, id, *owner_extra_animal, set);
+                }
+            }
             CardEffect::OnPlayChoiceGain { options } => {
+                // Without an explicit purchase B113 declines, even with food available.
+                if id == "B113" {
+                    continue;
+                }
                 if let Some(opt) = options.first() {
                     let amount = match opt.per_animal {
                         Some(animal) => opt.amount.saturating_mul(player.animal_count(animal)),
@@ -4059,6 +4132,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerBuildFencesReplacement`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B015 工作台: the pasture build is an after-worker decision
+            // (`PendingKind::AfterWorkerBuildPastureFromGainedWood`), so
+            // the on-play projection intentionally does nothing here.
+            CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

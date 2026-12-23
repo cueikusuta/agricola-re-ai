@@ -537,6 +537,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpaceBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_build_stable")
         }
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_worker_space_build_pasture_from_gained_wood",
+        ),
         CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_worker_space_family_growth")
         }
@@ -811,6 +815,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         }
         CardEffect::OnPlayChoiceGain { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_choice_gain")
+        }
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_each_player_choose_gain")
         }
         CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectMeta::new(
             TriggerPhase::Before,

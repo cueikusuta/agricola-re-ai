@@ -870,6 +870,15 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {
                                     (horizon * 5).saturating_sub(card_good_value(Good::Stone))
                                 }
+                                // B015 工作台: a fence-discounted new
+                                // pasture funded by the wood the space use
+                                // just paid out; value it like the sibling
+                                // granted Build Fences action above (the
+                                // payment comes out of wood the owner would
+                                // otherwise keep, not out of an extra cost).
+                                CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => {
+                                    horizon * 5
+                                }
                                 // B026 耕地の垣根: a granted Build Fences
                                 // action after Grain Utilization with no
                                 // resource payment beyond the fences'
@@ -929,6 +938,33 @@ fn card_priority(
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
+                                // E167: the owner gains the printed extra
+                                // animal plus one chosen gain at play time;
+                                // the other seats' choices are not the
+                                // owner's to value.
+                                CardEffect::OnPlayEachPlayerChooseGain {
+                                    good_options,
+                                    animal_option,
+                                    owner_extra_animal,
+                                    owner_extra_amount,
+                                } => {
+                                    let chosen = good_options
+                                        .iter()
+                                        .map(|&(good, amount)| {
+                                            card_good_value(good) * i64::from(amount)
+                                        })
+                                        .max()
+                                        .unwrap_or(0)
+                                        .max(match animal_option {
+                                            Some((animal, amount)) => {
+                                                card_animal_value(*animal) * i64::from(*amount)
+                                            }
+                                            None => 0,
+                                        });
+                                    chosen
+                                        + card_animal_value(*owner_extra_animal)
+                                            * i64::from(*owner_extra_amount)
+                                }
                                 CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | CardEffect::OnPlayAddGoodToSingleRemainingFields
                                 | CardEffect::OnPlayPlowZigzagField

@@ -329,6 +329,23 @@ pub enum Detail {
     UseCardActionSpace {
         card_id: String,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): personal action space granting Day
+    /// Laborer (+2 food, without triggering `Space::DayLaborer` combos),
+    /// optional Build Room (`rooms`), and optional Major Improvement
+    /// (`improvement`, major only — not minor). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    HardworkingMan {
+        rooms: Vec<usize>,
+        improvement: Option<Improvement>,
+        #[serde(default)]
+        instant_bake: u32,
+        #[serde(default = "default_purchase_mode")]
+        mode: PurchaseMode,
+    },
+}
+
+fn default_purchase_mode() -> PurchaseMode {
+    PurchaseMode::Auto
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

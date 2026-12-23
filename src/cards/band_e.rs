@@ -598,7 +598,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E113 教母 (Godmother): 1 vegetable per own Family Growth action,
-        // including a growth provided by another card.
+        // including a growth provided by another card (spec cases
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth /
+        // E113-not-triggered-on-other-spaces). The mandatory reward settles
+        // on the actual family increase, not on the action space used.
         CardDefinition {
             use_limit: None,
             id: "E113".to_owned(),

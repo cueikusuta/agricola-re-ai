@@ -221,6 +221,33 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e113_godmother_definition_matches_spec() {
+        // E113 教母 (Godmother): occupation, no cost, 0 printed points, and
+        // a single mandatory effect granting the owner 1 vegetable after
+        // each of their own actual Family Growth actions
+        // (data/bga-card-specs/E113.json, cases
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth /
+        // E113-not-triggered-on-other-spaces). The reward observes the
+        // family increase itself, so card-granted growth counts too.
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E113").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.use_limit, None);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::AfterOwnFamilyGrowthGain {
+                good: Good::Vegetable,
+                amount: 1,
+            }]
+        );
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+    }
+
+    #[test]
     fn e136_cost_points_and_mechanism_integration() {
         let set = CardSet {
             definitions: verified_band_e_cards(),

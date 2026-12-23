@@ -133,7 +133,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "After harvesting vegetables: with 3+ may turn 1 vegetable into 6 food; with 4+ must do so."
   }
 }
