@@ -352,15 +352,14 @@ pub(crate) fn final_bonus_exchange_rule<'a>(
     set: &'a crate::cards::CardSet,
     card_id: &str,
 ) -> Option<&'a crate::bonus_scoring_ops::HarvestBonusExchangeRule> {
-    use crate::bonus_scoring_ops::{HarvestBonusPhase, HarvestExchangeCap};
+    use crate::bonus_scoring_ops::HarvestBonusPhase;
     set.definition(card_id)?
         .effects
         .iter()
         .find_map(|effect| match effect {
             CardEffect::HarvestFinalBonusExchange { rule }
                 if rule.card_id == card_id
-                    && rule.phase == HarvestBonusPhase::AfterFinalHarvest
-                    && rule.cap == HarvestExchangeCap::UpToFamilySize =>
+                    && rule.phase == HarvestBonusPhase::AfterFinalHarvest =>
             {
                 Some(rule)
             }
