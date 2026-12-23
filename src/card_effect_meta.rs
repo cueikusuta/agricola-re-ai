@@ -535,6 +535,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterTurnBuildWorkshopGrant => {
             EffectMeta::new(TriggerPhase::After, "after_turn_build_workshop_grant")
         }
+        // D027 再教育: the post-renovation-turn swap offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            EffectMeta::new(TriggerPhase::After, "after_turn_retraining_swap_offer")
+        }
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_worker_space_build_fences_replacement",

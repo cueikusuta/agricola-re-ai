@@ -3673,6 +3673,77 @@ pub(super) fn handle_after_turn_build_workshop_grant(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+// D027 再教育 (Retraining): at the end of the owner's own work-phase turn in
+// which their house material changed, they MAY exchange their 家具製作所
+// (Joinery) for the market's 製陶所 (Pottery), or their 製陶所 (Pottery) for
+// the market's カゴ製作所 (Basketmaker's Workshop) — a pure exchange with no
+// cost and no build hooks (`docs/rule-decisions.md` 2026-12-22 D080 record:
+// the D027 swap is 「建設」ではなく交換). The offer lists the printed swaps
+// whose source improvement the owner holds and whose target still stands in
+// the improvement market (each is a single physical copy), so an owner
+// holding neither Joinery nor Pottery (or a market missing both targets)
+// offers nothing. The snapshot-diff gate lives in `conditions` (the A074/B027
+// trigger family); the handler re-checks the preconditions defensively
+// because the resolve_misc group is reachable from several dispatch paths.
+// E115/B016/B026/B027 precedent: when this dispatch cannot represent a pause
+// (one-shot headless apply, `pause_permitted == false`) the optional effect
+// resolves without a decision instead of forcing the auto-decline round-trip
+// through the post-work pause machinery — the printed 「〜できる」 declines
+// and nothing moves.
+pub(super) fn handle_after_turn_retraining_swap_offer(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let renovated = trigger.previous_player.as_ref().is_some_and(|prev| {
+        prev.played_cards.iter().any(|id| id == card_id) && ctx.player.house != prev.house
+    });
+    if !renovated {
+        return Ok(EffectResult::Resolved);
+    }
+    use crate::anytime_free_action_ops::RetrainingSwap;
+    use crate::model::Improvement;
+    let options: Vec<RetrainingSwap> = [
+        (
+            RetrainingSwap::JoineryToPottery,
+            Improvement::Joinery,
+            Improvement::Pottery,
+        ),
+        (
+            RetrainingSwap::PotteryToBasketry,
+            Improvement::Pottery,
+            Improvement::Basketry,
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, source, target)| {
+        ctx.player.improvements.contains(source) && ctx.improvement_market.contains(target)
+    })
+    .map(|(swap, _, _)| swap)
+    .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterTurnRetrainingSwapOffer {
+        source_card: card_id.to_string(),
+        options,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 /// Whether Grain Utilization still has one printed action to replace.
 /// Running this in the trigger predicate prevents offering an order choice
 /// for a replacement already performed as part of the worker placement.

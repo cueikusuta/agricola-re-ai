@@ -351,6 +351,12 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing here (the legacy
             // `cards::play` helper never re-scans after-worker effects).
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // D027 再教育: the post-renovation-turn swap offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnRetrainingSwapOffer`), so the legacy
+            // play projection intentionally does nothing here (the legacy
+            // `cards::play` helper never re-scans after-worker effects).
+            CardEffect::AfterTurnRetrainingSwapOffer => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.
