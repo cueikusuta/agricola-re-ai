@@ -91,7 +91,7 @@ pub use dispatch::{
     dispatch_work_phase_start_with_board_spaces,
 };
 pub(crate) use dispatch::{
-    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions, wares_salesman_work_offer,
 };
 use passive_handlers::*;

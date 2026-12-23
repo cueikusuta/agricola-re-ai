@@ -1,5 +1,7 @@
 use super::*;
-use crate::other_player_interrupt_t3_ops::{c151_grants_sow_action, OtherPlayerInterruptCardKind};
+use crate::other_player_interrupt_t3_ops::{
+    a142_on_reed_bank_taken, c151_grants_sow_action, A142Choice, OtherPlayerInterruptCardKind,
+};
 
 fn is_building_resource(good: Good) -> bool {
     matches!(good, Good::Wood | Good::Clay | Good::Reed | Good::Stone)
@@ -1917,6 +1919,51 @@ fn dispatch_e148_reserved_stable_trigger(
     Ok(None)
 }
 
+pub(crate) fn cord_maker_offer(
+    card_set: &CardSet,
+    players: &[Player],
+    space: Space,
+    before: Option<&BTreeMap<Space, u32>>,
+) -> Option<PendingDecision> {
+    use crate::pending::{GainOption, PendingKind};
+    if space != Space::ReedBank {
+        return None;
+    }
+    let reed = *before?.get(&space)?;
+    if reed < 2 {
+        return None;
+    }
+    let owner = players.iter().position(|player| {
+        player.played_cards.iter().any(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects.contains(&CardEffect::OtherPlayerInterruptCard {
+                    kind: OtherPlayerInterruptCardKind::A142CordMaker,
+                })
+            })
+        })
+    })?;
+    let mut options = vec![GainOption {
+        good: Good::Grain,
+        amount: 1,
+    }];
+    if players[owner].supply.get(Good::Food) >= 2 {
+        options.push(GainOption {
+            good: Good::Vegetable,
+            amount: 1,
+        });
+    }
+    Some(PendingDecision::new(
+        0,
+        owner,
+        PendingKind::ChooseGain {
+            source_card: "A142".into(),
+            options,
+        },
+        String::new(),
+        serde_json::json!({"reed_taken": reed, "vegetable_food_cost": 2}),
+    ))
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -1933,6 +1980,7 @@ fn dispatch_after_worker_any_player(
     trigger: &PhaseTriggerData,
     previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     immediate_only: bool,
+    defer_cord_maker: bool,
     round: u8,
     card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
     card_uses_game: &mut BTreeMap<String, u32>,
@@ -2109,28 +2157,23 @@ fn dispatch_after_worker_any_player(
                     CardEffect::OtherPlayerInterruptCard {
                         kind: OtherPlayerInterruptCardKind::A142CordMaker,
                     } => {
-                        // A142 applies to any Reed Bank user, including the
-                        // card owner. The pre-placement pile is the number of
-                        // reed taken from this accumulation space. Its printed
-                        // choice is resolved by the existing deterministic
-                        // policy: buy a vegetable when 2 food is affordable;
-                        // otherwise take the free grain.
+                        // Interactive games offer the choice at FinishPlacement,
+                        // even when the actor's own effects pause first.
+                        if defer_cord_maker {
+                            continue;
+                        }
                         let owner = &mut players[card_owner];
-                        if owner.supply.get(Good::Food) >= 2 {
-                            owner.supply.pay(Good::Food, 2)?;
-                            let vegetables = owner
-                                .supply
-                                .get(Good::Vegetable)
-                                .checked_add(1)
-                                .ok_or("resource overflow")?;
-                            owner.supply.set(Good::Vegetable, vegetables);
+                        let choice = if owner.supply.get(Good::Food) >= 2 {
+                            A142Choice::BuyVegetableForTwoFood
                         } else {
-                            let grain = owner
-                                .supply
-                                .get(Good::Grain)
-                                .checked_add(1)
-                                .ok_or("resource overflow")?;
-                            owner.supply.set(Good::Grain, grain);
+                            A142Choice::GainGrain
+                        };
+                        let reed = previous_accumulations
+                            .and_then(|before| before.get(&space))
+                            .copied()
+                            .unwrap_or(0);
+                        a142_on_reed_bank_taken(owner, space, reed, choice)?;
+                        if choice == A142Choice::GainGrain {
                             settle_grain_receipt(
                                 owner,
                                 card_accumulations,
@@ -2767,6 +2810,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             &trigger,
             previous_accumulations,
             true,
+            allow_choose_trigger_order_pause,
             round,
             card_accumulations,
             card_uses_game,
@@ -2832,6 +2876,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         &trigger,
         previous_accumulations,
         false,
+        allow_choose_trigger_order_pause,
         round,
         card_accumulations,
         card_uses_game,
@@ -2945,6 +2990,13 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         )? {
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
+    if allow_choose_trigger_order_pause && matches!(interrupt_result, Transition::Completed) {
+        if let Some(offer) = cord_maker_offer(card_set, players, space, previous_accumulations) {
+            *pending = Some(offer.clone());
+            return Ok(Transition::Paused(Box::new(offer)));
         }
     }
 

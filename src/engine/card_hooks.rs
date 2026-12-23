@@ -1037,8 +1037,13 @@ impl Game {
         for (seat, before) in previous_family.into_iter().enumerate() {
             crate::card_events::settle_family_growth(self, seat, before)?;
         }
-        if let Transition::Paused(_) = result {
-            return Ok((result, Some(crate::pending::ChainStep::AfterWorker)));
+        if let Transition::Paused(offer) = &result {
+            let step = if offer.is_cord_maker_offer() {
+                crate::pending::ChainStep::FinishPlacement
+            } else {
+                crate::pending::ChainStep::AfterWorker
+            };
+            return Ok((result, Some(step)));
         }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised

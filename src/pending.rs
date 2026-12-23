@@ -1013,6 +1013,10 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn is_cord_maker_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
+    }
+
     pub(crate) fn wares_salesman_options(&self) -> Option<&[GainOption]> {
         match &self.kind {
             PendingKind::ChooseGain {
@@ -1280,6 +1284,13 @@ impl PendingKind {
     /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "A142" => options
+                .last()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
             Self::Custom {
                 source_card,
                 payload,
