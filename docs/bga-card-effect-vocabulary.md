@@ -728,6 +728,20 @@
 | `place_worker_on_accumulation_space` | `resource_types, requires_supply_zero, uses_own_person, before_start_player`：労働フェイズ開始前に、ストックにない建築資材の累積スペースへ自分の通常人物1人を配置する。C125 で使用。 |
 | `gain_good_by_taken_count_tier` | `tiers`（`{min, max, good, amount}` 配列）：累積スペースから取得した品物数に対応する単一帯の品物を一般供給から得る。C163 で使用。 |
 
+## 2026-12-09追補：C125 夜間労働者の Rust 実装への写像
+
+C125 夜間労働者 (Nightworker) の「各作業フェイズ開始時」の任意配置効果は、上記 `place_worker_on_accumulation_space`（2026-12-08追補で確定）として Rust エンジンに実装された。印刷解釈は仕様 JSON `data/bga-card-specs/C125.json` の確定どおり：建築資材は木材・粘土・葦・石材の4種、「在庫にない」は所有者のパーソナルサプライ内の当該資材個数が 0 であること、タイミングは各作業フェイズ開始時にそのフェイズの通常配置より前で、配置後は開始プレイヤーから通常の手番が続行され、追加配置した人物は通常の労働者数（work quota）を消費する。
+
+### Rust 実装への写像（`src/cards/types.rs` / `src/pending.rs` / `src/engine.rs` / `src/model.rs`）
+| 語彙 | Rust |
+|---|---|
+| 継続効果 | `PassiveRule::BeforeWorkPhaseWorkerPlacement`（プレイ済みカード走査で参照、プレイ時にはプレイヤーへ何も格納しない） |
+| 提示 | 作業フェイズ開始時（`Game::finish_round_opening`、`Game::start_round` の末尾）で `PendingKind::BeforeWorkPhaseWorkerPlacement { source_card, options }` を作成（`Continuation::None`）。`options` は在庫 0 の建築資材（`card_effect_special_ops::is_building_material`）の累積スペースのうち未使用・公開済みのもの |
+| 解決 | `PendingResolution::BeforeWorkPhaseWorkerPlacement { space: Option<Space> }`。`None` は辞退で状態無変化。`Some(space)` はそのスペースの累積全体を取得し通常の労働者数を消費して配置する（`active_player` は開始プレイヤーのまま） |
+| ヘッドレス規定 | `default_resolution` は辞退を返す（B016 の任意効果と同じ規約）。ワンショット実行経路と AI の自動解決は辞退し、配置する場合は `Game::resolve_pending_and_resume` で明示的に解決する |
+
+適用カード: `C125` 夜間労働者 (Nightworker, 職業, コスト0, 0点)。
+
 ## 2026-12-11追補：カード付属ゾーン（保管・畑化・アクションスペース）の語彙（V07/V13/V14 系）
 
 本節は `B055` / `C070` / `D075` / `E070` / `E072` / `E080` / `E110` / `E161` の仕様確定と同時に

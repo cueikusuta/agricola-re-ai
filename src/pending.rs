@@ -551,6 +551,23 @@ pub enum PendingKind {
         /// created).
         gains: Vec<(Good, u32)>,
     },
+    /// C125 夜間労働者 (Nightworker): offered at the start of each work phase
+    /// to the first owner (in seat order) of
+    /// `PassiveRule::BeforeWorkPhaseWorkerPlacement` who has a free worker
+    /// and at least one eligible accumulation space. `options` lists the
+    /// spaces eligible at creation time: accumulation spaces of a building
+    /// material (wood/clay/reed/stone) whose count in the owner's personal
+    /// supply is 0, that are free to enter. Resolving with `Some(space)`
+    /// takes that space's whole accumulation into the owner's supply and
+    /// places one person there against the normal worker quota; `None`
+    /// declines and changes nothing. Appended at the enum tail so saves
+    /// written before C125 keep loading.
+    BeforeWorkPhaseWorkerPlacement {
+        /// Source card ID (always "C125").
+        source_card: String,
+        /// Eligible accumulation spaces when the offer was created.
+        options: Vec<crate::model::Space>,
+    },
 }
 
 /// A single gain option.
@@ -813,6 +830,13 @@ pub enum PendingResolution {
     AfterImprovementPrintedCostGain {
         confirmed: bool,
     },
+    /// Resolution for [`PendingKind::BeforeWorkPhaseWorkerPlacement`]
+    /// (C125 夜間労働者): `Some(space)` takes the offered placement,
+    /// `None` declines.
+    BeforeWorkPhaseWorkerPlacement {
+        /// The offered space to place on, or `None` to decline.
+        space: Option<crate::model::Space>,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -896,6 +920,17 @@ impl PendingDecision {
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
         if crate::returning_home::is_night_school_offer(self) {
             return Some(crate::returning_home::night_school_decline());
+        }
+        if crate::returning_home::is_returning_home_optional_payment_offer(self) {
+            // A029 ビールベンチ family: the printed 「may」 payment is DECLINED
+            // on the one-shot headless path (the B017 "never spend without a
+            // decision" precedent), so simulations never spend the grain
+            // without a decision. The decline travels as a real
+            // `pending_resolution` event, so replay stays exact. Interactive
+            // callers still receive the Accept/Decline choice.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "action": "decline" }),
+            });
         }
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
@@ -1105,6 +1140,14 @@ impl PendingKind {
             // `pending_resolution` event, so replay stays exact.
             Self::AfterWorkerBuildFencesReplacement { .. } => {
                 Some(PendingResolution::AfterWorkerBuildFencesReplacement { detail: None })
+            }
+            // C125 夜間労働者: the optional (printed "may") night placement is
+            // DECLINED on the one-shot headless path, matching the B016
+            // convention: an AI that wants the placement resolves the offer
+            // explicitly (the decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact).
+            Self::BeforeWorkPhaseWorkerPlacement { .. } => {
+                Some(PendingResolution::BeforeWorkPhaseWorkerPlacement { space: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -1856,6 +1899,18 @@ impl PendingDecision {
                 PendingKind::AfterImprovementPrintedCostGain { .. },
                 PendingResolution::AfterImprovementPrintedCostGain { .. },
             ) => Ok(()),
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // `None` declines the optional (printed "may") placement; a
+                // chosen space must be one of the offered options.
+                match space {
+                    None => Ok(()),
+                    Some(space) if options.contains(space) => Ok(()),
+                    Some(_) => Err("space is not an offered night placement".into()),
+                }
+            }
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

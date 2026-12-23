@@ -539,8 +539,24 @@ impl Game {
                             return Ok(Transition::Paused(Box::new(child)));
                         }
                     }
+                    // A029 ビールベンチ: a RoundEnd-stage returning-home pause
+                    // was raised inside the round flow (next_worker_or_round /
+                    // finish_harvest_resume), so a completed queue must finish
+                    // that same round tail (round-end dispatch, A165 extra
+                    // breeds, round advance) before the decision counts as
+                    // resolved. A second pause in the remaining queue returns
+                    // Paused here and re-enters this arm on its own resolution.
+                    let round_end_resume =
+                        cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
                     let transition =
                         crate::returning_home::resume_returning_home_continuation(self, *cont)?;
+                    if round_end_resume && matches!(transition, Transition::Completed) {
+                        self.finish_round_end_after_pause()?;
+                        if let Some(pending) = self.pending() {
+                            return Ok(Transition::Paused(Box::new(pending.clone())));
+                        }
+                        return Ok(Transition::Completed);
+                    }
                     if (night_school || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
@@ -3812,6 +3828,25 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_free_stable(player, site, 0)
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
+                PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
+            ) => {
+                // C125 夜間労働者 (Nightworker): `None` declines the optional
+                // (printed "may") placement and changes nothing. An accepted
+                // placement re-checks the offered option here and applies the
+                // take-and-place in the engine helper.
+                match space {
+                    None => Ok(()),
+                    Some(space) => {
+                        if !options.contains(space) {
+                            Err("space is not an offered night placement".into())
+                        } else {
+                            self.apply_before_work_phase_worker_placement(pending.player, *space)
+                        }
+                    }
+                }
             }
             (
                 PendingKind::AfterWorkerBuildFencesReplacement {
