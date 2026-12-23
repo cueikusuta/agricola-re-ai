@@ -1017,11 +1017,11 @@ impl PendingDecision {
     pub(crate) fn is_b101_joinery_offer(&self) -> bool {
         use crate::harvest_window_and_adjacency::{HarvestFollowUpAction, HarvestSubStage};
         matches!(&self.continuation, Continuation::HarvestWindow(window)
-            if window.paused_stage == HarvestSubStage::PostHarvestPurchase)
+            if window.paused_stage == HarvestSubStage::BeforePostHarvest)
             && matches!(&self.kind, PendingKind::HarvestDecisionWindow(payload)
                 if payload.offer.card_id == "B101"
                     && payload.offer.player == self.player
-                    && payload.offer.stage == HarvestSubStage::PostHarvestPurchase
+                    && payload.offer.stage == HarvestSubStage::BeforePostHarvest
                     && matches!(&payload.offer.follow_up, Some(HarvestFollowUpAction::Custom(action))
                         if action == "b101_joinery_point"))
     }

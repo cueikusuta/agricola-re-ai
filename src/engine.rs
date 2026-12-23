@@ -2592,7 +2592,7 @@ impl Game {
                 && (crate::returning_home::keep_live_web_home_offer(pending)
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
-                        || pending.is_b101_joinery_offer())
+                    || pending.is_b101_joinery_offer())
             {
                 return Ok(step);
             }

@@ -3754,7 +3754,11 @@ impl Game {
             }
             (
                 PendingKind::HarvestDecisionWindow(_),
-                PendingResolution::HarvestDecisionWindow { choice, chosen_follow_up, sites },
+                PendingResolution::HarvestDecisionWindow {
+                    choice,
+                    chosen_follow_up,
+                    sites,
+                },
             ) if pending.is_b101_joinery_offer() => {
                 use crate::harvest_window_and_adjacency::HarvestDecisionChoice;
                 if chosen_follow_up.is_some() || !sites.is_empty() {
@@ -3770,7 +3774,10 @@ impl Game {
                     return Err("B101 purchase is no longer available".into());
                 }
                 let owner = &mut self.public.players[pending.player];
-                let bonus = owner.bonus_points.checked_add(1).ok_or("bonus point overflow")?;
+                let bonus = owner
+                    .bonus_points
+                    .checked_add(1)
+                    .ok_or("bonus point overflow")?;
                 owner.supply.pay(Good::Food, 2)?;
                 owner.bonus_points = bonus;
                 Ok(())

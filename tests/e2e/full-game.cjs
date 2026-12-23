@@ -20,7 +20,7 @@ const simpleActions = [
 // the run instead of silently passing it.
 const traffic = {
   submits: 0,
-  api: { play: 0, free: 0, harvest: 0 },
+  api: { play: 0, free: 0, harvest: 0, decision: 0 },
   journal: []
 };
 
@@ -31,6 +31,7 @@ function watchTraffic(page) {
     if (path === "/api/play") traffic.api.play++;
     else if (path === "/api/free") traffic.api.free++;
     else if (path === "/api/harvest") traffic.api.harvest++;
+    else if (path === "/api/decision") traffic.api.decision++;
   });
 }
 
@@ -630,7 +631,7 @@ async function runGame(page, options) {
         "reload did not preserve the visible state");
       assert.deepEqual(
         traffic.submits,
-        traffic.api.play + traffic.api.free + traffic.api.harvest,
+        traffic.api.play + traffic.api.free + traffic.api.harvest + traffic.api.decision,
         "every game-mutating request came from a confirmed UI dialog"
       );
       coverage.uiSubmits = traffic.submits;
@@ -669,6 +670,22 @@ async function runGame(page, options) {
     if (turn.includes("収穫の詳細")) {
       await doHarvest(page, coverage);
       continue;
+    }
+    if (turn === "追加アクションの選択") {
+      const notice = (await page.locator("#notice").innerText()).trim();
+      if (notice.startsWith("建具大工：")) {
+        const response = page.waitForResponse(item =>
+          new URL(item.url()).pathname === "/api/decision"
+          && item.request().method() === "POST");
+        traffic.submits++;
+        noteAction("confirm:B101-decline");
+        await page.locator("#actions").getByRole("button", { name: "辞退する", exact: true }).click();
+        assert.ok((await response).ok(), "B101 decline was accepted by the server");
+        await page.waitForFunction(before =>
+          document.querySelector("#notice")?.textContent.trim() !== before, notice);
+        continue;
+      }
+      assert.fail("Unsupported explicitly displayed decision: " + notice);
     }
     assert.match(turn, /^ラウンド \d+\/14・1Pの手番$/, "UI remains on human turn");
     if (await attemptManualOperations(page, coverage, options.roomAndHearthFallback)) {
@@ -730,7 +747,7 @@ test("Issue #92 / M9: actual Chromium UI completes 14 rounds", async (t) => {
       });
       watchTraffic(page);
       traffic.submits = 0;
-      traffic.api = { play: 0, free: 0, harvest: 0 };
+      traffic.api = { play: 0, free: 0, harvest: 0, decision: 0 };
       traffic.journal = [];
       const prefix = "full-game-seed-" + options.seed;
       try {

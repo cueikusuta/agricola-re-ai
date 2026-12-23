@@ -1119,9 +1119,11 @@ impl Game {
                 && owner.supply.food >= 2
                 && self.card_set.definition("B101").is_some()
                 && owner.played_cards.iter().any(|id| id == "B101")
-                && self.public.players.iter().any(|holder| {
-                    holder.improvements.contains(&Improvement::Joinery)
-                })
+                && self
+                    .public
+                    .players
+                    .iter()
+                    .any(|holder| holder.improvements.contains(&Improvement::Joinery))
         })
     }
 
@@ -1244,7 +1246,7 @@ impl Game {
                 }
             }
         }
-        if stage == HarvestSubStage::PostHarvestPurchase {
+        if stage == HarvestSubStage::BeforePostHarvest {
             for player in &self.public.players {
                 if self.b101_joinery_purchase_available(player.id) {
                     due.push(QueuedHarvestOffer {
@@ -1263,6 +1265,10 @@ impl Game {
                     });
                 }
 
+            }
+        }
+        if stage == HarvestSubStage::PostHarvestPurchase {
+            for player in &self.public.players {
                 if player.c108_next_harvest_skip.armed
                     || !asset_value_is_played(&self.card_set, player)
                     || asset_value_choices(&player.supply).is_empty()
@@ -1331,7 +1337,9 @@ impl Game {
         let first = due.remove(0);
         let decision_id = if matches!(
             stage,
-            HarvestSubStage::FieldPhaseAfterFields | HarvestSubStage::PostHarvestPurchase
+            HarvestSubStage::FieldPhaseAfterFields
+                | HarvestSubStage::BeforePostHarvest
+                | HarvestSubStage::PostHarvestPurchase
         ) || std::iter::once(&first).chain(&due).any(|queued| {
             queued.offer.follow_up == Some(HarvestFollowUpAction::FinalBonusPointExchange)
                 || queued.offer.card_id == "D132"
@@ -1755,6 +1763,20 @@ impl Game {
                     player.supply.gain(Good::Food, food);
                 }
             }
+        }
+
+        if start_stage <= HarvestSubStage::BeforePostHarvest {
+            if !(skip_window_at_start && start_stage == HarvestSubStage::BeforePostHarvest)
+                && self.maybe_pause_harvest_window(
+                    HarvestSubStage::BeforePostHarvest,
+                    feeding,
+                    breeding,
+                    &c063_field_cell,
+                )?
+            {
+                return Ok(());
+            }
+
             // C034 ナピアグラス培養機: the printed exchange window opens
             // immediately after the harvest completes (「収穫の後すぐに」),
             // after the end-of-harvest tail dispatch above and before the
@@ -1913,6 +1935,7 @@ impl Game {
             if matches!(
                 cont.paused_stage,
                 crate::harvest_window_and_adjacency::HarvestSubStage::FieldPhaseAfterFields
+                    | crate::harvest_window_and_adjacency::HarvestSubStage::BeforePostHarvest
                     | crate::harvest_window_and_adjacency::HarvestSubStage::PostHarvestPurchase
             ) || next_offer.offer.follow_up == Some(
                     crate::harvest_window_and_adjacency::HarvestFollowUpAction::FinalBonusPointExchange

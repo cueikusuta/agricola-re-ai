@@ -29,6 +29,8 @@ pub enum HarvestSubStage {
     FeedingPhaseBeforeFeed,
     FeedingPhaseAfterFeed,
     BreedingPhase,
+    /// Last in-harvest choices, before effects explicitly timed after harvest.
+    BeforePostHarvest,
     /// Owner purchases settle before D099 is quoted, including newly bought clay.
     PostHarvestPurchase,
     EndOfHarvest,
