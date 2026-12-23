@@ -9,6 +9,7 @@ use agricola_re_ai::cards::verified_basic_card_set;
 use agricola_re_ai::cards::CardKind;
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, PublicState, Space};
+use agricola_re_ai::other_player_reactions::ReactionExecutionGuard;
 
 /// The new `card_accumulations` field must exist in `PublicState` and be
 /// serializable with `serde(default)` for backward compatibility.
@@ -49,6 +50,7 @@ fn card_accumulations_field_exists_and_serializes() {
         card_stacks: CardStackRegistry::new(),
         space_extra_goods: std::collections::BTreeMap::new(),
         space_occupancy_ledger: Default::default(),
+        reaction_execution_guard: ReactionExecutionGuard::default(),
         card_action_spaces: Default::default(),
     };
 
