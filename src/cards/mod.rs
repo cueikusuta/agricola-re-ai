@@ -3308,6 +3308,27 @@ pub(crate) fn apply_on_play_effects_at_round(
     id: &str,
     round: Option<u8>,
 ) -> Result<(), String> {
+    apply_on_play_with_receipts(set, player, id, round, |_, _, _| Ok(()))
+}
+
+/// Legacy effect projection stays side-effect free outside the given player;
+/// a live B003 play supplies the canonical receipt sink explicitly.
+pub(crate) fn apply_on_play_with_receipts(
+    set: &CardSet,
+    player: &mut Player,
+    id: &str,
+    round: Option<u8>,
+    mut after_gain: impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
+) -> Result<(), String> {
+    fn credit(
+        after_gain: &mut impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
+        player: &mut Player,
+        good: Good,
+        amount: u32,
+    ) -> Result<(), String> {
+        safe_gain(player, good, amount)?;
+        after_gain(player, good, amount)
+    }
     let card = set.definition(id).ok_or("unknown card")?;
     if round.is_none()
         && card.effects.iter().any(|effect| {
@@ -3331,11 +3352,11 @@ pub(crate) fn apply_on_play_effects_at_round(
                 crate::bonus_scoring_ops::record_card_play_round(player, id, round);
             }
             CardEffect::OnPlayGain { good, amount } => {
-                safe_gain(player, *good, *amount)?;
+                credit(&mut after_gain, player, *good, *amount)?;
             }
             CardEffect::OnPlayGainAmountEqualRound { good } => {
                 let round = round.ok_or("on-play effect requires the current round")?;
-                safe_gain(player, *good, u32::from(round))?;
+                credit(&mut after_gain, player, *good, u32::from(round))?;
             }
             CardEffect::OnPlayGainAnimal { animal, .. } => {
                 accommodate_one_animal(player, id, *animal, set);
@@ -3343,7 +3364,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             CardEffect::OnPlayGainChoice { options } => {
                 // Deterministic default: grant the first option.
                 if let Some((good, amount)) = options.first() {
-                    safe_gain(player, *good, *amount)?;
+                    credit(&mut after_gain, player, *good, *amount)?;
                 }
             }
             CardEffect::OnPlayGainPerStored {
@@ -3355,7 +3376,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 let bonus = (player.supply.get(*stored) / *divisor)
                     .checked_mul(*amount)
                     .ok_or("on-play card bonus overflow")?;
-                safe_gain(player, *good, bonus)?;
+                credit(&mut after_gain, player, *good, bonus)?;
             }
             CardEffect::OnPlayGainIfHouse {
                 house,
@@ -3363,7 +3384,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 good,
                 amount,
             } if player.house == *house && player.rooms() == usize::from(*rooms) => {
-                safe_gain(player, *good, *amount)?;
+                credit(&mut after_gain, player, *good, *amount)?;
             }
             // B073 贈り物かご: only the table row whose room count matches the
             // owner exactly resolves; a non-matching row falls through to the
@@ -3373,12 +3394,12 @@ pub(crate) fn apply_on_play_effects_at_round(
                 good,
                 amount,
             } if player.rooms() == usize::from(*rooms) => {
-                safe_gain(player, *good, *amount)?;
+                credit(&mut after_gain, player, *good, *amount)?;
             }
             CardEffect::OnPlayGainByEmptyFields { good, tiers } => {
                 let amount = resolve_threshold_tier(empty_field_count(player), tiers);
                 if amount > 0 {
-                    safe_gain(player, *good, amount)?;
+                    credit(&mut after_gain, player, *good, amount)?;
                 }
             }
             CardEffect::OnPlayGainByAnimalTiers {
@@ -3387,7 +3408,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 tiers,
             } => {
                 let amount = animal_threshold_gain(player, *animal, tiers);
-                safe_gain(player, *good, amount)?;
+                credit(&mut after_gain, player, *good, amount)?;
             }
             // A001/C002/E001: free (or card-priced) stable builds; sites are
             // picked deterministically from the legal candidates (A001: the
@@ -3443,7 +3464,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             } => {
                 for good in goods {
                     if player.supply.get(*good) >= *threshold {
-                        safe_gain(player, *good, *amount)?;
+                        credit(&mut after_gain, player, *good, *amount)?;
                     }
                 }
             }
@@ -3468,7 +3489,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     .checked_div(*divisor)
                     .unwrap_or(0)
                     * *amount;
-                safe_gain(player, *good, amt)?;
+                credit(&mut after_gain, player, *good, amt)?;
             }
             CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
             | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => {}
@@ -3483,7 +3504,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
                     .ok_or("on-play card bonus overflow")?;
-                safe_gain(player, *good, bonus)?;
+                credit(&mut after_gain, player, *good, bonus)?;
             }
             CardEffect::OnPlayGainPerCount {
                 count_kind,
@@ -3505,7 +3526,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 let bonus = count
                     .checked_mul(*amount)
                     .ok_or("on-play card bonus overflow")?;
-                safe_gain(player, *good, bonus)?;
+                credit(&mut after_gain, player, *good, bonus)?;
             }
             // B002 小牧場 (Mini Pasture): free single-cell pasture, cell picked
             // deterministically from the legal candidates (player state only).
@@ -3531,7 +3552,7 @@ pub(crate) fn apply_on_play_effects_at_round(
             } => {
                 if player.supply.get(*give) >= *give_amount {
                     player.supply.pay(*give, *give_amount)?;
-                    safe_gain(player, *receive, *receive_amount)?;
+                    credit(&mut after_gain, player, *receive, *receive_amount)?;
                 }
             }
             // A036 ファサード彫刻 / D009 獲物の交換: on-play exchange (simplified
@@ -3630,6 +3651,14 @@ pub(crate) fn apply_on_play_effects_at_round(
                         }
                     }
                 }
+                let grain = receive
+                    .iter()
+                    .filter(|item| **item == ExchangeResource::Good(Good::Grain))
+                    .count() as u32
+                    * units;
+                if grain > 0 {
+                    after_gain(player, Good::Grain, grain)?;
+                }
             } // B009 むち (Beating Rod): gain, or pay to gain one animal.
             // Deterministic policy: exchange whenever the payment resource is
             // available; the animal is placed through the derived plan (same
@@ -3647,7 +3676,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                     crate::engine::place_animals(player, &plan, 1, &set.definitions)
                         .map_err(|e| format!("on-play animal placement failed: {e}"))?;
                 } else {
-                    safe_gain(player, *gain_good, *gain_amount)?;
+                    credit(&mut after_gain, player, *gain_good, *gain_amount)?;
                 }
             }
             // B003 (OnPlayDrawPlayOrPassOccupation) and B005
@@ -3942,7 +3971,7 @@ pub(crate) fn apply_on_play_effects_at_round(
                 let n = player.supply.get(*give).min(*max_amount);
                 if n > 0 {
                     player.supply.pay(*give, n)?;
-                    safe_gain(player, *receive, n)?;
+                    credit(&mut after_gain, player, *receive, n)?;
                 }
             }
             CardEffect::OnPlaySowCrop { crop, max_fields } => {
