@@ -227,6 +227,7 @@ PREREQ = {
         }
     ],
     "B006": [cond("occupation_count", n=1)],
+    "B021": [cond("occupation_count", n=1)],
     # B018 草地鍬: 条件「職業2とストックに建設資材1」 (base ledger
     # `prerequisite` column and the referenced BGA wiki page ?p=3239).
     # 建設資材 follows the D022 労働許可証 reading (wood/clay/reed/stone
@@ -6319,8 +6320,10 @@ CARDS = {
         ],
         "notes": "On play put 4 food on this card. For each acquisition of at least one grain into personal stock, take one food from the card, not one per grain. When the last food is removed, grow the family without needing room. Seed payment alone is not an acquisition.",
         "tests": [
-            case("B021-normal", {"food_on_card": 4}, {"play": "B021"},
-                 {"food_on_card": 4}),
+            case("B021-normal", {"occupations": 1, "wood": 3}, {"play": "B021"},
+                 {"food_on_card": 4, "wood_delta": -3}),
+            case("B021-prerequisite", {"occupations": 0, "wood": 3}, {"play": "B021"},
+                 {"play_rejected": True, "wood_delta": 0}),
             case("B021-gain", {"food_on_card": 4, "grain": 0},
                  {"gain_grain": 3, "acquisitions": 1},
                  {"food_on_card": 3, "food_delta": 1}),

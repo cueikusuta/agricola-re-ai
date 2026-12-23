@@ -39,7 +39,14 @@
         "amount": 3
       }
     ],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "occupation_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 0
   },
   "effects": [
@@ -138,6 +145,7 @@
     ],
     "test_case_ids": [
       "B021-normal",
+      "B021-prerequisite",
       "B021-gain",
       "B021-family",
       "B021-spend"

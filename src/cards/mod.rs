@@ -3123,13 +3123,15 @@ pub(crate) fn apply_on_play_with_receipts(
     round: Option<u8>,
     mut after_gain: impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
 ) -> Result<(), String> {
-    let credit = |after_gain: &mut dyn FnMut(&mut Player, Good, u32) -> Result<(), String>,
-                  player: &mut Player,
-                  good,
-                  amount| {
+    fn credit(
+        after_gain: &mut impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
+        player: &mut Player,
+        good: Good,
+        amount: u32,
+    ) -> Result<(), String> {
         safe_gain(player, good, amount)?;
         after_gain(player, good, amount)
-    };
+    }
     let card = set.definition(id).ok_or("unknown card")?;
     if round.is_none()
         && card.effects.iter().any(|effect| {

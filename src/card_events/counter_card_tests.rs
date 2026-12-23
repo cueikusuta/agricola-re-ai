@@ -597,6 +597,13 @@ fn b021_game_set() -> CardSet {
         .find(|card| card.id == "B021")
         .expect("B021 must be defined in the band-b counter pool");
     set.definitions.push(b021);
+    if set.definition("A111").is_none() {
+        let card = crate::cards::card_set_for_game(2, true)
+            .definition("A111")
+            .expect("inert until a room build")
+            .clone();
+        set.definitions.push(card);
+    }
     set.validate(2).expect("extended set must validate");
     set
 }
@@ -627,7 +634,12 @@ fn b021_forced_hands(set: &CardSet) -> Vec<Vec<String>> {
     let mut seat0_minors = vec!["B021".to_string()];
     seat0_minors.extend(minors.drain(0..6));
     let seat1_minors = minors.drain(0..7).collect::<Vec<_>>();
-    let seat0_occs = occs.drain(0..7).collect::<Vec<_>>();
+    let index = occs
+        .iter()
+        .position(|id| id == "A111")
+        .expect("legal occupation");
+    let mut seat0_occs = vec![occs.remove(index)];
+    seat0_occs.extend(occs.drain(0..6));
     let seat1_occs = occs.drain(0..7).collect::<Vec<_>>();
     vec![
         [seat0_occs, seat0_minors].concat(),
@@ -640,7 +652,8 @@ fn b021_forced_hands(set: &CardSet) -> Vec<Vec<String>> {
 /// pays exactly three wood once held — reed untouched, the card in play, and
 /// the printed 4 food placed on it.
 #[test]
-fn b021_real_game_play_pays_exactly_three_wood() {
+fn b021_real_game_play_requires_an_occupation_and_pays_exactly_three_wood() {
+    use crate::engine::{Action, Detail};
     let set = b021_game_set();
     let hands = b021_forced_hands(&set);
     let mut game = crate::model::Game::with_cards_and_hands(
@@ -663,6 +676,36 @@ fn b021_real_game_play_pays_exactly_three_wood() {
             card_id: "B021".to_string(),
         },
     };
+
+    game.public.players[0].supply.wood = 3;
+    game.public.active_player = 0;
+    let before = game.save_json().unwrap();
+    assert!(
+        game.apply(play_b021()).is_err(),
+        "wood alone does not satisfy the printed occupation prerequisite"
+    );
+    assert_eq!(
+        game.save_json().unwrap(),
+        before,
+        "invalid play must be atomic"
+    );
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    })
+    .unwrap();
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .unwrap();
+    assert_eq!(game.public.active_player, 0);
+    assert!(game.public.players[0]
+        .played_cards
+        .iter()
+        .any(|id| id == "A111"));
 
     // Wood 2 plus a stock of reed cannot pay the printed wood-3 cost.
     game.public.players[0].supply.wood = 2;
@@ -1198,6 +1241,14 @@ fn b021_real_wheat_stock_receipt_not_sow_and_family_on_r4_harvest() {
     play(&mut game, Space::GrainSeeds, Detail::None);
     play(
         &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
+    play(&mut game, Space::Fishing, Detail::None);
+    play(
+        &mut game,
         Space::MeetingPlace,
         Detail::PlayMinor {
             card_id: "B021".into(),
@@ -1541,7 +1592,7 @@ fn b021_d066_grain_receipt_is_not_erased_by_the_same_bake() {
                 .unwrap(),
         );
     }
-    let featured = ["B021", "D066"];
+    let featured = ["B021", "D066", "A111"];
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
@@ -1549,8 +1600,12 @@ fn b021_d066_grain_receipt_is_not_erased_by_the_same_bake() {
             .iter()
             .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let reserved = if seat == 0 && kind == CardKind::MinorImprovement {
-                2
+            let reserved = if seat == 0 {
+                match kind {
+                    CardKind::Occupation => 1,
+                    CardKind::MinorImprovement => 2,
+                    _ => 0,
+                }
             } else {
                 0
             };
@@ -1586,17 +1641,17 @@ fn b021_d066_grain_receipt_is_not_erased_by_the_same_bake() {
     for round in 1..=3 {
         let (first, first_detail, second, second_detail) = match round {
             1 => (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A111".into(),
+                },
                 Space::Forest,
                 Detail::None,
-                Space::MeetingPlace,
-                Detail::PlayMinor {
-                    card_id: "B021".into(),
-                },
             ),
             2 => (
                 Space::MeetingPlace,
                 Detail::PlayMinor {
-                    card_id: "D066".into(),
+                    card_id: "B021".into(),
                 },
                 Space::ClayPit,
                 Detail::None,
@@ -1617,6 +1672,15 @@ fn b021_d066_grain_receipt_is_not_erased_by_the_same_bake() {
         work(&mut game, 1, Space::DayLaborer, Detail::None);
     }
     assert_eq!(game.public.round, 4);
+    work(
+        &mut game,
+        0,
+        Space::MeetingPlace,
+        Detail::PlayMinor {
+            card_id: "D066".into(),
+        },
+    );
+    work(&mut game, 1, Space::Fishing, Detail::None);
     let before = game.public.players[0].supply.clone();
     assert_eq!(before.grain, 0);
     assert_eq!(before.clay, 1);
@@ -1828,7 +1892,7 @@ fn b021_d072_extra_crop_is_separate_from_the_ordinary_field_batch() {
         );
     }
     assert!(set.definition("D072").is_some());
-    let featured = ["B021", "D072"];
+    let featured = ["B021", "D072", "A111"];
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         let mut pool = set
@@ -1836,8 +1900,12 @@ fn b021_d072_extra_crop_is_separate_from_the_ordinary_field_batch() {
             .iter()
             .filter(|card| card.kind == kind && !featured.contains(&card.id.as_str()));
         for (seat, hand) in hands.iter_mut().enumerate() {
-            let kept = if seat == 0 && kind == CardKind::MinorImprovement {
-                2
+            let kept = if seat == 0 {
+                match kind {
+                    CardKind::Occupation => 1,
+                    CardKind::MinorImprovement => 2,
+                    _ => 0,
+                }
             } else {
                 0
             };
@@ -1860,6 +1928,14 @@ fn b021_d072_extra_crop_is_separate_from_the_ordinary_field_batch() {
     for round in 1..=4 {
         let (first, first_detail, second, second_detail) = match round {
             1 => (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "A111".into(),
+                },
+                Space::Farmland,
+                Detail::Plow { cell: 2 },
+            ),
+            2 => (
                 Space::Forest,
                 Detail::None,
                 Space::MeetingPlace,
@@ -1867,18 +1943,12 @@ fn b021_d072_extra_crop_is_separate_from_the_ordinary_field_batch() {
                     card_id: "B021".into(),
                 },
             ),
-            2 => (
-                Space::Forest,
-                Detail::None,
+            3 => (
                 Space::FarmExpansion,
                 Detail::Build {
                     rooms: vec![],
                     stables: vec![6],
                 },
-            ),
-            3 => (
-                Space::Farmland,
-                Detail::Plow { cell: 2 },
                 Space::GrainSeeds,
                 Detail::None,
             ),
@@ -1959,7 +2029,7 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
                 .unwrap(),
         );
     }
-    let featured = ["B021", "B003", "A112"];
+    let featured = ["B021", "B003", "A111", "A112"];
     assert!(featured.iter().all(|id| set.definition(id).is_some()));
     let mut hands = vec![featured.map(str::to_owned).to_vec(), vec![]];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -1971,7 +2041,7 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
         for (seat, hand) in hands.iter_mut().enumerate() {
             let reserved = if seat == 0 {
                 if kind == CardKind::Occupation {
-                    1
+                    2
                 } else {
                     2
                 }
@@ -1993,8 +2063,16 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
         assert!(game.legal_spaces().contains(&space));
         game.apply(Action { space, detail }).unwrap();
     };
-    play(&mut game, Space::Forest, Detail::None);
+    play(
+        &mut game,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "A111".into(),
+        },
+    );
     play(&mut game, Space::Fishing, Detail::None);
+    play(&mut game, Space::Forest, Detail::None);
+    play(&mut game, Space::DayLaborer, Detail::None);
     play(
         &mut game,
         Space::MeetingPlace,
@@ -2002,8 +2080,10 @@ fn b021_b003_legacy_live_occupation_credit_is_not_the_projection_path() {
             card_id: "B021".into(),
         },
     );
+    play(&mut game, Space::Fishing, Detail::None);
     play(&mut game, Space::DayLaborer, Detail::None);
-    assert_eq!(game.public.round, 2);
+    play(&mut game, Space::ClayPit, Detail::None);
+    assert_eq!(game.public.round, 3);
     let before = game.public.players[0].supply.clone();
     assert!(before.food >= 2);
     play(
