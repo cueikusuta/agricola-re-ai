@@ -130,7 +130,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V03/V05 vocabulary/engine blocker): optional replacement of an accumulation-space take that leaves the 1 animal on the space (replace_action, V05) while granting 1 matching animal from general supply (same_good_as_taken, V03) + 3 food + 1 grain is not yet in core vocabulary/engine."
+      "The dedicated normal-play path now implements the optional replacement; Hosted integration and independent review still need to confirm the exact published candidate."
     ],
     "test_case_ids": [
       "D138-sheep-1-gain",
@@ -141,7 +141,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "ルール解釈確定（Compendium v4.1 p.41 / BGA wiki ?p=2783 / BGA #75103）: 家畜がちょうど1頭置かれた家畜累積スペース（羊市場・猪市場・牛市場）使用時、任意でスペース上の家畜を残したまま一般ストックから同種1頭＋食料3＋小麦1を得られる（Animal Dealer A147 との併用可）。残課題は累積取得の置換（V05 replace_action）および動的家畜参照（V03 same_good_as_taken）の語彙・エンジン不足のみ。"
+    "implementation_status": "in_progress",
+    "notes": "ルール解釈確定（Compendium v4.1 p.41 / BGA wiki ?p=2783 / BGA #75103）: 家畜がちょうど1頭置かれた家畜累積スペース（羊市場・猪市場・牛市場）使用時、任意でスペース上の家畜を残したまま一般ストックから同種1頭＋食料3＋小麦1を得られる（Animal Dealer A147 との併用可）。通常対局の選択肢として実装し、各市場・辞退・A147併用のゲーム進行と保存再生を検証対象にする。"
   }
 }
