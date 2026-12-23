@@ -787,7 +787,7 @@ fn remove_farm_animal_at(
     Err(format!("no {animal:?} at the selected farm location"))
 }
 
-fn place_received_animals_default(
+pub(crate) fn place_received_animals_default(
     player: &mut Player,
     animal: Animal,
     amount: u32,

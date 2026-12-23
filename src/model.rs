@@ -668,6 +668,16 @@ pub struct Player {
     /// B115 板金工の親方: extra crops placed on each sown field.
     #[serde(default)]
     pub extra_sow_crop_per_field: u32,
+    /// C151 種まきの指導者 (Sowing Director): number of Sow actions the owner
+    /// has earned because another player used `GrainUtilization`. Each grant is
+    /// recorded here until the owner consumes one (the consumption rule is the
+    /// companion C151 card task). Zero is skipped in serialization so existing
+    /// saves and the LOG_VERSION=5 state hash stay byte-identical; the field is
+    /// deliberately absent from `PlayerHashMaterialV5`. Allowlisted in
+    /// `data/player-model-allowlist.json` (C3a) because no typed extension slot
+    /// models earned extra-action counts.
+    #[serde(default, skip_serializing_if = "u32_is_zero")]
+    pub granted_sow_actions: u32,
     /// E084 ドリーの母: sheep breed with this many animals (None = base rule 2).
     #[serde(default)]
     pub sheep_breeding_requirement: Option<u32>,
@@ -820,6 +830,19 @@ pub struct Player {
         skip_serializing_if = "crate::future_delivery_ops::FutureDeliveryWindowState::is_empty"
     )]
     pub future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState,
+    /// Pre-recorded owner choices for optional round-start card effects
+    /// (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision, so the choice is set before
+    /// the round opens and consumed by the card's round-start handler.
+    /// Excluded from `PlayerHashMaterialV5` and skipped when empty so
+    /// `LOG_VERSION=5` `state_hash`, saves, and MCTS digests stay
+    /// byte-identical when unused.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::future_delivery_ops::RoundStartPlanState::is_empty"
+    )]
+    pub round_start_plans: crate::future_delivery_ops::RoundStartPlanState,
     /// Active action-timing rules granted by played cards (Issue #833:
     /// before-worker-space, on-action-space-use, and positional triggers).
     /// Excluded from `PlayerHashMaterialV5` and skipped when empty for
@@ -1080,6 +1103,16 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-player remaining consecutive (extra) worker placements granted by
+    /// B024 投げ縄 (Lasso). When nonzero, the player who just placed may
+    /// place again immediately instead of yielding to the next player.
+    /// Empty unless a bonus is active: entries are created on grant (readers
+    /// treat a short or empty vector as 0) and cleared at each round
+    /// boundary. Skipped when empty so pre-existing saves, the
+    /// `initial_public_state` snapshot and `LOG_VERSION=5` `state_hash`
+    /// stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub consecutive_bonus_remaining: Vec<u8>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1470,6 +1503,10 @@ pub struct Game {
     /// byte-identical and `PublicStateHashMaterialV5` is unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queued_harvest_offers: Vec<crate::harvest_window_and_adjacency::QueuedHarvestOffer>,
+    /// Player index granted an immediate consecutive worker turn (e.g. C093/C130).
+    /// Skipped when None for `LOG_VERSION=5` compatibility.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub immediate_extra_worker_player: Option<usize>,
 }
 
 fn is_zero_u16(v: &u16) -> bool {
@@ -1693,6 +1730,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            consecutive_bonus_remaining: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -1741,6 +1779,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         };
         // Per-card use limits are card data (`CardDefinition::use_limit`), so
         // the engine reads them from the set instead of a hard-coded table.
@@ -2234,6 +2273,7 @@ impl Game {
             free_actions_this_turn: self.free_actions_this_turn,
             card_uses_turn: self.card_uses_turn.clone(),
             queued_harvest_offers: self.queued_harvest_offers.clone(),
+            immediate_extra_worker_player: self.immediate_extra_worker_player,
         }
     }
     /// Create a search-only position from pre-sampled components.
@@ -2290,6 +2330,7 @@ impl Game {
             free_actions_this_turn: 0,
             card_uses_turn: BTreeMap::new(),
             queued_harvest_offers: Vec::new(),
+            immediate_extra_worker_player: None,
         }
     }
     /// Queues a harvest-phase decision offer for the next matching `HarvestSubStage`
@@ -2860,6 +2901,11 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.consecutive_bonus_remaining = Vec::new();
+        // Grant B024 投げ縄's consecutive-placement bonus to the starting
+        // player when conditions are met; subsequent turns are covered by
+        // `next_worker_or_round` in `src/engine/work.rs`.
+        self.grant_b024_consecutive_bonus(self.public.start_player);
         for p in &mut self.public.players {
             p.newborns = 0;
         }
@@ -2908,10 +2954,10 @@ impl Game {
         // reservation is about to add. Pinned by tests/c111_well_food_timing.rs.
         if self.card_set.enabled() {
             self.event_budget = default_event_budget();
-            // B020 鎖状農具 delivers tiles automatically; A019 手押し鋤's free
-            // plow is an owner choice queued below (queue_due_round_space,
-            // Issue #2723). Snapshot only players with a due action-less
-            // field delivery.
+            // B018 草地鍬 delivers its tile automatically; the free plow of
+            // A019 手押し鋤 / B020 鎖状農具 is an owner choice queued below
+            // (queue_due_round_space, Issues #2723/#2610). Snapshot only
+            // players with a due action-less field delivery.
             let due_fields: Vec<_> = self
                 .public
                 .players
@@ -3031,7 +3077,7 @@ impl Game {
             // budget: this is a new event site, not a continuation of the
             // round-start chain.
             self.event_budget = default_event_budget();
-            let _ = crate::card_events::dispatch_work_phase_start_with_accumulations(
+            let _ = crate::card_events::dispatch_work_phase_start_with_board_spaces(
                 &self.card_set,
                 &mut self.public.players,
                 &mut self.public.card_accumulations,
@@ -3151,7 +3197,7 @@ impl Game {
             }
             let id = self.next_decision_id;
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-            let context = Self::a019_free_plow_context(&self.public.players[player], &entries);
+            let context = Self::free_plow_context(&self.public.players[player], &entries);
             let pending = PendingDecision {
                 id,
                 player,
@@ -3169,11 +3215,11 @@ impl Game {
         Ok(Transition::Completed)
     }
 
-    /// A019 手押し鋤: the free round-start plow offer keeps the engine's
-    /// deterministic auto-placement policy on the one-shot headless path
-    /// (`apply` cannot represent a pause — the pre-#2723 action-less delivery
-    /// simply plowed the first legal cell). When the queued decision contains
-    /// A019's free reservation, the first legal cell
+    /// A019 手押し鋤 / B020 鎖状農具: the free round-start plow offer keeps the
+    /// engine's deterministic auto-placement policy on the one-shot headless
+    /// path (`apply` cannot represent a pause — the former action-less
+    /// delivery simply plowed the first legal cell). When the queued decision
+    /// contains such a free reservation, the first legal cell
     /// ([`crate::engine::place_auto_fields`]) is frozen into the decision
     /// context so `headless_default_resolution` can accept the offer without
     /// game-state access; with no legal cell no default is stored and the
@@ -3183,16 +3229,11 @@ impl Game {
     /// between queueing and the headless resolution (every other reservation
     /// default declines), so the frozen cell is exactly the cell
     /// `execute_round_space_delivery` plows.
-    fn a019_free_plow_context(
-        player: &Player,
-        entries: &[RoundSpaceDelivery],
-    ) -> serde_json::Value {
-        let has_offer = entries.iter().any(|entry| {
-            entry.card_id == "A019"
-                && matches!(entry.payload, RoundSpacePayload::FieldTile)
-                && matches!(entry.action, Some(RoundSpaceAction::Plow { food_cost: 0 }))
-        });
-        if !has_offer {
+    fn free_plow_context(player: &Player, entries: &[RoundSpaceDelivery]) -> serde_json::Value {
+        if !entries
+            .iter()
+            .any(crate::round_boundary::is_free_plow_reservation)
+        {
             return serde_json::Value::Null;
         }
         let mut preview = player.clone();
@@ -3328,7 +3369,8 @@ impl Game {
             }
             let player = &p.players[*player_idx];
             for (card_id, resource_map) in card_map {
-                if !player.played_cards.contains(card_id) {
+                let base_card_id = card_id.strip_suffix("_empty_fired").unwrap_or(card_id);
+                if !player.played_cards.iter().any(|c| c == base_card_id) {
                     return Err(format!(
                         "card_accumulations: player {player_idx} has accumulation on unplayed card {card_id}"
                     ));

@@ -169,6 +169,38 @@ mod verified_band_e_tests {
     }
 
     #[test]
+    fn e132_veggie_lover_is_free_zero_point_occupation_with_feeding_and_scoring_effects() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E132")
+            .expect("E132 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        // 収穫時: サプライの小麦1+野菜1を食料6へ（各収穫1回、任意）。
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::HarvestFeedingOptionalExchange { .. })));
+        // 得点計算時: ペア1/2/3組を2/4/6点へ（最終収穫後、上限3組）。
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::HarvestFinalBonusExchange {
+                rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                    card_id,
+                    phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                    cost_per_exchange,
+                    points_per_exchange: 2,
+                    cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                    ..
+                },
+            } if card_id == "E132"
+                && cost_per_exchange.as_slice() == [(Good::Grain, 1), (Good::Vegetable, 1)]
+        )));
+    }
+
+    #[test]
     fn e117_wood_per_harvest_with_wheat_field() {
         let set = CardSet {
             definitions: verified_band_e_cards(),
@@ -218,6 +250,33 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e113_godmother_definition_matches_spec() {
+        // E113 教母 (Godmother): occupation, no cost, 0 printed points, and
+        // a single mandatory effect granting the owner 1 vegetable after
+        // each of their own actual Family Growth actions
+        // (data/bga-card-specs/E113.json, cases
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth /
+        // E113-not-triggered-on-other-spaces). The reward observes the
+        // family increase itself, so card-granted growth counts too.
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E113").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.use_limit, None);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::AfterOwnFamilyGrowthGain {
+                good: Good::Vegetable,
+                amount: 1,
+            }]
+        );
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 
     #[test]

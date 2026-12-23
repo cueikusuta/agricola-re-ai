@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved (2026-12-13, Compendium v4.1 + BGA Wiki): Fixed target spaces from forest-only to all wood accumulation spaces (forest, copse, grove) matching C076. Triggers if immediately after taking wood from a wood accumulation space, owner's wood supply is <= 5; checked before other 'after' cards (e.g., Tree Guard C102). Remains needs_resolution due to V02 resource_at_most and trigger-priority ordering blockers. Previous note retained: Each time you use a wood accumulation space, if immediately afterward you have at most 5 wood in your supply, gain 1 food."
   }
 }

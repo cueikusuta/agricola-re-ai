@@ -95,8 +95,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "engine: the two-person-turns-in-a-row placement (B5 V05 consecutive placement) is not implemented in the engine; only the spec contract is recorded here",
-      "engine: the at_least_one_livestock_market constraint must also hold for passive shared-space placements, not only for available_spaces()"
+      "engine: the at_least_one_livestock_market constraint (at least one of the two consecutive placements must land on Sheep/Pig/Cattle Market) is enforced at bonus-grant time (a livestock market must be available) but not yet re-validated per-placement during the consecutive pair"
     ],
     "test_case_ids": [
       "B024-valid-placement",
@@ -105,7 +104,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "Cost: 1 reed. Printed points: 0. Optional permanent ability on the owner's own turn: two placements on consecutive turns (not three), at least one on Sheep/Boar/Cattle Market; needs 2 remaining family members and an available livestock market. Stays in the played area (not a traveling card). Cross-checked against the Lookout appendix rule that only deck numbers 001-009 are traveling cards (PR #681 review P0-1, Issue #714). Rust implementation is not part of this PR."
+    "implementation_status": "tested",
+    "notes": "Cost: 1 reed. Printed points: 0. Optional permanent ability on the owner's own turn: two placements on consecutive turns (not three), at least one on Sheep/Boar/Cattle Market; needs 2 remaining family members and an available livestock market. Stays in the played area (not a traveling card). Cross-checked against the Lookout appendix rule that only deck numbers 001-009 are traveling cards (PR #681 review P0-1, Issue #714). Rust implementation: consecutive_bonus_remaining on PublicState, grant_b024_consecutive_bonus and consecutive-placement turn handling in src/engine/work.rs, B024 card definition in src/cards/band_b.rs, unit tests in src/cards/band_b_tests.rs. The at_least_one_livestock_market per-placement constraint remains tracked in unresolved_fields."
   }
 }

@@ -430,7 +430,8 @@ mod card_choice_tests {
         // be plowed and no farmyard field can be sown. The automatic detail
         // generator can only express farmyard targets, so it must decline
         // instead of producing the empty Cultivate detail the engine rejects
-        // with "must cultivate" (the paired_eval_draft replay failure).
+        // with "must cultivate" (the paired_eval_draft replay failure, and the
+        // m7 seeded performance wave's "policy action Cultivation failed").
         let set = crate::cards::card_set_for_game(2, true);
         let mut game = Game::with_cards(Config::default(), set).unwrap();
         let seat = game.public.active_player;

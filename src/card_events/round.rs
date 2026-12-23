@@ -1,4 +1,8 @@
 use super::*;
+use crate::future_delivery_ops::{
+    execute_optional_payment_schedule, OptionalPaymentScheduleRule, RoundStartPlanChoice,
+};
+use crate::model::RoundSpacePayload;
 
 pub(super) fn handle_start_round_gain(
     ctx: &mut DispatchContext<'_>,
@@ -740,24 +744,54 @@ pub(super) fn handle_start_round_exchange_for_food_and_points(
 // may pay 1 grain to place 1 food on each of the next 4 round action
 // spaces. The food would be added to those spaces' accumulations and be
 // available when those rounds are reached. Optional.
-// ENGINE LIMITATION: dormant — needs a spend-vs-keep decision channel.
+// The spend-vs-keep decision cannot be paused for here: `GameState::
+// start_round` discards the dispatch Transition, so a pending created in
+// the round-start dispatch would brick the next round boundary (PR #385
+// finding (c)). Instead the owner's choice is pre-recorded in
+// `Player::round_start_plans` (the round-start plan channel, see
+// `future_delivery_ops.rs`) and consumed below; without a recorded plan
+// the card stays dormant: no payment, no pending, no state change.
 pub(super) fn handle_start_round_place_food_on_next_round_spaces(
-    _ctx: &mut DispatchContext<'_>,
+    ctx: &mut DispatchContext<'_>,
     _player: usize,
-    _grain_cost: u32,
-    _food_per_space: u32,
-    _num_spaces: u8,
+    grain_cost: u32,
+    food_per_space: u32,
+    num_spaces: u8,
     _trigger_data: &PhaseTriggerData,
 ) -> Result<EffectResult, String> {
-    // Dormant by design: the effect is optional and needs the spend-vs-keep
-    // grain decision the round-start dispatcher cannot represent (see the
-    // `effect_condition_holds` note). Resolved no-op, never an unresolvable
-    // pending decision (PR #385 finding (c)).
+    let current_round = ctx.round;
+
+    // Dormant unless the owner pre-recorded a pay decision for this round.
+    // The plan is consumed either way so a stale Pay never repeats later.
+    let Some(RoundStartPlanChoice::Pay) = ctx.player.take_round_start_plan("C064", current_round)
+    else {
+        return Ok(EffectResult::Resolved);
+    };
+
+    // Build the payment rule: pay grain_cost, schedule food on next num_spaces rounds.
+    let rule = OptionalPaymentScheduleRule {
+        card_id: "C064".to_owned(),
+        cost_good: Good::Grain,
+        cost_amount: grain_cost,
+        max_uses_per_round: 1,
+        offsets: (1..=num_spaces).collect(),
+        payload: RoundSpacePayload::Good {
+            good: Good::Food,
+            amount: food_per_space,
+        },
+        action: None,
+        require_at_least_one_valid_round: true,
+    };
+
+    // Atomically pay and schedule. Insufficient grain or a round past the
+    // four-space horizon rejects the whole operation, leaving the owner
+    // unchanged — never a partial payment.
+    let _ = execute_optional_payment_schedule(ctx.player, &rule, current_round);
     Ok(EffectResult::Resolved)
 }
 
-/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B020 spec steps
-/// `take_field_from_round_space` / `plow_field`; A044/A047/D043: 各ラウンドの
+/// Round-start half of `OnPlayPlaceOnRoundSpaces` (B018 草地鍬's field tile;
+/// A044/A047/D043: 各ラウンドの
 /// はじめにその食料を得る): take everything THIS card placed on the round that
 /// just opened.
 ///
@@ -766,7 +800,7 @@ pub(super) fn handle_start_round_place_food_on_next_round_spaces(
 /// policy (`Player::plow_field` places the first legal cell) so a full farm
 /// leaves the printed "may" unsatisfied without failing the round.
 /// Deliveries belonging to other cards are put back untouched. Action-bearing
-/// reservations (A019 手押し鋤's free plow choice since Issue #2723, D091's
+/// reservations (the free plow choice of A019 手押し鋤 / B020 鎖状農具, D091's
 /// paid plow, the granted-action grants) are never collected here: they ride
 /// the `PendingKind::RoundSpace` owner-choice queue instead.
 pub(super) fn handle_start_round_collect_own_round_space(
@@ -830,12 +864,12 @@ pub(crate) fn collect_round_deliveries(
             crate::model::RoundSpacePayload::FieldTile => {
                 // Result is deliberately ignored: the printed cards are
                 // permissive (置ける / 耕せる) and a full farm must not fail
-                // the round-start dispatch. Only the action-less B020
-                // 鎖状農具 deliveries reach this arm (A019 手押し鋤's free
-                // plow is an owner choice since Issue #2723); they share the
-                // up-to helper with A020 (PR #813) so placement follows the
-                // same legal-cell and adjacency rules as the other plow
-                // placements.
+                // the round-start dispatch. Only action-less deliveries
+                // (B018 草地鍬, and B020 鎖状農具 in games saved before Issue
+                // #2610) reach this arm; the free plow of A019 手押し鋤 /
+                // B020 is an owner choice. They share the up-to helper with
+                // A020 (PR #813) so placement follows the same legal-cell
+                // and adjacency rules as the other plow placements.
                 let _ = crate::engine::auto_plow_up_to_fields(player, 1, true);
             }
             // These require a round-start decision/continuation. Never let
@@ -890,4 +924,163 @@ pub(super) fn handle_after_placement_gain_if_improvements_equal_occupations(
         .ok_or("resource overflow")?;
     ctx.player.supply.set(good, next);
     Ok(())
+}
+
+pub(super) fn handle_work_phase_start_take_building_material_from_rich_space(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    const SPACES: [Space; 8] = [
+        Space::Forest,
+        Space::Copse,
+        Space::Grove,
+        Space::ClayPit,
+        Space::Hollow,
+        Space::ReedBank,
+        Space::WesternQuarry,
+        Space::EasternQuarry,
+    ];
+    let threshold_for = |g: Good| -> Option<u32> {
+        match g {
+            Good::Wood => Some(6),
+            Good::Clay => Some(5),
+            Good::Reed => Some(4),
+            Good::Stone => Some(4),
+            _ => None,
+        }
+    };
+    let mut best: Option<(Space, Good, u32)> = None;
+    for space in SPACES {
+        let Some((good, _)) = space.accumulation_for(ctx.player_count) else {
+            continue;
+        };
+        let Some(threshold) = threshold_for(good) else {
+            continue;
+        };
+        let native = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0);
+        let extra = ctx
+            .space_extra_goods
+            .as_deref()
+            .and_then(|m| m.get(&space))
+            .and_then(|m| m.get(&good).copied())
+            .unwrap_or(0);
+        let total = native.saturating_add(extra);
+        if total >= threshold && best.is_none_or(|(_, _, b)| total > b) {
+            best = Some((space, good, total));
+        }
+    }
+    if let Some((space, good, _)) = best {
+        let native = ctx
+            .accumulations
+            .as_deref()
+            .and_then(|m| m.get(&space).copied())
+            .unwrap_or(0);
+        if native > 0 {
+            if let Some(accums) = ctx.accumulations.as_deref_mut() {
+                if let Some(v) = accums.get_mut(&space) {
+                    *v -= 1;
+                    if *v == 0 {
+                        accums.remove(&space);
+                    }
+                }
+            }
+            ctx.player.supply.gain(good, 1);
+        } else if let Some(extra_map) = ctx.space_extra_goods.as_deref_mut() {
+            if let Some(goods) = extra_map.get_mut(&space) {
+                if let Some(v) = goods.get_mut(&good) {
+                    if *v > 0 {
+                        *v -= 1;
+                        if *v == 0 {
+                            goods.remove(&good);
+                        }
+                        ctx.player.supply.gain(good, 1);
+                    }
+                }
+                if goods.is_empty() {
+                    extra_map.remove(&space);
+                }
+            }
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_start_round_place_food_and_play_minor(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    food_amount: u32,
+) -> Result<EffectResult, String> {
+    if ctx.player.supply.food < food_amount {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(accums) = ctx.accumulations.as_deref_mut() else {
+        return Ok(EffectResult::Resolved);
+    };
+    let owner = ctx.card_owner;
+    if owner >= ctx.cards.hands.len() {
+        return Ok(EffectResult::Resolved);
+    }
+    let mut chosen_id: Option<String> = None;
+    for cid in &ctx.cards.hands[owner] {
+        let Some(def) = ctx.card_set.definition(cid) else {
+            continue;
+        };
+        if def.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        let has_choice = def.effects.iter().any(|e| {
+            matches!(
+                e,
+                CardEffect::OnPlayChoiceGain { .. }
+                    | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+                    | CardEffect::OnPlayReturnStablesForGood { .. }
+            )
+        });
+        if has_choice {
+            continue;
+        }
+        let mut test_player = ctx.player.clone();
+        if test_player.supply.pay(Good::Food, food_amount).is_err() {
+            continue;
+        }
+        let mut test_hand = ctx.cards.hands[owner].clone();
+        // `cards::play_validate_pay` is a #[cfg(test)] fixture helper on main;
+        // production dry-runs must go through `play_validate_pay_with_plan`.
+        if crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
+            set: ctx.card_set,
+            hand: &mut test_hand,
+            player: &mut test_player,
+            id: cid,
+            kind: crate::cards::CardKind::MinorImprovement,
+            // `without_board` is private to `cards`; this is its pub(crate) equivalent.
+            context: crate::cards::CardPlayContext::with_worker_spaces(ctx.round, None),
+            extra_food: 0,
+            substitution_plan: None,
+            cost_option: None,
+        })
+        .is_ok()
+        {
+            chosen_id = Some(cid.clone());
+            break;
+        }
+    }
+    if let Some(cid) = chosen_id {
+        ctx.player.supply.pay(Good::Food, food_amount)?;
+        *accums.entry(space).or_insert(0) += food_amount;
+        let round_now = ctx.round;
+        let hand = &mut ctx.cards.hands[owner];
+        crate::cards::play(
+            ctx.card_set,
+            hand,
+            ctx.player,
+            &cid,
+            crate::cards::CardKind::MinorImprovement,
+            round_now,
+            0,
+        )?;
+    }
+    Ok(EffectResult::Resolved)
 }

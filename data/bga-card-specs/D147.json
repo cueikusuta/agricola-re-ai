@@ -146,7 +146,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "台帳 card_text・#1317 のBGA Wiki照合結果：3〜4人用。日雇い労働者の使用ごとに次の3ラウンドに食料1、食料1、猪1を順に予約し、各開始時に得る。"
   }
 }

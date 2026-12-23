@@ -3328,17 +3328,23 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // C064 穀物蒸留酒製造所 (Corn Schnapps Distillery): cost 1 wood + 2 clay,
         // 1 printed point. At each round start, may pay 1 grain to place 1 food
         // on each of the next 4 round action spaces. Optional. All player counts.
+        // The payment is a player decision consumed from the round-start plan
+        // channel (Player::round_start_plans); the paid food is delivered by
+        // the shared StartRoundCollectOwnRoundSpace half (C047/C166 pattern).
         CardDefinition {
             use_limit: None,
             id: "C064".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
             points: 1,
-            effects: vec![CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
-                grain_cost: 1,
-                food_per_space: 1,
-                num_spaces: 4,
-            }],
+            effects: vec![
+                CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
+                    grain_cost: 1,
+                    food_per_space: 1,
+                    num_spaces: 4,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]

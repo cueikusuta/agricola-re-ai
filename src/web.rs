@@ -763,39 +763,65 @@ fn d091_offer(game: &Game) -> Option<(u64, usize, u32, Vec<usize>)> {
     Some((pending.id, index, food_cost, cells))
 }
 
-/// A019 手押し鋤: position of the free round-start plow reservation inside
-/// the queued decision (same shape `live_web_round_space_entry` registers).
-fn a019_entry(pending: &crate::pending::PendingDecision, current: u8) -> Option<usize> {
-    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+/// Position and card id of the first free round-start plow reservation
+/// (A019 手押し鋤 / B020 鎖状農具) inside the queued decision.
+fn free_plow_entry(
+    pending: &crate::pending::PendingDecision,
+    current: u8,
+) -> Option<(usize, &str)> {
     let PendingKind::RoundSpace { round, entries } = &pending.kind else {
         return None;
     };
     if *round != current {
         return None;
     }
-    entries.iter().position(|entry| {
-        entry.card_id == "A019"
-            && matches!(entry.payload, RoundSpacePayload::FieldTile)
-            && matches!(entry.action, Some(RoundSpaceAction::Plow { food_cost: 0 }))
-    })
+    entries
+        .iter()
+        .enumerate()
+        .find(|(_, entry)| crate::round_boundary::is_free_plow_reservation(entry))
+        .map(|(index, entry)| (index, entry.card_id.as_str()))
 }
 
-/// The human owner's free plow offer: every currently legal farm cell. The
-/// placement costs nothing, so unlike D091 鋤手 no food check gates the cells.
-fn a019_plow_offer(game: &Game) -> Option<(u64, usize, Vec<usize>)> {
+/// The human owner's free plow offer.
+struct FreePlowOffer {
+    decision_id: u64,
+    entry: usize,
+    card_id: String,
+    /// Every currently legal farm cell. The placement costs nothing, so
+    /// unlike D091 鋤手 no food check gates the cells.
+    cells: Vec<usize>,
+}
+
+impl FreePlowOffer {
+    /// Printed card name for the player-facing messages.
+    fn card_name(&self) -> &'static str {
+        if self.card_id == "B020" {
+            "鎖状農具"
+        } else {
+            "手押し鋤"
+        }
+    }
+}
+
+fn free_plow_offer(game: &Game) -> Option<FreePlowOffer> {
     let pending = game.pending().filter(|pending| pending.player == 0)?;
-    let index = a019_entry(pending, game.public.round)?;
+    let (entry, card_id) = free_plow_entry(pending, game.public.round)?;
     let player = &game.public.players[0];
     let cells = (0..crate::model::FARM_CELLS)
         .filter(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
         .collect();
-    Some((pending.id, index, cells))
+    Some(FreePlowOffer {
+        decision_id: pending.id,
+        entry,
+        card_id: card_id.to_owned(),
+        cells,
+    })
 }
 
-/// A CPU owner accepts A019's free placement on the engine's deterministic
+/// A CPU owner accepts the free placement on the engine's deterministic
 /// first legal cell; with no legal cell the reservation is declined (the
 /// printed offer is a "may").
-fn a019_cpu_free_cell(game: &Game, owner: usize) -> Option<Detail> {
+fn cpu_free_plow_cell(game: &Game, owner: usize) -> Option<Detail> {
     let player = game.public.players.get(owner)?;
     (0..crate::model::FARM_CELLS)
         .find(|&cell| crate::engine::plow_at(&mut player.clone(), cell, true).is_ok())
@@ -2006,13 +2032,17 @@ impl Session {
                 {
                     // Only the exact registered type can be declined; do not
                     // consume an unrelated reservation by position zero.
-                    // A019 手押し鋤's offer is a FREE placement, so the CPU
-                    // keeps the engine's deterministic auto-placement policy
-                    // (first legal cell) instead of declining: declining a
-                    // free field would only waste the reservation (the paid
-                    // D091 鋤手 plow keeps its decline default).
-                    let detail = a019_entry(pending, self.game.public.round)
-                        .and_then(|_| a019_cpu_free_cell(&self.game, pending.player));
+                    // The A019 手押し鋤 / B020 鎖状農具 offer is a FREE
+                    // placement, so the CPU keeps the engine's deterministic
+                    // auto-placement policy (first legal cell) instead of
+                    // declining: declining a free field would only waste the
+                    // reservation (the paid D091 鋤手 plow keeps its decline
+                    // default). Resolve that very reservation: a D091 entry
+                    // queued ahead of it must not receive the free cell.
+                    let (entry, detail) = match free_plow_entry(pending, self.game.public.round) {
+                        Some((free, _)) => (free, cpu_free_plow_cell(&self.game, pending.player)),
+                        None => (entry, None),
+                    };
                     self.game
                         .resolve_pending_and_resume(PendingResolution::RoundSpace {
                             entry,
@@ -2028,7 +2058,7 @@ impl Session {
                     // decline default; multi-entry rounds re-queue their
                     // remaining entries and drain here one at a time.
                     // Ordinary dealt cards never reach this fallback today —
-                    // A019/D091/E028 are registered above — so this only
+                    // A019/B020/D091/E028 are registered above — so this only
                     // closes the dangling-decision gap for reservation shapes
                     // without a typed Web form.
                     let default = pending
@@ -2233,9 +2263,12 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
-                PendingKind::RoundSpace { .. } if a019_plow_offer(&self.game).is_some() => {
-                    let (id, _, cells) = a019_plow_offer(&self.game).unwrap();
-                    json!({"type":"a019_plow","decision_id":id,"cells":cells})
+                PendingKind::RoundSpace { .. } if free_plow_offer(&self.game).is_some() => {
+                    // B020 鎖状農具 shares A019's typed form; `source_card`
+                    // tells the two apart.
+                    let offer = free_plow_offer(&self.game).unwrap();
+                    json!({"type":"a019_plow","decision_id":offer.decision_id,
+                        "source_card":offer.card_id,"card_name":offer.card_name(),"cells":offer.cells})
                 },
                 PendingKind::ChooseGain { options, .. }
                     if pending.player == 0 && pending.wares_salesman_options().is_some() =>
@@ -4322,9 +4355,10 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if let Some((id, entry, cells)) = a019_plow_offer(&self.game) {
-            if input["decision_id"].as_u64() != Some(id) {
-                return Err("現在の手押し鋤の選択ではありません。".into());
+        if let Some(offer) = free_plow_offer(&self.game) {
+            let (entry, name) = (offer.entry, offer.card_name());
+            if input["decision_id"].as_u64() != Some(offer.decision_id) {
+                return Err(format!("現在の{name}の選択ではありません。"));
             }
             let detail = match input.get("a019_cell") {
                 Some(Value::Null) => None,
@@ -4332,11 +4366,11 @@ impl Session {
                     let cell = value
                         .as_u64()
                         .and_then(|v| usize::try_from(v).ok())
-                        .filter(|cell| cells.contains(cell))
-                        .ok_or("手押し鋤で選べる空きマスを指定してください。")?;
+                        .filter(|cell| offer.cells.contains(cell))
+                        .ok_or_else(|| format!("{name}で選べる空きマスを指定してください。"))?;
                     Some(Detail::Plow { cell })
                 }
-                None => return Err("手押し鋤の耕作か辞退を指定してください。".into()),
+                None => return Err(format!("{name}の耕作か辞退を指定してください。")),
             };
             let mut next = self.clone();
             next.game

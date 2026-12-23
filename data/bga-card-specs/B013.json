@@ -91,7 +91,7 @@
     ],
     "checked_by": "AI source comparison vs Rust CardDefinition",
     "checked_on": "2026-12-04",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Verified against BGA wiki (?p=3244) and Rust CardDefinition (Passive WoodenRoomCost(2): wooden rooms cost 2 wood + 2 reed instead of 5 wood + 2 reed)."
   }
 }
