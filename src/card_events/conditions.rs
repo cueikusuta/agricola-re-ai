@@ -1173,11 +1173,12 @@ fn worker_condition_holds(
         } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    // C094 stables of the same turn are already in `prev`.
+                    let earlier = usize::from(prev.special_ops.free_action_stables_this_turn);
+                    let before = prev.occupied_stables();
+                    let built = player.occupied_stables().saturating_sub(before);
                     player.rooms().saturating_sub(prev.rooms()) >= *min_rooms
-                        && player
-                            .occupied_stables()
-                            .saturating_sub(prev.occupied_stables())
-                            >= *min_stables
+                        && earlier + built >= *min_stables
                 })
         }
         CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => {
@@ -1904,6 +1905,7 @@ fn farm_and_other_condition_holds(
                     prev.played_cards.iter().any(|id| id == card_id)
                         && (player.rooms() > prev.rooms()
                             || player.stables_committed() > prev.stables_committed()
+                            || prev.special_ops.free_action_stables_this_turn > 0
                             || player.fences.len() > prev.fences.len())
                 })
         }
@@ -1915,12 +1917,15 @@ fn farm_and_other_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && *amount > 0
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    // Fire only on the build that takes the turn's total
+                    // across the threshold, so C094 builds and the placed
+                    // action combine and still pay once per turn.
+                    let earlier = u32::from(prev.special_ops.free_action_stables_this_turn);
+                    let before = prev.stables_committed();
+                    let built = player.stables_committed().saturating_sub(before) as u32;
                     prev.played_cards.iter().any(|id| id == card_id)
-                        && (player
-                            .stables_committed()
-                            .saturating_sub(prev.stables_committed())
-                            as u32)
-                            >= *min_stables
+                        && earlier < *min_stables
+                        && earlier + built >= *min_stables
                 })
         }
         CardEffect::AfterStableOrdinalGain {
