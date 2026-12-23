@@ -117,7 +117,8 @@ fn d127_room_build_pays_the_c128_round_price() {
             next_round(&mut game);
         }
         game.public.players[0].supply.wood = wood_cost;
-        game.public.players[0].supply.reed = 2;
+        // C128 木の家増築士 also reduces wooden-room reed cost from 2 to 1.
+        game.public.players[0].supply.reed = 1;
         let food_before = game.public.players[0].supply.food;
         game.apply(Action {
             space: Space::HardworkingMan,
