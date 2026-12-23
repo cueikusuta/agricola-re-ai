@@ -426,6 +426,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -2545,6 +2546,10 @@ fn resolve_misc_effects(
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        // A029 ビールベンチ: the optional payment is scheduled and resolved by
+        // the returning-home RoundEnd machinery, never by the generic
+        // dispatcher.
+        | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
