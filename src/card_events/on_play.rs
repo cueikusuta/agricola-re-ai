@@ -13,6 +13,16 @@ pub(super) fn handle_on_play_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    if *good == Good::Grain {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -305,6 +315,16 @@ pub(super) fn handle_on_play_exchange(
                 p.card_points = next;
             }
         }
+    }
+    if receive.contains(&crate::cards::ExchangeResource::Good(Good::Grain)) {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            round,
+            exchange_amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
     }
     Ok(EffectResult::Resolved)
 }
@@ -754,17 +774,43 @@ pub fn handle_moonshine(
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
-        crate::cards::apply_on_play_effects_at_round(
+        let accumulations = &mut *ctx.card_accumulations;
+        let uses = &mut *ctx.card_uses_game;
+        let round = ctx.round;
+        crate::cards::apply_on_play_with_receipts(
             ctx.card_set,
             ctx.player,
             &chosen,
-            Some(ctx.round),
+            Some(round),
+            |recipient, good, amount| {
+                if good == Good::Grain {
+                    settle_grain_receipt(
+                        recipient,
+                        accumulations,
+                        uses,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            },
         )?;
+        let prior_grain = ctx.player.supply.grain;
         crate::cards::apply_player_count_play_gains(
             ctx.card_set,
             ctx.player,
             &chosen,
             num_players,
+        )?;
+        let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
+        settle_grain_receipt(
+            ctx.player,
+            accumulations,
+            uses,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::CardEffect,
         )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
@@ -876,6 +922,16 @@ pub(super) fn handle_on_play_exchange_gain(
             .checked_add(receive_amount)
             .ok_or("on-play exchange overflow")?;
         p.supply.set(*receive, next);
+        if *receive == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                receive_amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }

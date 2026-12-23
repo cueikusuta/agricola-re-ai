@@ -915,3 +915,7 @@ PR #681（B5 V05/V10 基盤 + 対象9枚）の差分から **Rust 実装を除�
 | `PendingKind::ReserveStablesOnActionSpaces` / `PendingResolution::ReserveStablesOnActionSpaces` | `src/pending.rs` | プレイ直後（`ChainStep::AfterCardPlay`、エンジン `apply_post_work_card_effects` の新規プレイカードスキャン）に `0..=available_stables` 個の重複なし対象スペースを選択させる決定（未建設厩が `0` の場合は一時停止せず即完了）。 |
 | `PendingKind::PlaceTriggeredReservedStable` / `PendingResolution::PlaceTriggeredReservedStable` | `src/pending.rs` | 他プレイヤーが予約中スペースを使用した際（使用者の `AfterWorker` チェーン完了後、`dispatch_e148_reserved_stable_trigger`）、そのスペースの予約を即座に単発消費した上で、合法な建設マス（空きマスまたは厩なし牧場）が1つ以上あるときに所有者に木材0での配置先を必須選択させる決定。合法マスが0個の場合は一時停止もエラーも起こさず、消費された厩を手元の未建設サプライへ戻す（BGA ruling #136140 準拠）。 |
 | `verified_band_e_high_count_cards(players)` | `src/cards/band_e.rs` | 4人以上専用（`MinimumPlayers(4)`）の E デッキカードを人数別ビルダーで登録し、2〜3人プールの投影や既存プリセットハッシュに干渉させない。 |
+
+### B021: one stock receipt
+
+For B021, `acquired_good { good, n }` matches the positive amount and kind on one `after_good_gain` event, not total personal stock. Several grains in one acquisition count once. A payment, field/card placement, or forecast is not an acquisition. `card_food_just_emptied { from: 1, to: 0 }` denotes the transition caused by this acquisition; an already empty card cannot grant another worker.
