@@ -2920,7 +2920,21 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        self.queue_due_round_space()
+        if let Transition::Paused(pending) = self.queue_due_round_space()? {
+            return Ok(Transition::Paused(pending));
+        }
+        // C125 夜間労働者 (Nightworker): at the start of each work phase the
+        // owner may place one person on a building-material accumulation
+        // space before the phase's regular placements. The offer is created
+        // at the tail of the work-phase opening so it is surfaced by the
+        // action tails as the round's first pause (both tails convert a
+        // stored pending into `Transition::Paused`, and the one-shot path
+        // resolves the offer's deterministic decline default).
+        self.offer_before_work_phase_placement()?;
+        if let Some(pending) = self.pending.clone() {
+            return Ok(Transition::Paused(Box::new(pending)));
+        }
+        Ok(Transition::Completed)
     }
 
     /// A granted minor is a hand play, not a worker placement. If the owner
