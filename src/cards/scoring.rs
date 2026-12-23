@@ -592,11 +592,6 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // the same exempted state the ordinary score reports.
                     0
                 }
-                ScoreBonusRule::NoCattle => {
-                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
-                        player.animal_count(Animal::Cattle),
-                    ) as i32
-                }
                 ScoreBonusRule::OffsetNegativePoints => {
                     let printed_points = player
                         .played_cards
