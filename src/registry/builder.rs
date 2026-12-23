@@ -163,6 +163,7 @@ impl CardRegistryBuilder {
                                 | crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. }
                                 | crate::cards::CardEffect::OnPlayGainEachOtherPlayer { .. }
                                 | crate::cards::CardEffect::OnPlayChoiceGain { .. }
+                                | crate::cards::CardEffect::OnPlayImmediateAction { .. }
                                 | crate::cards::CardEffect::OnPlayEachPlayerChooseGain { .. }
                                 | crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
                                 | crate::cards::CardEffect::OnPlayAddGoodToSingleRemainingFields
@@ -1264,6 +1265,7 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::OnPlayRebuildPasturesWithFreeFences {
                             free_fences,
                         } => u32::from(*free_fences),
+                        crate::cards::CardEffect::OnPlayImmediateAction { .. } => 1,
                         crate::cards::CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations {
                             count,
                         } => u32::from(*count),

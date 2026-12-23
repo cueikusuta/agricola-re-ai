@@ -233,6 +233,11 @@ pub enum CardEffect {
     OnPlayChoiceGain {
         options: Vec<ChoiceGainOption>,
     },
+    /// Issue #573 / Kanban `t_b3cca13c`: immediate on-play actions, exchanges,
+    /// purchases, and constructions (15 cards).
+    OnPlayImmediateAction {
+        kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind,
+    },
     /// C001 オーバーホール (Overhaul): raze all fences, add up to `free_fences`
     /// free fences (max 15 total), and rebuild pastures while preserving animals.
     OnPlayRebuildPasturesWithFreeFences {
@@ -3936,6 +3941,15 @@ pub(crate) fn apply_on_play_with_receipts(
                 crate::pass_left_special_ops::apply_c001_overhaul_auto(
                     player,
                     usize::from(*free_fences),
+                )?;
+            }
+            CardEffect::OnPlayImmediateAction { kind } => {
+                crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                    player,
+                    set,
+                    None,
+                    round.unwrap_or(1),
+                    *kind,
                 )?;
             }
             CardEffect::OnPlayAddGoodToSingleRemainingFields => {
