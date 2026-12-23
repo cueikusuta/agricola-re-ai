@@ -68,6 +68,8 @@ pub enum ReactionCondition {
     SpaceIn(Vec<Space>),
     FirstTurnOfRound,
     FamilyGrowthPerformed,
+    /// True when the used space was a renovation space (after_renovation trigger).
+    AfterRenovation,
     /// True when at least one space adjacent to the used space is already occupied.
     AnyAdjacentSpaceOccupied,
     /// True when at least one of the specified adjacent spaces is occupied.
@@ -82,6 +84,7 @@ impl ReactionCondition {
             ReactionCondition::SpaceIn(spaces) => spaces.contains(&ctx.used_space),
             ReactionCondition::FirstTurnOfRound => ctx.turn_index_in_round == 0,
             ReactionCondition::FamilyGrowthPerformed => ctx.performed_family_growth,
+            ReactionCondition::AfterRenovation => true,
             ReactionCondition::AnyAdjacentSpaceOccupied => !ctx.adjacent_occupied_spaces.is_empty(),
             ReactionCondition::SpecificAdjacentOccupied(spaces) => spaces
                 .iter()
