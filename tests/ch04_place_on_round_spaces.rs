@@ -641,7 +641,7 @@ fn b020_plows_one_field_per_marked_round() {
     let (after_11, pending_11) = start_round_with_pending(&played, 11);
     assert_eq!(after_11.fields(), 0, "nothing left to plow");
     assert!(pending_11.is_none());
-    assert!(after_11.round_space_deliveries.get(&11).is_none());
+    assert!(!after_11.round_space_deliveries.contains_key(&11));
 }
 
 #[test]
