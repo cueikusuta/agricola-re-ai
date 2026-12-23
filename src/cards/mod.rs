@@ -3160,6 +3160,33 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing variants' serialized
     /// representation is unaffected.
     AfterImprovementGainPrintedCost,
+    /// Card-stacking vocabulary: on play, load `tokens` on this card as an
+    /// unordered multiset (`CardStackMode::Multiset`; order irrelevant,
+    /// counts per token type — the C081 資源拠点 shape, vs the ordered LIFO
+    /// sibling `CardStackLoad`). The stack lives in `PublicState::card_stacks`
+    /// keyed by (player, card_id) and is created by the engine's play
+    /// executor once the card is in the played zone
+    /// (`Game::load_played_card_stacks`); this projection path has no access
+    /// to the game state, so it no-ops here. Consumption is card specific.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    CardStackLoadMultiset {
+        tokens: Vec<CardStackToken>,
+    },
+    /// C081 資源拠点 (Material Hub): whenever ANY player's worker action
+    /// (including the owner's own) takes at least the threshold of a good,
+    /// the owner takes 1 matching token from this card's multiset — no gain
+    /// when the card holds none of that kind. The taken amount is the used
+    /// accumulation space's pre-placement pile (an accumulation space pays
+    /// out everything, so the pre-count equals the amount taken), evaluated
+    /// by the engine's dedicated after-worker scan
+    /// (`dispatch_after_any_take_card_stacks`); this generic-scan path
+    /// resolves as a no-op like the other dedicated-scan effects.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `content_hash` stay byte-identical.
+    AfterAnyTakeGainFromCardStack {
+        thresholds: BTreeMap<Good, u32>,
+    },
     /// B027 工具箱 (Toolbox): after the owner's own work-phase turn in which
     /// at least 1 room, stable or fence was built, the owner MAY build one of
     /// the major improvements 家具製作所 (Joinery) / 製陶所 (Pottery) /
@@ -3894,6 +3921,12 @@ pub(crate) fn apply_on_play_effects_at_round(
             // played zone; the projection no-ops exactly like the other
             // game-state-dependent arms above.
             CardEffect::CardStackLoad { .. } => {}
+            // C081 資源拠点: the multiset sibling of `CardStackLoad` — same
+            // play-executor creation, same projection no-op. The matching
+            // `AfterAnyTakeGainFromCardStack` resolves from the dedicated
+            // after-worker scan, never from this on-play projection.
+            CardEffect::CardStackLoadMultiset { .. }
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher
