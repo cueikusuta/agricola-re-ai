@@ -1829,9 +1829,9 @@ mod c112_real_game {
             let player = &branch.public.players[0];
             assert_eq!(player.supply.grain, 0);
             assert_eq!(player.supply.food, before - u32::from(required == 2));
-            for cell in 2..2 + required {
+            for cell in player.farm.iter().skip(2).take(required) {
                 assert_eq!(
-                    player.farm[cell].tile,
+                    cell.tile,
                     Tile::Field {
                         crop: Some(Crop::Grain),
                         remaining: 3

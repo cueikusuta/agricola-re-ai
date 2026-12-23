@@ -1942,10 +1942,11 @@ const exchanges=(fh?.exchanges||[]).map(({CardAnytime:choice},i)=>{
    :goods[receive.good.good]+receive.good.amount;
   return ["exchange:"+i,cardLabel(card.id)+" "+pay+" → "+reward];
  }
- const exchange=action.exchange;
+ const exchange=action.exchange_with_points??action.exchange;
  const rate=exchange.rates[choice.payload.rate_mix[0][0]];
  const bundle=list=>list.map(([g,n])=>goods[g]+n).join("・");
- return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)];
+ const points=rate.points>0?" ＋ ボーナス"+rate.points+"点":"";
+ return ["exchange:"+i,cardLabel(card.id)+" "+bundle(rate.cost)+" → "+bundle(rate.gain)+points];
 });
 const cropMoves=(fh?.crop_moves||[]).map(({CardAnytime:choice},i)=>{
  const card=state.card_definitions.find(c=>c.id===choice.card_id);

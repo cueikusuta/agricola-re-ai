@@ -2551,6 +2551,25 @@ impl Game {
         {
             return Err("saved bonus points differ from logged action replay".into());
         }
+        // Animal acquisition scores live outside bonus_points and the legacy
+        // v5 hash. Compare the score and the once-only ledger, as either can
+        // diverge independently of the ordinary scored farm and hand.
+        if effects()
+            .any(|effect| matches!(effect, CardEffect::AfterAnimalAcquisitionBonusPoints { .. }))
+            && result
+                .public
+                .players
+                .iter()
+                .zip(&replayed.public.players)
+                .any(|(saved, replayed)| {
+                    saved.animal_acquisition_bonus_points
+                        != replayed.animal_acquisition_bonus_points
+                        || saved.animal_acquisition_bonus_fired
+                            != replayed.animal_acquisition_bonus_fired
+                })
+        {
+            return Err("saved animal acquisition bonus differs from logged action replay".into());
+        }
         // The legacy v5 state hash omits per-game use counters. A paid
         // fifth-person reward must remain spent on restore, and vice versa.
         if result.card_set.definitions.iter().any(|card| {

@@ -6059,7 +6059,7 @@ mod tests {
                         },
                         Space::Forest,
                     ),
-                    (3, 3 | 4 | 5) => (Space::Farmland, Detail::Plow { cell: 2 }, Space::ReedBank),
+                    (3, 3..=5) => (Space::Farmland, Detail::Plow { cell: 2 }, Space::ReedBank),
                     (2, _) => (Space::ClayPit, Detail::None, Space::Forest),
                     (3, 0) => (Space::Forest, Detail::None, Space::ReedBank),
                     (3, 1) => (Space::Farmland, Detail::Plow { cell: 2 }, Space::GrainSeeds),
