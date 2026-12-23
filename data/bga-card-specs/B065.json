@@ -77,36 +77,7 @@
     },
     "prerequisites": [],
     "printed_points": 0,
-    "alternative_cost_notes": "2 木/2 レンガ/2 石",
-    "cost_expr": {
-      "type": "one_of",
-      "options": [
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "wood",
-            "amount": 2
-          }
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "clay",
-            "amount": 2
-          }
-        },
-        {
-          "type": "item",
-          "item": {
-            "kind": "good",
-            "good": "stone",
-            "amount": 2
-          }
-        }
-      ]
-    }
+    "alternative_cost_notes": "2 木/2 レンガ/2 石"
   },
   "effects": [
     {
@@ -161,7 +132,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: the legacy fixed-cost field cannot represent an OR payment (2 wood OR 2 clay OR 2 stone is recorded in play.cost_expr); the paid-material-dependent effect lookup is not expressible in current vocabulary (2/3/4 mapping resolved in docs/rule-decisions.md)"
+      "play.cost: OR-choice cost (2 wood OR 2 clay OR 2 stone) and paid-material-dependent effect lookup are not expressible in current schema/vocabulary (2/3/4 mapping resolved in docs/rule-decisions.md)"
     ],
     "test_case_ids": [
       "B065-wood",
