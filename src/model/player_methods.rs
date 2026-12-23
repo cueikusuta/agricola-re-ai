@@ -949,8 +949,29 @@ impl Player {
         } else {
             self.pasture_with_stable_bonus
         };
-        base.saturating_add(bonus)
-            .saturating_add(self.pasture_capacity_bonus)
+        let capacity = base
+            .saturating_add(bonus)
+            .saturating_add(self.pasture_capacity_bonus);
+        if !self.card_fields.is_empty() && self.b072_field(p).is_some() {
+            capacity.saturating_sub(p.cells.len() as u32)
+        } else {
+            capacity
+        }
+    }
+
+    pub(crate) fn b072_field(&self, p: &Pasture) -> Option<&crate::card_field::CardField> {
+        let key = format!("B072-pasture-{}", p.id);
+        self.card_fields.iter().find(|cf| cf.spec.card_id == key)
+    }
+
+    pub(crate) fn can_sow_b072(&self, p: &Pasture) -> bool {
+        if !(1..=2).contains(&p.cells.len()) || !self.played_cards.iter().any(|id| id == "B072") {
+            return false;
+        }
+        match self.b072_field(p) {
+            Some(field) => field.empty_slots() > 0,
+            None => p.quantity <= self.pasture_capacity(p).saturating_sub(p.cells.len() as u32),
+        }
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,
     /// raised by E012 家畜の寝床 (and later C089 厩の親方 for one chosen stable).
