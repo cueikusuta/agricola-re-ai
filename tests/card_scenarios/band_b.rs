@@ -941,3 +941,175 @@ fn b160_on_play_and_work_phase_end_three_spaces() {
         assert_eq!(s.good(0, Good::Grain), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// B019 突き鋤 (Moldboard Plow): place 2 field tiles on card; twice per game
+// when using Farmland action, may plow 1 additional field from here.
+// ---------------------------------------------------------------------------
+
+/// Helper to read the field-tile counter on the owner's B019 card.
+fn b019_tiles_on_card(s: &Scenario, player: usize) -> Option<u32> {
+    s.game
+        .public
+        .card_accumulations
+        .get(&player)
+        .and_then(|by_card| by_card.get("B019"))
+        .and_then(|by_good| by_good.get(&Good::Food))
+        .copied()
+}
+
+/// B019-normal: playing the card stores 2 field tiles on it.
+#[test]
+fn b019_play_stores_two_field_tiles_on_card() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "two field tiles are stored on the card"
+    );
+    assert_eq!(
+        s.player(0).fields(),
+        0,
+        "no field reaches the farm at play time"
+    );
+}
+
+/// B019 main effect: after the card is played, the owner's Farmland use
+/// consumes one parked field tile (max = 1 per use). The base Farmland plow
+/// always happens; the extra plow from the card is an additional field.
+#[test]
+fn b019_owner_farmland_use_consumes_one_tile_and_plows_extra_field() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+    assert_eq!(b019_tiles_on_card(&s, 0), Some(2));
+
+    // P1 passes through Day Laborer, then the owner uses Farmland.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
+
+    // One tile consumed from the card (2 -> 1).
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(1),
+        "Farmland use consumes 1 tile from the card (max 1 per use)"
+    );
+    // Two fields on farm: 1 base Farmland + 1 extra from B019.
+    assert_eq!(
+        s.player(0).fields(),
+        2,
+        "base Farmland plow + 1 extra from B019"
+    );
+}
+
+/// B019 second use: another Farmland use consumes the last tile.
+#[test]
+fn b019_second_farmland_use_consumes_last_tile() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+
+    // First Farmland use (P1 passes first).
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
+    assert_eq!(b019_tiles_on_card(&s, 0), Some(1));
+    assert_eq!(s.player(0).fields(), 2);
+
+    // Second Farmland use (P1 passes again).
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 2 });
+
+    // Last tile consumed, counter entry removed entirely.
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        None,
+        "second Farmland use consumes the last tile; ledger entry drops"
+    );
+    // Two more fields: 1 base + 1 extra = 4 total.
+    assert_eq!(
+        s.player(0).fields(),
+        4,
+        "second use adds base + extra = 2 more fields"
+    );
+}
+
+/// B019 exhausted: no tiles left on card -> Farmland use only plows base field.
+#[test]
+fn b019_exhausted_farmland_only_plows_base_field() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+
+    // Exhaust both tiles.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 2 });
+    assert_eq!(b019_tiles_on_card(&s, 0), None);
+    assert_eq!(s.player(0).fields(), 4);
+
+    // Third Farmland use: no tiles left, only base plow.
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 3 });
+    assert_eq!(b019_tiles_on_card(&s, 0), None, "card stays exhausted");
+    assert_eq!(
+        s.player(0).fields(),
+        5,
+        "only base Farmland plow (no extra from exhausted card)"
+    );
+}
+
+/// B019 boundaries: the tile stock is only consumed when the OWNER uses
+/// Farmland. Another player's Farmland use leaves the owner's tiles alone,
+/// and the owner's own non-Farmland placement leaves them alone too.
+#[test]
+fn b019_tiles_stay_when_space_or_owner_does_not_match() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+
+    // Opponent's Farmland use must not touch the owner's stock.
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "P1's Farmland use is not B019's trigger"
+    );
+    assert_eq!(s.player(1).fields(), 1, "P1 plows their own base field");
+    assert_eq!(s.player(0).fields(), 0, "the owner gains no field");
+
+    // Owner's own non-Farmland placement does not consume either.
+    s.must_apply(Space::DayLaborer, Detail::None); // P1
+    s.must_apply(Space::Fishing, Detail::None); // P0
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(2),
+        "only owner's Farmland uses consume the parked tiles"
+    );
+}
+
+/// B019 optional: the extra plow is optional in the printed rules ("置くことが
+/// できる" = may place). This build auto-consumes when tiles exist; the
+/// opt-in decision is tracked in the spec-level test contract
+/// (data/bga-card-tests/B019.json). This test pins the current auto-consume
+/// behavior so the gap stays executable until the decision hook is wired.
+#[test]
+fn b019_this_build_auto_consumes_when_tiles_exist() {
+    let mut s = Scenario::new(2);
+    s.set_good(0, Good::Wood, 2).give_hand_card(0, "B019");
+    s.play_minor("B019").expect("B019 must be playable");
+
+    // Owner must use Farmland (no decision hook to decline in this build).
+    s.must_apply(Space::DayLaborer, Detail::None);
+    s.must_apply(Space::Farmland, Detail::Plow { cell: 1 });
+
+    assert_eq!(
+        b019_tiles_on_card(&s, 0),
+        Some(1),
+        "auto-consumes 1 tile (opt-in decision not yet modelled)"
+    );
+    assert_eq!(s.player(0).fields(), 2, "base + extra plow applied");
+}
