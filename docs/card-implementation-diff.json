@@ -2,22 +2,22 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 598,
-    "default_registry_cards": 587,
-    "code_definitions": 600,
+    "code_cards": 600,
+    "default_registry_cards": 589,
+    "code_definitions": 602,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 567,
-    "cards_with_hard_findings": 11,
-    "cards_with_informational_findings_only": 555,
+    "cards_with_findings": 569,
+    "cards_with_hard_findings": 12,
+    "cards_with_informational_findings_only": 556,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 218,
+      "effect-hook-differs-from-spec": 219,
       "effect-hook-not-modelled-in-parser": 1,
-      "effect-hook-unresolved-in-code": 1,
+      "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 9,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -25,13 +25,13 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 546,
+      "preliminary-says-unimplemented": 548,
       "spec-cost-not-comparable": 13,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 7,
-      "effect-hook-unresolved-in-code": 1,
+      "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -226,6 +226,7 @@
       "B068",
       "B070",
       "B071",
+      "B072",
       "B073",
       "B075",
       "B079",
@@ -353,6 +354,7 @@
       "C108",
       "C109",
       "C111",
+      "C112",
       "C113",
       "C116",
       "C117",
@@ -13190,6 +13192,59 @@
       }
     },
     {
+      "card_id": "B072",
+      "name_ja": "農業愛",
+      "name_en": "Love for Agriculture",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_b_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_b_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-unresolved-in-code"
+      ],
+      "finding_class": {
+        "hard": [
+          "effect-hook-unresolved-in-code"
+        ],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B073",
       "name_ja": "贈り物かご",
       "name_en": "Gift Basket",
@@ -21241,6 +21296,60 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C112",
+      "name_ja": "脱穀者",
+      "name_en": "Thresher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
