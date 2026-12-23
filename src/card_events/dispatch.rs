@@ -1336,6 +1336,22 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
         .definition(new_card_id)
         .is_some_and(|card| card.kind == crate::cards::CardKind::MinorImprovement)
     {
+        // Emit V01 AfterImprovement trigger event for minor improvements.
+        // Gated on `is_improvement_action` like A109: the paid cost is only
+        // well-defined for the "Major or Minor Improvement" action paths.
+        if is_improvement_action {
+            if let Some(new_card) = card_set.definition(new_card_id) {
+                let paid_cost = crate::cards::payable_costs_with_plan(
+                    new_card,
+                    ctx.player,
+                    extra_food_paid,
+                    Some(round),
+                    None,
+                )
+                .unwrap_or_default();
+                crate::trigger_phase::emit_after_minor_improvement_event(new_card_id, &paid_cost);
+            }
+        }
         let played = ctx.player.played_cards.clone();
         let owned = played.len().saturating_sub(1); // exclude the new card
         for id in &played[..owned] {
@@ -1847,6 +1863,100 @@ fn dispatch_after_worker_any_player(
     Ok(())
 }
 
+/// C081 資源拠点 (Material Hub): resolve `AfterAnyTakeGainFromCardStack`
+/// effects for ALL players. Called from the after-worker dispatcher right
+/// after the cross-player scan, in the same position relative to this
+/// action's chain (before the Interrupt phase): an Interrupt pause can
+/// neither skip nor replay it. Like the cross-player scan itself, an
+/// After-phase ChooseTriggerOrder pause of the actor's own effects returns
+/// before this pass (the resume contract re-resolves only the actor's
+/// After/Interrupt phases) — the same pre-existing limitation the
+/// `dispatch_after_worker_any_player` scan carries, not a C081-specific
+/// behavior.
+///
+/// Whenever ANY player's worker action (the owner included) takes at least
+/// the threshold of a good, the owner takes 1 matching token from the
+/// card's own multiset — the gain comes out of the card's limited markers,
+/// so an exhausted kind grants nothing.
+///
+/// The taken amount is read from the used accumulation space's PRE-placement
+/// pile (`previous_accumulations`): an accumulation space pays out its whole
+/// pile, so the pre-count equals the amount the action took — the same
+/// measurement the A146/B162/D140/D143/D146/E055 family
+/// (`AfterWorkerAccumulationCountGain`) applies. One worker action uses one
+/// space, so at most one kind can qualify per action, and gains a card
+/// grants during the same action (D143-style rewards, harvest yields) are
+/// not 「取る」 and never count. The printed board reaches the wood 5 /
+/// clay 4 / reed 3 / stone 3 thresholds only through these take-alls
+/// (docs/bga-card-effect-vocabulary.md `after_take_from_accumulation`,
+/// `snapshot=before_event`; `trigger_phase.rs` `min_stock_before_take`).
+fn dispatch_after_any_take_card_stacks(
+    card_set: &CardSet,
+    space: Space,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    players: &mut [Player],
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
+    event_budget: &mut u32,
+) -> Result<(), String> {
+    // No pre-action snapshot on this dispatch path: fail closed, grant nothing.
+    let Some(previous_accumulations) = previous_accumulations else {
+        return Ok(());
+    };
+    // Only the space the actor just used can have been taken from, and only
+    // accumulation spaces pay out a takeable pile.
+    let Some(&pre_count) = previous_accumulations.get(&space) else {
+        return Ok(());
+    };
+    // C081 watches building materials only; animal markets never qualify.
+    let Some(crate::space_accum::SpaceAccumKind::Good(good)) =
+        crate::space_accum::space_accum_kind(space)
+    else {
+        return Ok(());
+    };
+    for (owner, player) in players.iter_mut().enumerate() {
+        let played_cards = player.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterAnyTakeGainFromCardStack { thresholds } = effect else {
+                    continue;
+                };
+                let Some(threshold) = thresholds.get(&good) else {
+                    continue;
+                };
+                if pre_count < *threshold {
+                    continue;
+                }
+                let key = crate::card_stack::CardStackKey {
+                    player: owner,
+                    card_id: card_id.clone(),
+                };
+                let Some(stack) = card_stacks.get_mut(&key) else {
+                    continue;
+                };
+                if stack.mode() != crate::card_stack::CardStackMode::Multiset {
+                    continue; // fail closed on a foreign stack mode
+                }
+                let token = crate::card_stack::CardStackToken::Good(good);
+                let removed = stack.remove(&token, 1).unwrap_or(0);
+                if removed == 0 {
+                    continue; // the card holds no marker of that kind
+                }
+                // The state validator requires non-empty registry
+                // entries: taking the last token removes the entry.
+                if stack.is_empty() {
+                    card_stacks.remove(&key);
+                }
+                player.supply.gain(good, 1);
+                consume_budget(event_budget)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch AfterWorker phase for a completed worker action.
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
@@ -2040,6 +2150,10 @@ pub fn dispatch_after_worker_with_accumulations(
         0,
         false,
         Vec::new(),
+        // Wrapper without registry access: this sow-filtered entry point can
+        // never carry an AfterAnyTakeGainFromCardStack effect, so an empty
+        // registry is semantically exact here.
+        &mut crate::card_stack::CardStackRegistry::new(),
     )
 }
 
@@ -2106,6 +2220,10 @@ pub fn dispatch_after_worker_with_board_context(
         worker_ordinal,
         false,
         revealed_round_cards,
+        // Wrapper without registry access: callers needing the real on-card
+        // stacks (the engine's after-worker hook) dispatch the registry-aware
+        // innermost function directly.
+        &mut crate::card_stack::CardStackRegistry::new(),
     )
 }
 
@@ -2141,6 +2259,13 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
+    // C081 資源拠点: the on-card multiset registry (`PublicState::card_stacks`),
+    // threaded read-write so the dedicated after-worker scan can move a
+    // marker from the played card to its owner. Wrapper entry points that
+    // cannot reach the registry pass an empty one (the sow-filtered sets and
+    // test fixtures carry no `AfterAnyTakeGainFromCardStack` effect, so an
+    // empty registry is semantically exact there).
+    card_stacks: &mut crate::card_stack::CardStackRegistry,
 ) -> Result<Transition, String> {
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
@@ -2243,6 +2368,18 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         &trigger,
         previous_accumulations,
         false,
+    )?;
+
+    // C081 資源拠点: resolve AfterAnyTakeGainFromCardStack for all owners
+    // (see dispatch_after_any_take_card_stacks). Same position as the
+    // cross-player scan — before the Interrupt phase.
+    dispatch_after_any_take_card_stacks(
+        card_set,
+        space,
+        previous_accumulations,
+        players,
+        card_stacks,
+        event_budget,
     )?;
 
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
