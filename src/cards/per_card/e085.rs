@@ -60,7 +60,8 @@ mod tests {
         assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         match definition.effects.as_slice() {
-            [CardEffect::ConvertAnimalToFoodBoar, CardEffect::ConvertAnimalToFoodCattle, CardEffect::CheckCardBecomesRoom] => {}
+            [CardEffect::ConvertAnimalToFoodBoar, CardEffect::ConvertAnimalToFoodCattle, CardEffect::CheckCardBecomesRoom] =>
+                {}
             other => panic!("unexpected E085 effects: {other:?}"),
         }
 
@@ -71,7 +72,11 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effects = &spec["effects"];
-        assert_eq!(effects.as_array().map(|a| a.len()), Some(3), "E085 should have 3 effects");
+        assert_eq!(
+            effects.as_array().map(|a| a.len()),
+            Some(3),
+            "E085 should have 3 effects"
+        );
         assert_eq!(effects[0]["trigger"], "convert_animal_to_food");
         assert_eq!(effects[0]["conditions"][0]["predicate"], "animal_is");
         assert_eq!(effects[0]["conditions"][0]["params"]["type"], "boar");
@@ -95,7 +100,12 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
-        for required in ["E085-normal", "E085-becomes-room", "E085-boar-only", "E085-cattle-only"] {
+        for required in [
+            "E085-normal",
+            "E085-becomes-room",
+            "E085-boar-only",
+            "E085-cattle-only",
+        ] {
             assert!(contract.contains(&required), "{required} must stay");
         }
     }
@@ -115,7 +125,8 @@ mod tests {
             assert_eq!(card.points, 0);
             assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
             match card.effects.as_slice() {
-                [CardEffect::ConvertAnimalToFoodBoar, CardEffect::ConvertAnimalToFoodCattle, CardEffect::CheckCardBecomesRoom] => {}
+                [CardEffect::ConvertAnimalToFoodBoar, CardEffect::ConvertAnimalToFoodCattle, CardEffect::CheckCardBecomesRoom] =>
+                    {}
                 other => panic!("unexpected registered E085 effects: {other:?}"),
             }
         }
