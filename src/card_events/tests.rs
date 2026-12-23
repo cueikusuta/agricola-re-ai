@@ -7735,6 +7735,18 @@ fn a142_owner_chooses_after_any_reed_bank_take_and_worker_resumes_once() {
         game.public.players[0].supply.set(Good::Food, food);
         game.public.accumulations.insert(Space::ReedBank, 2);
         let before = game.public.players[0].supply.clone();
+        for (space, pile) in [(Space::ReedBank, 1), (Space::ClayPit, 3)] {
+            let mut trial = game.clone();
+            trial.public.accumulations.insert(space, pile);
+            let result = trial
+                .apply_with_decisions(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            assert!(matches!(result, Transition::Completed));
+            assert_eq!(trial.public.players[0].supply.get(Good::Food), food);
+        }
         let transition = game
             .apply_with_decisions(Action {
                 space: Space::ReedBank,

@@ -1936,9 +1936,10 @@ pub(crate) fn cord_maker_offer(
     let owner = players.iter().position(|player| {
         player.played_cards.iter().any(|id| {
             card_set.definition(id).is_some_and(|card| {
-                card.effects.contains(&CardEffect::OtherPlayerInterruptCard {
-                    kind: OtherPlayerInterruptCardKind::A142CordMaker,
-                })
+                card.effects
+                    .contains(&CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::A142CordMaker,
+                    })
             })
         })
     })?;
