@@ -4023,63 +4023,12 @@ fn is_occupation_play_detail(detail: &crate::engine::Detail) -> bool {
     }
 }
 
-// These plans carry wood in the same input vector as farm crops. Count
-// only the actual grain costs so the Thresher default does not buy a seed
-// when planting only wood.
-fn grain_cost_when_planting_wood(
-    detail: &crate::engine::Detail,
-    player: &crate::model::Player,
-) -> Option<u32> {
-    use crate::engine::Detail;
-    let (plantings, baking) = match detail {
-        Detail::Sow { plantings, bake } => (plantings, *bake),
-        Detail::SowDetailed { plantings, baking }
-        | Detail::AgrarianFences {
-            plantings, baking, ..
-        } => (
-            plantings,
-            baking
-                .iter()
-                .map(|entry| entry.grain)
-                .fold(0u32, u32::saturating_add),
-        ),
-        Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. } => {
-            (plantings, 0)
-        }
-        Detail::WithCostSubstitution { detail, plan } => {
-            let requested = grain_cost_when_planting_wood(detail, player)?;
-            return Some(
-                if matches!(detail.as_ref(), Detail::AgrarianFences { .. }) {
-                    plan.substitutions
-                        .iter()
-                        .filter(|payment| payment.material_to == Good::Grain)
-                        .map(|payment| payment.amount)
-                        .fold(requested, u32::saturating_add)
-                } else {
-                    requested
-                },
-            );
-        }
-        _ => return None,
-    };
-    if !plantings.iter().any(crate::engine::Plant::is_wood) {
-        return None;
-    }
-    Some(
-        plantings
-            .iter()
-            .filter(|plant| !plant.is_wood() && plant.crop == crate::model::Crop::Grain)
-            .map(|plant| 1 + u32::from(plant.extra && player.extra_sow_crop_per_field > 0))
-            .fold(baking, u32::saturating_add),
-    )
-}
-
 fn before_space_exchange(
     effect: &CardEffect,
     card_id: &str,
     actor: usize,
     player: &crate::model::Player,
-    action: &crate::engine::Action,
+    space: Space,
 ) -> Option<PendingDecision> {
     use crate::action_timing_ops::{
         ActionSpaceCondition, ActionTimingEffect, ActionTimingPhase, ActionTimingRule,
@@ -4104,17 +4053,9 @@ fn before_space_exchange(
     else {
         return None;
     };
-    if !spaces.contains(&action.space) || player.supply.get(*give_good) < *give_amount {
+    if !spaces.contains(&space) || player.supply.get(*give_good) < *give_amount {
         return None;
     }
-    let stock = player.supply.get(*receive_good);
-    let auto_take = if card_id == "C112" && *receive_good == Good::Grain {
-        grain_cost_when_planting_wood(&action.detail, player).map_or(stock == 0, |required| {
-            required > stock && required - stock <= *receive_amount
-        })
-    } else {
-        stock == 0
-    };
     Some(PendingDecision::new(
         0,
         actor,
@@ -4124,7 +4065,7 @@ fn before_space_exchange(
             pay_amount: *give_amount,
             gain_good: *receive_good,
             gain_amount: *receive_amount,
-            auto_take,
+            auto_take: player.supply.get(*receive_good) == 0,
         },
         String::new(),
         serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
@@ -4177,7 +4118,7 @@ pub fn dispatch_before_work_step(
             };
             for effect in &card.effects {
                 if let Some(decision) =
-                    before_space_exchange(effect, card_id, actor, &players[actor], action)
+                    before_space_exchange(effect, card_id, actor, &players[actor], action.space)
                 {
                     consume_budget(event_budget)?;
                     return Ok(Some((

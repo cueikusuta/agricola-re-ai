@@ -149,7 +149,7 @@ pub struct SowPayload {
     pub sown_grain_fields: usize,
     /// Number of fields planted with vegetables.
     pub sown_vegetable_fields: usize,
-    /// Number of distinct crop types sown (0 to 3).
+    /// Number of distinct crop types sown (grain and vegetables only).
     pub distinct_crop_types: usize,
     /// True when at least one vegetable was planted (A079 Garden Hoe).
     pub planted_vegetable: bool,
@@ -185,13 +185,11 @@ impl SowPayload {
         let mut sown_coords = Vec::with_capacity(plantings.len());
         let mut sown_fields = Vec::with_capacity(plantings.len());
 
-        let mut sown_wood = false;
         for plant in plantings {
-            // Wood contributes to the sow totals but has no board coordinate
-            // and must never appear in a grain or vegetable trigger.
+            // Wood contributes to the field sow count, but is not a crop
+            // and has no board coordinate.
             if plant.is_wood() {
                 any_card_field_sown = true;
-                sown_wood = true;
                 continue;
             }
             match plant.crop {
@@ -223,9 +221,8 @@ impl SowPayload {
             });
         }
 
-        let distinct_crop_types = usize::from(sown_grain_fields > 0)
-            + usize::from(sown_vegetable_fields > 0)
-            + usize::from(sown_wood);
+        let distinct_crop_types =
+            usize::from(sown_grain_fields > 0) + usize::from(sown_vegetable_fields > 0);
 
         Self {
             action_space,

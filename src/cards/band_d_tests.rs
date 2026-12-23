@@ -84,13 +84,13 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d075_real_play_scores_one_field_and_replays_mixed_sowing() {
+    fn d075_real_play_preserves_field_tile_scoring_and_replays_wood_sowing() {
         use crate::engine::{card_field_sow_cell, Plant};
         use crate::model::{Crop, Tile};
-        use crate::pending::{PendingResolution, Transition};
+        use crate::sow_hooks::SowPayload;
 
         let cards = crate::cards::card_set_for_game(2, true);
-        let named = ["D075", "B026", "C112"];
+        let named = ["D075", "B026", "A121"];
         let mut hands = vec![named.map(str::to_owned).to_vec(), vec![]];
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
             let mut pool = cards
@@ -124,13 +124,18 @@ mod verified_band_d_tests {
         };
         for round in 1..=3 {
             assert_eq!(game.public.round, round);
-            work(&mut game, 0, Space::Forest, Detail::None);
+            let source = if round == 3 {
+                Space::GrainSeeds
+            } else {
+                Space::Forest
+            };
+            work(&mut game, 0, source, Detail::None);
             work(&mut game, 1, Space::ClayPit, Detail::None);
             let (space, detail) = match round {
                 1 => (
                     Space::Lessons,
                     Detail::PlayOccupation {
-                        card_id: "C112".into(),
+                        card_id: "A121".into(),
                     },
                 ),
                 2 => (
@@ -154,14 +159,23 @@ mod verified_band_d_tests {
         let owner = &game.public.players[0];
         let initial_wood = owner.supply.wood;
         let initial_food = owner.supply.food;
-        assert!(initial_food >= 1, "the Thresher purchase is affordable");
-        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.supply.grain, 1);
         assert_eq!(owner.farm_fields(), 0);
         let slot = card_field_sow_cell(0, 0);
         let wood: Plant = serde_json::from_value(serde_json::json!({
             "cell": slot, "crop": "wood"
         }))
         .unwrap();
+        let wood_sow = SowPayload::from_plantings(
+            owner,
+            Some(Space::GrainUtilization),
+            true,
+            std::slice::from_ref(&wood),
+            &[],
+        );
+        assert_eq!(wood_sow.sown_field_count, 1);
+        assert!(wood_sow.any_card_field_sown);
+        assert_eq!(wood_sow.distinct_crop_types, 0, "wood is not a crop");
         let sow = |plantings| Detail::SowDetailed {
             plantings,
             baking: vec![],
@@ -177,7 +191,7 @@ mod verified_band_d_tests {
         let owner = &wood_only.public.players[0];
         assert_eq!(owner.supply.food, initial_food);
         assert_eq!(owner.supply.wood, initial_wood - 1);
-        assert_eq!(owner.supply.grain, 0);
+        assert_eq!(owner.supply.grain, 1);
 
         for fence_first in [false, true] {
             let mut fenced = game.clone();
@@ -200,15 +214,7 @@ mod verified_band_d_tests {
             assert_eq!(owner.card_fields[0].slots[0].as_ref().unwrap().remaining, 3);
         }
 
-        let transition = game
-            .apply_with_decisions(Action {
-                space: Space::Farmland,
-                detail: Detail::Plow { cell: 2 },
-            })
-            .unwrap();
-        assert!(matches!(transition, Transition::Paused(_)));
-        game.resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
-            .unwrap();
+        work(&mut game, 0, Space::Farmland, Detail::Plow { cell: 2 });
         work(&mut game, 1, Space::ClayPit, Detail::None);
         work(
             &mut game,
@@ -224,11 +230,17 @@ mod verified_band_d_tests {
             ]),
         );
         let owner = &game.public.players[0];
-        assert_eq!(owner.supply.food, initial_food - 1);
+        assert_eq!(owner.supply.food, initial_food);
         assert_eq!(owner.supply.grain, 0);
         assert_eq!(owner.supply.wood, initial_wood - 1);
         assert_eq!(owner.farm_fields(), 1);
-        assert_eq!(crate::score::score(owner).categories["fields"], 1);
+        assert_eq!(owner.fields(), 2, "one farm tile and one card field");
+        let score = crate::score::score(owner);
+        assert_eq!(score.categories["fields"], -1, "only the farm tile scores");
+        assert_eq!(
+            owner.card_points, 1,
+            "Wood Field's printed point is separate"
+        );
         assert_eq!(
             owner.farm[2].tile,
             Tile::Field {
