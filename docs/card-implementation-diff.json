@@ -4,7 +4,7 @@
   "counts": {
     "code_cards": 627,
     "default_registry_cards": 616,
-    "code_definitions": 629,
+    "code_definitions": 630,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
@@ -32413,7 +32413,7 @@
       "files": [
         "src/cards/band_e.rs"
       ],
-      "definitions": 1,
+      "definitions": 2,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
