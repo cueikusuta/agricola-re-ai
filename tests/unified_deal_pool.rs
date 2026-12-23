@@ -105,7 +105,9 @@ fn d127_is_dealt_only_with_three_or_more_players() {
             }),
         );
         assert_eq!(
-            card_set_for_game(players, true).definition("D127").is_some(),
+            card_set_for_game(players, true)
+                .definition("D127")
+                .is_some(),
             players >= 3
         );
     }
