@@ -1132,12 +1132,22 @@ impl Game {
                                 return Err("not enough stables on farm to return".into());
                             }
                         } else if crate::cards::has_minor_choice(card) {
-                            // Pay the explicit alternative after the normal pre-cost
-                            // income has been credited, so that wood can fund the choice.
+                            // Validate the explicit alternative where the payment
+                            // applies it: after the normal pre-cost income has been
+                            // credited and the base cost paid, so that B075's wood
+                            // can fund B043's choice branch. The detail policies
+                            // pick the option against this same projection.
                             if !matches!(card_id.as_str(), "A064" | "C044") {
-                                crate::cards::validate_minor_choice(
+                                crate::cards::validate_minor_choice_in_context(
+                                    &self.card_set.definitions,
                                     card,
                                     &self.public.players[id],
+                                    crate::cards::CardPlayContext::with_worker_spaces(
+                                        self.public.round,
+                                        self.public.used_by_player.get(id),
+                                    )
+                                    .with_card_counters(self.public.card_accumulations.get(&id)),
+                                    substitution_plan,
                                     *option,
                                 )?;
                             }
@@ -1999,12 +2009,22 @@ impl Game {
                             return Err("not enough stables on farm to return".into());
                         }
                     } else if crate::cards::has_minor_choice(card) {
-                        // Pay the explicit alternative after the normal pre-cost
-                        // income has been credited, so that wood can fund the choice.
+                        // Validate the explicit alternative where the payment
+                        // applies it: after the normal pre-cost income has been
+                        // credited and the base cost paid, so that B075's wood can
+                        // fund B043's choice branch. The detail policies pick the
+                        // option against this same projection.
                         if !matches!(card_id.as_str(), "A064" | "C044") {
-                            crate::cards::validate_minor_choice(
+                            crate::cards::validate_minor_choice_in_context(
+                                &self.card_set.definitions,
                                 card,
                                 &self.public.players[id],
+                                crate::cards::CardPlayContext::with_worker_spaces(
+                                    self.public.round,
+                                    self.public.used_by_player.get(id),
+                                )
+                                .with_card_counters(self.public.card_accumulations.get(&id)),
+                                substitution_plan,
                                 *option,
                             )?;
                         }
