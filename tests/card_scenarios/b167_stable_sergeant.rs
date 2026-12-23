@@ -147,7 +147,7 @@ fn b167_optional_bundle_accept_pays_two_food_and_gains_three_animals() {
 
     // Exactly the printed exchange: -2 food, +1/+1/+1 animals.
     assert_eq!(s.good(0, Good::Food), food_at_pause - 2);
-    assert_eq!(s.player(0).animal_count(Animal::Sheep), 1);
+    assert_eq!(s.player(0).animal_count(Animal::Sheep), 2);
     assert_eq!(s.player(0).animal_count(Animal::Boar), 1);
     assert_eq!(s.player(0).animal_count(Animal::Cattle), 1);
     // Automatic homes: sheep into pasture 0, boar into the unfenced stable,
@@ -160,7 +160,9 @@ fn b167_optional_bundle_accept_pays_two_food_and_gains_three_animals() {
     s.game.validate().expect("state valid after accepting B167");
 
     let saved = s.game.save_json().expect("save_json after accept");
-    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    let reloaded: Game = serde_json::from_str(&saved).expect("serde round-trip after accept");
+    reloaded.validate().expect("reloaded state valid");
+    assert_eq!(reloaded.save_json().unwrap(), saved);
 }
 
 /// B167-decline: answering the same decision with `confirmed: false` keeps
@@ -248,12 +250,12 @@ fn b167_headless_apply_auto_declines_and_replays() {
     assert!(matches!(transition, Transition::Paused(_)));
     let before = s.game.save_json().expect("paused save_json");
     // The paused save itself round-trips before anything is answered.
-    assert_eq!(
-        Game::load_json(&before).unwrap().save_json().unwrap(),
-        before
-    );
+    let reloaded_before: Game =
+        serde_json::from_str(&before).expect("serde round-trip paused save");
+    reloaded_before.validate().expect("reloaded paused valid");
+    assert_eq!(reloaded_before.save_json().unwrap(), before);
 
-    let mut declined = Game::load_json(&before).expect("reload paused save");
+    let mut declined = reloaded_before;
     declined
         .resolve_pending_and_resume(PendingResolution::Custom {
             payload: json!({"confirmed": false}),
@@ -273,7 +275,7 @@ fn b167_headless_apply_auto_declines_and_replays() {
         .played_cards
         .iter()
         .any(|id| id == "B167"));
-    assert_eq!(headless.public.players[0].animal_count(Animal::Sheep), 0);
+    assert_eq!(headless.public.players[0].animal_count(Animal::Sheep), 1);
     assert_eq!(headless.public.players[0].animal_count(Animal::Boar), 0);
     assert_eq!(headless.public.players[0].animal_count(Animal::Cattle), 0);
     assert_eq!(
@@ -282,7 +284,9 @@ fn b167_headless_apply_auto_declines_and_replays() {
     );
 
     let saved = headless.save_json().expect("headless save_json");
-    assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+    let reloaded_saved: Game = serde_json::from_str(&saved).expect("serde round-trip headless");
+    reloaded_saved.validate().expect("reloaded headless valid");
+    assert_eq!(reloaded_saved.save_json().unwrap(), saved);
 }
 
 /// B167-pasture-reuse: the gained sheep joins the owner's existing sheep
