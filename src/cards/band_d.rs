@@ -138,6 +138,21 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
         ),
         // D078 葦の池 (Reed Pond): place 1 reed on each of the next 3 round spaces.
+        card(
+            "D077",
+            CardKind::MinorImprovement,
+            vec![(Good::Food, 1)],
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                    house: House::Stone,
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            ],
+        ),
         // D078 葦の池 (Reed Pond): minor improvement, no cost, prereq 3
         // occupations, 0 pts. Place 1 reed on each of the next 3 round spaces;
         // gain at those round starts. Source: agricola.cloudfree.jp ?p=2843.
@@ -529,6 +544,23 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     rule: ScoreBonusRule::MajorImprovementsBottomRowThresholds,
                 },
             ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // D031 貯蔵部屋 (Storeroom): cost 1 wood + 2 stone, 1 printed point;
+        // at scoring gain 0.5 bonus point (rounded up) per grain+vegetable
+        // pair, counting all crops in stock and on fields. The pair count and
+        // ceiling arithmetic come from the B6 scoring foundation
+        // (`player_targeting::storeroom_grain_vegetable_pair_bonus`).
+        // Spec: data/bga-card-specs/D031.json.
+        CardDefinition {
+            use_limit: None,
+            id: "D031".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 1), (Good::Stone, 2)],
+            points: 1,
+            effects: vec![CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // D038 搾乳台 (Milking Stool): cost 1 wood, prerequisites 2 occupations,

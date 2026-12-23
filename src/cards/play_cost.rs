@@ -1214,6 +1214,9 @@ fn prerequisites_met_in_context(
             CardRequirement::MinimumImprovements(min) => {
                 improvement_count_in_front(set, player) >= u32::from(*min)
             }
+            CardRequirement::MinimumMajorImprovements(min) => {
+                player.improvements.len() >= usize::from(*min)
+            }
             CardRequirement::MinimumRound(min) => context.round >= *min,
             CardRequirement::RoundIn(filter) => filter.matches(context.round),
             CardRequirement::WorkerOnSpace(space) => context
@@ -1317,6 +1320,11 @@ fn prerequisites_met_in_context(
                     .map(|&good| player.supply.get(good))
                     .sum::<u32>()
                     >= u32::from(*min)
+            }
+            // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum
+            // judged at play time, before the printed cost is paid.
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
             }
             CardRequirement::PlayViaMajorImprovementOnly => true,
         }

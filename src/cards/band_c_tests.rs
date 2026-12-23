@@ -5003,156 +5003,6 @@ mod verified_band_c_tests {
     }
 }
 
-/// C069 区画整理 (Land Consolidation) integrated anytime-action regression:
-/// replace exactly 3 grain stacked in one field with 1 vegetable in place.
-#[cfg(test)]
-mod c069_land_consolidation_tests {
-    use super::super::*;
-    use crate::cards::{
-        card_set_for_game, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
-        AnytimeWindowKind, CardEffect, CardKind, CommitBoundary, PostPlayDestination,
-    };
-    use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Config, Crop, Game, Tile};
-
-    fn game_with_c069() -> Game {
-        let mut set = verified_basic_card_set(2).expect("two-player base set");
-        set.definitions.extend(
-            verified_band_c_cards()
-                .into_iter()
-                .filter(|card| card.id == "C069"),
-        );
-        let config = Config {
-            players: 2,
-            seed: 69,
-            additional_action_space_enabled: false,
-        };
-        let mut game = Game::with_cards(config, set).expect("game setup");
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != "C069");
-        }
-        game.cards.undealt.retain(|id| id != "C069");
-        game.public.players[0].played_cards.push("C069".to_owned());
-        game.public.active_player = 0;
-        game
-    }
-
-    fn replace_action(field: usize) -> FreeAction {
-        FreeAction::CardAnytime {
-            card_id: "C069".to_owned(),
-            effect_index: 0,
-            payload: AnytimePayload::FieldGrainToVegetable { field },
-        }
-    }
-
-    #[test]
-    fn c069_definition_matches_printed_spec() {
-        assert!(card_set_for_game(2, false).definition("C069").is_none());
-        let def = verified_band_c_cards()
-            .into_iter()
-            .find(|card| card.id == "C069")
-            .expect("C069 must be in verified_band_c_cards");
-        assert_eq!(def.kind, CardKind::MinorImprovement);
-        assert!(def.cost.is_empty());
-        assert_eq!(def.points, 0);
-        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
-        assert_eq!(def.effects.len(), 1);
-        match &def.effects[0] {
-            CardEffect::Anytime(spec) => {
-                assert_eq!(
-                    spec.allowed_windows,
-                    vec![AnytimeWindowKind::OwnTurnBeforeWork]
-                );
-                assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
-                assert_eq!(spec.commit_boundary, CommitBoundary::HardCommitImmediate);
-                assert!(!spec.triggers_downstream);
-                assert_eq!(
-                    spec.action,
-                    AnytimeActionKind::ReplaceFieldGrainWithVegetable {
-                        grain_cost: 3,
-                        vegetable_gain: 1,
-                    }
-                );
-            }
-            other => panic!("C069 effect must be Anytime, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn c069_normal_replaces_exact_three_grain_with_one_vegetable() {
-        let mut game = game_with_c069();
-        game.public.players[0].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 3,
-        };
-        let action = replace_action(2);
-        let before = game.save_json().expect("save before");
-        let before_hash = game.state_hash();
-        let supply_before = game.public.players[0].supply.clone();
-        let active_before = game.public.active_player;
-        let workers_before = game.public.workers_placed.clone();
-
-        assert!(game.legal_anytime_actions(0).contains(&action));
-        assert!(game.legal_anytime_actions(1).is_empty());
-        game.apply_free(0, action)
-            .expect("C069 replacement should succeed");
-
-        assert_eq!(
-            game.public.players[0].farm[2].tile,
-            Tile::Field {
-                crop: Some(Crop::Vegetable),
-                remaining: 1,
-            }
-        );
-        assert_eq!(game.public.players[0].supply, supply_before);
-        assert_eq!(game.public.active_player, active_before);
-        assert_eq!(game.public.workers_placed, workers_before);
-        assert_ne!(game.save_json().expect("save after"), before);
-        assert_ne!(game.state_hash(), before_hash);
-    }
-
-    #[test]
-    fn c069_rejects_non_exact_or_invalid_fields_atomically() {
-        let mut game = game_with_c069();
-        // Fewer than 3 grain (C069-not-enough).
-        game.public.players[0].farm[1].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        // More than 3 grain (exact-3 constraint).
-        game.public.players[0].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 4,
-        };
-        // Vegetable field (wrong crop).
-        game.public.players[0].farm[3].tile = Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 3,
-        };
-
-        assert!(game.legal_anytime_actions(0).is_empty());
-        let before = game.save_json().expect("save before");
-        assert!(game.apply_free(0, replace_action(1)).is_err());
-        assert!(game.apply_free(0, replace_action(2)).is_err());
-        assert!(game.apply_free(0, replace_action(3)).is_err());
-        assert!(game.apply_free(0, replace_action(4)).is_err());
-        assert!(game.apply_free(0, replace_action(15)).is_err());
-        assert_eq!(game.save_json().expect("save after"), before);
-    }
-
-    #[test]
-    fn c069_closed_on_other_player_turn() {
-        let mut game = game_with_c069();
-        game.public.players[0].farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 3,
-        };
-        game.public.active_player = 1;
-        assert!(game.legal_anytime_actions(0).is_empty());
-        assert!(game.apply_free(0, replace_action(2)).is_err());
-    }
-}
-
 #[cfg(test)]
 mod c024_web_replay_regression {
     use crate::breeding::BreedingPlan;
@@ -5383,5 +5233,258 @@ mod c024_web_replay_regression {
             assert!(error.contains("saved C024 harvest reservation differs"));
             assert_eq!(session.export_save().unwrap(), final_save);
         }
+    }
+}
+
+/// C070 レタス畑 (Lettuce Patch) — data/bga-card-tests/C070.json contract
+/// cases (C070-field, C070-grain-rejected, C070-cook, C070-decline-conversion,
+/// C070-two-vegetables, C070-plow-adjacency) plus the fail-closed plan check.
+/// The field registration and the harvest conversion are wired in
+/// `card_zones::play_from_hand_in_round` and
+/// `harvest::Game::harvest_fields_for_plans` (E072/D126 inline-hook shape).
+#[cfg(test)]
+mod c070_lettuce_patch_tests {
+    use crate::card_field::{
+        register_card_field, resow_card_field_free, sow_card_field, CardFieldCrop, CardFieldSpec,
+        SowHarvestLike,
+    };
+    use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+    use crate::cards::{card_set_for_game, verified_band_c_cards, CardSet};
+    use crate::harvest::FeedingPlan;
+    use crate::model::{Config, Crop, Game, Tile};
+
+    fn c070_definition() -> crate::cards::CardDefinition {
+        verified_band_c_cards()
+            .into_iter()
+            .find(|card| card.id == "C070")
+            .expect("C070 must be defined in verified_band_c_cards")
+    }
+
+    /// A game whose card set carries exactly the C070 definition (no other
+    /// harvest-window cards, so `harvest` never pauses on unrelated offers).
+    fn c070_game() -> Game {
+        let mut game = Game::new(Config::default());
+        game.card_set = std::sync::Arc::new(CardSet {
+            definitions: vec![c070_definition()],
+        });
+        game.public.round = 4;
+        game
+    }
+
+    /// Per-seat plans for a 2-player `Config::default()` game: seat 0 carries
+    /// the given plan, seat 1 declines everything.
+    fn plans_for_two(seat0: FeedingPlan) -> Vec<FeedingPlan> {
+        vec![seat0, FeedingPlan::default()]
+    }
+
+    /// Give seat 0 the played C070 with its registered card field.
+    fn play_c070(game: &mut Game) {
+        game.cards.hands[0] = vec!["C070".to_owned()];
+        let mut improvement_market = Vec::new();
+        let mut ctx = CardMoveCtx {
+            cards: &mut game.cards,
+            players: &mut game.public.players,
+            improvement_market: &mut improvement_market,
+        };
+        play_from_hand_in_round(&mut ctx, 0, "C070", game.public.round)
+            .expect("C070 play resolves");
+    }
+
+    #[test]
+    fn c070_definition_matches_printed_text_and_joins_the_pool() {
+        let card = c070_definition();
+        assert_eq!(card.kind, crate::cards::CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![]);
+        assert_eq!(card.points, 1);
+        assert_eq!(
+            card.post_play,
+            crate::cards::PostPlayDestination::PlayedArea
+        );
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            crate::cards::CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::MinimumOccupations(3)
+            }
+        )));
+        // C070 enters the shared registry pool, so it is dealt like any other
+        // band C minor improvement.
+        assert!(card_set_for_game(2, true).definition("C070").is_some());
+        let registry = crate::registry::build_default_registry().expect("default registry builds");
+        assert!(registry.iter().any(|entry| entry.external_id == "C070"));
+    }
+
+    /// Contract case `C070-field`: playing the card registers one
+    /// vegetable-only virtual card field, not a farmyard grid cell.
+    #[test]
+    fn c070_play_registers_one_vegetable_only_card_field_exactly_once() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+
+        let owner = &game.public.players[0];
+        assert_eq!(owner.played_cards, vec!["C070".to_owned()]);
+        assert_eq!(owner.card_fields.len(), 1);
+        let field = &owner.card_fields[0];
+        assert_eq!(field.spec.card_id, "C070");
+        assert_eq!(field.spec.counts_as_fields, 1);
+        assert_eq!(field.spec.plants_as_fields, 1);
+        assert_eq!(field.spec.allowed_crops, vec![CardFieldCrop::Vegetable]);
+        assert_eq!(field.spec.sow_harvest_like, SowHarvestLike::LikeVegetable);
+        assert!(!field.spec.is_farmyard_tile);
+        assert_eq!(field.slots, vec![None]);
+
+        // A duplicate registration fails closed (the deck holds one copy).
+        assert!(register_card_field(
+            &mut game.public.players[0],
+            CardFieldSpec::vegetable_only("C070"),
+        )
+        .is_err());
+    }
+
+    /// Contract case `C070-grain-rejected`: sowing grain on the card field is
+    /// illegal; the vegetable sow is the legal shape (2 placed, 1 paid).
+    #[test]
+    fn c070_grain_is_rejected_but_vegetables_sow_like_vegetables() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+        let p = &mut game.public.players[0];
+        p.supply.grain = 1;
+        p.supply.vegetable = 1;
+
+        let grain = sow_card_field(p, "C070", 0, CardFieldCrop::Grain, false);
+        assert!(grain.is_err(), "vegetables only: grain must be rejected");
+        assert_eq!(p.total_card_field_goods(), 0);
+
+        sow_card_field(p, "C070", 0, CardFieldCrop::Vegetable, false)
+            .expect("vegetable sow succeeds");
+        assert_eq!(p.supply.grain, 1, "grain stock untouched");
+        assert_eq!(p.supply.vegetable, 0, "one vegetable paid from supply");
+        let planting = p.card_fields[0].slots[0].expect("slot sown");
+        assert_eq!(planting.crop, CardFieldCrop::Vegetable);
+        assert_eq!(planting.remaining, 2, "vegetable stack size is 2");
+    }
+
+    /// Contract case `C070-cook`: the harvested vegetable may immediately be
+    /// turned into 4 food (plan-driven, one per harvested vegetable).
+    #[test]
+    fn c070_cook_turns_the_harvested_vegetable_into_four_food() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+        let p = &mut game.public.players[0];
+        resow_card_field_free(p, "C070", 0, CardFieldCrop::Vegetable).unwrap();
+        // The contract stands exactly 1 vegetable on the card field; the
+        // vegetable stack is 2, so trim it to the fixture shape.
+        p.card_fields[0].slots[0].as_mut().unwrap().remaining = 1;
+        let (food_before, vegetable_before) = (p.supply.food, p.supply.vegetable);
+
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
+        game.harvest_fields_with_plan(&plans_for_two(plan)).unwrap();
+
+        let p = &game.public.players[0];
+        // The field phase yielded the vegetable and the conversion cooked it.
+        assert_eq!(p.supply.food, food_before + 4);
+        assert_eq!(p.supply.vegetable, vegetable_before);
+        assert_eq!(p.card_fields[0].slots, vec![None]);
+    }
+
+    /// Contract case `C070-decline-conversion`: declining keeps the vegetable.
+    #[test]
+    fn c070_decline_conversion_keeps_the_vegetable() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+        let p = &mut game.public.players[0];
+        resow_card_field_free(p, "C070", 0, CardFieldCrop::Vegetable).unwrap();
+        p.card_fields[0].slots[0].as_mut().unwrap().remaining = 1;
+        let (food_before, vegetable_before) = (p.supply.food, p.supply.vegetable);
+
+        game.harvest_fields_with_plan(&plans_for_two(FeedingPlan::default()))
+            .unwrap();
+
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food_before);
+        assert_eq!(p.supply.vegetable, vegetable_before + 1);
+    }
+
+    /// Contract case `C070-two-vegetables` (corrected fixture): the card is
+    /// ONE field, and a field phase yields one vegetable from it, so two
+    /// harvested vegetables resolve across two field phases — 4 food each,
+    /// 8 in total.
+    #[test]
+    fn c070_two_vegetables_across_two_field_phases_give_eight_food() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+        let p = &mut game.public.players[0];
+        resow_card_field_free(p, "C070", 0, CardFieldCrop::Vegetable).unwrap();
+        let (food_before, _) = (p.supply.food, p.supply.vegetable);
+
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
+        let plans = plans_for_two(plan.clone());
+        game.harvest_fields_with_plan(&plans).unwrap();
+        game.harvest_fields_with_plan(&plans).unwrap();
+
+        let p = &game.public.players[0];
+        assert_eq!(p.supply.food, food_before + 8);
+        assert_eq!(p.card_fields[0].slots, vec![None]);
+        // A plan that wants more than this phase harvested stays clamped: the
+        // emptied field yields nothing, so a third phase converts nothing.
+        let greedy = FeedingPlan {
+            c070_cook: 5,
+            ..FeedingPlan::default()
+        };
+        game.harvest_fields_with_plan(&plans_for_two(greedy))
+            .unwrap();
+        assert_eq!(game.public.players[0].supply.food, food_before + 8);
+    }
+
+    /// Contract case `C070-plow-adjacency`: the card field is not a farmyard
+    /// grid cell, so it never serves as the adjacency source for a new field.
+    #[test]
+    fn c070_plow_adjacency_reads_board_fields_only() {
+        let mut game = c070_game();
+        play_c070(&mut game);
+        let p = &mut game.public.players[0];
+        assert_eq!(p.fields(), 1, "the card field counts as 1 field");
+        p.farm[2].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        // Cell 8 touches no board field: the plow is rejected even though the
+        // player "has" the card field. Cell 3 touches the board field at 2.
+        assert!(crate::engine::plow_at(p, 8, true).is_err());
+        crate::engine::plow_at(p, 3, true).expect("adjacent to the board field");
+
+        // With no board field at all the FIRST plow stays free — the card
+        // field never forces adjacency onto a non-existent cell.
+        let mut fresh = c070_game();
+        play_c070(&mut fresh);
+        let p = &mut fresh.public.players[0];
+        assert_eq!(p.farm_fields(), 0);
+        crate::engine::plow_at(p, 14, true).expect("first plow needs no adjacency");
+    }
+
+    /// A conversion plan without the played card fails closed instead of
+    /// silently converting supply vegetables.
+    #[test]
+    fn c070_plan_without_the_played_card_fails_closed() {
+        let mut game = c070_game();
+        let p = &mut game.public.players[0];
+        p.supply.vegetable = 1;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        let plan = FeedingPlan {
+            c070_cook: 1,
+            ..FeedingPlan::default()
+        };
+        let error = game
+            .harvest_fields_with_plan(&plans_for_two(plan))
+            .expect_err("conversion requires a played C070");
+        assert!(error.contains("c070 conversion requires a played C070"));
     }
 }

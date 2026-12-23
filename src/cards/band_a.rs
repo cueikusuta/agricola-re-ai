@@ -1855,6 +1855,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // A158 台所の芸術家 (Culinary Artist): 4-player-only occupation, no cost,
+        // 0 points. Whenever another player uses the Traveling Players (小劇場)
+        // accumulation space, the owner may exchange 1 wheat/sheep/vegetable for
+        // 4/5/7 food (ledger card_text; BGA wiki ?p=3267). Helper-only semantics
+        // live in `other_player_interrupt_t3_ops::a158_exchange_on_other_traveling_players`.
         CardDefinition {
             use_limit: None,
             id: "A158".to_owned(),
@@ -2022,22 +2027,27 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
     // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
-    // in their own files, and every band-A CardSet
-    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
-    // keep seeing them. Since Issue #2798 the chain excludes D009 獲物の交換
-    // by exact id: that exchange card reaches its own consumer pool
-    // (verified_exchange_cards, like A036) instead, so the band-A output —
-    // and with it the default registry deal pool — keeps its composition.
-    // Every other per-card file (A099/A071/A010, and non-A files such as
-    // B014 from Issue #2793) still joins here, matching the pre-#2798
-    // behaviour their own auto-registration tests pin. The registry groups
-    // cards by external ID before insertion, so the appended position does
-    // not affect CardIds, pools, or the registry digest.
+    // in their own files, and every band-A CardSet consumer (including the
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // (Issue #2777) is the first per-card file that its own band chains:
+    // verified_band_c_cards appends it, so the C filter below keeps it out of
+    // this list and the registry registers it exactly once. Since Issue
+    // #2798 the chain also excludes D009 獲物の交換, and since Issue #2792
+    // (PR #2811) A036 ファサード彫刻, by exact id: both exchange cards reach
+    // their own consumer pool (verified_exchange_cards) instead — the same
+    // reachability their pre-migration presets-only definitions had — so the
+    // band-A output — and with it the default registry deal pool — keeps its
+    // composition (registering A036 reshuffled the seeded ch03 test deals and
+    // broke protected fixtures). Every other non-A
+    // per-card file (B014 from Issue #2793, B044) still joins here, matching
+    // the behaviour their own auto-registration tests pin. The registry
+    // groups cards by external ID before insertion, so the appended position
+    // does not affect CardIds, pools, or the registry digest.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id != "D009"),
+            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
     )
     .collect()
 }

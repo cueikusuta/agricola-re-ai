@@ -51,7 +51,7 @@ from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E4
 from scripts.per_card_audit_sources import (  # noqa: E402
     PER_CARD_DEFINITION,
     is_per_card_source,
-    registered_per_card_pool,
+    registered_per_card_routes,
     rustfmt_public_function_body,
 )
 
@@ -98,12 +98,13 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
     """Classify card ids. ``sources`` are already comment/test stripped."""
     collectors = registry_collectors(sources)
     registry_files = set(collectors.values())
-    per_card_pool = registered_per_card_pool(sources, collectors)
+    per_card_routes = registered_per_card_routes(sources, collectors)
 
-    def is_registered(path: str, owner: str) -> bool:
+    def is_registered(path: str, owner: str, card_id: str) -> bool:
         return path in registry_files or (
-            per_card_pool is not None and is_per_card_source(path)
+            is_per_card_source(path)
             and owner == PER_CARD_DEFINITION
+            and any(route.covers(card_id) for route in per_card_routes)
         )
 
     definition_sites: dict[str, list[tuple[str, str]]] = {}
@@ -118,7 +119,7 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
             definition_sites.setdefault(match.group(1), []).append((path, owner))
     defined = {
         cid for cid, sites in definition_sites.items()
-        if any(is_registered(path, owner) for path, owner in sites)
+        if any(is_registered(path, owner, cid) for path, owner in sites)
     }
     orphan = set(definition_sites) - defined
     all_ids = set()
@@ -151,10 +152,12 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
             "state": state,
             "integration_tested": cid in tested,
             "defined_in": sorted({
-                path for path, owner in definition_sites.get(cid, []) if is_registered(path, owner)
+                path for path, owner in definition_sites.get(cid, [])
+                if is_registered(path, owner, cid)
             }),
             "orphan_in": sorted({
-                path for path, owner in definition_sites.get(cid, []) if not is_registered(path, owner)
+                path for path, owner in definition_sites.get(cid, [])
+                if not is_registered(path, owner, cid)
             }),
         }
 

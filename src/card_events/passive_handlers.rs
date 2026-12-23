@@ -107,6 +107,9 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
+        crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
+            p.improvements.len() >= usize::from(*min)
+        }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
@@ -239,6 +242,12 @@ pub(super) fn handle_prerequisite(
                 .map(|&good| p.supply.get(good) + printed.get(&good).copied().unwrap_or(0))
                 .sum::<u32>()
                 >= u32::from(*min)
+        }
+        // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum,
+        // judged against the live post-placement stock (the play validator
+        // already rejected unaffordable plays before the card moved).
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
         }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
@@ -415,6 +424,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
         | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+        | crate::cards::PassiveRule::BunkBeds
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

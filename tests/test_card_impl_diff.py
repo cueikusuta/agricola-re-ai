@@ -396,6 +396,61 @@ class ReportHonestyTests(unittest.TestCase):
                 self.assertIn(line, text)
         self.assertIn("verified` へ昇格させない", text)
 
+    def test_check_reports_passes_on_the_committed_reports(self):
+        result = subprocess.run(
+            [sys.executable, "scripts/card_impl_diff.py", "--check-reports"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_reports_rejects_each_stale_report_without_overwriting_it(self):
+        with TemporaryDirectory() as directory:
+            json_path = Path(directory) / "report.json"
+            md_path = Path(directory) / "report.md"
+            outputs = (json_path, md_path)
+            cli = [
+                sys.executable, "scripts/card_impl_diff.py", "--json", str(json_path),
+                "--markdown", str(md_path),
+            ]
+            self.assertEqual(subprocess.run(cli, cwd=ROOT, capture_output=True).returncode, 0)
+            fresh = {path: path.read_bytes() for path in outputs}
+            check = cli + ["--check-reports", "--check"]
+            self.assertEqual(subprocess.run(check, cwd=ROOT, capture_output=True).returncode, 0)
+
+            for path in outputs:
+                with self.subTest(path=path.name):
+                    if path == json_path:
+                        report = json.loads(fresh[path])
+                        report["counts"]["default_registry_cards"] -= 1
+                        stale = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode()
+                    else:
+                        counts = json.loads(fresh[json_path])["counts"]
+                        registered = counts["default_registry_cards"]
+                        stale = fresh[path].replace(
+                            f"| 既定レジストリに登録されたID | {registered} |".encode(),
+                            f"| 既定レジストリに登録されたID | {registered - 1} |".encode(),
+                            1,
+                        )
+                    self.assertNotEqual(stale, fresh[path])
+                    path.write_bytes(stale)
+                    result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"stale generated report: {path}", result.stderr)
+                    self.assertEqual(path.read_bytes(), stale)
+                    for other in outputs:
+                        if path != other:
+                            self.assertEqual(other.read_bytes(), fresh[other])
+                    path.write_bytes(fresh[path])
+
+            md_path.unlink()
+            result = subprocess.run(check, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(f"cannot read generated report {md_path}", result.stderr)
+            self.assertFalse(md_path.exists())
+            self.assertEqual(json_path.read_bytes(), fresh[json_path])
+
     def test_check_mode_passes_on_the_real_tree(self):
         result = subprocess.run(
             [sys.executable, "scripts/card_impl_diff.py", "--check", "--stdout"],

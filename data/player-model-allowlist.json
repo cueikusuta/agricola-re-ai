@@ -19,6 +19,7 @@
     "bonus_points",
     "animal_acquisition_bonus_points",
     "animal_acquisition_bonus_fired",
+    "cookery_lesson_turn",
     "pasture_capacity_bonus",
     "free_fence_wood",
     "improvement_wood_discount",
@@ -95,6 +96,7 @@
     "played_card_rounds",
     "field_sow_special",
     "under_crop_overlay",
+    "e148_reserved_spaces",
     "frame_builder_substitution"
   ]
 }
