@@ -2843,12 +2843,13 @@ CARDS = {
     },
     "E013": {
         "post": "played_area",
+        "implementation_status": "in_progress",
         "effects": [
             effect("passive", [action("renovation", requires_person=False,
                                       house_from="clay", house_to="stone")],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost).",
+        "notes": "At any time, renovate from a clay house to stone without placing a person (normal cost). The current Web implementation opens the option on the owner's normal anytime action window. The free renovation has its own ordered continuation; verify the interaction and test results before marking it tested.",
         "tests": [
             case("E013-normal", {"house": "clay", "stone": 2, "people": 0},
                  {"play": "E013", "renovate": True},
@@ -3111,6 +3112,7 @@ CARDS = {
     },
     "E037": {
         "post": "played_area",
+        "implementation_status": "tested",
         "status": "bga_checked",
         "unresolved": [],
         "extra_references": [
@@ -3645,19 +3647,29 @@ CARDS = {
     "A003": {
         "post": "left_neighbor_hand",
         "effects": [
-            effect("on_play", [special("pick_random_from_hand", pool="occupation",
-                                       sample_size=3, then="play_free")],
-                   freq="once_per_play", dur="instant",
-                   decision="random",
-                   notes="random selection; the drawn occupation is played without paying its cost"),
+            effect("on_play",
+                   [special("owner_choose_subset_then_draw_one", pool="occupation",
+                            choose_count=3, when_fewer="use_all", draw_count=1,
+                            then="may_play_without_occupation_fee")],
+                   freq="once_per_play", dur="instant", decision="owner",
+                   notes="Choose three held occupations and randomly draw one of them. You may play "
+                         "the drawn occupation immediately without the occupation fee. Pass only "
+                         "Paper Knife left. When fewer than three are held, the existing game "
+                         "fallback considers all held occupations."),
         ],
-        "notes": "Draw 1 of 3 random occupations from the hand and play it free; pass left.",
+        "notes": "The owner chooses the candidates and whether to play the drawn occupation. Only "
+                 "Paper Knife passes left; printed non-tuition costs still apply.",
         "tests": [
-            case("A003-normal", {"hand_occupations": 5}, {"play": "A003"},
-                 {"occupations_sampled": 3, "occupation_played": 1,
-                  "occupation_cost_paid": 0}),
+            case("A003-normal", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "play"},
+                 {"occupations_chosen_by_owner": 3, "randomly_drawn_from_chosen": 1,
+                  "occupation_played": 1, "occupation_fee_paid": 0, "passed_left": ["A003"]}),
             case("A003-few-cards", {"hand_occupations": 2}, {"play": "A003"},
-                 {"occupations_sampled": 2}),
+                 {"occupations_considered": 2, "randomly_drawn_from_chosen": 1}),
+            case("A003-decline", {"hand_occupations": 5},
+                 {"play": "A003", "drawn_occupation_answer": "decline"},
+                 {"occupation_played": 0, "drawn_occupation_kept_in_hand": True,
+                  "passed_left": ["A003"]}),
         ],
             },
             "C003": {
@@ -4330,6 +4342,29 @@ CARDS = {
                  {"end_scoring": True}, {"points_delta": 3}),
             case("A031-capped", {"major_improvements": 5, "unused_farmyard_spaces": 2},
                  {"end_scoring": True}, {"points_delta": 2}),
+            case("A031-not-triggered",
+                 {"major_improvements": 3, "unused_farmyard_spaces": 5, "card_played": False},
+                 {"end_scoring": True}, {"points_delta": 0},
+                 notes="Without A031 in the played area the same farm scores no bonus."),
+            case("A031-boundary-equal",
+                 {"major_improvements": 2, "unused_farmyard_spaces": 2},
+                 {"end_scoring": True}, {"points_delta": 2},
+                 notes="Equal counts are not capped: the whole major-improvement count scores."),
+            case("A031-zero-unused",
+                 {"major_improvements": 3, "unused_farmyard_spaces": 0},
+                 {"end_scoring": True}, {"points_delta": 0}),
+            case("A031-play-cost",
+                 {"food": 3, "card_in_hand": "A031"},
+                 {"play": "A031", "via": "meeting_place"},
+                 {"play_allowed": True, "food_delta": -2, "printed_points": 0,
+                  "post_play": "played_area"},
+                 scope="legal_play"),
+            case("A031-live-state",
+                 {"major_improvements": 2, "unused_farmyard_spaces": 4,
+                  "unused_farmyard_spaces_at_scoring": 1},
+                 {"end_scoring": True}, {"points_delta": 1},
+                 scope="integration",
+                 notes="The bonus uses the state at scoring time, not the state when played."),
         ],
     },
     "A034": {

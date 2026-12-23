@@ -7,7 +7,7 @@
 //!   1/3/4 sheep, and likewise 2/3/4 food for at least 1/2/3 cattle.
 //! - `A064` 大麦製粉機 (Barley Mill): During each harvest's field phase, gain 1 food for each
 //!   grain field you harvest.
-//! - `B025` パン焼き棒 (Baking Peel): Immediately gain 1 food when played; each time you play an
+//! - `B025` パン焼き棒 (Bread Paddle): Immediately gain 1 food when played; each time you play an
 //!   occupation, you may immediately take 1 "Bake Bread" action.
 
 use crate::model::{Good, Supply};
@@ -115,20 +115,20 @@ pub fn apply_barley_mill_field_phase(supply: &mut Supply, harvested_grain_fields
     food
 }
 
-/// Grants the immediate 1 food when playing `B025` パン焼き棒 (Baking Peel).
+/// Grants the immediate 1 food when playing `B025` パン焼き棒 (Bread Paddle).
 pub fn apply_baking_peel_on_play(supply: &mut Supply) -> u32 {
     supply.gain(Good::Food, 1);
     1
 }
 
-/// Post-occupation bake grant for `B025` パン焼き棒 (Baking Peel).
+/// Post-occupation bake grant for `B025` パン焼き棒 (Bread Paddle).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BakingPeelBakeGrant {
     pub can_bake_bread: bool,
     pub bake_actions_granted: u32,
 }
 
-/// Evaluates whether `B025` パン焼き棒 (Baking Peel) grants an immediate "Bake Bread" action.
+/// Evaluates whether `B025` パン焼き棒 (Bread Paddle) grants an immediate "Bake Bread" action.
 pub fn evaluate_baking_peel_after_occupation(
     played_occupation: bool,
     has_baking_improvement: bool,

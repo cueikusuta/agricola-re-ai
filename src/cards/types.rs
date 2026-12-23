@@ -376,6 +376,8 @@ pub enum AnytimeActionKind {
         #[serde(default)]
         allow_batch_quantity: bool,
     },
+    /// E013: ordinary clay-to-stone renovation, without placing a person.
+    RenovateClayToStone,
 }
 
 /// V10 anytime free-action specification attached to a card via
@@ -969,6 +971,7 @@ pub enum PassiveRule {
     },
     /// D081 屋根梯子 (Roof Ladder): each renovation pays `n` less reed.
     RenovationReedDiscount(u32),
+    Swagman,
     /// A025 乳母車 (Bassinet): once per work phase, the owner may use the
     /// first non-accumulating space that is occupied by exactly one other
     /// player. This is tracked per-round in the game state.
@@ -1818,6 +1821,10 @@ pub enum ScoreBonusRule {
     /// Appended at the enum tail so existing serde variants and saved-game
     /// bytes are unchanged.
     GrainVegetablePairsHalfPoint,
+    /// E037 牛の頭骨 (Ox Skull): at end-game scoring, 3 bonus points if the
+    /// owner has no cattle. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    NoCattle,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

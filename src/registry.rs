@@ -149,8 +149,6 @@ impl RegisteredCard {
                 OtherPlayerInterruptCard { .. }
                     | OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
-                    // D127's helper is not an actual worker placement yet.
-                    | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
                     // B092's timing rule is not read by live worker dispatch yet
                     // (split 2/2 of Issue #2197).
                     | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }

@@ -1,11 +1,11 @@
-// B025 パン焼き棒 (Baking Peel) - per-card definition (Issue #2854, wave 1a).
+// B025 パン焼き棒 (Bread Paddle) - per-card definition (Issue #2854, wave 1a).
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
 use crate::model::Good;
 
-/// Returns the CardDefinition for B025 パン焼き棒 (Baking Peel).
+/// Returns the CardDefinition for B025 パン焼き棒 (Bread Paddle).
 ///
 /// Minor improvement, cost 1 wood, 0 printed points, no prerequisites
 /// (ledger `data/bga-card-base-ledger.csv` row B025; printed body:
