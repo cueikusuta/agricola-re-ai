@@ -3407,20 +3407,20 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     // space; the canonical play helper re-checks against the owner's own
     // used set at resolution and rolls the wood return back atomically on
     // rejection.
-    let play_context = crate::cards::CardPlayContext::with_worker_spaces(
-        ctx.round,
-        Some(ctx.used_spaces),
-    )
-    .with_card_counters(ctx.card_accumulations.get(ctx.card_owner));
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(ctx.card_owner));
+    let player: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
     let can_perform = ctx.player.supply.wood >= 2
         && ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
             hand.iter().any(|held| {
-                ctx.card_set.definition(held).is_some_and(|card| {
+                card_set.definition(held).is_some_and(|card| {
                     card.kind == crate::cards::CardKind::Occupation
                         && crate::cards::can_play_in_context(
-                            ctx.card_set,
+                            card_set,
                             card,
-                            ctx.player,
+                            player,
                             play_context,
                             0,
                         )
