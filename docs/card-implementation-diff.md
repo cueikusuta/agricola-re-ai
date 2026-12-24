@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 685 |
-| 同・定義の総数（人数別バリアントを含む） | 687 |
+| `src/cards/*.rs` が定義するカードID | 686 |
+| 同・定義の総数（人数別バリアントを含む） | 688 |
 | 既定レジストリに登録されたID | 670 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 654 |
+| 差分が1件以上あるカード | 655 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 641 |
+| 情報提供の差分だけのカード | 642 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,8 +35,8 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 633 件
-- `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
+- コードにあるが一次台帳が未実装と主張するID: 634 件
+- `build_default_registry()` に未接続のID: A036, A039, A122, B149, C016, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
 全登録数は人数条件を適用した実対局の配布枚数とは異なる。公式照合の状態で配布セットを分けない。
@@ -73,10 +73,10 @@ Issue #115 が名指しした高リスクカードの在処:
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
-| `not-in-default-registry` | 情報提供 | 15 |
+| `not-in-default-registry` | 情報提供 | 16 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 633 |
+| `preliminary-says-unimplemented` | 情報提供 | 634 |
 | `spec-cost-not-comparable` | 情報提供 | 16 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -242,7 +242,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A119 | 薪集め | Firewood Collector | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_worker_bonus_cards | — |
 | A120 | レンガ大工 | Clay Hut Builder | occupation/occupation/occupation | 0/0 | 0/0 | after_renovation, on_play, round_start/after_renovation, on_play, round_start | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A121 | レンガの刻印打ち | Clay Puncher | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, on_play/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_minor_worker_cards | `preliminary-says-unimplemented` |
-| A122 | 鍋パン作り | Pan Baker | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | a122.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| A122 | 鍋パン作り | Pan Baker | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | a122.rs; 未登録=per_card_a122 | `preliminary-says-unimplemented`, `not-in-default-registry` |
 | A123 | 梁打ち | Frame Builder | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A124 | 石材研磨師 | Knapper | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space/before_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A125 | 聖職者 | Priest | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_immediate_resource_cards | — |
