@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 651,
-    "default_registry_cards": 640,
-    "code_definitions": 653,
+    "code_cards": 652,
+    "default_registry_cards": 641,
+    "code_definitions": 654,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 620,
+    "cards_with_findings": 621,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 607,
+    "cards_with_informational_findings_only": 608,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,8 +25,8 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 599,
-      "spec-cost-not-comparable": 14,
+      "preliminary-says-unimplemented": 600,
+      "spec-cost-not-comparable": 15,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -94,6 +94,7 @@
       "A057",
       "A058",
       "A059",
+      "A060",
       "A061",
       "A062",
       "A064",
@@ -4203,6 +4204,58 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A060",
+      "name_ja": "東洋かまど",
+      "name_en": "Oriental Fireplace",
+      "kind_code": "multi_type",
+      "kind_ledger": "multi_type",
+      "kind_spec": "multi_type",
+      "cost_code": [],
+      "cost_spec": null,
+      "cost_spec_comparable": false,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a060"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a060.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "spec-cost-not-comparable"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -38271,6 +38324,7 @@
       "per_card_a054",
       "per_card_a058",
       "per_card_a059",
+      "per_card_a060",
       "per_card_a061",
       "per_card_a064",
       "per_card_a070",
