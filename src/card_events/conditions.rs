@@ -583,6 +583,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
@@ -1513,6 +1514,7 @@ fn harvest_condition_holds(
         CardEffect::HarvestBreedingOptionalBuy { .. } => false,
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         CardEffect::SpecialBreed { .. }

@@ -421,6 +421,12 @@ pub fn apply_on_play_effects_legacy(
             // Registration belongs to the live engine post-play hook; the
             // legacy on-play projection has no public occupancy state to update.
             CardEffect::CardActionSpace { .. } => {}
+            // D076 生活保護 (Social Benefits): this post-feeding relief gain
+            // fires immediately after each harvest's feeding phase when the
+            // owner has no food (`src/harvest.rs`), never while playing the
+            // card. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

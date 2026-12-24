@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 664,
-    "default_registry_cards": 652,
-    "code_definitions": 666,
+    "code_cards": 665,
+    "default_registry_cards": 653,
+    "code_definitions": 667,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 633,
+    "cards_with_findings": 634,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 620,
+    "cards_with_informational_findings_only": 621,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 248,
+      "effect-hook-differs-from-spec": 249,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 612,
+      "preliminary-says-unimplemented": 613,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -485,6 +485,7 @@
       "D071",
       "D072",
       "D075",
+      "D076",
       "D077",
       "D078",
       "D079",
@@ -29313,6 +29314,73 @@
       }
     },
     {
+      "card_id": "D076",
+      "name_ja": "生活保護",
+      "name_en": "Social Benefits",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_feeding",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MaximumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d076"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d076.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D077",
       "name_ja": "再生レンガ",
       "name_en": "Recycled Brick",
@@ -39109,6 +39177,7 @@
       "per_card_d060",
       "per_card_d067",
       "per_card_d069",
+      "per_card_d076",
       "per_card_d083",
       "per_card_d087",
       "per_card_d107",

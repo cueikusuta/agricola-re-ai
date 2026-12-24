@@ -646,6 +646,14 @@ fn card_priority(
             };
             card_good_value(*good) * i64::from(amount) * horizon
         }
+        // D076 生活保護: conditional post-feeding relief when food == 0
+        CardEffect::HarvestFeedingEndGainIfNoFood { gains } => {
+            let per_harvest: i64 = gains
+                .iter()
+                .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                .sum();
+            per_harvest * horizon / 2
+        }
                                                                                                                                 // harvest_feeding optional exchanges (A062, C055, C059, C063, D062, D084): plan-driven, conditional
                                                                                                                                 CardEffect::HarvestFeedingOptionalExchange { options, .. } => {
                                                                                                                                     let max_food = options.iter().map(|o| o.receive_food).max().unwrap_or(0);
