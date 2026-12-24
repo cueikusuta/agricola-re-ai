@@ -6,10 +6,13 @@ use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 
 /// Returns the CardDefinition for D023 開拓者の魂 (Pioneering Spirit).
 ///
-/// Minor improvement, no cost, 0 printed points, no prerequisites
-/// (authoritative source: `data/bga-card-base-ledger.csv` row D023 `card_text`:
-/// 「このカードはあなただけ使えるアクションスペースである。ラウンド3～5では
-/// 「改築」アクションを行う。ラウンド6～8では、野菜、猪、牛いずれか1つを選んで得る。」).
+/// Minor improvement, no cost, 0 printed points, no prerequisites. The
+/// operating authority is ledger row D023 (`data/bga-card-base-ledger.csv`
+/// `card_text`), summarized in our own words per AGENTS.md rule 6 (the
+/// verbatim printed text stays in the ledger's transcription field only): the
+/// card adds an action space that only its owner may use; in rounds 3-5 it
+/// performs the plain Renovation action, in rounds 6-8 it gains one of
+/// vegetable / boar / cattle.
 ///
 /// The card itself is the persistent owner-only action space (V13), exposed
 /// as [`crate::model::Space::PioneeringSpirit`] with round-dependent behavior
@@ -55,6 +58,7 @@ mod tests {
     use crate::model::{
         Animal, Config, Game, Good, House, Improvement, Pasture, Player, Space, Supply, Tile,
     };
+    use crate::policy::{DetailPolicy, SimpleDetails};
 
     const CARD: &str = "D023";
     const SPEC: &str = include_str!(concat!(
@@ -65,57 +69,64 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/data/bga-card-tests/D023.json"
     ));
-    // Row D023 of `data/bga-card-base-ledger.csv` (printed text, operating authority).
-    const LEDGER_CARD_TEXT: &str = "このカードはあなただけ使えるアクションスペースである。ラウンド3～5では「改築」アクションを行う。ラウンド6～8では、野菜、猪、牛いずれか1つを選んで得る。";
 
-    /// Deterministic dealt setup where seat 0 holds D023 in hand and seat 1
-    /// holds 7 occupations + 7 minor improvements (no duplicate IDs).
+    /// Deterministic dealt setup for `players` seats: every seat holds
+    /// 7 occupations + 7 minor improvements (no duplicate IDs) and seat 0
+    /// additionally holds D023 in hand.
     struct D023Setup {
         config: Config,
         cards: CardSet,
         hands: Vec<Vec<String>>,
     }
 
-    fn d023_setup() -> D023Setup {
+    fn d023_setup_for(players: usize) -> D023Setup {
         // card_set_for_game already includes D023 via build.rs's per-card
         // collector and the default registry; pushing it again would duplicate.
-        let cards = card_set_for_game(2, true);
+        let cards = card_set_for_game(players, true);
+        let per_seat = 7;
+        let total = per_seat * players;
         let occs: Vec<String> = cards
             .definitions
             .iter()
             .filter(|c| c.kind == CardKind::Occupation)
-            .take(14)
+            .take(total)
             .map(|c| c.id.clone())
             .collect();
         let minors: Vec<String> = cards
             .definitions
             .iter()
             .filter(|c| c.kind == CardKind::MinorImprovement && c.id != CARD)
-            .take(14)
+            .take(total)
             .map(|c| c.id.clone())
             .collect();
-        assert_eq!(occs.len(), 14);
-        assert_eq!(minors.len(), 14);
-        let mut hand0 = occs[..7].to_vec();
-        hand0.extend(std::iter::once(CARD.to_owned()).chain(minors.iter().take(6).cloned()));
-        let mut hand1 = occs[7..].to_vec();
-        hand1.extend(minors.iter().skip(6).take(7).cloned());
+        assert_eq!(occs.len(), total);
+        assert_eq!(minors.len(), total);
+        let mut hands = Vec::with_capacity(players);
+        for seat in 0..players {
+            let mut hand = occs[seat * per_seat..(seat + 1) * per_seat].to_vec();
+            let minor_offset = seat * per_seat - usize::from(seat > 0);
+            hand.extend(minors.iter().skip(minor_offset).take(per_seat).cloned());
+            if seat == 0 {
+                // Seat 0 trades one minor improvement for D023 itself.
+                hand.pop();
+                hand.push(CARD.to_owned());
+            }
+            hands.push(hand);
+        }
         let config = Config {
-            players: 2,
+            players,
             seed: 2301,
             additional_action_space_enabled: false,
         };
         D023Setup {
             config,
             cards,
-            hands: vec![hand0, hand1],
+            hands,
         }
     }
 
-    fn base_game() -> Game {
-        let setup = d023_setup();
-        Game::with_cards_and_hands_with_start_player(setup.config, setup.cards, setup.hands, 0)
-            .expect("two-player game with D023 in seat 0's hand")
+    fn d023_setup() -> D023Setup {
+        d023_setup_for(2)
     }
 
     /// Play D023 through the real MeetingPlace route, then advance to `round`
@@ -123,7 +134,24 @@ mod tests {
     /// replayable from the setup (save/load and log replays reproduce it).
     /// Returns a fresh work phase at the start of `round` with seat 0 to act.
     fn game_with_played_d023_unzeroed(round: u8) -> Game {
-        let mut game = base_game();
+        game_with_played_d023_and_extra_unzeroed(round, &[])
+    }
+
+    /// Same as [`game_with_played_d023_unzeroed`] but the listed `(seat, card)`
+    /// pairs are also held played (A025/B145 fixture surgery in the D077
+    /// idiom: the ids are pulled out of the deal first so the played-card
+    /// partition stays duplicate-free).
+    fn game_with_played_d023_and_extra_unzeroed(round: u8, extra: &[(usize, &str)]) -> Game {
+        let setup = d023_setup();
+        let mut game =
+            Game::with_cards_and_hands_with_start_player(setup.config, setup.cards, setup.hands, 0)
+                .expect("two-player game with D023 in seat 0's hand");
+        for (_, id) in extra {
+            game.cards.undealt.retain(|card| card != id);
+            for hand in game.cards.hands.iter_mut() {
+                hand.retain(|card| card != id);
+            }
+        }
         game.apply(Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
@@ -132,6 +160,9 @@ mod tests {
         })
         .expect("D023 is free to play on MeetingPlace");
         assert_eq!(game.public.players[0].played_cards, vec![CARD]);
+        for (seat, id) in extra {
+            game.public.players[*seat].played_cards.push(id.to_owned());
+        }
         // Advance only while the target round has not opened: the round
         // transition inside the last placement of the previous round already
         // leaves a fresh work phase, so a placement loop keyed on the active
@@ -140,10 +171,37 @@ mod tests {
         // replayable; seat 0 draws only food (eaten or turned into begging
         // markers by the harvests) and seat 1 only building materials that no
         // assertion reads.
-        let seat_spaces: [&[Space]; 2] = [
-            &[Space::DayLaborer, Space::Fishing],
-            &[Space::Forest, Space::ClayPit, Space::ReedBank],
-        ];
+        advance_to_round(&mut game, round);
+        if round >= 2 {
+            assert_eq!(game.public.active_player, 0);
+            assert!(game.public.workers_placed.iter().all(|&w| w == 0));
+        }
+        game.validate().expect("valid state at target round");
+        game
+    }
+
+    /// Advance through real logged worker placements until `round` opens.
+    /// Every placement is a simple Detail::None space on a seat-specific list
+    /// of board spaces, so the log stays replayable and no assertion reads
+    /// the gains.
+    fn advance_to_round(game: &mut Game, round: u8) {
+        let seat_spaces: &[&[Space]] = match game.config.players {
+            2 => &[
+                &[Space::DayLaborer, Space::Fishing],
+                &[Space::Forest, Space::ClayPit, Space::ReedBank],
+            ],
+            3 => &[
+                &[Space::DayLaborer, Space::Fishing],
+                &[Space::Forest, Space::ClayPit],
+                &[Space::Grove, Space::Hollow],
+            ],
+            _ => &[
+                &[Space::DayLaborer, Space::Fishing],
+                &[Space::Forest, Space::ClayPit],
+                &[Space::Grove, Space::Hollow],
+                &[Space::Copse, Space::TravelingPlayers],
+            ],
+        };
         while game.public.round < round {
             let seat = game.public.active_player;
             let space = seat_spaces[seat]
@@ -163,12 +221,6 @@ mod tests {
             .unwrap_or_else(|e| panic!("advance via {space:?}: {e}"));
         }
         assert_eq!(game.public.round, round);
-        if round >= 2 {
-            assert_eq!(game.public.active_player, 0);
-            assert_eq!(game.public.workers_placed, vec![0, 0]);
-        }
-        game.validate().expect("valid state at target round");
-        game
     }
 
     /// Same advancement as [`game_with_played_d023_unzeroed`], plus the direct
@@ -232,7 +284,7 @@ mod tests {
     // ---------------- definition / registry / sources ----------------
 
     #[test]
-    fn d023_definition_matches_the_ledger_card_text() {
+    fn d023_definition_matches_the_ledger_summary_and_spec() {
         let definition = card_definition();
         assert_eq!(definition.id, CARD);
         assert_eq!(definition.kind, CardKind::MinorImprovement);
@@ -242,12 +294,17 @@ mod tests {
         assert!(definition.effects.is_empty());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
 
-        // Ledger text is the operating authority; the spec and contract
-        // files provide the already-confirmed interpretation.
-        assert!(LEDGER_CARD_TEXT.contains("あなただけ使えるアクションスペース"));
-        assert!(LEDGER_CARD_TEXT.contains("ラウンド3～5"));
-        assert!(LEDGER_CARD_TEXT.contains("ラウンド6～8"));
+        // The ledger row is the operating authority; its verbatim printed
+        // text stays in the ledger's transcription field only (AGENTS.md
+        // rule 6). The spec's post-play note records the same confirmed
+        // interpretation in our own words and is what this test pins.
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D023 spec JSON");
+        let spec_notes = spec["post_play"]["notes"]
+            .as_str()
+            .expect("post_play notes");
+        assert!(spec_notes.contains("Owner-only action space"));
+        assert!(spec_notes.contains("rounds 3-5 (Renovation)"));
+        assert!(spec_notes.contains("rounds 6-8"));
         assert_eq!(spec["play"]["cost"], serde_json::json!([]));
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(spec["post_play"]["destination"], "played_area");
@@ -701,5 +758,212 @@ mod tests {
         .expect("replay");
         assert_eq!(replay.public, r6_gain.public);
         assert_eq!(replay.state_hash(), r6_gain.state_hash());
+    }
+
+    // ---------------- review P1-1: no shared-space leak ----------------
+
+    #[test]
+    fn d023_first_use_never_becomes_the_bassinet_share_target() {
+        // Seat 0 owns D023, seat 1 owns A025 乳母車 (Bassinet). The owner uses
+        // the personal space as the round's first placement: before the
+        // virtual-space exclusion this recorded it as
+        // `first_non_accum_space_used`, and the Bassinet owner — who does not
+        // own D023 — then saw `PioneeringSpirit` in `legal_spaces()` (and in
+        // the preview's shared-space gate) while the apply path rejected every
+        // detail with "Pioneering Spirit (D023) is not available", aborting
+        // the game.
+        let mut game = game_with_played_d023_and_extra_unzeroed(4, &[(1, "A025")]);
+        assert_eq!(game.public.players[1].played_cards, vec!["A025"]);
+        {
+            // The unzeroed game keeps the starting supplies: fund the plain
+            // 2-room wood→clay renovation explicitly.
+            let p = &mut game.public.players[0];
+            p.supply.reed = 20;
+            p.supply.clay = 20;
+        }
+        game.apply(Action {
+            space: Space::PioneeringSpirit,
+            detail: plain_renovation_detail(),
+        })
+        .expect("the D023 owner uses the personal space first");
+        assert_eq!(
+            game.public
+                .space_occupant_owner
+                .get(&Space::PioneeringSpirit),
+            Some(&0)
+        );
+        assert_ne!(
+            game.public.first_non_accum_space_used,
+            Some(Space::PioneeringSpirit)
+        );
+
+        // Seat 1 (Bassinet owner, no D023) must not see the personal space in
+        // any legality entry point, and the rejected re-entry must not change
+        // state.
+        game.public.active_player = 1;
+        let before = game.save_json().expect("save");
+        assert!(!game.available_spaces().contains(&Space::PioneeringSpirit));
+        assert!(!game.legal_spaces().contains(&Space::PioneeringSpirit));
+        assert!(!game.passive_shared_space_allowed(1, Space::PioneeringSpirit));
+        assert!(game
+            .apply(Action {
+                space: Space::PioneeringSpirit,
+                detail: plain_renovation_detail(),
+            })
+            .is_err());
+        assert_eq!(game.save_json().expect("save after rejection"), before);
+
+        // Positive control: the Bassinet still shares the next ordinary
+        // non-accumulating space another player uses alone. Seat 1 first
+        // fills their turn, then seat 0's second placement lands on the
+        // Day Laborer, which becomes the recorded first non-accumulating
+        // space and the Bassinet share target.
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("seat 1 places normally");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("seat 0 places on the Day Laborer");
+        assert_eq!(
+            game.public.first_non_accum_space_used,
+            Some(Space::DayLaborer)
+        );
+        assert!(game.legal_spaces().contains(&Space::DayLaborer));
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("the Bassinet shares the Day Laborer");
+        assert!(game.public.players[1].bassinet_first_occupied_used);
+        game.validate().expect("valid state after the share");
+    }
+
+    // ---------------- review P1-2: reed-for-wood tender ----------------
+
+    #[test]
+    fn d023_renovate_wraps_the_reed_for_wood_tender_like_the_redevelopment_arms() {
+        // Seat 0 owns D023 and B145 柴結び (Brushwood Collector,
+        // PassiveRule::ConstructionReedForWood). With no reed, the only
+        // payable clay-renovation quote is the explicit wood tender. The
+        // automatic detail policy must emit the wrapped WithConstructionPayment
+        // form — the shape the engine's PioneeringSpirit ConstructionPayment
+        // arms already accept — instead of a bare Renovate the engine would
+        // reject with "not enough resources for this renovation target or
+        // payment". B145's printed 3-player prerequisite is bypassed by the
+        // played-area fixture surgery; the tender payment itself is
+        // player-count agnostic.
+        let mut game = game_with_played_d023_and_extra_unzeroed(4, &[(0, "B145")]);
+        {
+            let p = &mut game.public.players[0];
+            set_room_count(p, 3);
+            p.supply.reed = 0;
+            p.supply.clay = 3;
+            p.supply.wood = 2;
+        }
+        let observation = game.observation(game.public.active_player).unwrap();
+        let action = SimpleDetails
+            .produce(&observation, Space::PioneeringSpirit)
+            .expect("the wood tender makes the renovation payable");
+        assert!(matches!(
+            action.detail,
+            Detail::WithConstructionPayment {
+                payment: ConstructionPayment::Renovation,
+                ..
+            }
+        ));
+        game.apply(action)
+            .expect("engine accepts the wrapped reed-for-wood tender");
+        let p = &game.public.players[0];
+        assert_eq!(p.house, House::Clay);
+        assert_eq!(p.supply.clay, 0);
+        assert_eq!(p.supply.wood, 1);
+        assert_eq!(p.supply.reed, 0);
+        game.validate().expect("valid state after the tender");
+    }
+
+    // ---------------- review P2-3: reuse and multiplayer coverage ----------------
+
+    #[test]
+    fn d023_reuses_the_space_across_the_r5_to_r6_band_switch_in_one_game() {
+        // One real game across the band switch: the R5 renovation leaves the
+        // space in `used`, the round boundary resets it, and the R6 vegetable
+        // arm is usable again — per-round reuse plus the round-dependent mode
+        // switch, both inside a single replayable game.
+        let mut game = game_with_played_d023_unzeroed(5);
+        {
+            let p = &mut game.public.players[0];
+            set_room_count(p, 3);
+            p.supply.clay = 20;
+            p.supply.reed = 20;
+        }
+        game.apply(Action {
+            space: Space::PioneeringSpirit,
+            detail: plain_renovation_detail(),
+        })
+        .expect("R5 renovation through the personal space");
+        assert_eq!(game.public.players[0].house, House::Clay);
+        assert!(game.public.used.contains(&Space::PioneeringSpirit));
+        assert!(!game.available_spaces().contains(&Space::PioneeringSpirit));
+
+        advance_to_round(&mut game, 6);
+        assert!(!game.public.used.contains(&Space::PioneeringSpirit));
+        game.apply(Action {
+            space: Space::PioneeringSpirit,
+            detail: vegetable_detail(),
+        })
+        .expect("R6 vegetable gain after the band switch");
+        assert_eq!(game.public.players[0].supply.vegetable, 1);
+        game.validate().expect("valid state after the band switch");
+    }
+
+    #[test]
+    fn d023_appears_in_multiplayer_games_for_its_owner_only() {
+        for players in [3usize, 4] {
+            let setup = d023_setup_for(players);
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                setup.config,
+                setup.cards,
+                setup.hands,
+                0,
+            )
+            .unwrap_or_else(|e| panic!("{players}-player game with D023: {e}"));
+            game.apply(Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
+            })
+            .unwrap_or_else(|e| panic!("play D023 in a {players}-player game: {e}"));
+            advance_to_round(&mut game, 3);
+            assert_eq!(game.public.active_player, 0);
+            // The owner sees the space in every legality entry point and the
+            // automatic policy produces the R3-5 renovation detail; the other
+            // seats never do.
+            {
+                let p = &mut game.public.players[0];
+                p.supply.clay = 20;
+                p.supply.reed = 20;
+            }
+            assert!(game.available_spaces().contains(&Space::PioneeringSpirit));
+            assert!(game.legal_spaces().contains(&Space::PioneeringSpirit));
+            let observation = game.observation(0).unwrap();
+            assert!(SimpleDetails
+                .produce(&observation, Space::PioneeringSpirit)
+                .is_some_and(|action| matches!(action.detail, Detail::Renovate { .. })));
+            for seat in 1..players {
+                let mut other = game.clone();
+                other.public.active_player = seat;
+                assert!(
+                    !other.available_spaces().contains(&Space::PioneeringSpirit),
+                    "seat {seat} must not see D023 in a {players}-player game"
+                );
+                assert!(!other.legal_spaces().contains(&Space::PioneeringSpirit));
+            }
+            game.validate().expect("valid multiplayer state");
+        }
     }
 }

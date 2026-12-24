@@ -991,7 +991,10 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
-        if first.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never share targets: their printed
+        // access stays owner-gated even when one other player occupies them.
+        if first.is_virtual_action_space() {
             return None;
         }
         if first == Space::ForestClayGap
@@ -1251,9 +1254,13 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
-        self.record_lasso_first(player, (!space.is_card_action_space()).then_some(space));
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) never enter the A025 "first non-accumulating
+        // space used" record or the B024 lasso first-placement record: their
+        // printed access is not a shared/occupancy exception candidate.
+        self.record_lasso_first(player, (!space.is_virtual_action_space()).then_some(space));
         if self.public.first_non_accum_space_used.is_none()
-            && !space.is_card_action_space()
+            && !space.is_virtual_action_space()
             && space.accumulation_for(self.config.players).is_none()
         {
             self.public.first_non_accum_space_used = Some(space);
@@ -1364,7 +1371,10 @@ impl Game {
 
     pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
         use crate::cards::PassiveRule;
-        if space == Space::ForestClayGap || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are not occupancy-exception targets either:
+        // their printed access is defined by the card, not by this rule set.
+        if space == Space::ForestClayGap || space.is_virtual_action_space() {
             return false;
         }
         let ledger = &self.public.space_occupancy_ledger;
@@ -1922,7 +1932,11 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
-        if !self.lasso_allows(player, Some(space)) || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never shared: their printed access stays
+        // owner-gated, so B151/A025-style re-entries stay out of every entry
+        // point (`legal_spaces`, the apply gate and `preview_harvest`).
+        if !self.lasso_allows(player, Some(space)) || space.is_virtual_action_space() {
             return false;
         }
         // D050 対外援助: sharing never reopens a forbidden round space.

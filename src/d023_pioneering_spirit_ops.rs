@@ -15,6 +15,31 @@
 //! rules). The card itself is the persistent personal space (no once-per-game
 //! use limit, one worker per round), exposed through
 //! [`crate::model::Space::PioneeringSpirit`].
+//!
+//! Design decisions recorded for the review follow-up (PR #3215):
+//!
+//! - `owns_card` matches the `CARD_ID` string against `played_cards`
+//!   deliberately. The declarative V13 route other virtual spaces could read
+//!   live from their definitions (`CardEffect::VirtualSpace` /
+//!   `grant_card_action_space`) is not implemented yet, and adding an effect
+//!   variant would extend the shared vocabulary instead of this card's file.
+//!   `played_cards` is `LOG_VERSION=5` hash material, so the string predicate
+//!   stays replayable with no extra state.
+//! - Access is decided in two layers on purpose. The engine gates the ACTIVE
+//!   player's placement on owner + round + occupancy, while the model-side
+//!   structural validation (`PublicState::available_spaces` /
+//!   `validate_search_public`) accepts the space whenever ANYONE owns the
+//!   card, so a saved `used` entry stays valid across seat changes and round
+//!   boundaries. Non-owner placements are rejected by the engine gate rather
+//!   than by the saved-state validator (`src/validation.rs` incremental
+//!   checks are unchanged); tightening that to per-seat checks is the
+//!   remaining §8.4 follow-up of
+//!   `docs/vocab-design/virtual-action-spaces.md`.
+//! - Shared/occupancy bookkeeping excludes this space through
+//!   [`crate::model::Space::is_virtual_action_space`]: it never enters
+//!   `first_non_accum_space_used`, the A025 Bassinet share, B151 小百姓 or the
+//!   occupancy-ignore rules, so another player's re-entry offers can never
+//!   list a space whose apply path would reject them.
 
 use crate::cards::CardSet;
 use crate::engine::{AnimalPlan, ConstructionPayment, Detail, PurchaseMode, RenovationTarget};
