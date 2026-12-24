@@ -1021,7 +1021,7 @@ impl Game {
                                 }
                                 if card_index >= prev_len {
                                     if let Some(mut dec) =
-                                        crate::on_play_real_actions::shelter_pending_offer(
+                                        crate::on_play_real_actions::post_play_offer(
                                             card,
                                             &players[player],
                                             completion.action.space,
@@ -1624,6 +1624,22 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            if let Some(mut offer) = crate::card_events::cord_maker_offer(
+                &next.card_set,
+                &next.public.players,
+                space,
+                completion.placement.as_ref().map(|p| &p.accumulations),
+            ) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &next.card_set,
                 &next.public.players,
@@ -1816,9 +1832,9 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            // The salesman's choice can belong to another seat. The worker
+            // A cross-player choice can belong to another seat. The worker
             // stays in Continuation::PostWork and still finishes this action.
-            player: if p.wares_salesman_options().is_some() {
+            player: if p.wares_salesman_options().is_some() || p.is_cord_maker_offer() {
                 p.player
             } else {
                 player
@@ -2301,6 +2317,43 @@ impl Game {
                         self,
                         pending.player,
                         *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) if source_card == "A142" => {
+                use crate::other_player_interrupt_t3_ops::{a142_on_reed_bank_taken, A142Choice};
+                let crate::pending::Continuation::PostWork { completion, .. } =
+                    &pending.continuation
+                else {
+                    return Err("missing Cord Maker placement".into());
+                };
+                let reed = completion
+                    .placement
+                    .as_ref()
+                    .and_then(|p| p.accumulations.get(&Space::ReedBank))
+                    .copied()
+                    .unwrap_or(0);
+                let choice = match chosen.good {
+                    Good::Grain => A142Choice::GainGrain,
+                    Good::Vegetable => A142Choice::BuyVegetableForTwoFood,
+                    _ => return Err("invalid Cord Maker choice".into()),
+                };
+                a142_on_reed_bank_taken(
+                    &mut self.public.players[pending.player],
+                    completion.action.space,
+                    reed,
+                    choice,
+                )?;
+                if choice == A142Choice::GainGrain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        1,
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
                 }
@@ -3532,39 +3585,28 @@ impl Game {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)?;
-                // A015 can build the stable after the WorkerPlaced scan
-                // passed A074. The continuation resumes strictly after
+                // A015 and D089 can build a stable after the WorkerPlaced scan
+                // passed A043 or A074. The continuation resumes strictly after
                 // its cursor, so settle the newly earned delivery here;
-                // the same ledger guard prevents a repeat if A074 follows.
+                // the same ledger guard prevents a repeat if either follows.
                 if let crate::pending::Continuation::PostWork {
                     player: actor,
                     completion,
                     ..
                 } = &pending.continuation
                 {
-                    if source_card == "A015" && *actor == pending.player {
+                    if *actor == pending.player {
                         for card_id in &completion.previous_player.played_cards {
                             let Some(card) = self.card_set.definition(card_id) else {
                                 continue;
                             };
                             for effect in &card.effects {
-                                if let crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
-                                    good,
-                                    amount,
-                                    rounds,
-                                } = effect
-                                {
-                                    player.award_stable_build_round_good(
-                                        &completion.previous_player,
-                                        self.public.round,
-                                        card_id,
-                                        crate::model::RoundSpacePayload::Good {
-                                            good: *good,
-                                            amount: *amount,
-                                        },
-                                        *rounds,
-                                    );
-                                }
+                                player.award_stable_build_round_good(
+                                    &completion.previous_player,
+                                    self.public.round,
+                                    card_id,
+                                    effect,
+                                );
                             }
                         }
                     }
@@ -4429,6 +4471,62 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_free_stable(player, site, 0)
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "D028" => {
+                let Some(detail) = detail else {
+                    // D028 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("D028 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("D028 owner no longer holds the card".into());
+                }
+                if !crate::space_use_extra_action_ops::is_lessons_space(*trigger_space) {
+                    return Err("D028 trigger is not a Lessons space".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("D028 resolution must be an occupation-play detail".into()),
+                };
+
+                // Pay food 2 as the replacement occupation cost through the
+                // canonical play pipeline. No wood is returned to a space and
+                // the chosen occupation's printed base cost is not added.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_replacement_food_cost(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::D028_OCCUPATION_FOOD_COST,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the D028 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
             }
             (
                 PendingKind::AfterWorkerPlaceWoodPlayOccupation {

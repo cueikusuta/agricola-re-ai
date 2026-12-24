@@ -329,6 +329,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ClayPlasterer
                 | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
                 | crate::cards::PassiveRule::BunkBeds
+                | crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
@@ -415,6 +416,11 @@ pub fn apply_on_play_effects_legacy(
             // Registration belongs to the live engine post-play hook; the
             // legacy on-play projection has no public occupancy state to update.
             CardEffect::CardActionSpace { .. } => {}
+            // B076 天井: the cancellation belongs to the after-renovation
+            // dispatch; playing the card never removes anything. Listed
+            // explicitly so the legacy coverage guard sees the variant's
+            // disposition.
+            CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
             _ => {}
         }
     }

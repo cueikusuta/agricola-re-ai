@@ -1144,6 +1144,13 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // D107 釣鐘鋳造師: discarding ALL clay is a
+                                // state-dependent optional payment the
+                                // automatic paths decline; valuing either
+                                // payout without charging the whole clay
+                                // stock would overstate it, so like D018 it
+                                // adds no value here.
+                                CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
@@ -1249,6 +1256,11 @@ fn card_priority(
                                     max_rounds * card_good_value(Good::Grain) * horizon / 4
                                 }
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // B076: removing its own remaining deliveries on
+                                // the next renovation grants nothing by itself;
+                                // the placed wood is already valued by the
+                                // placement arm above.
+                                CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => 0,
                                 // A041 キッチンスライサー: 2 wood + 1 vegetable per
                                 // fireplace -> hearth upgrade. The heuristic cannot
                                 // count upgrades, so value one upgrade's bundle at

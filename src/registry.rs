@@ -137,17 +137,27 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // D069 小温室 places its vegetables on the round spaces, but the
+        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
+        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
+        // vocabulary yet, and the vegetable is never gained automatically.
+        if self.external_id == "D069" {
+            return true;
+        }
         // The old Bucksaw definition has its printed price but no effect.
         // Keep it in the catalog, not in new games' card pool.
         if self.external_id == "A037" && self.effects.is_empty() {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let OtherPlayerInterruptCard { kind } = effect {
+                use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+                return *kind != OtherPlayerInterruptCardKind::A142CordMaker;
+            }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
-                OtherPlayerInterruptCard { .. }
-                    | OtherPlayerReactionCard { .. }
+                OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
                     // B092's timing rule is not read by live worker dispatch yet
                     // (split 2/2 of Issue #2197).

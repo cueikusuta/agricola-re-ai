@@ -4,7 +4,7 @@ use super::{
     CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination,
     RenovateCost, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Improvement, Space};
+use crate::model::{Animal, Good, House, Space};
 
 use crate::scoring_and_pair_ops::FieldCaretakerTier;
 
@@ -1162,36 +1162,10 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B031 製陶所の敷地 (Pottery Yard): minor improvement, no cost, 1
-        // printed point. Prerequisite: 「製陶所(またはその改良進歩)」 —
-        // expressed as an OR over the Improvement vocabulary: the owner must
-        // hold the major Pottery (Improvement::Pottery) OR its upgrade
-        // 大製陶所 (D060 Large Pottery, Improvement::LargePottery). The
-        // OR branch is now representable via CardRequirement::HasImprovementAnyOf
-        // (Issue #2435 resolved; this card's spec `review.unresolved_fields` is empty).
-        // At scoring: +2 points when at least two unused farmyard spaces are
-        // orthogonally adjacent (「隣接する未使用の農場スペースが2つ以上」);
-        // the ordinary unused-space penalty stays. Sources: printed card
-        // (agricola.cloudfree.jp ?p=3226) and data/bga-card-specs/B031.json,
-        // which agree. Ported from PR #754 (originally PR #506).
-        CardDefinition {
-            use_limit: None,
-            id: "B031".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::HasImprovementAnyOf {
-                        improvements: vec![Improvement::Pottery, Improvement::LargePottery],
-                    },
-                },
-                CardEffect::EndGameBonus {
-                    rule: ScoreBonusRule::UnusedFarmAdjacentPair,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B031 製陶所の敷地 (Pottery Yard) moved to src/cards/per_card/B031.rs
+        // (Issue #3111): a band literal here would be a duplicate definition
+        // site that scripts/audit_card_reachability.py --check rejects. The
+        // per-card file rejoins the band-A output through the build.rs chain.
         // B045 Strawberry Patch: minor improvement, 1 wood and 2 points;
         // it requires two fields growing vegetables. On play, it schedules
         // one food on each of the next three round spaces for round-start
@@ -1553,50 +1527,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B043 料理店 (Chophouse): minor improvement, 1 printed point, no
-        // prerequisites. The printed play cost is the OR-choice "2 木/2 レンガ"
-        // (spec `alternative_cost_notes`): `cost` stays empty and the choice
-        // rides `OnPlayPayAlternativeCost` (A004 幅木 pattern — the engine
-        // validates and pays exactly one branch). Whenever the OWNER uses the
-        // 小麦の種 (Grain Seeds) action space, place 1 food on each of the
-        // next 3 round spaces; whenever the owner uses the 野菜の種
-        // (Vegetable Seeds) action space, place 1 food on each of the next 2
-        // round spaces; each marked food is collected at the start of that
-        // round (`StartRoundCollectOwnRoundSpace`).
-        // Spec: data/bga-card-specs/B043.json (effects 3/2 resolved per
-        // Unofficial Compendium v4.1 + Lookout Appendix p.4 slash notation,
-        // recorded in docs/rule-decisions.md). Test contract:
-        // data/bga-card-tests/B043.json (B043-normal / B043-not-triggered).
-        CardDefinition {
-            use_limit: None,
-            id: "B043".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Wood, 2)], vec![(Good::Clay, 2)]],
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::GrainSeeds],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::VegetableSeeds],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
         // (data/bga-card-specs/B082.json): after each harvest, the owner may
         // buy exactly one building resource (1 food -> 1 wood, 1 food ->
@@ -1880,28 +1810,12 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B091 鋤手助手 (Assistant Tiller): occupation, no cost, 0 points.
-        // Each use of the Day Laborer action space may plow 1 additional
-        // field, via the same shared `PlowField` mechanism as B090 (no
-        // extra condition, no cost). Spec: data/bga-card-specs/B091.json;
-        // BGA wiki agricola.cloudfree.jp ?p=3166.
-        CardDefinition {
-            use_limit: None,
-            id: "B091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
-                    spaces: vec![Space::DayLaborer],
-                },
-                amount: 1,
-                optional: true,
-                once_per_game: false,
-                cost: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B091 鋤手助手 (Assistant Tiller) moved to
+        // src/cards/per_card/b091.rs (Issue #3123): build.rs auto-collects
+        // the file into all_per_card_definitions(), which
+        // verified_band_a_cards appends, so the default registry still
+        // receives B091 exactly once and this pool keeps a single
+        // definition site for the id.
         // B047 ニシン鍋 (Herring Pot): cost 1 clay; after using Fishing,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
