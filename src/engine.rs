@@ -689,6 +689,13 @@ impl Game {
                 || (s == Space::ForestClayGap
                     && self.a162_bassinet_share_allowed(self.public.active_player)))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && crate::cards::per_card_generated::b138::can_use_space(
+                    &self.card_set,
+                    &self.public,
+                    players,
+                    self.public.active_player,
+                    s,
+                )
         });
         list
     }
@@ -850,6 +857,15 @@ impl Game {
             if s.is_card_action_space() {
                 return self.card_space_available_for(s, self.public.active_player)
                     && self.card_space_can_use(s, self.public.active_player);
+            }
+            if !crate::cards::per_card_generated::b138::can_use_space(
+                &self.card_set,
+                &self.public,
+                players,
+                self.public.active_player,
+                s,
+            ) {
+                return false;
             }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
@@ -1865,6 +1881,13 @@ impl Game {
         let Some((good, _)) = space.accumulation_for(self.config.players) else {
             return Err("night placement space is not an accumulation space".into());
         };
+        crate::cards::per_card_generated::b138::collect_tax_before_taking(
+            &self.card_set,
+            &mut self.public,
+            self.config.players,
+            owner,
+            space,
+        )?;
         let n = self.public.accumulations.remove(&space).unwrap_or(0);
         self.public.players[owner].supply.gain(good, n);
         self.commit_worker_placement(owner, space);
@@ -1916,6 +1939,17 @@ impl Game {
         }
         // D050 対外援助: sharing never reopens a forbidden round space.
         if self.round_action_space_forbidden(player, space) {
+            return false;
+        }
+        // B138 森の守護者: sharing/ignoring occupancy never bypasses the
+        // mandatory pre-use food tax on a wood accumulation space with >= 5 wood.
+        if !crate::cards::per_card_generated::b138::can_use_space(
+            &self.card_set,
+            &self.public,
+            self.config.players,
+            player,
+            space,
+        ) {
             return false;
         }
         if space == Space::ForestClayGap {
