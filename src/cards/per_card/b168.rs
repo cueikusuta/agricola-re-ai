@@ -70,7 +70,7 @@ mod tests {
     use crate::card_events::dispatch_after_clay_construction;
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, play, verified_band_a_cards,
-        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardSet, PostPlayDestination,
+        verified_band_b_cards, CardEffect, CardKind, CardSet, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{pasture_border, Animal, Config, Game, Good, House, Pasture, Player, Tile};
