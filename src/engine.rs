@@ -540,6 +540,9 @@ impl Game {
         let players = self.config.players;
         let mut list = self.space_pool();
         list.retain(|&s| self.lasso_allows(self.public.active_player, Some(s)));
+        // D050 対外援助 (Foreign Aid): the owner cannot use the action
+        // spaces revealed in rounds 12-14.
+        list.retain(|&s| !self.round_action_space_forbidden(self.public.active_player, s));
         list.retain(|&s| {
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
@@ -696,6 +699,11 @@ impl Game {
         }
         list.retain(|&s| {
             if !self.lasso_allows(self.public.active_player, Some(s)) {
+                return false;
+            }
+            // D050 対外援助: the share/ignore re-adds above must not reopen
+            // the round 12-14 spaces to their owner.
+            if self.round_action_space_forbidden(self.public.active_player, s) {
                 return false;
             }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
@@ -960,6 +968,39 @@ impl Game {
                     matches!(
                         e,
                         crate::cards::CardEffect::Passive { rule: r } if *r == rule
+                    )
+                })
+            })
+        })
+    }
+
+    /// D050 対外援助 (Foreign Aid): whether `player`'s played D050-style
+    /// passive forbids `space` because the space's round card was revealed
+    /// in a forbidden round (12-14). `revealed` gains one card per round
+    /// starting at round 1, so its index + 1 is the reveal round; base
+    /// spaces and card-provided spaces never appear there and stay usable.
+    fn round_action_space_forbidden(&self, player: usize, space: Space) -> bool {
+        let Some(index) = self
+            .public
+            .revealed
+            .iter()
+            .position(|card| Space::from(*card) == space)
+        else {
+            return false;
+        };
+        let Ok(reveal_round) = u8::try_from(index + 1) else {
+            return false;
+        };
+        self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(
+                                filter,
+                            ),
+                        } if filter.matches(reveal_round)
                     )
                 })
             })
@@ -1662,6 +1703,10 @@ impl Game {
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
         if !self.lasso_allows(player, Some(space)) {
+            return false;
+        }
+        // D050 対外援助: sharing never reopens a forbidden round space.
+        if self.round_action_space_forbidden(player, space) {
             return false;
         }
         if space == Space::ForestClayGap {

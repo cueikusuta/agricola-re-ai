@@ -1209,6 +1209,13 @@ pub enum PassiveRule {
     TemporaryHousing {
         until_round: u8,
     },
+    /// D050 対外援助 (Foreign Aid): the owner may not use action spaces
+    /// revealed in `rounds` (the round action spaces of rounds 12-14, i.e.
+    /// the stage-5/6 cards). Read live from the owner's played card
+    /// definitions by the engine's space gates after a play, like B151 /
+    /// C129; nothing is stored on the player. Appended at the enum tail
+    /// so existing serde variants and saved-game bytes are unchanged.
+    ForbidActionSpacesRevealedInRounds(RoundFilter),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
