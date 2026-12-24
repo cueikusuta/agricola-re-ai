@@ -420,11 +420,12 @@ pub enum AnytimeActionKind {
     /// the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
-    /// C050 厩の庭 (Stable Yard): a farm-referencing exchange. The printed
-    /// reward is one cattle paid by one sheep plus one boar from the owner's
-    /// farm, so the reward list is validated in both registry entry points.
-    /// Appended at the enum tail so existing serde variants, saved-game bytes
-    /// and `CardSet::content_hash` stay identical.
+    /// Farm-referencing anytime exchange; the printed rewards are validated in
+    /// both registry entry points (C050 厩の庭 Stable Yard: one cattle paid by
+    /// one sheep plus one boar from the owner's farm; C101 屋台の所有者 Stall
+    /// Holder: 2 grain for 1 bonus point plus food scaled to unfenced
+    /// stables). Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay identical.
     FarmExchange(AnytimeExchange),
 }
 
@@ -434,6 +435,11 @@ pub enum AnytimeActionKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnytimeExchange {
+    /// C101 屋台の所有者 (Stall Holder): trade 2 grain for 1 bonus point plus
+    /// food scaled to the number of unfenced stables on the farm. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    StallHolder,
     /// C050 厩の庭 (Stable Yard): the animals the exchange may deliver.
     StableYard { receive_animals: Vec<Animal> },
 }
