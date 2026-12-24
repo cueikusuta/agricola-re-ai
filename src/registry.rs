@@ -137,6 +137,13 @@ impl RegisteredCard {
         if self.external_id == "D027" {
             return true;
         }
+        // D069 小温室 places its vegetables on the round spaces, but the
+        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
+        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
+        // vocabulary yet, and the vegetable is never gained automatically.
+        if self.external_id == "D069" {
+            return true;
+        }
         // The old Bucksaw definition has its printed price but no effect.
         // Keep it in the catalog, not in new games' card pool.
         if self.external_id == "A037" && self.effects.is_empty() {
