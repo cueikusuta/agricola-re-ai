@@ -57,7 +57,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, CardDefinition, CardEffect, CardKind, CardSet,
+        all_per_card_definitions, card_set_for_game, CardDefinition, CardEffect, CardKind, CardSet,
         PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
@@ -171,22 +171,34 @@ mod tests {
     }
 
     /// build.rs collects `src/cards/per_card/*.rs` into
-    /// `all_per_card_definitions()`, which the default registry chains into
-    /// every `CardSet`. Dealing the card into a starting hand additionally
-    /// needs resolved eligibility (`CardPool::permits_use_at`: `Verified`
-    /// review plus `Eligibility::Yes`); E163's 2/3/4-player eligibility is
-    /// still `unknown` in the spec, so only the collection step is asserted
-    /// here and the scenario fixtures below build their own set.
+    /// `all_per_card_definitions()`, the default registry chains that into the
+    /// player-count independent card list, and `CardPool::new` deals every
+    /// wired, non-rejected card whose eligibility allows the seat count. E163
+    /// must therefore reach the ordinary game entry point at 2/3/4 players,
+    /// not only the per-card collector.
     #[test]
-    fn e163_is_collected_into_the_per_card_pool() {
+    fn e163_is_collected_into_the_deal_pool() {
         let pooled = all_per_card_definitions()
             .into_iter()
             .find(|card| card.id == CARD)
             .expect("E163 must be defined in the per-card pool");
         assert_eq!(pooled, card_definition());
-        assert_eq!(pooled.kind, CardKind::Occupation);
-        assert!(pooled.cost.is_empty());
-        assert_eq!(pooled.points, 0);
+        for players in 2..=4 {
+            let set = card_set_for_game(players, true);
+            let dealt = set
+                .definition(CARD)
+                .unwrap_or_else(|| panic!("{CARD} must join the {players}-player deal pool"));
+            assert_eq!(dealt.kind, CardKind::Occupation);
+            assert!(dealt.cost.is_empty());
+            assert_eq!(dealt.points, 0);
+            assert!(
+                dealt.effects.iter().any(|effect| matches!(
+                    effect,
+                    CardEffect::AfterOccupationChooseGain { .. }
+                )),
+                "{CARD} must keep its after-occupation choice in the deal pool"
+            );
+        }
     }
 
     // ---------------- scenario fixtures ----------------
