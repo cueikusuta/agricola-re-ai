@@ -637,6 +637,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
+                | crate::cards::CardEffect::HarvestFeedingEndGainIfNoFood { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 // E085 皮なめし職人 (Master Tanner): convert animal to food runs
                 // at the engine's cooking-conversion sites
@@ -746,7 +747,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::HardCluster2Card { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::HardCluster2Card { .. }
+                | crate::cards::CardEffect::CardActionSpace { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1499,6 +1501,14 @@ impl CardRegistryBuilder {
                             stone_amount,
                             ..
                         } => (*clay_amount).max(*stone_amount),
+                        // D076 生活保護: post-feeding relief bundle
+                        crate::cards::CardEffect::HarvestFeedingEndGainIfNoFood { gains } => {
+                            if gains.is_empty() || gains.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                0
+                            } else {
+                                gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                            }
+                        }
                         // E085 皮なめし職人 (Master Tanner): 1 food per conversion
                         crate::cards::CardEffect::ConvertAnimalToFoodBoar => 1,
                         crate::cards::CardEffect::ConvertAnimalToFoodCattle => 1,
@@ -1692,7 +1702,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
-                        crate::cards::CardEffect::HardCluster2Card { .. } => 1,
+                        crate::cards::CardEffect::HardCluster2Card { .. }
+                        | crate::cards::CardEffect::CardActionSpace { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildFences => 1,
                         crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {
