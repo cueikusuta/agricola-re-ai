@@ -131,11 +131,23 @@ class ChooseBuildModeTests(unittest.TestCase):
         mode, _ = mod.choose_build_mode(active_in_progress=17, queued=0, max_concurrent=20)
         self.assertEqual(mode, "single")
 
-    def test_selects_split_when_free_slots_at_least_five(self) -> None:
-        # active=16 -> other=15 -> free=5 >= 5 -> split
+    def test_selects_split_when_free_slots_between_five_and_eight(self) -> None:
+        # active=16 -> other=15 -> free=5 -> split; active=13 -> free=8 -> split
         mode, reason = mod.choose_build_mode(active_in_progress=16, queued=0, max_concurrent=20)
         self.assertEqual(mode, "split")
         self.assertIn("free=5/20 -> split", reason)
+        mode8, _ = mod.choose_build_mode(active_in_progress=13, queued=0, max_concurrent=20)
+        self.assertEqual(mode8, "split")
+
+    def test_selects_split3_when_free_slots_at_least_nine(self) -> None:
+        # active=12 -> other=11 -> free=9 >= 9 -> split3
+        mode, reason = mod.choose_build_mode(active_in_progress=12, queued=0, max_concurrent=20)
+        self.assertEqual(mode, "split3")
+        self.assertIn("free=9/20 -> split3", reason)
+
+    def test_respects_allow_split3_false(self) -> None:
+        mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split3=False)
+        self.assertEqual(mode, "split")
 
     def test_respects_allow_split_false(self) -> None:
         mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split=False)
@@ -157,7 +169,28 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             text = out_file.read_text(encoding="utf-8")
             self.assertIn("build_mode=single\n", text)
+            self.assertIn("integration_shards=[1]\n", text)
+            self.assertIn("integration_shard_total=1\n", text)
             self.assertIn("api_error", text)
+
+    def test_cmd_plan_build_emits_split3_shard_matrix_when_idle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "gh_out.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": "20",
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                mod, "query_live_job_counts", return_value=(2, 0)
+            ):
+                rc = mod.cmd_plan_build()
+            self.assertEqual(rc, 0)
+            text = out_file.read_text(encoding="utf-8")
+            self.assertIn("build_mode=split3\n", text)
+            self.assertIn("integration_shards=[1, 2]\n", text)
+            self.assertIn("integration_shard_total=2\n", text)
 
 
 
@@ -186,6 +219,51 @@ class IntegrationTargetsTests(unittest.TestCase):
             mod.integration_test_flags_from_metadata(meta),
             ["--test", "card_scenarios", "--test", "tests_bundle_0", "--test", "tests_bundle_1"],
         )
+
+    def test_two_shards_form_disjoint_complete_partition_with_tested_bins(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tested_bin = Path(tmp) / "eval_harness.rs"
+            tested_bin.write_text("#[cfg(test)]\nmod tests { #[test] fn ok() {} }\n", encoding="utf-8")
+            tested_bin2 = Path(tmp) / "paired_eval.rs"
+            tested_bin2.write_text("#[test] fn ok2() {}\n", encoding="utf-8")
+            plain_bin = Path(tmp) / "main.rs"
+            plain_bin.write_text("fn main() {}\n", encoding="utf-8")
+            meta = {
+                "packages": [
+                    {
+                        "name": "agricola-re-ai",
+                        "targets": [
+                            {"name": "agricola-re-ai", "kind": ["lib"]},
+                            {"name": "eval_harness", "kind": ["bin"], "src_path": str(tested_bin)},
+                            {"name": "paired_eval", "kind": ["bin"], "src_path": str(tested_bin2)},
+                            {"name": "agricola-re-ai", "kind": ["bin"], "src_path": str(plain_bin)},
+                            {"name": "tests_bundle_0", "kind": ["test"]},
+                            {"name": "tests_bundle_1", "kind": ["test"]},
+                            {"name": "tests_bundle_2", "kind": ["test"]},
+                            {"name": "tests_bundle_3", "kind": ["test"]},
+                            {"name": "eval_harness_smoke", "kind": ["test"]},
+                            {"name": "m1_final_acceptance", "kind": ["test"]},
+                            {"name": "card_scenarios", "kind": ["test"]},
+                            {"name": "integration_acceptance", "kind": ["test"]},
+                            {"name": "a006_storage_barn", "kind": ["test"]},
+                            {"name": "rule_regressions", "kind": ["test"]},
+                        ],
+                    }
+                ]
+            }
+            full = mod.integration_test_flags_from_metadata(meta, include_tested_bins=True)
+            s1 = mod.integration_test_flags_from_metadata(meta, shard_index=1, shard_total=2, include_tested_bins=True)
+            s2 = mod.integration_test_flags_from_metadata(meta, shard_index=2, shard_total=2, include_tested_bins=True)
+            def pairs(flags):
+                return set(zip(flags[0::2], flags[1::2]))
+            p_full, p1, p2 = pairs(full), pairs(s1), pairs(s2)
+            self.assertEqual(p1 & p2, set())
+            self.assertEqual(p1 | p2, p_full)
+            self.assertNotIn(("--bin", "agricola-re-ai"), p_full)
+            self.assertIn(("--bin", "eval_harness"), p_full)
+            self.assertIn(("--bin", "paired_eval"), p_full)
+            self.assertIn(("--test", "m1_final_acceptance"), p1)
+            self.assertIn(("--test", "eval_harness_smoke"), p2)
 
 
 if __name__ == "__main__":
