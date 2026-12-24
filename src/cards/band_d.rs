@@ -1406,30 +1406,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D083 残飯 (Pigswill): minor improvement, 0 points. Cost is the OR
-        // cost itself — BGA wiki (agricola.cloudfree.jp cardlist_587, the
-        // ?p=2838 redirect) 基本情報 lists コスト「2 飯/1 小麦」 and 条件「ー」,
-        // so there is no separate base resource cost; the ledger's base-cost
-        // column stays `unknown` for the same reason (same shape as A004
-        // 幅木). Each use of 柵の建設 (Fencing) grants 1 additional boar via
-        // the shared after-worker animal-placement decision (identical shape
-        // to C147 牛の飼育士; the gained boar is placed through the standard
-        // AnimalPlan vocabulary: pastures, empty stables, pet slot, discard).
-        card(
-            "D083",
-            CardKind::MinorImprovement,
-            vec![],
-            vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::AfterWorkerGainAnimal {
-                    space: Space::Fencing,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-            ],
-        ),
+        // D083 残飯 (Pigswill) moved to src/cards/per_card/d083.rs (Issue
+        // #3115): the either/or cost (2 food or 1 grain, no separate base
+        // resource cost) and the Fencing after-worker boar grant are the same
+        // definition, and a second `id: "D083"` literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // definition rejoins the registered pools through the build.rs-
+        // collected chain appended in verified_band_a_cards(), so the default
+        // registry keeps registering the card exactly once.
         // D088 石臼職人 (Millwright): on play +1 grain; substitute up to 2 building resources with 1 grain each.
         card(
             "D088",

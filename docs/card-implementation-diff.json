@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 655,
-    "default_registry_cards": 644,
-    "code_definitions": 657,
+    "code_cards": 659,
+    "default_registry_cards": 648,
+    "code_definitions": 661,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 624,
+    "cards_with_findings": 628,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 611,
+    "cards_with_informational_findings_only": 615,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 246,
+      "effect-hook-differs-from-spec": 248,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 603,
+      "preliminary-says-unimplemented": 607,
       "spec-cost-not-comparable": 15,
       "spec-points-pending-official-source": 1
     },
@@ -239,6 +239,8 @@
       "B073",
       "B074",
       "B075",
+      "B076",
+      "B078",
       "B079",
       "B080",
       "B081",
@@ -439,6 +441,7 @@
       "D025",
       "D026",
       "D027",
+      "D028",
       "D029",
       "D030",
       "D031",
@@ -454,6 +457,7 @@
       "D041",
       "D042",
       "D043",
+      "D045",
       "D046",
       "D047",
       "D049",
@@ -2725,11 +2729,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a034"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a034.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -3866,11 +3870,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a054"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a054.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -4445,11 +4449,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a064"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a064.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -12008,14 +12012,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_b_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_b_cards"
+        "per_card_b043"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/B043.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -14028,6 +14032,75 @@
       }
     },
     {
+      "card_id": "B076",
+      "name_ja": "天井",
+      "name_en": "Ceilings",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_renovation",
+        "on_play",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b076"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b076.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B077",
       "name_ja": "粘土層の窪地",
       "name_en": "Loam Pit",
@@ -14085,6 +14158,71 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B078",
+      "name_ja": "葦の群生帯",
+      "name_en": "Reed Belt",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b078"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/B078.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
         "parser_gap": []
       }
     },
@@ -26402,6 +26540,71 @@
       }
     },
     {
+      "card_id": "D028",
+      "name_ja": "書き机",
+      "name_en": "Writing Desk",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d028"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d028.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D029",
       "name_ja": "畜糞用くまで",
       "name_en": "Muck Rake",
@@ -27390,6 +27593,67 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D045",
+      "name_ja": "羊の井戸",
+      "name_en": "Sheep Well",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "stone",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "stone",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 2,
+      "points_spec": 2,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d045"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d045.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -29080,14 +29344,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d083"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d083.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38469,11 +38733,14 @@
       "per_card_a003",
       "per_card_a010",
       "per_card_a029",
+      "per_card_a034",
       "per_card_a036",
       "per_card_a053",
+      "per_card_a054",
       "per_card_a058",
       "per_card_a059",
       "per_card_a061",
+      "per_card_a064",
       "per_card_a070",
       "per_card_a071",
       "per_card_a072",
@@ -38492,11 +38759,14 @@
       "per_card_b029",
       "per_card_b032",
       "per_card_b035",
+      "per_card_b043",
       "per_card_b044",
       "per_card_b046",
       "per_card_b065",
       "per_card_b069",
       "per_card_b074",
+      "per_card_b076",
+      "per_card_b078",
       "per_card_b080",
       "per_card_b081",
       "per_card_b101",
@@ -38518,11 +38788,14 @@
       "per_card_d016",
       "per_card_d018",
       "per_card_d027",
+      "per_card_d028",
       "per_card_d031",
       "per_card_d036",
       "per_card_d039",
+      "per_card_d045",
       "per_card_d050",
       "per_card_d060",
+      "per_card_d083",
       "per_card_d087",
       "per_card_d106",
       "per_card_d122",

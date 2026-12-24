@@ -420,12 +420,13 @@ pub enum AnytimeActionKind {
         cost_per_stable: Vec<(Good, u32)>,
         max_stables_per_use: u8,
     },
-    FarmExchange(AnytimeExchange),
     BuildRoomWithoutPerson {
         minimum_rooms: u8,
         stone_only: bool,
+        #[serde(default)]
         pay_if_smallest_family: bool,
     },
+    FarmExchange(AnytimeExchange),
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
