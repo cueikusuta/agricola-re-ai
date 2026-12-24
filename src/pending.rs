@@ -1947,11 +1947,23 @@ impl PendingDecision {
             ) if *option_index < options.len() => Ok(()),
             (PendingKind::BakeBread { .. }, PendingResolution::BakeBread { .. }) => Ok(()),
             (
-                PendingKind::GrantedAction { optional, .. },
+                PendingKind::GrantedAction {
+                    source_card,
+                    action,
+                    optional,
+                    ..
+                },
                 PendingResolution::GrantedAction { detail },
             ) => {
                 if detail.is_none() && !*optional {
                     Err("mandatory granted action cannot be declined".into())
+                } else if source_card == "C016"
+                    && *action == crate::turn_flow_ops::GrantedActionKind::BuildFences
+                    && detail.as_ref().is_some_and(|detail| {
+                        !crate::cards::per_card_generated::c016::is_fencing_detail(detail)
+                    })
+                {
+                    Err("C016 resolution must be a Build Fences detail".into())
                 } else {
                     Ok(())
                 }

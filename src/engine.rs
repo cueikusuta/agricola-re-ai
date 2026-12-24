@@ -22,7 +22,7 @@ pub use fencing::{
 pub(crate) use fencing::{
     build_free_single_cell_pasture, build_free_single_cell_pasture_for_e149,
     build_pastures_with_plan, build_pastures_with_plan_on_space, build_specified_pasture,
-    can_fence, fence_edges, free_single_cell_pasture_candidates,
+    can_fence, can_fence_with_field_discount, fence_edges, free_single_cell_pasture_candidates,
 };
 mod baking;
 pub(crate) use baking::bake_bread_max;
