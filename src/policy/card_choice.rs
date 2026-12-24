@@ -1249,6 +1249,11 @@ fn card_priority(
                                     max_rounds * card_good_value(Good::Grain) * horizon / 4
                                 }
                                 CardEffect::StartRoundCollectOwnRoundSpace => 0,
+                                // B076: removing its own remaining deliveries on
+                                // the next renovation grants nothing by itself;
+                                // the placed wood is already valued by the
+                                // placement arm above.
+                                CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => 0,
                                 // A041 キッチンスライサー: 2 wood + 1 vegetable per
                                 // fireplace -> hearth upgrade. The heuristic cannot
                                 // count upgrades, so value one upgrade's bundle at
