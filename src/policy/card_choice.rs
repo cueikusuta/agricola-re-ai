@@ -1184,6 +1184,18 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // D097 無心する学生: one free occupation play
+                                // per harvest (the owner answers the offer, so
+                                // the value is real) — the same granted-action
+                                // weight as the A131 free-play arm.
+                                CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // D097 無心する学生: the begging marker is not a
+                                // Good, so the simulated supply delta above does
+                                // not see it; charge the printed -3 points per
+                                // marker at the same ×6 weight as card_points.
+                                CardEffect::OnPlayGainBegging { amount } => {
+                                    -6 * i64::from(*amount) * 3
+                                }
                                 // D107 釣鐘鋳造師: discarding ALL clay is a
                                 // state-dependent optional payment the
                                 // automatic paths decline; valuing either

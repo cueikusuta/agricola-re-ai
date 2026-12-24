@@ -1087,6 +1087,11 @@
       "tag": "harvest_start_buy_animal_per_pasture"
     },
     {
+      "variant": "HarvestStartFreeOccupation",
+      "phase": "after",
+      "tag": "harvest_start_free_occupation"
+    },
+    {
       "variant": "HarvestStartGain",
       "phase": "after",
       "tag": "harvest_start_gain"
@@ -1285,6 +1290,11 @@
       "variant": "OnPlayGainAnimal",
       "phase": "before",
       "tag": "on_play_gain_animal"
+    },
+    {
+      "variant": "OnPlayGainBegging",
+      "phase": "before",
+      "tag": "on_play_gain_begging"
     },
     {
       "variant": "OnPlayGainByAnimalTiers",
