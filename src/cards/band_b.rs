@@ -154,22 +154,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
-            id: "B166".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite { rule: CardRequirement::MinimumPlayers(4) },
-                CardEffect::AfterWorkerOptionalBuySpecificAnimal {
-                    space: Space::GrainSeeds,
-                    animal: Animal::Cattle,
-                    food_cost: 1,
-                },
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
             id: "B036".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![],
