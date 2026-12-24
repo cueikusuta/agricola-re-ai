@@ -3814,8 +3814,12 @@ mod load_json_fast_path_tests {
     #[test]
     fn load_json_shares_card_set_arc_and_preserves_hashes() {
         let game = Game::with_cards(
-            Config::new(2, 42, false),
-            crate::cards::card_set_for_game(2),
+            Config {
+                seed: 42,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
         )
         .expect("2p game with default cards");
         let saved = game.save_json().expect("save_json");
@@ -3828,7 +3832,11 @@ mod load_json_fast_path_tests {
 
     #[test]
     fn load_json_rejects_trailing_non_whitespace_tokens() {
-        let game = Game::new(Config::new(2, 7, false));
+        let game = Game::new(Config {
+            seed: 7,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
         let mut saved = game.save_json().expect("save_json");
         saved.push_str(" trailing");
         assert!(Game::load_json(&saved).is_err());
@@ -3836,7 +3844,11 @@ mod load_json_fast_path_tests {
 
     #[test]
     fn load_json_migrates_legacy_top_level_well_and_card_uses_only_when_public_is_empty() {
-        let game = Game::new(Config::new(2, 11, false));
+        let game = Game::new(Config {
+            seed: 11,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
         let saved = game.save_json().expect("save_json");
         let mut value: serde_json::Value = serde_json::from_str(&saved).expect("parse value");
         value["well_food_schedule"] = serde_json::json!({ "3": [0] });
