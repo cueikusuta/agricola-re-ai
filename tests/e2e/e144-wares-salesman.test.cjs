@@ -35,12 +35,13 @@ test("E144: choose a resource in Chromium and restore the recorded reward", asyn
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
   const fixture = path.join(dir, "save.json");
   execFileSync("cargo", [
-    "test", "--locked", "--test", "e144_wares_salesman_choice",
-    "generate_e144_browser_fixture", "--", "--ignored", "--exact",
+    // build.rs distributes modules across bundles as test files are added.
+    "test", "--locked", "--test", "tests_bundle_*",
+    "e144_wares_salesman_choice::generate_e144_browser_fixture", "--", "--ignored", "--exact",
   ], {
     env: {...process.env, AGRICOLA_E144_FIXTURE: fixture},
     stdio: "inherit",
-    timeout: 120_000,
+    timeout: 240_000,
   });
 
   const browser = await chromium.launch({
