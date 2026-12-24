@@ -9,7 +9,7 @@ fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
         for id in ["A040", "B030", "B038", "B100"] {
             assert!(set.definition(id).is_some(), "{id} at {players}");
         }
-        for (id, min) in [("A145", 3), ("A157", 4), ("D157", 4)] {
+        for (id, min) in [("A142", 3), ("A145", 3), ("A157", 4), ("D157", 4)] {
             assert_eq!(set.definition(id).is_some(), players >= min, "{id}");
         }
         let config = Config {
@@ -31,7 +31,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
     for (id, min) in [
         ("A128", 3),
         ("A132", 3),
-        ("A142", 3),
         ("A150", 4),
         ("A154", 4),
         ("A156", 4),
@@ -89,7 +88,7 @@ fn unwired_legacy_experimental_cards_remain_in_registry_only() {
 }
 
 #[test]
-fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
+fn d127_is_dealt_only_with_three_or_more_players() {
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
     let card = registry
         .get_by_external("D127")
@@ -104,9 +103,12 @@ fn d127_is_catalogued_but_not_dealt_until_the_personal_space_is_live() {
                 Eligibility::No
             }),
         );
-        assert!(card_set_for_game(players, true)
-            .definition("D127")
-            .is_none());
+        assert_eq!(
+            card_set_for_game(players, true)
+                .definition("D127")
+                .is_some(),
+            players >= 3
+        );
     }
 }
 

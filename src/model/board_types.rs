@@ -16,6 +16,11 @@ pub enum Improvement {
     Joinery,
     Pottery,
     Basketry,
+    /// D060 大製陶所 (Large Pottery): a card-based improvement. It is
+    /// deliberately NOT part of `Improvement::ALL` (the base major-improvement
+    /// market, which must stay at 10 entries). The played D060 card
+    /// represents this improvement without adding a second physical piece.
+    LargePottery,
 }
 impl Improvement {
     pub const ALL: [Self; 10] = [
@@ -36,6 +41,10 @@ impl Improvement {
             Self::ClayOven | Self::Joinery | Self::Pottery | Self::Basketry => 2,
             Self::StoneOven => 3,
             Self::Well => 4,
+            // D060 大製陶所 is worth 3 printed victory points. It is not a
+            // base major improvement, so it is not scored through this path
+            // because the played card already supplies those points.
+            Self::LargePottery => 3,
         }
     }
     pub fn cost(self) -> Vec<(Good, u32)> {
@@ -50,6 +59,11 @@ impl Improvement {
             Self::Joinery => vec![(Good::Wood, 2), (Good::Stone, 2)],
             Self::Pottery => vec![(Good::Clay, 2), (Good::Stone, 2)],
             Self::Basketry => vec![(Good::Reed, 2), (Good::Stone, 2)],
+            // D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
+            // stone". The goods portion is expressed here; the required return
+            // of Pottery is not representable in `Vec<(Good, u32)>` and is
+            // handled after the play dispatcher confirms the prerequisite.
+            Self::LargePottery => vec![(Good::Clay, 1), (Good::Stone, 1)],
         }
     }
 
@@ -67,6 +81,7 @@ impl Improvement {
             Self::Joinery => "Joinery",
             Self::Pottery => "Pottery",
             Self::Basketry => "Basketry",
+            Self::LargePottery => "LargePottery",
         }
     }
     pub fn is_cooking(self) -> bool {
@@ -160,6 +175,8 @@ pub enum Space {
     Grove,
     Hollow,
     TravelingPlayers,
+    ForestClayGap,
+    HardworkingMan,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {

@@ -417,3 +417,147 @@ fn c142_headless_declines_the_bundle_but_interactive_keeps_the_decision() {
     assert_eq!(automatic.state_hash(), interactive.state_hash());
     assert_eq!(automatic.public.players, interactive.public.players);
 }
+
+/// Three real seed receipts load B021 to its last food. Another seat's
+/// confirmed C142 grant is the fourth, notifying E113 before the next turn.
+#[test]
+fn c142_other_seat_grain_completes_b021_and_notifies_e113_once() {
+    use agricola_re_ai::cards::{card_set_for_game, CardKind};
+    use agricola_re_ai::engine::{Action, Detail};
+    use Space::*;
+
+    let set = card_set_for_game(3, true);
+    let featured = ["A111", "E113", "B021", "C142"];
+    assert!(featured.iter().all(|card| set.definition(card).is_some()));
+    let mut hands = vec![
+        vec!["A111".into(), "E113".into(), "B021".into()],
+        vec!["C142".into()],
+        vec![],
+    ];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == kind && !featured.contains(&c.id.as_str()));
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let kept = match (seat, kind) {
+                (0, CardKind::Occupation) => 2,
+                (0, CardKind::MinorImprovement) | (1, CardKind::Occupation) => 1,
+                _ => 0,
+            };
+            hand.extend(pool.by_ref().take(7 - kept).map(|c| c.id.clone()));
+        }
+    }
+    let config = Config {
+        players: 3,
+        seed: 22,
+        additional_action_space_enabled: false,
+    };
+    let mut game =
+        Game::with_cards_and_hands_with_start_player(config.clone(), set.clone(), hands.clone(), 0)
+            .unwrap();
+    let work = |g: &mut Game, spaces: [Space; 6], cards: &[(usize, &str)]| {
+        for (i, space) in spaces.into_iter().enumerate() {
+            assert_eq!(g.public.active_player, i % 3);
+            assert!(g.legal_spaces().contains(&space));
+            let detail =
+                cards
+                    .iter()
+                    .find(|(step, _)| *step == i)
+                    .map_or(Detail::None, |(_, card)| {
+                        if *card == "B021" {
+                            Detail::PlayMinor {
+                                card_id: card.to_string(),
+                            }
+                        } else {
+                            Detail::PlayOccupation {
+                                card_id: card.to_string(),
+                            }
+                        }
+                    });
+            g.apply(Action { space, detail }).unwrap();
+        }
+    };
+    work(
+        &mut game,
+        [Forest, ExtraLessons, ClayPit, Lessons, Fishing, Grove],
+        &[(1, "C142"), (3, "A111")],
+    );
+    work(
+        &mut game,
+        [MeetingPlace, Forest, ClayPit, GrainSeeds, Fishing, Grove],
+        &[(0, "B021")],
+    );
+    work(
+        &mut game,
+        [Lessons, Forest, ClayPit, GrainSeeds, Fishing, Grove],
+        &[(0, "E113")],
+    );
+    work(
+        &mut game,
+        [DayLaborer, Forest, ClayPit, GrainSeeds, Fishing, Grove],
+        &[],
+    );
+    assert_eq!(game.public.round, 5);
+    game.apply(Action {
+        space: Forest,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let Transition::Paused(offer) = game
+        .apply_with_decisions(Action {
+            space: GrainSeeds,
+            detail: Detail::None,
+        })
+        .unwrap()
+    else {
+        panic!("C142 must offer its bundle to the active seed collector");
+    };
+    assert_eq!(offer.player, 1);
+    let food = |g: &Game| {
+        g.public
+            .card_accumulations
+            .get(&0)
+            .and_then(|cards| cards.get("B021"))
+            .and_then(|goods| goods.get(&Good::Food))
+            .copied()
+            .unwrap_or_default()
+    };
+    assert_eq!(food(&game), 1);
+    let owner = &game.public.players[0];
+    let (grain, stock_food, vegetable) = (
+        owner.supply.grain,
+        owner.supply.food,
+        owner.supply.vegetable,
+    );
+    let saved = game.save_json().unwrap();
+    for confirmed in [false, true] {
+        let mut branch = Game::load_json(&saved).unwrap();
+        branch
+            .resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed": confirmed}),
+            })
+            .unwrap();
+        assert_eq!(food(&branch), u32::from(!confirmed));
+        let owner = &branch.public.players[0];
+        assert_eq!(owner.family, 2 + u8::from(confirmed));
+        assert_eq!(owner.supply.grain, grain + u32::from(confirmed));
+        assert_eq!(owner.supply.food, stock_food + u32::from(confirmed));
+        assert_eq!(owner.supply.vegetable, vegetable + u32::from(confirmed));
+        let replay = Game::replay_with_setup_and_start_player(
+            config.clone(),
+            set.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &branch.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, branch.public);
+        assert_eq!(
+            Game::load_json(&branch.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.public
+        );
+    }
+}

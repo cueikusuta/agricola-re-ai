@@ -64,7 +64,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1）: 石の家への改築直前にレンガ2・葦1を得て、同時に部屋の建設アクションも行える（通常の石改築は1回限りのため実質1回）。残課題は語彙・エンジン基盤不足のみ。"
   }
 }

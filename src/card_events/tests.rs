@@ -1,6 +1,6 @@
 use super::*;
 use crate::cards::{verified_band_a_cards, CardDefinition, CardKind, CardSet};
-use crate::model::{Animal, Crop, Good, Improvement, Pasture, Player, Space, Tile};
+use crate::model::{Animal, Crop, Good, House, Improvement, Pasture, Player, Space, Tile};
 use crate::pending::Transition;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,6 +93,9 @@ fn resolve_c095_on_play(player: &mut Player, market: &mut Vec<Improvement>) {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: 2,
     };
     resolve_effect(
         &mut ctx,
@@ -173,6 +176,9 @@ fn resolution_routes_preserve_special_cases() {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: 2,
     };
     let trigger = serde_json::from_value(serde_json::json!({
         "baked": false, "used_spaces": []
@@ -408,6 +414,9 @@ fn sow_choose_trigger_order_pause_survives_serialization_round_trip() {
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 0,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: 2,
         };
         // `_all_players` is unused by execute_chosen_triggers; pass an
         // empty slice to avoid aliasing the mutably-borrowed player.
@@ -2813,6 +2822,12 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
         additional_action_space_enabled: false,
     };
     let mut game = Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap();
+    let food_before_play = game.public.players[0].supply.food;
+    let a107_definition = game.card_set.definition("A107").unwrap();
+    assert!(
+        a107_definition.cost.is_empty(),
+        "A107 has no printed card cost"
+    );
     game.apply(Action {
         space: Space::Lessons,
         detail: Detail::PlayOccupation {
@@ -2820,6 +2835,10 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
         },
     })
     .unwrap();
+    assert_eq!(
+        game.public.players[0].supply.food, food_before_play,
+        "playing the first occupation pays no food for A107"
+    );
     let place = |game: &mut Game, space| {
         game.apply(Action {
             space,
@@ -2858,6 +2877,15 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
     let mut interactive = game.clone();
     place(&mut game, Space::ClayPit);
     assert_eq!(game.public.players[0].supply.food, food + 1);
+    assert_eq!(
+        game.public
+            .accumulations
+            .get(&Space::ClayPit)
+            .copied()
+            .unwrap_or(0),
+        0,
+        "A107 reads the pre-action count even though normal pickup empties the pile first"
+    );
     let transition = interactive
         .apply_with_plans(
             Action {
@@ -2887,6 +2915,105 @@ fn a107_second_worker_reward_matches_after_a_saved_trigger_order_choice() {
             .state_hash(),
         game.state_hash()
     );
+}
+
+#[test]
+fn a107_exact_tiers_and_material_space_scope_are_applied_after_pickup() {
+    use crate::cards::{verified_band_a_cards, CardState};
+
+    fn dispatch_a107(space: Space, pre_count: u32, ordinal: u8, player_count: usize) -> u32 {
+        let card = verified_band_a_cards()
+            .into_iter()
+            .find(|card| card.id == "A107")
+            .expect("A107 definition");
+        let set = CardSet {
+            definitions: vec![card],
+        };
+        let mut players = (0..player_count)
+            .map(|id| Player::new(id, 0))
+            .collect::<Vec<_>>();
+        players[0].played_cards.push("A107".into());
+
+        let mut cards = CardState::default();
+        let mut market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let mut accumulations = BTreeMap::from([(space, 0)]);
+        let animal_accumulations = BTreeMap::new();
+        let mut budget = 64;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        let mut well_food_schedule = BTreeMap::new();
+        let used_spaces = BTreeSet::new();
+        let used_by_player = vec![BTreeSet::new(); player_count];
+        let previous_accumulations = BTreeMap::from([(space, pre_count)]);
+
+        crate::card_events::dispatch_after_worker_with_board_context(
+            &set,
+            0,
+            space,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut delayed_well,
+            1,
+            0,
+            &used_spaces,
+            &used_by_player,
+            player_count,
+            false,
+            &mut accumulations,
+            &animal_accumulations,
+            &mut budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+            &mut well_food_schedule,
+            None,
+            Some(&previous_accumulations),
+            None,
+            ordinal,
+            Vec::new(),
+        )
+        .expect("A107 after-worker dispatch");
+        players[0].supply.food
+    }
+
+    // Printed tiers: 1st worker / 5 goods, 2nd / 4, 3rd / 3. Grove and
+    // Hollow are also material accumulation spaces despite their omission
+    // from the prior six-space spec enumeration.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 5, 1, 2),
+        (Space::Forest, 4, 2, 2),
+        (Space::Forest, 3, 3, 3),
+        (Space::Grove, 5, 1, 3),
+        (Space::Hollow, 5, 1, 3),
+    ] {
+        assert_eq!(
+            dispatch_a107(space, count, ordinal, players),
+            1,
+            "A107 should pay at {ordinal} on {space:?} with pre-use pile {count}"
+        );
+    }
+
+    // Exact means exact: adjacent pile sizes and an unmatched worker ordinal
+    // are negatives. Fishing is outside the building-material scope.
+    for (space, count, ordinal, players) in [
+        (Space::Forest, 4, 1, 2),
+        (Space::Forest, 5, 2, 2),
+        (Space::Forest, 4, 3, 3),
+        (Space::Fishing, 5, 1, 2),
+    ] {
+        assert_eq!(
+            dispatch_a107(space, count, ordinal, players),
+            0,
+            "A107 should not pay at {ordinal} on {space:?} with pre-use pile {count}"
+        );
+    }
 }
 
 // P0-3 reproduction: save/load/replay after ChooseTriggerOrder pause/resume
@@ -7543,6 +7670,118 @@ fn dispatch_a142_for_test(
 }
 
 #[test]
+fn a142_owner_chooses_after_any_reed_bank_take_and_worker_resumes_once() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game};
+    use crate::pending::{GainOption, PendingKind, PendingResolution};
+
+    for count in 2..=4 {
+        let set = card_set_for_game(count, true);
+        assert_eq!(set.definition("A142").is_some(), count >= 3);
+    }
+    for (worker, food, good) in [
+        (0, 2, Good::Vegetable),
+        (1, 2, Good::Grain),
+        (1, 2, Good::Vegetable),
+        (1, 1, Good::Grain),
+    ] {
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![Vec::new(); 3];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            if kind == CardKind::Occupation {
+                let index = ids.iter().position(|id| id == "A142").unwrap();
+                ids.swap(index, 0);
+            }
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[7 * seat..7 * (seat + 1)]);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 142,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A142".into(),
+            },
+        })
+        .unwrap();
+        if worker == 0 {
+            for space in [Space::Forest, Space::GrainSeeds] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+        let actor = game.public.active_player;
+        assert_eq!(actor, worker);
+        game.public.players[0].supply.set(Good::Food, food);
+        game.public.accumulations.insert(Space::ReedBank, 2);
+        let before = game.public.players[0].supply.clone();
+        for (space, pile) in [(Space::ReedBank, 1), (Space::ClayPit, 3)] {
+            let mut trial = game.clone();
+            trial.public.accumulations.insert(space, pile);
+            let result = trial
+                .apply_with_decisions(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            assert!(matches!(result, Transition::Completed));
+            assert_eq!(trial.public.players[0].supply.get(Good::Food), food);
+        }
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(offer) = transition else {
+            panic!("missing Cord Maker decision");
+        };
+        assert_eq!(offer.player, 0);
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected a gain choice");
+        };
+        assert_eq!(source_card, "A142");
+        assert_eq!(options.len(), if food >= 2 { 2 } else { 1 });
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food);
+        let chosen = GainOption { good, amount: 1 };
+        assert!(options.contains(&chosen));
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+            .unwrap();
+        assert!(!game.has_pending());
+        let supply = &game.public.players[0].supply;
+        assert_eq!(supply.get(good), before.get(good) + 1);
+        let cost = if good == Good::Vegetable { 2 } else { 0 };
+        assert_eq!(supply.get(Good::Food), food - cost);
+        assert_eq!(game.public.players[actor].supply.get(Good::Reed), 2);
+        assert_eq!(game.public.active_player, actor + 1);
+    }
+}
+
+#[test]
 fn a142_definition_matches_printed_occupation_cost_and_points() {
     let card = verified_band_a_cards()
         .into_iter()
@@ -7592,6 +7831,73 @@ fn a142_does_not_trigger_below_threshold_on_other_spaces_or_without_snapshot() {
         assert_eq!(players[0].supply.get(Good::Grain), 0);
         assert_eq!(players[0].supply.get(Good::Vegetable), 0);
     }
+}
+
+/// Dispatch an after-worker event where `actor` uses `space` while player 0
+/// owns C151 種まきの指導者. Returns the players after dispatch so callers can
+/// assert on the owner's earned `granted_sow_actions`.
+fn dispatch_c151_for_test(actor: usize, space: Space) -> Vec<Player> {
+    // Fetch the registered C151 definition instead of re-declaring a
+    // `CardDefinition { id: "C151" }` literal here: a second definition site
+    // trips the duplicate-definition audit
+    // (scripts/audit_card_reachability.py --check).
+    let card_def = crate::cards::verified_band_c_cards()
+        .into_iter()
+        .find(|card| card.id == "C151")
+        .expect("C151 definition");
+    let set = CardSet {
+        definitions: vec![card_def],
+    };
+    let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+    players[0].played_cards.push("C151".into());
+
+    let mut cards = crate::cards::CardState::default();
+    let mut market = vec![];
+    let mut delayed_well = BTreeMap::new();
+    let mut accumulations = BTreeMap::new();
+    let animal_accumulations = BTreeMap::new();
+    let mut budget = 64;
+    let mut card_uses = BTreeMap::new();
+    let mut card_uses_game = BTreeMap::new();
+    let card_use_limits = BTreeMap::new();
+    let mut pending = None;
+    let mut well_food_schedule = BTreeMap::new();
+    let used_spaces = BTreeSet::new();
+    let used_by_player = vec![BTreeSet::new(), BTreeSet::new()];
+    let player_count = players.len();
+
+    crate::card_events::dispatch_after_worker_with_board_context(
+        &set,
+        actor,
+        space,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut delayed_well,
+        1,
+        0,
+        &used_spaces,
+        &used_by_player,
+        player_count,
+        false,
+        &mut accumulations,
+        &animal_accumulations,
+        &mut budget,
+        &mut card_uses,
+        &mut card_uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+        &mut well_food_schedule,
+        None,
+        None,
+        None,
+        0,
+        Vec::new(),
+    )
+    .expect("C151 after-worker dispatch");
+    players
 }
 
 // A160 リュート奏者 (Lute Player): same after-worker dispatch harness as the
@@ -7659,6 +7965,31 @@ fn dispatch_a160_for_test(actor: usize, space: Space, owner_food: u32) -> Vec<Pl
     .expect("A160 after-worker dispatch");
 
     players
+}
+
+#[test]
+fn c151_grants_sow_to_owner_when_another_player_uses_grain_utilization() {
+    // Contract: after another player uses GrainUtilization, the owner earns a
+    // Sow action once per such use.
+    let players = dispatch_c151_for_test(1, Space::GrainUtilization);
+    assert_eq!(players[0].granted_sow_actions, 1);
+    assert_eq!(players[1].granted_sow_actions, 0);
+}
+
+#[test]
+fn c151_does_not_grant_sow_on_owner_own_grain_utilization() {
+    // The trigger is "another player's" action space: the owner using
+    // GrainUtilization themselves must not fire it.
+    let players = dispatch_c151_for_test(0, Space::GrainUtilization);
+    assert_eq!(players[0].granted_sow_actions, 0);
+}
+
+#[test]
+fn c151_does_not_grant_sow_on_unrelated_space() {
+    // Only GrainUtilization triggers C151; Farmland (or any other space) does
+    // not.
+    let players = dispatch_c151_for_test(1, Space::Farmland);
+    assert_eq!(players[0].granted_sow_actions, 0);
 }
 
 #[test]
@@ -7945,6 +8276,9 @@ fn e026_gate_holds(round: u8) -> bool {
         previous_accumulations: None,
         previous_animal_accumulations: None,
         worker_ordinal: 0,
+        animal_accumulations_mut: None,
+        space_extra_goods: None,
+        player_count: 2,
     };
     effect_condition_holds(&effect, &trigger, &ctx, "E026", 4)
 }
@@ -8001,4 +8335,153 @@ fn e026_does_not_trigger_on_round_8() {
     );
     assert!(!e026_gate_holds(6), "round 6 must not fire");
     assert!(!e026_gate_holds(10), "round 10 must not fire");
+}
+
+// ---------------------------------------------------------------------------
+// D077 再生レンガ (Recycled Brick) scenario tests.
+//
+// Printed effect: "Each time any player (including you) renovates to stone,
+// you get 1 clay for each newly renovated room." (official English text;
+// BGA card list / agricola.cloudfree.jp/?p=2844). Despite the name
+// "Recycled Brick / 再生レンガ", the effect grants clay -- no separate
+// "brick" good exists in the goods vocabulary.
+//
+// Ported from PR #3013 and re-targeted at main's generic
+// `CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom` arm landed by
+// PR #3002: the synthetic card below mirrors the registered D077
+// definition, so these scenarios exercise
+// `dispatch_after_clay_construction` -> `dispatch_other_player_renovation`
+// with a minimal card set. A non-stone renovation (Wood -> Clay) does not
+// trigger the effect.
+// ---------------------------------------------------------------------------
+
+fn d077_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D077".into(),
+        kind: CardKind::MinorImprovement,
+        cost: vec![(Good::Food, 1)],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: crate::cards::CardRequirement::MinimumOccupations(3),
+            },
+            CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom {
+                house: House::Stone,
+                good: Good::Clay,
+                amount: 1,
+            },
+        ],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
+/// Drive `dispatch_after_clay_construction` for a renovation by `actor`
+/// whose house becomes `house_after`. `d077_owner` is the player index
+/// that holds D077 (None => nobody owns it); the owner's card is placed
+/// in `played_cards` unless the pre-action snapshot already carries it
+/// (an own-seat renovation only pays when `previous` already held the
+/// card, matching main's `dispatch_other_player_renovation` guard).
+fn d077_dispatch_renovation(
+    actor: usize,
+    d077_owner: Option<usize>,
+    previous: &Player,
+    house_after: House,
+    round: u8,
+) -> Vec<Player> {
+    let set = CardSet {
+        definitions: vec![d077_definition()],
+    };
+    let mut players: Vec<Player> = (0..2).map(|i| Player::new(i, 0)).collect();
+    players[actor] = previous.clone();
+    players[actor].house = house_after;
+    if let Some(owner) = d077_owner {
+        let holds = players[owner].played_cards.iter().any(|id| id == "D077");
+        if !holds {
+            players[owner].played_cards.push("D077".into());
+        }
+    }
+    let mut cards = crate::cards::CardState::default();
+    let mut market = Vec::new();
+    let mut well = BTreeMap::new();
+    let mut budget = crate::model::DEFAULT_EVENT_BUDGET;
+    let mut uses = BTreeMap::new();
+    let mut uses_game = BTreeMap::new();
+    let mut pending = None;
+    let used_spaces = BTreeSet::new();
+    let card_use_limits = BTreeMap::new();
+    dispatch_after_clay_construction(
+        &set,
+        actor,
+        previous,
+        None,
+        &mut cards,
+        &mut players,
+        &mut market,
+        &mut well,
+        round,
+        &used_spaces,
+        &mut budget,
+        &mut uses,
+        &mut uses_game,
+        &card_use_limits,
+        &mut pending,
+        false,
+    )
+    .expect("the renovation dispatch resolves");
+    assert!(pending.is_none(), "D077 never needs a decision");
+    players
+}
+
+#[test]
+fn d077_other_players_stone_renovation_grants_clay_per_room() {
+    // Player 0 owns D077. Player 1 (the actor) renovates Wood -> Stone
+    // with the default 2 rooms.
+    let previous = Player::new(1, 0);
+    assert_eq!(previous.rooms(), 2);
+    assert_eq!(previous.house, House::Wood);
+
+    let players = d077_dispatch_renovation(1, Some(0), &previous, House::Stone, 5);
+
+    // D077 owner (player 0) gains 1 clay per room (2 rooms) = 2 clay.
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+    // The actor does not own D077: no clay.
+    assert_eq!(players[1].supply.get(Good::Clay), 0);
+}
+
+#[test]
+fn d077_other_players_non_stone_renovation_does_not_trigger() {
+    // Player 0 owns D077. Player 1 (the actor) renovates Wood -> Clay
+    // (not stone), so the printed "renovates to stone" condition fails.
+    let previous = Player::new(1, 0);
+    let players = d077_dispatch_renovation(1, Some(0), &previous, House::Clay, 5);
+
+    assert_eq!(players[0].supply.get(Good::Clay), 0);
+}
+
+#[test]
+fn d077_own_stone_renovation_grants_clay_per_room() {
+    // Player 0 already holds D077 before this action and renovates
+    // Wood -> Stone with the default 2 rooms; any_player includes self.
+    let mut previous = Player::new(0, 0);
+    previous.played_cards.push("D077".into());
+    assert_eq!(previous.rooms(), 2);
+
+    let players = d077_dispatch_renovation(0, Some(0), &previous, House::Stone, 5);
+
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+}
+
+#[test]
+fn d077_two_owners_both_gain_on_stone_renovation() {
+    // Synthetic setup: both seats hold D077 (the printed card is unique,
+    // but the effect pays every owner). Player 1 (the actor) renovates
+    // Wood -> Stone with the default 2 rooms.
+    let mut previous = Player::new(1, 0);
+    previous.played_cards.push("D077".into());
+
+    let players = d077_dispatch_renovation(1, Some(0), &previous, House::Stone, 5);
+
+    assert_eq!(players[0].supply.get(Good::Clay), 2);
+    assert_eq!(players[1].supply.get(Good::Clay), 2);
 }

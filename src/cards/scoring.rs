@@ -50,6 +50,7 @@ pub(super) fn all_player_end_game_bonus_points(rule: AllPlayerScoreBonusRule) ->
         AllPlayerScoreBonusRule::MostFieldVegetables(points) => points,
         AllPlayerScoreBonusRule::MostFencedStables(points) => points,
         AllPlayerScoreBonusRule::MostPastureCapacity(points) => points,
+        AllPlayerScoreBonusRule::MostRooms(points) => points,
         // A136 監督官: the highest reached tier (1/2/3+ of each building
         // resource -> 1/3/5 points) bounds the effect sanity check.
         AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => 5,
@@ -229,6 +230,13 @@ pub fn all_player_end_game_bonuses_for_definitions(
                     // `require_positive` awards nothing.
                     AllPlayerScoreBonusRule::MostPastureCapacity(points) => {
                         award_most_metric(players, points, true, best_single_pasture_capacity)
+                    }
+                    // B136 執事: the printed body reads 「部屋が一番多いプレイヤーは
+                    // 全員」 — every player tied for the most Room tiles scores,
+                    // holder or not. `rooms()` counts only the farm's Room tiles
+                    // (the same metric as the standard rooms scoring category).
+                    AllPlayerScoreBonusRule::MostRooms(points) => {
+                        award_most_metric(players, points, false, |p| p.rooms() as u32)
                     }
                     AllPlayerScoreBonusRule::AllBuildingResourcesThresholds => players
                         .iter()
@@ -540,8 +548,14 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     })
                     .count() as i32,
                 ScoreBonusRule::VegetablesFifthSixth => {
-                    // C059: the 5th and 6th vegetable in supply each score 1 point.
-                    player.supply.vegetable.saturating_sub(4).min(2) as i32
+                    // C059: the 5th and 6th vegetable each score 1 point. The
+                    // count matches the ordinary vegetable category: supply,
+                    // farm fields and card fields, plus the vegetables B133
+                    // grants before scoring.
+                    let vegetables = player
+                        .total_crop(Crop::Vegetable)
+                        .saturating_add(end_scoring_bonus_vegetables_from(definitions, player));
+                    vegetables.saturating_sub(4).min(2) as i32
                 }
                 // Only standings have all seats available; do not also score locally.
                 ScoreBonusRule::MostTotalVegetables | ScoreBonusRule::SoleFivePeople => 0,
@@ -563,6 +577,11 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                 }
                 ScoreBonusRule::CattlePerTwo => (player.animal_count(Animal::Cattle) / 2) as i32,
                 ScoreBonusRule::SheepPerThree => (player.animal_count(Animal::Sheep) / 3) as i32,
+                ScoreBonusRule::NoCattle => {
+                    crate::d_harvest_and_fence_ops::cattle_skull_bonus_points(
+                        player.animal_count(Animal::Cattle),
+                    ) as i32
+                }
                 ScoreBonusRule::WoodStoneSupplyPenalty => wood_stone_supply_penalty(&player.supply),
                 ScoreBonusRule::UnusedSpaceExemption => {
                     // D132 隠れ農夫 (Hide Farmer): the exemption is not a
@@ -671,8 +690,13 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
                     // complete grain+vegetable pair across stock and fields.
                     // The pair count and ceiling arithmetic live in the B6
                     // scoring foundation (`player_targeting`) so the formula
-                    // stays testable next to the other V06 helpers.
-                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(player)
+                    // stays testable next to the other V06 helpers. B133's
+                    // vegetables arrive before scoring, so they pair up too,
+                    // as they already count for C059 and D100.
+                    crate::player_targeting::storeroom_grain_vegetable_pair_bonus(
+                        player,
+                        end_scoring_bonus_vegetables_from(definitions, player),
+                    )
                 }
             },
             _ => 0,

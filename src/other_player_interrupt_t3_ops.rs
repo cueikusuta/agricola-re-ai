@@ -6,14 +6,14 @@
 //! - `A150` 舞台の裏方 (Stagehand)
 //! - `A154` 主計官 (Paymaster)
 //! - `A156` 買い付け人 (Buyer)
-//! - `A158` 台所の芸術家 (Kitchen Artist)
+//! - `A158` 台所の芸術家 (Culinary Artist)
 //! - `A160` リュート奏者 (Lute Player)
 //! - `C149` 資材再生業者 (Material Recycler)
 //! - `C151` 種まきの指導者 (Sow Instructor)
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Good, House, Player, Space, Tile};
+use crate::model::{Animal, Good, House, Player, Space, Tile};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,6 +28,19 @@ pub enum OtherPlayerInterruptCardKind {
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
+    /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may
+    /// buy exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food.
+    C167CattleBuyer,
+    /// D128 建設の獅子 (Building Tycoon): when another player builds 1+ rooms, the owner may
+    /// pay that player 1 food to immediately build exactly 1 room at the normal cost.
+    D128BuildingTycoon,
+    /// D149 臨時労働者 (Casual Worker): when another player uses Quarry, the owner may gain 1
+    /// food or build 1 stable without paying wood (exclusive choice).
+    D149CasualWorker,
+    /// D161 キャベツ買い (Cabbage Buyer): when any player (including the owner) renovates and
+    /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
+    /// major improvement).
+    D161CabbageBuyer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,17 +160,19 @@ pub fn a142_on_reed_bank_taken(
     if space != Space::ReedBank || reed_taken < 2 {
         return Err("A142 triggers only when 2+ Reed is taken from ReedBank".to_string());
     }
-    match choice {
-        A142Choice::GainGrain => {
-            let grain = owner.supply.get(Good::Grain);
-            owner.supply.set(Good::Grain, grain.saturating_add(1));
-        }
-        A142Choice::BuyVegetableForTwoFood => {
-            owner.supply.pay(Good::Food, 2)?;
-            let veg = owner.supply.get(Good::Vegetable);
-            owner.supply.set(Good::Vegetable, veg.saturating_add(1));
-        }
+    let good = match choice {
+        A142Choice::GainGrain => Good::Grain,
+        A142Choice::BuyVegetableForTwoFood => Good::Vegetable,
+    };
+    let amount = owner
+        .supply
+        .get(good)
+        .checked_add(1)
+        .ok_or("resource overflow")?;
+    if choice == A142Choice::BuyVegetableForTwoFood {
+        owner.supply.pay(Good::Food, 2)?;
     }
+    owner.supply.set(good, amount);
     Ok(())
 }
 
@@ -273,20 +288,45 @@ pub fn a156_buy_from_space(
     Ok(gained)
 }
 
-/// A158 台所の芸術家 (Kitchen Artist): when another player uses `Forest`, owner may
-/// exchange 4 Food for 1 Wood.
-pub fn a158_on_other_forest(
+/// Which good A158 台所の芸術家 (Culinary Artist) exchanges for food.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum A158ExchangeChoice {
+    /// 1 wheat for 4 food.
+    Wheat,
+    /// 1 sheep for 5 food.
+    Sheep,
+    /// 1 vegetable for 7 food.
+    Vegetable,
+}
+
+/// A158 台所の芸術家 (Culinary Artist): whenever another player uses the
+/// Traveling Players (小劇場) accumulation space, the owner may exchange
+/// 1 wheat, sheep, or vegetable for 4, 5, or 7 food respectively
+/// (ledger card_text; BGA wiki `?p=3267`).
+pub fn a158_exchange_on_other_traveling_players(
     owner: &mut Player,
     acting_player: usize,
     owner_seat: usize,
     space: Space,
+    choice: A158ExchangeChoice,
 ) -> Result<(), String> {
-    if acting_player == owner_seat || space != Space::Forest {
-        return Err("A158 triggers only when another player uses Forest".to_string());
+    if acting_player == owner_seat || space != Space::TravelingPlayers {
+        return Err("A158 triggers only when another player uses Traveling Players".to_string());
     }
-    owner.supply.pay(Good::Food, 4)?;
-    let wood = owner.supply.get(Good::Wood);
-    owner.supply.set(Good::Wood, wood.saturating_add(1));
+    match choice {
+        A158ExchangeChoice::Wheat => {
+            owner.supply.pay(Good::Grain, 1)?;
+            owner.supply.gain(Good::Food, 4);
+        }
+        A158ExchangeChoice::Sheep => {
+            crate::field_sow_occ_ops::remove_animals_from_any_location(owner, Animal::Sheep, 1)?;
+            owner.supply.gain(Good::Food, 5);
+        }
+        A158ExchangeChoice::Vegetable => {
+            owner.supply.pay(Good::Vegetable, 1)?;
+            owner.supply.gain(Good::Food, 7);
+        }
+    }
     Ok(())
 }
 
@@ -340,6 +380,139 @@ pub fn c149_on_other_stone_renovation(
 /// `GrainUtilization`, granting the owner a Sow action.
 pub fn c151_grants_sow_action(acting_player: usize, owner_seat: usize, space: Space) -> bool {
     acting_player != owner_seat && space == Space::GrainUtilization
+}
+
+/// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may buy
+/// exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food. The animal is
+/// housed through the standard placement path (pastures, stables, pet slot; overflow discarded).
+pub fn c167_buy_animal(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    animal: Animal,
+) -> Result<Animal, String> {
+    if actor == owner_seat {
+        return Err("C167 triggers only when another player uses Fencing".to_string());
+    }
+    if space != Space::Fencing {
+        return Err("C167 triggers only on the Fencing action space".to_string());
+    }
+    let cost = match animal {
+        Animal::Sheep => 1,
+        Animal::Boar | Animal::Cattle => 2,
+    };
+    owner.supply.pay(Good::Food, cost)?;
+    let plan = crate::card_events::auto_animal_plan(owner, animal, 1);
+    crate::engine::place_animals(owner, &plan, 1, &[])?;
+    Ok(animal)
+}
+
+/// D128 建設の獅子 (Building Tycoon): when another player builds 1+ rooms, the owner may pay
+/// that player 1 food to immediately build exactly 1 room at the normal cost.
+///
+/// Normal room construction cost by house material (the printed materials cost, per the
+/// A128 Shore Architect discount framing recorded in this module: a clay room is 1 clay
+/// cheaper and a stone room 2 stones cheaper than the normal table):
+///   wood house   -> 5 wood  + 2 reed
+///   clay house   -> 5 clay  + 2 reed
+///   stone house  -> 5 stone + 2 reed
+pub fn d128_build_room(
+    owner: &mut Player,
+    actor: &mut Player,
+    owner_seat: usize,
+    actor_seat: usize,
+    cell: usize,
+) -> Result<usize, String> {
+    if owner_seat == actor_seat {
+        return Err("D128 triggers only when another player builds rooms".to_string());
+    }
+    // Normal room construction cost.
+    let (material_amount, material_good) = match owner.house {
+        House::Wood => (5, Good::Wood),
+        House::Clay => (5, Good::Clay),
+        House::Stone => (5, Good::Stone),
+    };
+    if cell >= owner.farm.len() {
+        return Err("D128 room target cell is out of range".to_string());
+    }
+    if owner.farm[cell].tile != Tile::Empty || owner.farm[cell].stable {
+        return Err("D128 room target cell is not an empty farm cell".to_string());
+    }
+    // Affordability is validated before any transfer: a refused build is
+    // atomic (no food moves to the actor, no room is built).
+    if owner.supply.get(Good::Food) < 1
+        || owner.supply.get(material_good) < material_amount
+        || owner.supply.get(Good::Reed) < 2
+    {
+        return Err("D128 owner cannot afford the room cost".to_string());
+    }
+    // Pay 1 food to the acting player (inter-player payment, not to the supply).
+    owner.supply.pay(Good::Food, 1)?;
+    actor.supply.gain(Good::Food, 1);
+    owner.supply.pay(material_good, material_amount)?;
+    owner.supply.pay(Good::Reed, 2)?;
+    owner.farm[cell].tile = Tile::Room;
+    Ok(cell)
+}
+
+/// D149 臨時労働者 (Casual Worker): when another player uses Quarry, the owner may gain 1
+/// food or build 1 stable without paying wood (exclusive choice).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum D149Choice {
+    Food,
+    Stable,
+}
+
+pub fn d149_casual_worker(
+    owner: &mut Player,
+    actor: usize,
+    owner_seat: usize,
+    space: Space,
+    choice: D149Choice,
+) -> Result<(), String> {
+    if actor == owner_seat {
+        return Err("D149 triggers only when another player uses Quarry".to_string());
+    }
+    if !matches!(space, Space::WesternQuarry | Space::EasternQuarry) {
+        return Err("D149 triggers only on a Quarry accumulation space".to_string());
+    }
+    match choice {
+        D149Choice::Food => {
+            owner.supply.gain(Good::Food, 1);
+        }
+        D149Choice::Stable => {
+            // Build 1 stable without paying wood: the first empty, non-stable farm cell.
+            let cell = owner
+                .farm
+                .iter()
+                .position(|c| c.tile == Tile::Empty && !c.stable)
+                .ok_or_else(|| "D149 has no empty farm cell for a stable".to_string())?;
+            owner.farm[cell].stable = true;
+        }
+    }
+    Ok(())
+}
+
+/// D161 キャベツ買い (Cabbage Buyer): when any player (including the owner) renovates and
+/// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/major
+/// improvement).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum D161ImprovementSize {
+    None,
+    Minor,
+    Major,
+}
+
+pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Result<(), String> {
+    let price = match size {
+        D161ImprovementSize::None => 3,
+        D161ImprovementSize::Minor => 2,
+        D161ImprovementSize::Major => 1,
+    };
+    owner.supply.pay(Good::Food, price)?;
+    owner.supply.gain(Good::Vegetable, 1);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -463,11 +636,66 @@ mod tests {
     }
 
     #[test]
-    fn a158_kitchen_artist_exchanges_four_food_for_one_wood_on_other_forest() {
-        let mut owner = Player::new(0, 5);
-        a158_on_other_forest(&mut owner, 1, 0, Space::Forest).expect("4 food -> 1 wood");
-        assert_eq!(owner.supply.get(Good::Food), 1);
-        assert_eq!(owner.supply.get(Good::Wood), 1);
+    fn a158_culinary_artist_exchanges_wheat_sheep_vegetable_for_food_on_other_theater_use() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.set(Good::Grain, 1);
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Wheat,
+        )
+        .expect("1 wheat -> 4 food");
+        assert_eq!(owner.supply.get(Good::Grain), 0);
+        assert_eq!(owner.supply.get(Good::Food), 4);
+
+        owner.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![12],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Sheep,
+        )
+        .expect("1 sheep -> 5 food");
+        assert_eq!(owner.animal_count(Animal::Sheep), 0);
+        assert_eq!(owner.supply.get(Good::Food), 9);
+
+        owner.supply.set(Good::Vegetable, 1);
+        a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Vegetable,
+        )
+        .expect("1 vegetable -> 7 food");
+        assert_eq!(owner.supply.get(Good::Vegetable), 0);
+        assert_eq!(owner.supply.get(Good::Food), 16);
+
+        // The owner's own use and any other space never trigger.
+        assert!(a158_exchange_on_other_traveling_players(
+            &mut owner,
+            0,
+            0,
+            Space::TravelingPlayers,
+            A158ExchangeChoice::Wheat,
+        )
+        .is_err());
+        assert!(a158_exchange_on_other_traveling_players(
+            &mut owner,
+            1,
+            0,
+            Space::Fishing,
+            A158ExchangeChoice::Wheat,
+        )
+        .is_err());
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "PlantInput", into = "PlantInput")]
 pub struct Plant {
     pub cell: usize,
     pub crop: Crop,
@@ -11,6 +12,83 @@ pub struct Plant {
     /// Defaults to false for backward compatibility with older saves/replays.
     #[serde(default)]
     pub extra: bool,
+}
+
+// Preserve the two-crop board API. Internally the upper half of each card
+// field's slot range denotes wood; the crop then describes the stack rule.
+// Web requests and replays always use the actual good and untagged cell.
+pub(super) const WOOD_SLOT: usize = CARD_FIELD_SLOT_STRIDE / 2;
+
+#[derive(Serialize, Deserialize)]
+struct PlantInput {
+    cell: usize,
+    crop: crate::card_field::CardFieldCrop,
+    #[serde(default)]
+    extra: bool,
+}
+
+impl Plant {
+    pub(crate) fn wood(cell: usize) -> Option<Self> {
+        let (_, slot) = parse_card_field_sow_cell(cell)?;
+        if slot >= WOOD_SLOT {
+            return None;
+        }
+        Some(Self {
+            cell: cell.checked_add(WOOD_SLOT)?,
+            crop: Crop::Grain,
+            extra: false,
+        })
+    }
+
+    pub(crate) fn is_wood(&self) -> bool {
+        parse_card_field_sow_cell(self.cell).is_some_and(|(_, slot)| slot >= WOOD_SLOT)
+    }
+}
+
+impl TryFrom<PlantInput> for Plant {
+    type Error = &'static str;
+
+    fn try_from(input: PlantInput) -> std::result::Result<Self, Self::Error> {
+        use crate::card_field::CardFieldCrop;
+
+        let mut plant = match input.crop {
+            CardFieldCrop::Wood => Self::wood(input.cell).ok_or("invalid wood slot")?,
+            crop => {
+                let plant = Self {
+                    cell: input.cell,
+                    crop: crop.as_crop().ok_or("unsupported crop")?,
+                    extra: false,
+                };
+                if plant.is_wood() {
+                    return Err("reserved card field slot");
+                }
+                plant
+            }
+        };
+        plant.extra = input.extra;
+        Ok(plant)
+    }
+}
+
+impl From<Plant> for PlantInput {
+    fn from(plant: Plant) -> Self {
+        use crate::card_field::CardFieldCrop;
+
+        let (cell, crop) = if plant.is_wood() {
+            (plant.cell - WOOD_SLOT, CardFieldCrop::Wood)
+        } else {
+            let crop = match plant.crop {
+                Crop::Grain => CardFieldCrop::Grain,
+                Crop::Vegetable => CardFieldCrop::Vegetable,
+            };
+            (plant.cell, crop)
+        };
+        Self {
+            cell,
+            crop,
+            extra: plant.extra,
+        }
+    }
 }
 
 /// `Plant::cell` addressing for virtual card fields (`crate::card_field`):
@@ -171,6 +249,14 @@ pub enum Detail {
         plantings: Vec<Plant>,
         baking: Vec<BakeAllocation>,
     },
+    /// B026 replaces one printed Grain Utilization action with paid fencing.
+    AgrarianFences {
+        pastures: Vec<Vec<usize>>,
+        occupancy: Option<Vec<PastureOccupancy>>,
+        plantings: Vec<Plant>,
+        baking: Vec<BakeAllocation>,
+        fence_first: bool,
+    },
     Cultivate {
         plow: Option<usize>,
         plantings: Vec<Plant>,
@@ -192,6 +278,16 @@ pub enum Detail {
     Renovate {
         bonus_improvement: Option<Improvement>,
         instant_bake: u32,
+        pastures: Vec<Vec<usize>>,
+    },
+    /// House Redevelopment renovation followed by playing a minor improvement
+    /// from hand. The hand play is a "Major or Minor Improvement" action, so
+    /// `is_improvement_action` is `true` for this path and A109 小商人 fires.
+    /// The market-purchase path (`bonus_improvement`) intentionally does NOT
+    /// fire A109 because buying from the supply board is not playing from
+    /// hand (Issue #390 decision in docs/rule-decisions.md).
+    RenovateAndPlayMinor {
+        card_id: String,
         pastures: Vec<Vec<usize>>,
     },
     /// Explicit detail policy for the mandatory renovation followed by a
@@ -238,10 +334,34 @@ pub enum Detail {
         cells: [usize; 2],
         plantings: Vec<Plant>,
     },
+    /// Use a card-provided action space (A039, A162, D116, E161).
+    /// The card must be in play and the space must be available for the actor.
+    UseCardActionSpace {
+        card_id: String,
+    },
+    /// D127 稼ぎ頭 (Hardworking Man): personal action space granting Day
+    /// Laborer (+2 food, without triggering `Space::DayLaborer` combos),
+    /// optional Build Room (`rooms`), and optional Major Improvement
+    /// (`improvement`, major only — not minor). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    HardworkingMan {
+        rooms: Vec<usize>,
+        improvement: Option<Improvement>,
+        #[serde(default)]
+        instant_bake: u32,
+        #[serde(default = "default_purchase_mode")]
+        mode: PurchaseMode,
+    },
+}
+
+fn default_purchase_mode() -> PurchaseMode {
+    PurchaseMode::Auto
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConstructionPayment {
+    /// A129: pay the normal Farm Expansion cost as part of a two-space turn.
+    SwagmanBuild,
     /// Nonempty subset of the actual room sites. All other rooms pay normally.
     Rooms {
         wood_sites: Vec<usize>,
@@ -394,6 +514,12 @@ pub enum FreeAction {
         #[serde(default)]
         payload: AnytimePayload,
     },
+    /// A card-granted extra "sow" action (D112 Young Farmer, PR #809).
+    /// Planted through `engine::sow` without placing a worker; one granted
+    /// `sow` is consumed from the actor's `granted_actions` store.
+    Sow {
+        plantings: Vec<Plant>,
+    },
 }
 
 /// Hard per-turn cap on free actions to prevent infinite replay/search loops
@@ -409,6 +535,8 @@ pub enum ActionWindow {
     HarvestFeeding { player: usize },
     HarvestBeforeBreeding { player: usize },
     RoundStartAfterSetup,
+    FeedingPhase { player: usize },
+    RoundBoundary { player: usize },
     Closed,
 }
 
@@ -431,7 +559,7 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
-            )
+            ),
         )
     }
 }
@@ -463,6 +591,38 @@ pub enum AnytimePayload {
     /// to replace with 1 vegetable in place.
     FieldGrainToVegetable {
         field: usize,
+    },
+    /// B157 塩作り (Salt Making): which animal was chosen to pay (Sheep/Boar/Cattle).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    PlaceOnFutureRoundSpacesAnimalCost {
+        animal: Animal,
+    },
+    /// C094 厩掃除人 (Stable Cleaner): how many stables to build and on which
+    /// farm cells.
+    BuildStables {
+        count: u8,
+        cells: Vec<usize>,
+    },
+    /// C050 厩の庭 (Stable Yard): which boar location pays, plus the explicit
+    /// sheep payment and cattle housing choice. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay identical.
+    StableYard {
+        boar: AnimalLocation,
+        sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice,
+    },
+    /// C057 生野菜 (Crudite): farm field cell whose top vegetable is discarded
+    /// for food. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay identical.
+    FieldVegetableDiscard {
+        field: usize,
+    },
+    /// C057 生野菜 (Crudite): virtual card field (by providing card id) and
+    /// slot whose top vegetable is discarded for food.
+    CardFieldVegetableDiscard {
+        card_id: String,
+        slot: usize,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

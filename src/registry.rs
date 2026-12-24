@@ -129,12 +129,14 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType {
+        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
             return true;
         }
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
+        // D069 小温室 places its vegetables on the round spaces, but the
+        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
+        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
+        // vocabulary yet, and the vegetable is never gained automatically.
+        if self.external_id == "D069" {
             return true;
         }
         // The old Bucksaw definition has its printed price but no effect.
@@ -143,14 +145,15 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let OtherPlayerInterruptCard { kind } = effect {
+                use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+                return *kind != OtherPlayerInterruptCardKind::A142CordMaker;
+            }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
-                OtherPlayerInterruptCard { .. }
-                    | OtherPlayerReactionCard { .. }
+                OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
-                    // D127's helper is not an actual worker placement yet.
-                    | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
                     // B092's timing rule is not read by live worker dispatch yet
                     // (split 2/2 of Issue #2197).
                     | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
@@ -161,6 +164,12 @@ impl RegisteredCard {
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // D027 再教育: kept in the catalog (eligible, points 1,
+                    // MinimumOccupations(1) prerequisite) but out of new
+                    // standard deals until the post-renovation swap is admitted
+                    // to the regular pool — see
+                    // tests/unified_deal_pool.rs `d027_remains_catalogued...`.
+                    | AfterTurnRetrainingSwapOffer
             )
         })
     }
@@ -180,6 +189,16 @@ impl RegisteredCard {
         }
     }
 
+    // D060 has a minor card back. Keep its catalog identity separate
+    // from the hand slot it occupies (rule-decisions, multi_type_counting).
+    fn deal_kind(&self) -> CardKind {
+        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+            CardKind::MinorImprovement
+        } else {
+            self.kind
+        }
+    }
+
     /// Convert to CardDefinition with effects filtered for the given player count.
     /// Only includes effects whose prerequisite guards are satisfied for `players`.
     pub fn to_card_definition_for_players(&self, players: usize) -> CardDefinition {
@@ -187,7 +206,7 @@ impl RegisteredCard {
         CardDefinition {
             use_limit: self.use_limit,
             id: self.external_id.clone(),
-            kind: self.kind,
+            kind: self.deal_kind(),
             cost: self.cost.clone(),
             points: self.points,
             effects: filtered_effects,
@@ -488,7 +507,7 @@ impl CardPool {
         self.eligible()
             .iter()
             .copied()
-            .filter(|id| registry.get(*id).map(|c| c.kind == kind).unwrap_or(false))
+            .filter(|id| registry.get(*id).is_some_and(|c| c.deal_kind() == kind))
             .collect()
     }
 
@@ -574,6 +593,11 @@ fn recorded_player_exclusions() -> &'static BTreeMap<&'static str, [bool; 3]> {
 /// player-count-specific variants into single entries with prerequisites,
 /// and builds a validated, immutable CardRegistry with CardId assignments.
 pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError> {
+    static DEFAULT_REGISTRY: std::sync::OnceLock<Arc<CardRegistry>> = std::sync::OnceLock::new();
+    if let Some(cached) = DEFAULT_REGISTRY.get() {
+        return Ok(Arc::clone(cached));
+    }
+
     use std::collections::BTreeMap;
 
     // Collect all cards from all player counts, grouped by external_id
@@ -619,6 +643,11 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             &mut cards_by_id,
             players,
             crate::cards::verified_multiplayer_passive_cards(players),
+        );
+        collect_cards(
+            &mut cards_by_id,
+            players,
+            crate::cards::verified_band_e_high_count_cards(players),
         );
     }
 
@@ -726,7 +755,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             review,
         )?;
     }
-    builder.freeze()
+    let built = builder.freeze()?;
+    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
+    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
 }
 
 /// Merge multiple player-count variants of a card into a single definition.

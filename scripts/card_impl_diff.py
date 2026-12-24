@@ -182,6 +182,11 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "A162": (
+        "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
+        "execute_work grants the fixed reward through the ordinary worker path "
+        "(src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)"
+    ),
     "B029": (
         "commit_worker_placement records the 授業 (Lessons) half and the "
         "cooking-conversion sites record the pot-improvement half "
@@ -191,10 +196,37 @@ ENGINE_WIRED_EFFECTS = {
         "pay_animal_play_cost; src/special_rule_cards_ops.rs award; "
         "src/cards/per_card/b029.rs)"
     ),
+    "B024": (
+        "next_worker_or_round consumes consecutive_bonus_remaining so the "
+        "owner places again in the same work phase when one of the two "
+        "consecutive placements can use a livestock market, and "
+        "grant_b024_consecutive_bonus arms the bonus when the owner's work "
+        "turn starts (src/engine/work.rs; "
+        "src/model.rs PublicState::consecutive_bonus_remaining; "
+        "src/cards/band_b_tests.rs b024_lasso_tests)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
+    ),
+    "D075": (
+        "play_from_hand_in_round registers one card field with two wood-only "
+        "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
+        "harvest consume and yield wood through this field (src/engine.rs; "
+        "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
+        "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
+        "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
+    ),
+    "D116": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
+    "E161": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
     ),
     "C070": (
         "play_from_hand_in_round registers the vegetable-only card field "
@@ -214,6 +246,12 @@ ENGINE_WIRED_EFFECTS = {
         "in harvest_fields_for_plans, which keeps the grain token on each "
         "selected standing grain field and grants 1 grain from the general "
         "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
+    "E092": (
+        "Game::can_grow_on_room_space admits the room-less growth through "
+        "field_doctor_allows, and execute_growth_checked_worker spends the "
+        "once-per-game use in card_uses_game (src/engine.rs; "
+        "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
@@ -1772,6 +1810,21 @@ def render_markdown(report: dict) -> str:
                 "記録のみ行い、後続Issueの入力とする。",
             ]
         )
+    wired_rows = [
+        row for row in report["cards"]
+        if "effect-wired-outside-definition" in row["finding_class"]["informational"]
+    ]
+    if wired_rows:
+        lines.extend([
+            "",
+            "### 3.2 カード定義外にある実装の根拠",
+            "",
+            "配線の存在を示す。カードルール全体や通常対局の動作を検証したという意味ではない。",
+            "",
+        ])
+        for row in wired_rows:
+            card_id = row["card_id"]
+            lines.append(f"- **{card_id}**: {ENGINE_WIRED_EFFECTS[card_id]}")
     lines.extend(
         [
             "",
@@ -1917,9 +1970,9 @@ def main(argv: list[str] | None = None) -> int:
                 stale_reports = True
     else:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(text, encoding="utf-8")
+        args.json.write_text(text, encoding="utf-8", newline="\n")
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
-        args.markdown.write_text(render_markdown(report), encoding="utf-8")
+        args.markdown.write_text(render_markdown(report), encoding="utf-8", newline="\n")
     if args.check and not report["consistency"]["ok"]:
         print("ledger and code disagree:", file=sys.stderr)
         print(

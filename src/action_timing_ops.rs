@@ -751,7 +751,7 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
     remove_farm_animal_at(player, animal, None)
 }
 
-fn remove_farm_animal_at(
+pub(crate) fn remove_farm_animal_at(
     player: &mut Player,
     animal: Animal,
     source: Option<&AnimalLocation>,
@@ -787,7 +787,7 @@ fn remove_farm_animal_at(
     Err(format!("no {animal:?} at the selected farm location"))
 }
 
-fn place_received_animals_default(
+pub(crate) fn place_received_animals_default(
     player: &mut Player,
     animal: Animal,
     amount: u32,

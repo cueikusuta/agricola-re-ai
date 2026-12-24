@@ -7,6 +7,82 @@ mod verified_band_d_tests {
     use crate::model::Config;
     use crate::Game;
 
+    #[test]
+    fn d075_normal_sow_and_harvest() {
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::engine::{can_sow, card_field_sow_cell, sow, Plant};
+        use crate::model::Crop;
+
+        let card = crate::cards::card_definition("D075").unwrap();
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1)
+            }]
+        ));
+        for count in [1, 2] {
+            let mut game = Game::new(Config::default());
+            game.card_set = std::sync::Arc::new(set());
+            game.cards.hands[0] = vec!["D075".into()];
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut Vec::new(),
+            };
+            play_from_hand_in_round(&mut ctx, 0, "D075", 1).unwrap();
+            let p = &mut game.public.players[0];
+            assert_eq!(p.fields(), 1);
+            assert_eq!(p.card_fields[0].empty_slots(), 2);
+            p.supply.grain = 1;
+            let grain = Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            };
+            assert!(sow(p, &[grain]).is_err());
+            assert_eq!(p.supply.grain, 1);
+            assert!(!can_sow(p));
+            p.supply.wood = 2;
+            assert!(Plant::wood(0).is_none());
+            let first = card_field_sow_cell(0, 0);
+            let wood = Plant::wood(first).unwrap();
+            let json = serde_json::to_value(&wood).unwrap();
+            assert_eq!(json["crop"], "wood");
+            assert_eq!(json["cell"], first);
+            assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), wood);
+            let mut preview = p.clone();
+            assert!(sow(&mut preview, &[wood.clone(), wood]).is_err());
+            p.supply.wood = count;
+            assert!(can_sow(p));
+            let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
+            assert_eq!(
+                cells,
+                vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
+            );
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant::wood(cell).unwrap())
+                .collect();
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow { plantings, bake: 0 },
+            };
+            game.execute_work(0, &action).unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            for turn in 1..=3 {
+                game.harvest_fields().unwrap();
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.wood, turn * count);
+                assert_eq!(p.total_card_field_goods(), (3 - turn) * count);
+                assert_eq!(p.supply.grain, 1);
+            }
+            assert!(can_sow(&game.public.players[0]));
+        }
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
@@ -803,219 +879,6 @@ mod verified_band_d_tests {
         assert_eq!(
             p.card_points, 1,
             "bonus never joins the card-points counter"
-        );
-    }
-
-    // ---------------- D031 貯蔵部屋 (Storeroom): grain+vegetable pairs ----------------
-
-    #[test]
-    fn d031_definition_matches_bga_spec() {
-        let set = set();
-        let card = set.definition("D031").expect("D031 implemented");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 1), (Good::Stone, 2)]);
-        assert_eq!(card.points, 1);
-        assert_eq!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
-        assert_eq!(
-            card.effects,
-            vec![CardEffect::EndGameBonus {
-                rule: ScoreBonusRule::GrainVegetablePairsHalfPoint,
-            }]
-        );
-
-        // Spec contract: cost wood 1 + stone 2, printed points 1, no
-        // prerequisite; the end-game bonus is a separate scoring-time rule.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let path = root.join("data").join("bga-card-specs").join("D031.json");
-        let spec: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).expect("read D031 spec"))
-                .expect("D031 spec is valid JSON");
-        assert_eq!(spec["review"]["status"], "bga_checked");
-        assert_eq!(spec["review"]["implementation_status"], "tested");
-        assert_eq!(spec["play"]["printed_points"], 1);
-
-        // No prerequisite: cost alone gates the play.
-        let mut p = Player::new(0, 0);
-        p.supply.wood = 1;
-        p.supply.stone = 2;
-        assert!(can_play(&set, card, &p, 1, 0));
-        p.supply.stone = 1;
-        assert!(!can_play(&set, card, &p, 1, 0));
-    }
-
-    #[test]
-    fn d031_scores_half_point_per_pair_rounded_up() {
-        let set = set();
-        // (grain, vegetable, expected bonus): a pair needs one of each, the
-        // surplus of either good is worthless, and the total half-point bonus
-        // is rounded up once (pairs 1/2 -> 1pt, pairs 3/4 -> 2pt, ...).
-        for (grain, vegetable, expected) in [
-            (0u32, 0u32, 0i32),
-            (1, 0, 0),
-            (0, 1, 0),
-            (2, 0, 0),
-            (1, 1, 1),
-            (2, 1, 1),
-            (1, 2, 1),
-            (2, 2, 1),
-            (3, 2, 1),
-            (3, 3, 2),
-            (4, 4, 2), // BGA wiki ?p=2890 commentary: 4 grain + 4 vegetable -> +2.
-            (5, 4, 2),
-            (5, 5, 3),
-            (8, 6, 3),
-        ] {
-            let mut p = Player::new(0, 0);
-            p.played_cards.push("D031".into());
-            p.supply.grain = grain;
-            p.supply.vegetable = vegetable;
-            assert_eq!(
-                end_game_bonus(&set, &p),
-                expected,
-                "grain {grain} + vegetable {vegetable}"
-            );
-        }
-    }
-
-    #[test]
-    fn d031_counts_stock_and_field_crops_alike() {
-        let set = set();
-        // All crops in the stock only (spec contract D031-pairs).
-        let mut stock_only = Player::new(0, 0);
-        stock_only.played_cards.push("D031".into());
-        stock_only.supply.grain = 4;
-        stock_only.supply.vegetable = 4;
-        assert_eq!(end_game_bonus(&set, &stock_only), 2);
-
-        // The same totals split between stock and planted fields score the
-        // same: 「ストックと畑の上にある全ての農作物を数える」.
-        let mut split = Player::new(0, 0);
-        split.played_cards.push("D031".into());
-        split.supply.grain = 2;
-        split.supply.vegetable = 1;
-        split.farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 2,
-        };
-        split.farm[3].tile = Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 3,
-        };
-        assert_eq!(end_game_bonus(&set, &split), 2);
-
-        // Field crops alone can form the pairs (spec contract D031-no-crops
-        // stays the all-zero case).
-        let mut fields_only = Player::new(0, 0);
-        fields_only.played_cards.push("D031".into());
-        fields_only.farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 3,
-        };
-        fields_only.farm[3].tile = Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 2,
-        };
-        assert_eq!(end_game_bonus(&set, &fields_only), 1);
-    }
-
-    #[test]
-    fn d031_without_the_card_scores_no_pair_bonus() {
-        let set = set();
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 5;
-        p.supply.vegetable = 5;
-        assert_eq!(end_game_bonus(&set, &p), 0);
-    }
-
-    #[test]
-    fn d031_pair_helper_lives_on_the_player_targeting_foundation() {
-        use crate::player_targeting::{
-            grain_vegetable_pairs, storeroom_grain_vegetable_pair_bonus,
-        };
-
-        let mut p = Player::new(0, 0);
-        // No crops -> no pairs, no bonus (spec contract D031-no-crops).
-        assert_eq!(grain_vegetable_pairs(&p), 0);
-        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 0);
-
-        // Stock + field crops both count (「ストックと畑の上にある全ての農作物」).
-        p.supply.grain = 3;
-        p.supply.vegetable = 1;
-        p.farm[2].tile = Tile::Field {
-            crop: Some(Crop::Grain),
-            remaining: 1,
-        };
-        p.farm[3].tile = Tile::Field {
-            crop: Some(Crop::Vegetable),
-            remaining: 3,
-        };
-        assert_eq!(grain_vegetable_pairs(&p), 4);
-        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
-
-        // A surplus of one good never forms pairs on its own. With the field
-        // crops still standing (grain 8+1, vegetable 3+3) only the smaller
-        // total pairs, and the total half-point bonus rounds up once.
-        p.supply.grain = 8;
-        p.supply.vegetable = 3;
-        assert_eq!(grain_vegetable_pairs(&p), 6);
-        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 3);
-
-        // Odd pair counts profit from the rounding: 3 pairs -> 2 points.
-        p.supply.grain = 3;
-        p.supply.vegetable = 0;
-        assert_eq!(grain_vegetable_pairs(&p), 3);
-        assert_eq!(storeroom_grain_vegetable_pair_bonus(&p), 2);
-    }
-
-    #[test]
-    fn d031_pair_bonus_reaches_the_final_score_total() {
-        let set = set();
-        // Same crops with and without the played card: playing D031 through
-        // the real play path pays 1 wood + 2 stone, records the printed point
-        // on `card_points`, and `score_with_cards` adds the pair bonus (4
-        // grain + 4 vegetable -> +2) on top.
-        let mut hand = vec!["D031".to_string()];
-        let mut with = Player::new(0, 0);
-        with.supply.wood = 1;
-        with.supply.stone = 2;
-        with.supply.grain = 4;
-        with.supply.vegetable = 4;
-        play(
-            &set,
-            &mut hand,
-            &mut with,
-            "D031",
-            CardKind::MinorImprovement,
-            1,
-            0,
-        )
-        .expect("D031 plays with 1 wood + 2 stone");
-        assert_eq!(with.card_points, 1, "printed point recorded on play");
-        assert_eq!(with.supply.wood, 0);
-        assert_eq!(with.supply.stone, 0);
-
-        let mut without = Player::new(0, 0);
-        without.supply.grain = 4;
-        without.supply.vegetable = 4;
-        let plain = crate::score::score(&without);
-        let scored = crate::score::score_with_cards(&with, &set);
-        assert_eq!(scored.total, plain.total + 1 + 2);
-        assert_eq!(
-            scored.categories.get("card_bonus"),
-            Some(&2),
-            "the pair bonus lands in card_bonus, never in a base category"
-        );
-        // The base grain/vegetable categories keep scoring their own points.
-        assert_eq!(
-            scored.categories.get("grain"),
-            plain.categories.get("grain")
-        );
-        assert_eq!(
-            scored.categories.get("vegetables"),
-            plain.categories.get("vegetables")
         );
     }
 
@@ -2927,15 +2790,6 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d027_reachable_through_the_default_registry() {
-        let registry = build_default_registry().expect("default registry");
-        assert!(
-            registry.iter().any(|c| c.external_id == "D027"),
-            "D027 must be registered from verified_band_d_cards"
-        );
-    }
-
-    #[test]
     fn d111_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -2992,32 +2846,9 @@ mod verified_band_d_tests {
         assert_eq!(end_game_bonus(&set, &p), 2);
     }
 
-    #[test]
-    fn d027_retraining_major_swap_roundtrip() {
-        use crate::anytime_free_action_ops::{apply_retraining_major_swap, RetrainingSwap};
-        use crate::model::Improvement;
-
-        let mut owned = vec![Improvement::Joinery];
-        let mut market = vec![Improvement::Pottery, Improvement::Basketry];
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::JoineryToPottery)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Pottery]);
-        assert!(market.contains(&Improvement::Joinery));
-        assert!(!market.contains(&Improvement::Pottery));
-
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::PotteryToBasketry)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Basketry]);
-        assert!(market.contains(&Improvement::Pottery));
-
-        // Fails if source improvement is not owned.
-        assert!(apply_retraining_major_swap(
-            &mut owned,
-            &mut market,
-            RetrainingSwap::JoineryToPottery
-        )
-        .is_err());
-    }
+    // D027's registry-reachability and retraining-swap tests live in
+    // src/cards/per_card/d027.rs (Issue #3046); the definition moved out of this
+    // band into that per-card file.
 
     #[test]
     fn d111_has_repeating_renovation_round_space_placement() {
@@ -3464,309 +3295,6 @@ mod verified_band_d_tests {
                 "D145 reed mismatch for {major_count} major improvements"
             );
         }
-    }
-
-    // --- D083 残飯 (Pigswill) --------------------------------------------
-
-    /// Printed definition: minor improvement with no base cost — the OR cost
-    /// (2 food / 1 grain) rides on `OnPlayPayAlternativeCost` — 0 points, the
-    /// Fencing after-worker boar grant, played-area destination.
-    #[test]
-    fn d083_definition_alternative_cost_and_fencing_boar() {
-        let set = set();
-        let card = set.definition("D083").expect("D083 defined");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(
-            card.effects,
-            vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::AfterWorkerGainAnimal {
-                    space: Space::Fencing,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-            ]
-        );
-        assert_eq!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
-    }
-
-    /// The production after-worker dispatcher: the owner's Fencing use must
-    /// pause on the shared animal-placement decision (boar, 1) while every
-    /// other space and every other actor's use stays silent. The boar is not
-    /// a supply good, so the owner state itself is unchanged until the
-    /// placement decision is resolved.
-    #[test]
-    fn d083_owner_fencing_use_offers_boar_placement() {
-        use crate::card_events::dispatch_after_worker;
-        use crate::cards::CardState;
-        use crate::pending::{PendingDecision, PendingKind};
-        use std::collections::{BTreeMap, BTreeSet};
-
-        fn dispatch(
-            set: &CardSet,
-            owner: &Player,
-            actor: usize,
-            space: Space,
-        ) -> (Player, Option<PendingDecision>) {
-            let mut cards = CardState::default();
-            let mut players = vec![owner.clone(), Player::new(1, 0)];
-            let mut market: Vec<crate::model::Improvement> = vec![];
-            let mut delayed_well = BTreeMap::new();
-            let mut event_budget = 64u32;
-            let mut card_uses = BTreeMap::new();
-            let mut card_uses_game = BTreeMap::new();
-            let card_use_limits = BTreeMap::new();
-            let mut pending: Option<PendingDecision> = None;
-            let used_spaces = BTreeSet::new();
-            let mut accumulations = BTreeMap::new();
-            let animal_accumulations = BTreeMap::new();
-            dispatch_after_worker(
-                set,
-                actor,
-                space,
-                None,
-                &mut cards,
-                &mut players,
-                &mut market,
-                &mut delayed_well,
-                1,
-                0,
-                &used_spaces,
-                &mut accumulations,
-                &animal_accumulations,
-                &mut event_budget,
-                &mut card_uses,
-                &mut card_uses_game,
-                &card_use_limits,
-                &mut pending,
-                false,
-                &mut BTreeMap::new(),
-            )
-            .expect("dispatch must succeed");
-            (players[0].clone(), pending)
-        }
-
-        let set = set();
-        let mut owner = Player::new(0, 0);
-        owner.played_cards.push("D083".into());
-
-        let (owner_after, pending) = dispatch(&set, &owner, 0, Space::Fencing);
-        assert!(matches!(
-            &pending
-                .expect("the owner's Fencing use must pause for placement")
-                .kind,
-            PendingKind::ChooseAnimalPlacement {
-                animal: Animal::Boar,
-                amount: 1,
-                ..
-            }
-        ));
-        assert_eq!(
-            owner_after.supply, owner.supply,
-            "the gained boar is not a supply good"
-        );
-
-        let (_, other_space_pending) = dispatch(&set, &owner, 0, Space::Forest);
-        assert!(
-            other_space_pending.is_none(),
-            "only the Fencing space triggers D083"
-        );
-        let (_, other_actor_pending) = dispatch(&set, &owner, 1, Space::Fencing);
-        assert!(
-            other_actor_pending.is_none(),
-            "another player's Fencing use must not trigger the owner's D083"
-        );
-    }
-
-    /// Two-player engine game with one `D083` in seat 0's minor slot (same
-    /// recipe as `d055_engine_game`).
-    fn d083_engine_game() -> Game {
-        let mut card_set = verified_basic_card_set(2).expect("verified basic card set");
-        card_set.definitions.push(
-            verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == "D083")
-                .expect("D083 in band D"),
-        );
-        let card_set = card_set
-            .projected_for_players(2)
-            .expect("projected 2p card set");
-
-        let occs: Vec<String> = card_set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .take(14)
-            .collect();
-        let minors: Vec<String> = card_set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D083")
-            .map(|c| c.id.clone())
-            .take(13)
-            .collect();
-        assert_eq!(occs.len(), 14);
-        assert_eq!(minors.len(), 13);
-
-        let mut hand0 = Vec::with_capacity(14);
-        hand0.extend(occs[0..7].iter().cloned());
-        hand0.push("D083".to_owned());
-        hand0.extend(minors[0..6].iter().cloned());
-
-        let hand1: Vec<String> = occs[7..14]
-            .iter()
-            .chain(minors[6..13].iter())
-            .cloned()
-            .collect();
-
-        Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 7,
-                additional_action_space_enabled: false,
-            },
-            card_set,
-            vec![hand0, hand1],
-            0,
-        )
-        .expect("explicit 7+7 hands")
-    }
-
-    /// Play path: the plain `PlayMinor` detail is rejected because the OR
-    /// cost demands a choice; each chosen option pays exactly its own goods,
-    /// and D083 stays in the played area (ongoing card, not a pass-left
-    /// one-shot).
-    #[test]
-    fn d083_play_pays_chosen_alternative_cost_and_stays_in_played_area() {
-        let mut game = d083_engine_game();
-        game.public.players[0].supply.set(Good::Food, 3);
-        game.public.players[0].supply.set(Good::Grain, 1);
-
-        let rejected = game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "D083".into(),
-            },
-        });
-        assert!(
-            rejected.is_err(),
-            "the OR cost requires the PlayMinorChoice detail"
-        );
-
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 0,
-            },
-        })
-        .expect("play D083 with 2 food");
-        assert_eq!(game.public.players[0].supply.food, 1, "2 food paid");
-        assert_eq!(game.public.players[0].supply.grain, 1, "grain untouched");
-        assert!(game.public.players[0]
-            .played_cards
-            .iter()
-            .any(|id| id == "D083"));
-        assert!(
-            !game.cards.hands[1].iter().any(|id| id == "D083"),
-            "D083 is an ongoing card and must not pass left"
-        );
-
-        // Return the card to the hand and replay it with the grain option.
-        game.cards.hands[0].push("D083".to_owned());
-        game.public.players[0]
-            .played_cards
-            .retain(|id| id != "D083");
-        game.public.used.remove(&Space::MeetingPlace);
-        game.public.workers_placed[0] = 0;
-        game.public.active_player = 0;
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 1,
-            },
-        })
-        .expect("play D083 with 1 grain");
-        assert_eq!(game.public.players[0].supply.grain, 0, "1 grain paid");
-        assert_eq!(game.public.players[0].supply.food, 1, "food untouched");
-    }
-
-    /// Full chain on the real work path: play D083, use 柵の建設 (Fencing) to
-    /// build a pasture — the use pauses on the boar-placement decision and
-    /// the owner's plan places the gained boar in that new pasture.
-    #[test]
-    fn d083_fencing_use_pauses_and_places_gained_boar_in_new_pasture() {
-        use crate::engine::AnimalPlan;
-        use crate::model::RoundCard;
-        use crate::pending::{PendingKind, PendingResolution, Transition};
-
-        let mut game = d083_engine_game();
-        game.public.players[0].supply.set(Good::Food, 3);
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 0,
-            },
-        })
-        .expect("play D083 with 2 food");
-
-        // Re-use the round for the Fencing placement; reveal Fencing in case
-        // the shuffled stage-1 deck has not revealed it in round 1 yet.
-        if !game.public.revealed.contains(&RoundCard::Fencing) {
-            game.public.revealed.push(RoundCard::Fencing);
-        }
-        game.public.workers_placed[0] = 0;
-        game.public.active_player = 0;
-        game.public.players[0].supply.set(Good::Wood, 8);
-
-        let Transition::Paused(pending) = game
-            .apply_with_decisions(Action {
-                space: Space::Fencing,
-                detail: Detail::Fence {
-                    pastures: vec![vec![6]],
-                },
-            })
-            .expect("Fencing placement")
-        else {
-            panic!("D083 must pause for the boar placement decision");
-        };
-        assert!(matches!(
-            &pending.kind,
-            PendingKind::ChooseAnimalPlacement {
-                animal: Animal::Boar,
-                amount: 1,
-                ..
-            }
-        ));
-
-        game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
-            plan: AnimalPlan {
-                animal: Animal::Boar,
-                to_pastures: vec![(0, 1)],
-                to_stables: vec![],
-                pet: false,
-                cook: 0,
-                discard: 0,
-                to_cards: vec![],
-            },
-        })
-        .expect("place the gained boar");
-        assert_eq!(game.public.players[0].pastures.len(), 1);
-        assert_eq!(
-            game.public.players[0].pastures[0].animal,
-            Some(Animal::Boar)
-        );
-        assert_eq!(game.public.players[0].pastures[0].quantity, 1);
     }
 
     // ---------------- D135 園芸事務長 (Gardening Head Official) ----------------

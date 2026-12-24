@@ -20,13 +20,13 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=3267",
         "language": "ja",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-23",
         "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
-        "checked_on": "2026-11-09",
+        "checked_on": "2026-12-23",
         "note": "English list page row used to cross-check the card id and name"
       }
     ]
@@ -44,25 +44,61 @@
         {
           "predicate": "other_player_uses",
           "params": {
-            "space": "forest"
+            "space": "traveling_players"
           }
         }
       ],
       "steps": [
         {
-          "operation": "exchange",
+          "operation": "other",
           "target": "owner",
           "params": {
-            "give": [
+            "kind": "choice",
+            "options": [
               {
-                "good": "food",
-                "amount": 4
-              }
-            ],
-            "receive": [
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "grain",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 4
+                  }
+                ]
+              },
               {
-                "good": "wood",
-                "amount": 1
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "sheep",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 5
+                  }
+                ]
+              },
+              {
+                "kind": "exchange",
+                "give": [
+                  {
+                    "good": "vegetable",
+                    "amount": 1
+                  }
+                ],
+                "receive": [
+                  {
+                    "good": "food",
+                    "amount": 7
+                  }
+                ]
               }
             ]
           }
@@ -83,12 +119,17 @@
     "status": "bga_checked",
     "unresolved_fields": [],
     "test_case_ids": [
-      "A158-normal",
-      "A158-not-triggered"
+      "A158-wheat",
+      "A158-sheep",
+      "A158-vegetable",
+      "A158-declined",
+      "A158-missing-good",
+      "A158-not-triggered",
+      "A158-other-space"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Another player's Forest use: may exchange 4 food for 1 wood."
+    "checked_on": "2026-12-23",
+    "implementation_status": "in_progress",
+    "notes": "Corrected to the printed text (ledger card_text; BGA wiki ?p=3267, re-checked 2026-12-23): whenever another player uses the Traveling Players (小劇場) accumulation space, the owner may exchange 1 wheat, sheep, or vegetable for 4, 5, or 7 food. The earlier forest / 4-food-for-1-wood reading had no printed basis and is dropped. Trigger and step vocabulary follow the t_bcf3ae94 batch (after_worker_space + other_player_uses) and the choice-of-exchange-options shape used by A142; the sheep comes from the owner's farm animals, wheat and vegetable from their supply."
   }
 }

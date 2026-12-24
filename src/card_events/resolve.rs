@@ -69,9 +69,41 @@ pub(super) fn resolve_effect(
     all_players: &[Player],
     route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
+    // These legacy effect bodies can only add grain, never pay it, move it
+    // onto a field, or recursively resolve another card. Observe this single
+    // grant's destination, not the net change across an action or a trade.
+    let legacy_grant = matches!(
+        effect,
+        CardEffect::OnPlayGainPerCount { .. }
+            | CardEffect::OnPlayGainIfRoomCount { .. }
+            | CardEffect::OnPlayGainEachWithAtLeast { .. }
+            | CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. }
+            | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
+            | CardEffect::HarvestFieldGain { .. }
+            | CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. }
+            | CardEffect::AfterSowGain { .. }
+            | CardEffect::AfterSowGainWithRoundAlternative { .. }
+            | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
+            | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+            | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
+            | CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. }
+            | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
+            | CardEffect::AfterHarvestChooseGainIfAtLeast { .. }
+            | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
+    );
+    let prior_grain = ctx.player.supply.grain;
+    let prior_card_food = ctx
+        .card_accumulations
+        .get(&ctx.player.id)
+        .and_then(|cards| cards.get("B021"))
+        .and_then(|goods| goods.get(&Good::Food))
+        .copied();
     // Dispatch exhaustively by effect category (no wildcard arm so new
     // `CardEffect` variants are caught at compile time).
-    match effect {
+    let result = match effect {
+        // E148: the engine's dedicated post-work scans own both halves
+        // (on-play reservation pause and other-player trigger pause).
+        CardEffect::LazybonesReserveStables { .. } => Ok(EffectResult::Resolved),
         #[cfg(test)]
         CardEffect::PendingProbe { options } => Ok(handle_pending_probe(
             ctx,
@@ -94,6 +126,19 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainByRemainingRounds { .. }
         | CardEffect::OnPlayFirstOccupationImprovementBonus
         | CardEffect::OnPlayUnstartedStageBonus
+        | CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. }
+        | CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. }
+        | CardEffect::BeforeFinalHarvestTakeBoardBuildingResources
+        | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
+        | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
+        | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+        | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+        | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
+        | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
+        | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
+        | CardEffect::AfterWorkerPairTakeOther { .. }
+        | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
+        | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
         | CardEffect::OnPlayPayAnimal { .. }
         | CardEffect::OnPlayGainPerImprovementPlayed { .. }
         | CardEffect::OnPlayGainPerCount { .. }
@@ -124,7 +169,9 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayScheduleNonWoodHouse { .. }
         | CardEffect::OnPlayPlaceOnRoundSpaces { .. }
         | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
+        | CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
         | CardEffect::OnPlayPlaceFoodOnChosenFutureRound
+        | CardEffect::OnPlayImmediateAction { .. }
         | CardEffect::OnPlayRebuildPasturesWithFreeFences { .. }
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
@@ -135,6 +182,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainPerCompletedRoundDiv { .. }
         | CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. }
         | CardEffect::OnPlayChoiceGain { .. }
+        | CardEffect::OnPlayEachPlayerChooseGain { .. }
         | CardEffect::OnPlayReturnStablesForGood { .. }
         | CardEffect::OnPlayPayAlternativeCost { .. }
         | CardEffect::OnPlayBuyAnimalWithFood { .. }
@@ -163,7 +211,8 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
-        CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
+        CardEffect::AfterWorkerSpaceAddUnderCrop
+        | CardEffect::AfterWorkerGainIfRevealedInRounds { .. }
         | CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. }
         | CardEffect::AfterWorkerRoundGatedGain { .. }
         | CardEffect::AfterWorkerChoiceGain { .. }
@@ -195,6 +244,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceBuildStable { .. }
         | CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. }
         | CardEffect::AfterWorkerSpacePlowFields { .. }
+        | CardEffect::AfterWorkerSpaceOptionalPlow { .. }
+        | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
@@ -203,7 +254,9 @@ pub(super) fn resolve_effect(
         | CardEffect::GrantActionAfterSpace { .. }
         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
         | CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. }
+        | CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. }
         | CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. }
+        | CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. }
         | CardEffect::AfterWorkerSpaceBuildRooms { .. }
         | CardEffect::AfterWorkerGainIfOwnsAnimal { .. }
         | CardEffect::AfterWorkerOrdinalAccumulationGain { .. }
@@ -215,6 +268,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        // C081: resolved by the engine's dedicated after-worker scan, not by
+        // `resolve_after_worker` (which only no-ops it below).
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
         | CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. }
         | CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. }
         | CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. }
@@ -315,7 +371,8 @@ pub(super) fn resolve_effect(
         | CardEffect::StableFertilizerExtraHarvest
         | CardEffect::HarvestFinalBonusExchange { .. }
         | CardEffect::HarvestStartBuyAnimalPerPasture { .. }
-        | CardEffect::HarvestStartBasketCarrierPurchase { .. } => resolve_harvest_and_sow(
+        | CardEffect::HarvestStartBasketCarrierPurchase { .. }
+        | CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => resolve_harvest_and_sow(
             ctx,
             player,
             card_id,
@@ -331,7 +388,9 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
+        | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
+        | CardEffect::CardStackLoadMultiset { .. }
         | CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. }
         | CardEffect::Prerequisite { .. }
@@ -342,6 +401,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
@@ -402,8 +462,13 @@ pub(super) fn resolve_effect(
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. }
         | CardEffect::Passive { .. }
         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
+        | CardEffect::ConvertAnimalToFoodBoar
+        | CardEffect::ConvertAnimalToFoodCattle
+        | CardEffect::CheckCardBecomesRoom
+        | CardEffect::HarvestFeedingExchange
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
+        | CardEffect::AfterImprovementGainPrintedCost
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -417,6 +482,10 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeCopyEffect { .. }
         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -440,6 +509,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterStableBuiltGainFood { .. }
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
+        | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -461,7 +532,30 @@ pub(super) fn resolve_effect(
             all_players,
             route,
         ),
+    }?;
+    if legacy_grant
+        && matches!(&result, EffectResult::Resolved)
+        && prior_card_food
+            == ctx
+                .card_accumulations
+                .get(&ctx.player.id)
+                .and_then(|cards| cards.get("B021"))
+                .and_then(|goods| goods.get(&Good::Food))
+                .copied()
+    {
+        let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
+        if grain > 0 {
+            settle_grain_receipt(
+                ctx.player,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                grain,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
+    Ok(result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -561,6 +655,126 @@ fn resolve_on_play(
             crate::cards::award_unstarted_stage_bonus(ctx.player, round_now)?;
             EffectResult::Resolved
         }
+        CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
+            handle_on_play_register_board_space_occ_payment(ctx, rule)?
+        }
+        CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
+            space,
+            animal,
+            add_amount,
+            gain_grain,
+            gain_food_per_animal,
+        } => handle_on_play_add_animal_to_space_and_gain_per_space_animal(
+            ctx,
+            *space,
+            *animal,
+            *add_amount,
+            *gain_grain,
+            *gain_food_per_animal,
+        )?,
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => {
+            handle_before_final_harvest_take_board_building_resources(ctx)?
+        }
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => {
+            handle_work_phase_start_take_building_material_from_rich_space(ctx)?
+        }
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { space, food_amount } => {
+            handle_start_round_place_food_and_play_minor(ctx, *space, *food_amount)?
+        }
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange {
+            card_id,
+            spaces,
+            give_good,
+            give_amount,
+            place_on_space,
+            place_only_if_min_players,
+            is_extra_good,
+            gain_goods,
+            gain_animal,
+            gain_bonus_points,
+            plow_fields,
+        } => handle_after_worker_space_return_or_place_exchange(
+            ctx,
+            card_id,
+            spaces,
+            *give_good,
+            *give_amount,
+            *place_on_space,
+            *place_only_if_min_players,
+            *is_extra_good,
+            gain_goods,
+            *gain_animal,
+            *gain_bonus_points,
+            *plow_fields,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker {
+            card_id,
+            pair,
+            give_good,
+            give_amount,
+        } => handle_after_worker_space_place_on_other_and_extra_worker(
+            ctx,
+            card_id,
+            *pair,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences {
+            card_id,
+            spaces,
+            give_good,
+            give_amount,
+        } => handle_after_worker_space_place_and_build_fences(
+            ctx,
+            card_id,
+            spaces,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc {
+            card_id,
+            space,
+            give_good,
+            give_amount,
+        } => handle_after_worker_forest_return_to_play_free_occ(
+            ctx,
+            card_id,
+            *space,
+            *give_good,
+            *give_amount,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial {
+            card_id,
+            min_on_space,
+        } => handle_after_worker_any_space_take_building_material(
+            ctx,
+            card_id,
+            *min_on_space,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerPairTakeOther { card_id, pair } => {
+            handle_after_worker_pair_take_other(ctx, card_id, *pair, trigger_data)?
+        }
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne {
+            card_id,
+            spaces,
+            gain_food,
+            gain_grain,
+        } => handle_after_worker_animal_space_leave_one(
+            ctx,
+            card_id,
+            spaces,
+            *gain_food,
+            *gain_grain,
+            trigger_data,
+        )?,
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { card_id, pair } => {
+            handle_after_worker_pair_move_food_gain_cattle(ctx, card_id, *pair, trigger_data)?
+        }
         CardEffect::OnPlayPayAnimal { animal, amount } => {
             crate::field_sow_occ_ops::remove_animals_from_any_location(
                 ctx.player, *animal, *amount,
@@ -604,7 +818,21 @@ fn resolve_on_play(
             amount,
             wood_cost,
             scope,
-        } => handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?,
+        } => {
+            if ctx
+                .card_set
+                .definition(card_id)
+                .is_some_and(crate::on_play_real_actions::is_shelter)
+                && trigger_data
+                    .space
+                    .is_some_and(crate::on_play_real_actions::shelter_work_space)
+            {
+                // The ordinary worker path offers the choice after the card is in play.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_build_stable(ctx, player, *amount, *wood_cost, *scope)?
+            }
+        }
         CardEffect::OnPlayBuildFireplace
         | CardEffect::OnPlaySiteManagerPurchase
         | CardEffect::OnPlayFurrows
@@ -639,6 +867,9 @@ fn resolve_on_play(
             thresholds,
             *fence_spaces,
         )?,
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } if card_id == "A003" => {
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost } => {
             handle_on_play_draw_play_or_pass_occupation(ctx, player, *food_cost, player_count)?
         }
@@ -651,7 +882,21 @@ fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            handle_on_play_exchange_gain(ctx, player, give, *give_amount, receive, *receive_amount)?
+            if card_id == "C057" {
+                // C057 Crudite's purchase is optional and offered once by the
+                // interruptible post-play scan (`post_play_offer`); paying it
+                // unconditionally here would deny the printed decline.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_exchange_gain(
+                    ctx,
+                    player,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                )?
+            }
         }
         CardEffect::OnPlayGainOrExchangeAnimal {
             gain_good,
@@ -707,6 +952,12 @@ fn resolve_on_play(
         // B041's user choice is materialized by the action layer before
         // play dispatch; a raw metadata effect is intentionally inert.
         CardEffect::OnPlayPlaceAlternatingPayloads { .. } => EffectResult::Resolved,
+        // B065's paid-material choice is materialized by the action layer
+        // (`selected_paid_material_round_space_card_set`) before play
+        // dispatch, exactly like B041 above; a raw metadata effect is
+        // intentionally inert here. `PlayMinor` without a choice is rejected
+        // upstream, so the production path always materializes first.
+        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => EffectResult::Resolved,
         // E139's chosen future round is materialized by the action layer
         // (`selected_round_space_card_set`) before play dispatch, exactly
         // like B041 above. A raw metadata effect therefore only reaches
@@ -732,6 +983,16 @@ fn resolve_on_play(
         // On-play effects handled by apply_on_play_effects in the play path
         // for the legacy API; here the Before-phase scan resolves them for
         // the production path.
+        CardEffect::OnPlayImmediateAction { kind } => {
+            crate::on_play_immediate_batch_ops::resolve_immediate_on_play(
+                ctx.player,
+                ctx.card_set,
+                Some(ctx.improvement_market),
+                ctx.round,
+                *kind,
+            )?;
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayRebuildPasturesWithFreeFences { free_fences } => {
             crate::pass_left_special_ops::apply_c001_overhaul_auto(
                 ctx.player,
@@ -827,6 +1088,9 @@ fn resolve_on_play(
             // plain PlayMinor cannot double-resolve it.
             EffectResult::Resolved
         }
+        // E167: owned by `dispatch_play`'s dedicated affected-player queue
+        // scan; the generic Before scan must never resolve it a second time.
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => EffectResult::Resolved,
         CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => {
             let rooms = ctx.player.rooms() as u32;
             let extra = u32::from(ctx.player.rooms() > usize::from(ctx.player.family));
@@ -940,6 +1204,12 @@ fn resolve_after_worker(
     let round_now = ctx.round;
 
     Ok(match effect {
+        CardEffect::AfterWorkerSpaceAddUnderCrop => {
+            ctx.player
+                .under_crop_overlay
+                .apply_a113_on_lesson(&ctx.player.farm);
+            EffectResult::Resolved
+        }
         CardEffect::AfterWorkerGainIfRevealedInRounds {
             rounds,
             good,
@@ -964,6 +1234,19 @@ fn resolve_after_worker(
         } => handle_after_worker_gain(ctx, player, space, good, *amount, trigger_data)?,
         CardEffect::AfterWorkerGainBundle { goods, .. } => {
             crate::cards::gain_worker_goods(ctx.player, goods)?;
+            let grain = goods
+                .iter()
+                .filter(|(good, _)| *good == Good::Grain)
+                .map(|(_, amount)| *amount)
+                .sum();
+            settle_grain_receipt(
+                ctx.player,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                grain,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
             EffectResult::Resolved
         }
         CardEffect::AfterWorkerGainIfUsed {
@@ -1259,6 +1542,25 @@ fn resolve_after_worker(
             *wood_cost,
             trigger_data,
         )?,
+        // C090/C091/D090 (PR #809): optional extra plow on repeated use.
+        CardEffect::AfterWorkerSpaceOptionalPlow {
+            spaces,
+            amount,
+            cost,
+            first_person_only,
+        } => handle_after_worker_space_optional_plow(
+            ctx,
+            card_id,
+            spaces,
+            *amount,
+            *cost,
+            *first_person_only,
+            trigger_data,
+        )?,
+        // D112 若い農夫 (PR #809): grant a sow action on Major Improvement use.
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { space } => {
+            handle_after_worker_space_grant_sow_on_space(ctx, *space, trigger_data)?
+        }
         // A018 車輪鋤
         CardEffect::AfterWorkerSpacePlowFields { spaces, amount } => {
             handle_after_worker_space_plow_fields(ctx, spaces, *amount, trigger_data)?
@@ -1279,7 +1581,7 @@ fn resolve_after_worker(
         )?,
         // A024 脱穀板
         CardEffect::AfterWorkerSpaceBakeBread { spaces } => {
-            handle_after_worker_space_bake_bread(ctx, spaces, trigger_data)?
+            handle_after_worker_space_bake_bread(ctx, card_id, spaces, trigger_data)?
         }
         // A072 石灰肥料: one extra of each planted field's own crop per
         // Quarry accumulation-space use.
@@ -1325,9 +1627,29 @@ fn resolve_after_worker(
         CardEffect::AfterWorkerSpacePlaceStoneBuildFences { spaces } => {
             handle_after_worker_space_place_stone_build_fences(ctx, card_id, spaces, trigger_data)?
         }
+        // B015 工作台
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood {
+            spaces,
+            free_fence_segments,
+        } => handle_after_worker_space_build_pasture_from_gained_wood(
+            ctx,
+            card_id,
+            spaces,
+            *free_fence_segments,
+            trigger_data,
+        )?,
         // B026 耕地の垣根
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { space } => {
             handle_after_worker_space_build_fences_replacement(ctx, card_id, *space, trigger_data)?
+        }
+        // B028 林学教育
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces } => {
+            handle_after_worker_space_place_wood_play_occupation(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
         }
         // A149 塗装美術家: grant the discounted extra Build Rooms action.
         CardEffect::AfterWorkerSpaceBuildRooms {
@@ -1389,7 +1711,11 @@ fn resolve_after_worker(
             handle_after_worker_unused_accumulation_at_least_gain(ctx, *min, gains, trigger_data)?
         }
         // D165 猪追い: resolved in engine.rs using BoardLayout::revised_2016 + used_by_player.
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectResult::Resolved,
+        // C081 資源拠点: resolved by the engine's dedicated after-worker scan
+        // (`dispatch_after_any_take_card_stacks`); the generic after-worker
+        // resolver only no-ops it.
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
@@ -1715,8 +2041,9 @@ fn resolve_start_round(
             *num_spaces,
             trigger_data,
         )?,
-        // A019/B020 (+ A044/A047/D043): collect this card's own
-        // deliveries for the round that just opened.
+        // B018 (+ A044/A047/D043): collect this card's own action-less
+        // deliveries for the round that just opened. A019/B020 also carry
+        // this effect, but their reserved plow is an owner choice.
         CardEffect::StartRoundCollectOwnRoundSpace => {
             handle_start_round_collect_own_round_space(ctx, card_id)?
         }
@@ -1971,7 +2298,15 @@ fn resolve_harvest_and_sow(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
-        | CardEffect::HarvestFeedingOptionalExchange { .. } => EffectResult::Resolved,
+        | CardEffect::HarvestFeedingOptionalExchange { .. }
+        // E085 皮なめし職人 (Master Tanner): convert animal to food and check
+        // card becomes room are executed by the engine's harvest step.
+        | CardEffect::ConvertAnimalToFoodBoar
+        | CardEffect::ConvertAnimalToFoodCattle
+        | CardEffect::CheckCardBecomesRoom
+        // E142 密輸業者 (Smuggler): harvest feeding exchange executed by
+        // the engine's harvest step.
+        | CardEffect::HarvestFeedingExchange => EffectResult::Resolved,
         // Dormant: E083 牧人の笛 is executed directly by the engine's
         // harvest step, not via the phase scan.
         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => {
@@ -2084,10 +2419,16 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
+        // Never fires via the generic phase scan; dispatch_play's
+        // occupation-play scan owns the B025 bake grant (PendingKind::BakeBread).
+        CardEffect::AfterOccupationBakeBread => EffectResult::Resolved,
         // D126 畑の耕作者: the stack lives in `PublicState::card_stacks` and is
         // created by the engine's play executor, so the dispatcher resolves it
-        // as a no-op (never a double creation).
-        CardEffect::CardStackLoad { .. } => EffectResult::Resolved,
+        // as a no-op (never a double creation). C081 資源拠点's multiset
+        // sibling behaves identically.
+        CardEffect::CardStackLoad { .. } | CardEffect::CardStackLoadMultiset { .. } => {
+            EffectResult::Resolved
+        }
         CardEffect::AdditionalPlayCostInRounds { .. }
         | CardEffect::PlayCostPerFamilyMember { .. } => EffectResult::Resolved,
         CardEffect::Prerequisite { rule } => {
@@ -2131,6 +2472,11 @@ fn resolve_build_and_card_hooks(
         // renovation; unconditional once the condition holds.
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
+        }
+        // B076 天井: the owner's next renovation removes this card's
+        // remaining round-space deliveries.
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
+            handle_after_renovation_cancel_own_round_space_deliveries(ctx, card_id, trigger_data)?
         }
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
@@ -2475,6 +2821,9 @@ fn resolve_misc_effects(
         } => handle_after_animal_acquisition_bonus_points(
             ctx, card_id, *animal, *threshold, *points, *food,
         )?,
+        CardEffect::AfterImprovementGainPrintedCost => {
+            handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
+        }
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }
@@ -2522,6 +2871,13 @@ fn resolve_misc_effects(
         // returning-home phase machinery itself (returning_home.rs), so the
         // generic dispatcher treats it as already resolved.
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
+        // A029 ビールベンチ: the optional payment is scheduled and resolved by
+        // the returning-home RoundEnd machinery, never by the generic
+        // dispatcher.
+        | CardEffect::ReturningHomeOptionalPayment { .. }
+        | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -2653,53 +3009,25 @@ fn resolve_misc_effects(
                 trigger_data,
             )?
         }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
-            if trigger_data.site == EventKind::WorkerPlaced
-                && trigger_data
-                    .previous_player
-                    .as_ref()
-                    .is_some_and(|previous| {
-                        previous.played_cards.iter().any(|id| id == card_id)
-                            && ctx.player.occupied_stables() > previous.occupied_stables()
-                    })
-            {
-                for offset in 1..=*rounds {
-                    let target_round = ctx.round + offset;
-                    if target_round > 14 {
-                        break;
-                    }
-                    ctx.player.schedule_round_space_delivery(
-                        target_round,
-                        card_id,
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: *amount,
-                        },
-                    );
-                }
-            }
-            EffectResult::Resolved
-        }
-        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-        } => {
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             if let (EventKind::WorkerPlaced, Some(previous)) =
                 (trigger_data.site, trigger_data.previous_player.as_ref())
             {
-                ctx.player.award_stable_build_round_good(
-                    previous,
-                    ctx.round,
-                    card_id,
-                    crate::model::RoundSpacePayload::Good {
-                        good: *good,
-                        amount: *amount,
-                    },
-                    *rounds,
-                );
+                ctx.player
+                    .award_stable_build_round_good(previous, ctx.round, card_id, effect);
             }
             EffectResult::Resolved
+        }
+        // B027 工具箱 (Toolbox): the post-turn workshop build offer opens as
+        // an optional decision (the B026/E015 decision-creation shape).
+        CardEffect::AfterTurnBuildWorkshopGrant => {
+            handle_after_turn_build_workshop_grant(ctx, card_id, trigger_data)?
+        }
+        // D027 再教育 (Retraining): the post-renovation-turn swap offer
+        // opens as an optional decision (the B027 decision-creation shape).
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            handle_after_turn_retraining_swap_offer(ctx, card_id, trigger_data)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,
@@ -2737,7 +3065,7 @@ fn resolve_misc_effects(
                 for ord in (prev_s + 1)..=post_s {
                     for &(o, good, amt) in good_rewards {
                         if o == ord && amt > 0 {
-                            grant_goods_and_points(ctx.player, &[(good, amt)], 0)?;
+                            gain_good(ctx, good, amt)?;
                         }
                     }
                     for &(o, animal, amt) in animal_rewards {
@@ -2760,6 +3088,8 @@ fn resolve_misc_effects(
             EffectResult::Resolved
         }
         CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
+        // A142 is collected once across all seats by the worker dispatcher.
+        // Resolving it here too would duplicate the owner's own Reed Bank take.
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {

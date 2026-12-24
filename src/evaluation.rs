@@ -293,6 +293,10 @@ fn add_accumulation(obs: &Observation, p: &mut Player, space: Space) {
 
 fn sow(p: &mut Player, plantings: &[crate::engine::Plant]) {
     for planting in plantings {
+        if planting.cell >= p.farm.len() {
+            let _ = crate::engine::sow(p, std::slice::from_ref(planting));
+            continue;
+        }
         let good = match planting.crop {
             Crop::Grain => Good::Grain,
             Crop::Vegetable => Good::Vegetable,
@@ -523,7 +527,10 @@ fn project_action(obs: &Observation, action: &Action) -> Option<Player> {
                 add_accumulation(obs, &mut p, action.space);
             }
         }
-        (Space::DayLaborer, Detail::None) => p.supply.food += 2,
+        (Space::DayLaborer, Detail::None)
+        | (Space::HardworkingMan, Detail::None | Detail::HardworkingMan { .. }) => {
+            p.supply.food += 2
+        }
         (Space::GrainSeeds, Detail::None) => p.supply.grain += 1,
         (Space::VegetableSeeds, Detail::None) => p.supply.vegetable += 1,
         (Space::ResourceMarket, Detail::None) => {
@@ -796,7 +803,7 @@ pub fn action_value_with_details_variant(
 /// candidate action, so the selection loop computes them once. Nothing after
 /// this point may read hidden state: only the observation and the produced
 /// action are used.
-fn action_value_with_baseline(
+pub(crate) fn action_value_with_baseline(
     obs: &Observation,
     space: Space,
     details: &dyn DetailPolicy,
@@ -804,6 +811,18 @@ fn action_value_with_baseline(
     card_bonus_before: i32,
     variant: EvaluationVariant,
 ) -> Option<f64> {
+    action_value_and_action_with_baseline(obs, space, details, before, card_bonus_before, variant)
+        .map(|(value, _)| value)
+}
+
+fn action_value_and_action_with_baseline(
+    obs: &Observation,
+    space: Space,
+    details: &dyn DetailPolicy,
+    before: f64,
+    card_bonus_before: i32,
+    variant: EvaluationVariant,
+) -> Option<(f64, Action)> {
     let action = details.produce(obs, space)?;
     let after = project_action(obs, &action)?;
     let mut value = evaluate_player_with(&after, obs.public.round, variant).total() - before;
@@ -822,7 +841,7 @@ fn action_value_with_baseline(
     if space == Space::Fencing && obs.public.round <= 12 {
         value += 2.0;
     }
-    Some(value)
+    Some((value, action))
 }
 
 /// Standard M2 evaluation with the same default detail policy used by the CLI.
@@ -1477,6 +1496,53 @@ impl WeightedEvaluationPolicy {
         details: &dyn DetailPolicy,
     ) -> Option<Space> {
         self.select_with_variant(obs, legal, rng, details, EvaluationVariant::Baseline)
+    }
+
+    /// Same selection as [`Self::select_with_details`], also returning the
+    /// already-produced [`Action`] so callers like MCTS rollouts do not invoke
+    /// `details.produce` a second time on the winning space.
+    pub(crate) fn select_action_with_details(
+        &self,
+        obs: &Observation,
+        legal: &[Space],
+        rng: &mut ChaCha8Rng,
+        details: &dyn DetailPolicy,
+    ) -> Option<(Space, Action)> {
+        let mut best = f64::NEG_INFINITY;
+        let mut candidates: Vec<(Space, Action)> = Vec::new();
+        let variant = EvaluationVariant::Baseline;
+        let before = evaluate_player_with(
+            obs.public.players.get(obs.player_id)?,
+            obs.public.round,
+            variant,
+        )
+        .total();
+        let card_bonus_before = crate::cards::end_game_bonus_for_definitions(
+            &obs.card_definitions,
+            obs.public.players.get(obs.player_id)?,
+        );
+        for &space in legal {
+            let Some((state_delta, action)) = action_value_and_action_with_baseline(
+                obs,
+                space,
+                details,
+                before,
+                card_bonus_before,
+                variant,
+            ) else {
+                continue;
+            };
+            let value =
+                self.state_weight * state_delta + self.prior_weight * f64::from(weight(obs, space));
+            if value > best + 1e-9 {
+                best = value;
+                candidates.clear();
+                candidates.push((space, action));
+            } else if (value - best).abs() <= 1e-9 {
+                candidates.push((space, action));
+            }
+        }
+        candidates.choose(rng).cloned()
     }
 
     /// Same selection with an explicit feature variant.

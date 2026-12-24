@@ -3,6 +3,13 @@
 
 use super::*;
 
+/// Card upgrades live in the played area, outside the ten market pieces.
+pub(crate) fn has_any_improvement(player: &Player, options: &[Improvement]) -> bool {
+    let upgraded = options.contains(&Improvement::LargePottery)
+        && player.played_cards.iter().any(|id| id == "D060");
+    upgraded || options.iter().any(|imp| player.improvements.contains(imp))
+}
+
 /// Verify card affordability using aggregate costs (including occupation fees).
 pub(crate) fn card_costs(
     card: &CardDefinition,
@@ -258,10 +265,8 @@ pub fn raw_card_cost_options(card: &CardDefinition, round: u8) -> Vec<ResolvedPl
 /// (`CardEffect::PlayCost`, e.g. A064's 「木材1とレンガ4、または石材2」) — the
 /// most expensive branch per good. Choice-cost cards carry no separate base
 /// cost (their `cost` is empty), so the per-good maximum over the branches is
-/// the printed cost the card text names. The value is only used to answer
-/// "does the printed cost contain at least N of this good?" (D080 レンガハンマー
-/// via [`CardEffect::AfterImprovementGainIfPrintedCost`]); it is never charged,
-/// never discounted, and opponents' plays are irrelevant to it.
+/// maximum quantity per good across branches, including the fixed base.
+/// Legacy alternatives (A064) are paid separately from raw cost options.
 pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(Good, u32)> {
     let mut printed = std::collections::BTreeMap::<Good, u32>::new();
     let mut options = raw_card_cost_options(card, round);
@@ -276,6 +281,26 @@ pub fn printed_minor_improvement_cost(card: &CardDefinition, round: u8) -> Vec<(
         for (good, amount) in option.goods {
             let entry = printed.entry(good).or_insert(0);
             *entry = (*entry).max(amount);
+        }
+    }
+    for effect in &card.effects {
+        if let CardEffect::OnPlayPayAlternativeCost { options } = effect {
+            let mut maxima = std::collections::BTreeMap::<Good, u32>::new();
+            for option in options {
+                let mut totals = std::collections::BTreeMap::<Good, u32>::new();
+                for &(good, amount) in option {
+                    let total = totals.entry(good).or_default();
+                    *total = total.saturating_add(amount);
+                }
+                for (good, total) in totals {
+                    let max = maxima.entry(good).or_default();
+                    *max = (*max).max(total);
+                }
+            }
+            for (good, amount) in maxima {
+                let total = printed.entry(good).or_default();
+                *total = total.saturating_add(amount);
+            }
         }
     }
     printed.into_iter().collect()
@@ -536,6 +561,26 @@ pub(crate) fn payer_before_card_cost<'a>(
     Ok(Cow::Owned(payer))
 }
 
+/// The payer a card's payment starts from: mandatory pre-cost income credited
+/// (improvement-channel gains such as B075 木工作業場, occupation food credits).
+/// MultiType (D025) rides the minor-improvement channel, so it projects from
+/// the improvement payer like minors do.
+fn pre_cost_income_payer<'a>(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &'a Player,
+    context: CardPlayContext<'_>,
+) -> Result<std::borrow::Cow<'a, Player>, String> {
+    Ok(match card.kind {
+        CardKind::MinorImprovement | CardKind::MultiType => {
+            payer_before_improvement_cost(definitions, player)?
+        }
+        CardKind::Occupation => {
+            payer_before_card_cost(definitions, card, player, context.card_counters)?
+        }
+    })
+}
+
 /// Legality, policy detail selection and commit use the same post-payment supply.
 /// The full fee still reaches the cost resolver and after-play effects.
 pub(crate) fn projected_card_supply(
@@ -546,16 +591,7 @@ pub(crate) fn projected_card_supply(
     context: CardPlayContext<'_>,
     plan: Option<&crate::model::CostSubstitutionPlan>,
 ) -> Result<crate::model::Supply, String> {
-    let payer = match card.kind {
-        // MultiType (D025) rides the minor-improvement channel, so the supply
-        // projection starts from the improvement payer like minors do.
-        CardKind::MinorImprovement | CardKind::MultiType => {
-            payer_before_improvement_cost(definitions, player)?
-        }
-        CardKind::Occupation => {
-            payer_before_card_cost(definitions, card, player, context.card_counters)?
-        }
-    };
+    let payer = pre_cost_income_payer(definitions, card, player, context)?;
     if card.id == "D082" {
         let animal_cost = crate::field_sow_occ_ops::AnimalPlayCost::d082_hunting_trophy();
         let can_cook = crate::field_sow_occ_ops::can_pay_animal_play_cost(
@@ -798,6 +834,33 @@ pub(crate) fn validate_minor_choice(
         }
     }
     Err("card does not offer an on-play choice".into())
+}
+
+/// Validate an on-play choice where `apply_minor_choice` will pay it: against
+/// the supply with mandatory pre-cost income credited and the printed base
+/// cost paid. The same projection backs legality (`can_play_in_context`) and
+/// the detail policies' option selection, so engine-side validation can never
+/// be stricter than the payment it guards — B075 木工作業場 credits 1 wood
+/// before improvement costs, and that wood funds B043 料理店's 2-wood branch.
+/// Chosen-option diagnostics (`cannot pay chosen alternative cost`) stay, even
+/// when no option is payable at all.
+pub(crate) fn validate_minor_choice_in_context(
+    definitions: &[CardDefinition],
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    plan: Option<&crate::model::CostSubstitutionPlan>,
+    option: usize,
+) -> Result<(), String> {
+    if !has_minor_choice(card) {
+        return Err("card does not offer an on-play choice".into());
+    }
+    let mut projected = pre_cost_income_payer(definitions, card, player, context)?.into_owned();
+    for (good, amount) in payable_costs_with_plan(card, &projected, 0, Some(context.round()), plan)?
+    {
+        projected.supply.pay(good, amount)?;
+    }
+    validate_minor_choice(card, &projected, option)
 }
 
 pub(crate) fn apply_minor_choice(
@@ -1128,6 +1191,62 @@ pub(crate) fn can_play_in_context(
         && on_play_plows_executable(player, card)
 }
 
+/// D028 replaces the selected occupation's printed and special costs with a
+/// fixed food occupation cost. Keep the ordinary prerequisite, occupation
+/// restriction, pre-cost income/credit, and on-play plow checks, but do not
+/// resolve any of the occupation's own cost expressions.
+fn replacement_food_supply(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> Result<crate::model::Supply, String> {
+    if !prerequisites_met_in_context(set, card, player, context) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    if !on_play_plows_executable(player, card) {
+        return Err("card's on-play plow is not executable".into());
+    }
+    let payer = payer_before_card_cost(&set.definitions, card, player, context.card_counters)
+        .map_err(String::from)?;
+    let mut supply = payer.supply.clone();
+    supply.pay(Good::Food, food_cost)?;
+    Ok(supply)
+}
+
+/// Affordability predicate for the D028 replacement-cost offer. The caller
+/// has already selected an occupation from the owner's hand.
+pub(crate) fn can_play_replacement_food_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> bool {
+    card.kind == CardKind::Occupation
+        && replacement_food_supply(set, card, player, context, food_cost).is_ok()
+}
+
+/// Validate and pay D028's replacement occupation cost without changing the
+/// card definition used by the subsequent canonical zone move and dispatch.
+pub(crate) fn pay_replacement_food_cost(
+    set: &CardSet,
+    hand: &mut [String],
+    player: &mut Player,
+    id: &str,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> Result<(), String> {
+    let card = set.definition(id).ok_or("unknown card")?;
+    if card.kind != CardKind::Occupation || !hand.iter().any(|held| held == id) {
+        return Err("card is not in the player's hand or is the wrong kind".into());
+    }
+    let supply = replacement_food_supply(set, card, player, context, food_cost)?;
+    player.supply = supply;
+    Ok(())
+}
+
 /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) / C017
 /// 新しい畑 (Newly-Plowed Field): `OnPlayPlowField` resolves through
 /// [`crate::engine::auto_plow_fields`], which aborts the whole play with
@@ -1263,6 +1382,11 @@ fn prerequisites_met_in_context(
             CardRequirement::ExactPastureCount(n) => player.pastures.len() == usize::from(*n),
             CardRequirement::MinimumStables(min) => player.occupied_stables() >= usize::from(*min),
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
+            // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any
+            // one of the listed improvements satisfies the OR.
+            CardRequirement::HasImprovementAnyOf { improvements } => {
+                has_any_improvement(player, improvements)
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -1320,6 +1444,11 @@ fn prerequisites_met_in_context(
                     .map(|&good| player.supply.get(good))
                     .sum::<u32>()
                     >= u32::from(*min)
+            }
+            // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum
+            // judged at play time, before the printed cost is paid.
+            CardRequirement::ResourceAtLeast { good, number } => {
+                player.supply.get(*good) >= *number
             }
             CardRequirement::PlayViaMajorImprovementOnly => true,
         }
