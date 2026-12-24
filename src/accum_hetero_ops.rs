@@ -213,14 +213,32 @@ pub fn space_stock(public: &PublicState, players: usize, space: Space) -> SpaceS
 /// Returns the total quantity of `good` currently on `space` (counting both
 /// native accumulation stock and any extra goods).
 pub fn good_on_space(public: &PublicState, players: usize, space: Space, good: Good) -> u32 {
+    good_on_space_maps(
+        &public.accumulations,
+        &public.space_extra_goods,
+        players,
+        space,
+        good,
+    )
+}
+
+/// Map-level form of [`good_on_space`] for dispatchers that borrow the two
+/// public ledgers separately from `PublicState` (e.g. the work-phase-start
+/// dispatch, whose `DispatchContext` cannot hold a second `PublicState`).
+pub fn good_on_space_maps(
+    accumulations: &BTreeMap<Space, u32>,
+    space_extra_goods: &BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    space: Space,
+    good: Good,
+) -> u32 {
     let native = match space.accumulation_for(players) {
         Some((native_good, _)) if native_good == good => {
-            public.accumulations.get(&space).copied().unwrap_or(0)
+            accumulations.get(&space).copied().unwrap_or(0)
         }
         _ => 0,
     };
-    let extra = public
-        .space_extra_goods
+    let extra = space_extra_goods
         .get(&space)
         .and_then(|m| m.get(&good))
         .copied()
@@ -289,33 +307,58 @@ pub fn spaces_with_good(public: &PublicState, players: usize, good: Good) -> Vec
 // Internal canonical storage helpers
 // ---------------------------------------------------------------------------
 
-fn add_good_storage(
-    public: &mut PublicState,
-    players: usize,
-    space: Space,
+/// An addition that has been checked against the exact storage bucket.
+struct GoodStorageCredit {
     good: Good,
-    amount: u32,
-) -> Result<(), String> {
-    if amount == 0 {
-        return Ok(());
+    native: bool,
+    total: u32,
+}
+
+impl GoodStorageCredit {
+    fn project(
+        public: &PublicState,
+        players: usize,
+        space: Space,
+        good: Good,
+        amount: u32,
+    ) -> Result<Self, String> {
+        let native = space
+            .accumulation_for(players)
+            .is_some_and(|(native_good, _)| native_good == good);
+        let current = if native {
+            public.accumulations.get(&space).copied()
+        } else {
+            public
+                .space_extra_goods
+                .get(&space)
+                .and_then(|goods| goods.get(&good))
+                .copied()
+        };
+        let total = current.unwrap_or(0).checked_add(amount).ok_or_else(|| {
+            if native {
+                "accumulation counter overflow".to_string()
+            } else {
+                "space extra goods counter overflow".to_string()
+            }
+        })?;
+        Ok(Self {
+            good,
+            native,
+            total,
+        })
     }
-    let is_native = match space.accumulation_for(players) {
-        Some((native_good, _)) => native_good == good,
-        None => false,
-    };
-    if is_native {
-        let entry = public.accumulations.entry(space).or_insert(0);
-        *entry = entry
-            .checked_add(amount)
-            .ok_or_else(|| "accumulation counter overflow".to_string())?;
-    } else {
-        let space_map = public.space_extra_goods.entry(space).or_default();
-        let entry = space_map.entry(good).or_insert(0);
-        *entry = entry
-            .checked_add(amount)
-            .ok_or_else(|| "space extra goods counter overflow".to_string())?;
+
+    fn commit(self, public: &mut PublicState, space: Space) {
+        if self.native {
+            public.accumulations.insert(space, self.total);
+        } else {
+            public
+                .space_extra_goods
+                .entry(space)
+                .or_default()
+                .insert(self.good, self.total);
+        }
     }
-    Ok(())
 }
 
 /// Drains exactly `amount` of `good` from `space` (native accumulation first,
@@ -328,10 +371,31 @@ fn drain_good_storage(
     good: Good,
     amount: u32,
 ) -> Result<(), String> {
+    drain_good_from_space_maps(
+        &mut public.accumulations,
+        &mut public.space_extra_goods,
+        players,
+        space,
+        good,
+        amount,
+    )
+}
+
+/// Map-level form of the drain in [`drain_good_storage`] for dispatchers that
+/// borrow the public ledgers separately from `PublicState`. Same native-first
+/// order, validation and zero-entry cleanup.
+pub fn drain_good_from_space_maps(
+    accumulations: &mut BTreeMap<Space, u32>,
+    space_extra_goods: &mut BTreeMap<Space, BTreeMap<Good, u32>>,
+    players: usize,
+    space: Space,
+    good: Good,
+    amount: u32,
+) -> Result<(), String> {
     if amount == 0 {
         return Ok(());
     }
-    let available = good_on_space(public, players, space, good);
+    let available = good_on_space_maps(accumulations, space_extra_goods, players, space, good);
     if available < amount {
         return Err(format!(
             "insufficient {:?} on {:?}: requested {}, available {}",
@@ -345,13 +409,13 @@ fn drain_good_storage(
         None => false,
     };
     if is_native {
-        if let Some(native_count) = public.accumulations.get(&space).copied() {
+        if let Some(native_count) = accumulations.get(&space).copied() {
             let take_native = remaining.min(native_count);
             let left = native_count - take_native;
             if left == 0 {
-                public.accumulations.remove(&space);
+                accumulations.remove(&space);
             } else {
-                public.accumulations.insert(space, left);
+                accumulations.insert(space, left);
             }
             remaining -= take_native;
         }
@@ -359,7 +423,7 @@ fn drain_good_storage(
 
     if remaining > 0 {
         let mut remove_space = false;
-        if let Some(goods) = public.space_extra_goods.get_mut(&space) {
+        if let Some(goods) = space_extra_goods.get_mut(&space) {
             if let Some(extra_count) = goods.get(&good).copied() {
                 let take_extra = remaining.min(extra_count);
                 let left = extra_count - take_extra;
@@ -373,7 +437,7 @@ fn drain_good_storage(
             remove_space = goods.is_empty();
         }
         if remove_space {
-            public.space_extra_goods.remove(&space);
+            space_extra_goods.remove(&space);
         }
     }
 
@@ -423,10 +487,12 @@ pub fn place_good_on_space(
     if amount == 0 {
         return Ok(());
     }
+    let credit = GoodStorageCredit::project(public, players, space, good, amount)?;
     if let ItemSource::PlayerSupply(player_idx) = source {
         public.players[player_idx].supply.pay(good, amount)?;
     }
-    add_good_storage(public, players, space, good, amount)
+    credit.commit(public, space);
+    Ok(())
 }
 
 /// Atomically places every non-zero entry in `bundle` onto `space` from
@@ -454,14 +520,21 @@ pub fn place_bundle_on_space(
         }
     }
 
-    for (&good, &amount) in bundle {
-        if amount == 0 {
-            continue;
-        }
+    let credits = bundle
+        .iter()
+        .filter(|(_, amount)| **amount != 0)
+        .map(|(&good, &amount)| {
+            GoodStorageCredit::project(public, players, space, good, amount)
+                .map(|credit| (credit, amount))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    for (credit, amount) in credits {
         if let ItemSource::PlayerSupply(player_idx) = source {
-            public.players[player_idx].supply.pay(good, amount)?;
+            let supply = &mut public.players[player_idx].supply;
+            // Each good occurs only once and all payments were checked above.
+            supply.set(credit.good, supply.get(credit.good) - amount);
         }
-        add_good_storage(public, players, space, good, amount)?;
+        credit.commit(public, space);
     }
     Ok(())
 }
@@ -556,8 +629,8 @@ pub fn collect_all_goods_on_space(
 // ---------------------------------------------------------------------------
 
 /// Takes exactly `amount` of `good` directly from `space` and grants it to
-/// `public.players[player_idx].supply`. Fails closed if `space` holds fewer
-/// than `amount` units of `good`.
+/// `public.players[player_idx].supply`. Refuses the entire take if `space` holds fewer
+/// than `amount` units of `good` or the recipient cannot hold the full amount.
 pub fn take_good_from_space(
     public: &mut PublicState,
     players: usize,
@@ -570,8 +643,13 @@ pub fn take_good_from_space(
     if amount == 0 {
         return Ok(0);
     }
+    let total = public.players[player_idx]
+        .supply
+        .get(good)
+        .checked_add(amount)
+        .ok_or("resource counter overflow")?;
     drain_good_storage(public, players, space, good, amount)?;
-    public.players[player_idx].supply.gain(good, amount);
+    public.players[player_idx].supply.set(good, total);
     Ok(amount)
 }
 
@@ -585,15 +663,8 @@ pub fn take_up_to_good_from_space(
     good: Good,
     max_amount: u32,
 ) -> Result<u32, String> {
-    validate_player_idx(public, player_idx)?;
-    let available = good_on_space(public, players, space, good);
-    let to_take = available.min(max_amount);
-    if to_take == 0 {
-        return Ok(0);
-    }
-    drain_good_storage(public, players, space, good, to_take)?;
-    public.players[player_idx].supply.gain(good, to_take);
-    Ok(to_take)
+    let to_take = good_on_space(public, players, space, good).min(max_amount);
+    take_good_from_space(public, players, player_idx, space, good, to_take)
 }
 
 /// Takes exactly `amount` of `animal` directly from an animal market space
@@ -719,7 +790,7 @@ pub fn remove_good_from_space_to_supply(
 // ---------------------------------------------------------------------------
 
 /// Atomically moves `amount` of `good` directly from `from_space` to
-/// `to_space`. Validates availability on `from_space` before mutating state.
+/// `to_space`. Checks the source stock and destination capacity before mutation.
 pub fn move_good_between_spaces(
     public: &mut PublicState,
     players: usize,
@@ -741,8 +812,10 @@ pub fn move_good_between_spaces(
     if from_space == to_space {
         return Ok(());
     }
+    let credit = GoodStorageCredit::project(public, players, to_space, good, amount)?;
     drain_good_storage(public, players, from_space, good, amount)?;
-    add_good_storage(public, players, to_space, good, amount)
+    credit.commit(public, to_space);
+    Ok(())
 }
 
 /// Moves `amount` of `good` from `used_space` to the other space of `pair`

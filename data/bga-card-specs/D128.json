@@ -40,45 +40,52 @@
   },
   "effects": [
     {
-      "trigger": "passive",
-      "conditions": [],
+      "trigger": "after_room_construction",
+      "conditions": [
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        }
+      ],
       "steps": [
         {
           "operation": "other",
           "target": "owner",
           "params": {
-            "action": "Each time another player builds 1+ rooms, you may pay that player 1 food to immediately build exactly 1 room (paying normal cost)."
+            "kind": "pay_food_to_actor_then_build_room",
+            "food_to_actor": 1,
+            "rooms": 1,
+            "room_cost_by_house": {
+              "wood": {"wood": 5, "reed": 2},
+              "clay": {"clay": 5, "reed": 2},
+              "stone": {"stone": 5, "reed": 2}
+            }
           },
-          "notes": "Effect summary from BGA wiki; formalization pending"
+          "notes": "Each time another player builds 1+ rooms, the owner may pay that player 1 food to immediately build exactly 1 room at the normal room construction cost (wood/clay/stone: 5 of the house material + 2 reed)."
         }
       ],
-      "optional": false,
-      "frequency": "always",
+      "optional": true,
+      "frequency": "every_use",
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "none"
+      "decision_owner": "owner"
     }
   ],
   "post_play": {
-    "destination": "played_area",
-    "notes": "Occupation stays in play area"
+    "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: reaction to opponent's build with immediate build action needs trigger formalization",
-      "effects: payment to specific player (not supply) and 'exactly 1 room' limit needs transfer/action params",
-      "effects: normal room cost still paid by you in addition to 1 food to opponent"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D128-opponent-builds-react-build-room",
       "D128-pay-food-to-opponent",
       "D128-exactly-one-room-limit"
     ],
-    "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation. Reaction: when another player builds >=1 room, may pay that player 1 food to immediately build exactly 1 room (paying normal room cost). Status: needs_resolution due to reaction trigger and inter-player payment formalization."
+    "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with BGA wiki",
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "実装確定（Issue #2679）: 「他のプレイヤーが1部屋以上建設するたび、そのプレイヤーに食料1を支払ってすぐにちょうど1部屋だけ建設してもよい。（部屋の建設コストは支払うこと）」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: D128BuildingTycoon }`（`src/cards/band_d.rs`）＋ハンドラ `d128_build_room`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ。食料1は供給ではなく相手プレイヤーへ直接支払う（`transfer_resource`、V12）。部屋は正コスト（家の材質に応じて木材/粘土/石材5＋葦2）を支払い、空き農地セルに1部屋建てる。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料。BGA wiki ?p=2793 の効果記述と一致。"
   }
 }

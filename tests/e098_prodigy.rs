@@ -136,7 +136,7 @@ fn check_reload_and_score(g: &Game, points: i32) {
     assert_eq!(g.public.players[0].bonus_points, points);
     assert_eq!(g.public.players[0].card_points, 0);
     assert_eq!(g.public.players[1].bonus_points, 0);
-    let score = score_with_cards(&g.public.players[0], &g.card_set);
+    let score = score_with_cards(agricola_re_ai::score::ScoringInput::new(&g.public.players[0], g.cards.hands[0].len()), &g.card_set);
     assert_eq!(score.categories["bonus_points"], points);
     assert_eq!(score.categories["cards"], 0);
     assert_eq!(score.categories["improvements"], 1);
@@ -241,7 +241,7 @@ fn e098_first_occupation_with_zero_improvements_and_exact_pool_boundary() {
             .definition(PRODIGY)
             .is_none());
     }
-    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 59);
+    assert_eq!(verified_basic_card_set(2).unwrap().definitions.len(), 58);
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn e098_saved_total_also_accepts_bonus_from_existing_big_country() {
         "Big Country adds eight remaining rounds"
     );
     assert_eq!(
-        score_with_cards(player, &g.card_set).categories["bonus_points"],
+        score_with_cards(agricola_re_ai::score::ScoringInput::new(player, g.cards.hands[player.id].len()), &g.card_set).categories["bonus_points"],
         9
     );
     let json = g.save_json().unwrap();

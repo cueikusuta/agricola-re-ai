@@ -93,6 +93,52 @@ fn replay_from_recorded_actions_matches_hash() {
     }
 }
 
+/// Issue #155 (2026-12-18): timeout fills use the decided seeded-random legal
+/// picks under the default ruleset and still replay exactly from the recorded
+/// actions alone (no hidden state needed).
+#[test]
+fn default_ruleset_timeout_picks_replay_from_recorded_actions() {
+    let mut setup = setup(DraftMode::Draft10_7Simultaneous, 4, 2026);
+    setup.ruleset = DraftRuleset::default();
+    setup.ruleset.decision_time_limit_ms = Some(1_000);
+    let mut state = setup.start().unwrap();
+    let mut guard = 0;
+    while !state.is_complete() {
+        guard += 1;
+        assert!(guard < 128, "draft did not terminate");
+        let token = state.current_token();
+        for seat in 0..state.player_count {
+            state.commit_timeout_pick(seat, token).unwrap();
+        }
+    }
+    // (2) Every seat in every round was filled by an engine timeout pick.
+    assert_eq!(state.timeouts().count(), 28);
+
+    let replayed = replay_draft(&setup, &state.actions).unwrap();
+    assert_eq!(replayed.state_hash(), state.state_hash());
+    assert_eq!(replayed.log_hash(), state.log_hash());
+    assert_eq!(replayed.final_hands(), state.final_hands());
+}
+
+/// Issue #2173 (split 2/2 of #2063): a 7-7 draft started with the decided
+/// defaults — no explicit pass direction or phase-order input — runs with
+/// occupations first and still replays exactly from the recorded actions.
+#[test]
+fn default_ruleset_7_7_replays_from_recorded_actions() {
+    let mut setup = setup(DraftMode::Draft77, 3, 2173);
+    setup.ruleset = DraftRuleset::default();
+    let mut state = setup.start().unwrap();
+    // (1) The 7-7 default phase order drafts occupations first.
+    assert_eq!(state.active_kind, Some(CardKind::Occupation));
+    play_to_end(&mut state);
+    assert!(state.is_complete());
+
+    let replayed = replay_draft(&setup, &state.actions).unwrap();
+    assert_eq!(replayed.state_hash(), state.state_hash());
+    assert_eq!(replayed.log_hash(), state.log_hash());
+    assert_eq!(replayed.final_hands(), state.final_hands());
+}
+
 #[test]
 fn save_and_restore_round_trips_private_state() {
     let setup = setup(DraftMode::Draft10_7Simultaneous, 2, 55);

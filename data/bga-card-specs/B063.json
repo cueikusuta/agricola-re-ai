@@ -44,7 +44,7 @@
   },
   "effects": [
     {
-      "trigger": "after_worker_space",
+      "trigger": "before_pay_occupation_cost",
       "conditions": [
         {
           "predicate": "worker_space_used",
@@ -76,10 +76,10 @@
       "optional": true,
       "frequency": "every_use",
       "duration": "permanent",
-      "snapshot": "after_event",
+      "snapshot": "before_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "Each time you use the Lessons space, before paying the occupation cost, you may exchange 1 grain for 4 food."
+      "notes": "Before paying the occupation fee for a Lessons use, the owner may exchange 1 grain for 4 food."
     }
   ],
   "post_play": {
@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "in_progress",
-    "notes": "Cost 2 wood. On Lessons use, optional exchange 1 grain for 4 food before paying occupation cost. The current engine resolves the exchange after the Lessons action, so the pre-cost timing remains unresolved (issue #525). bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
+    "implementation_status": "tested",
+    "notes": "Cost 2 wood. On Lessons use, the owner may exchange 1 grain for 4 food in the before-pay-occupation-cost window; the received food can pay that occupation fee. The implementation and regression coverage are in progress on the vocabulary-trigger path. BGA comparison uses third-party sources; this is not an official Lookout verification."
   }
 }

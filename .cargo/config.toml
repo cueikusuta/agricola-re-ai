@@ -1,0 +1,3 @@
+[build]
+# Override parent config to allow local compilation
+rustc = "rustc"

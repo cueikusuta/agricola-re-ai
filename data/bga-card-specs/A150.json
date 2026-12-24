@@ -44,7 +44,7 @@
         {
           "predicate": "worker_space_used",
           "params": {
-            "space": "farmland"
+            "space": "traveling_players"
           }
         },
         {
@@ -61,15 +61,15 @@
             "options": [
               {
                 "kind": "action",
-                "action": "cultivation"
-              },
-              {
-                "kind": "action",
                 "action": "fencing"
               },
               {
                 "kind": "action",
                 "action": "build_stables"
+              },
+              {
+                "kind": "action",
+                "action": "build_rooms"
               }
             ]
           }
@@ -80,7 +80,8 @@
       "duration": "permanent",
       "snapshot": "after_event",
       "order": 0,
-      "decision_owner": "owner"
+      "decision_owner": "owner",
+      "notes": "The owner may decline; the stable option is resolved by the handler at the normal 2-wood price on a valid cell, while the fencing and room options are granted as the printed action choices."
     }
   ],
   "post_play": {
@@ -91,11 +92,17 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A150-normal",
-      "A150-not-triggered"
+      "A150-not-triggered",
+      "A150-farmland-no-longer-triggers",
+      "A150-stable-target-boundary",
+      "A150-insufficient-wood",
+      "A150-every-use-repeat",
+      "A150-state-at-each-use",
+      "A150-printed-options-grant"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "When another player uses Farmland: may take one of Cultivation/Fencing/Build Stables."
+    "implementation_status": "in_progress",
+    "notes": "When another player uses Traveling Players (小劇場): may take one of Fencing / Build Stables / Build Rooms. Trigger space and option set corrected to the ledger print text on 2026-12-20 (audit source: docs/a-band-a085-a168-selection-2026-12-08.md §6.1, BGA wiki re-fetch); handler: a150_on_other_traveling_players in src/other_player_interrupt_t3_ops.rs."
   }
 }

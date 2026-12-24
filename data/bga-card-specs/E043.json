@@ -34,7 +34,14 @@
   "play": {
     "action": "minor_improvement",
     "cost": [],
-    "prerequisites": [],
+    "prerequisites": [
+      {
+        "predicate": "stable_count",
+        "params": {
+          "n": 1
+        }
+      }
+    ],
     "printed_points": 1
   },
   "effects": [
@@ -95,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "With 1/2/3/4 stables, place 1 food on each of the next 2/3/4/5 round spaces."
   }
 }

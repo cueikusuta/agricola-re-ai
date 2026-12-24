@@ -40,6 +40,12 @@
         "language": "en",
         "checked_on": "2026-12-04",
         "note": "Official Revised Edition Appendix p.4; slash notation defines 1-to-1 positional correlation"
+      },
+      {
+        "url": "https://agricola.cloudfree.jp/wp-content/uploads/B043.jpg",
+        "language": "ja",
+        "checked_on": "2026-12-19",
+        "note": "Printed card image; confirms the one-of payment and the two trigger/result lines"
       }
     ]
   },
@@ -48,7 +54,28 @@
     "cost": null,
     "prerequisites": [],
     "printed_points": 1,
-    "alternative_cost_notes": "2 木/2 レンガ"
+    "alternative_cost_notes": "2 木/2 レンガ",
+    "cost_expr": {
+      "type": "one_of",
+      "options": [
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "wood",
+            "amount": 2
+          }
+        },
+        {
+          "type": "item",
+          "item": {
+            "kind": "good",
+            "good": "clay",
+            "amount": 2
+          }
+        }
+      ]
+    }
   },
   "effects": [
     {
@@ -118,7 +145,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost: OR-choice cost (2 wood OR 2 clay) cannot be expressed in play.cost schema (effect 3/2 space mapping resolved in docs/rule-decisions.md)"
+      "play.cost: the legacy fixed-cost field cannot represent an OR payment. The printed alternatives are recorded in play.cost_expr; do not flatten them into a sum."
     ],
     "test_case_ids": [
       "B043-normal",
@@ -126,7 +153,7 @@
     ],
     "checked_by": "Official Appendix + Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Effect resolved (Compendium v4.1 & Appendix p.4): Grain Seeds -> next 3 round spaces, Vegetable Seeds -> next 2 round spaces. Kept needs_resolution only because OR-choice play.cost (2W/2C) lacks schema/vocabulary support."
+    "implementation_status": "tested",
+    "notes": "Printed payment is one choice: 2 wood or 2 clay. Grain Seeds schedules food for the next 3 rounds; Vegetable Seeds for the next 2. See the printed card and the existing slash-order ruling."
   }
 }

@@ -143,6 +143,7 @@ pub fn rebuild_fences(
         ));
     }
     next.fences = all_edges;
+    game.public.players[player_idx].rebind_b072_fields(&mut next)?;
 
     if keep_animals {
         for (animal, mut remaining) in animal_counts {

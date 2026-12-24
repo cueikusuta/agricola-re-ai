@@ -286,7 +286,7 @@ pub fn plan_occupation_payment(
     }
 }
 
-fn spend_board_space_food(
+pub(crate) fn spend_board_space_food(
     rules: &[BoardSpaceOccupationPaymentRule],
     avail_accum: &mut BTreeMap<Space, u32>,
     remaining_fee: &mut u32,
@@ -463,6 +463,10 @@ pub fn pay_animal_play_cost(
         // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
         // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
+        // B029 料理教室: cooking an animal to pay a card's animal play cost is
+        // the pot-improvement half of the printed same-turn pair (this runs
+        // inside the owner's own work turn).
+        crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(player);
     }
     Ok(food_gained)
 }
@@ -765,6 +769,26 @@ impl FlexibleCostSubstitutionRule {
     }
 }
 
+/// Register D088 in both play entry points. Fences only cost wood, so the
+/// existing 1:1 fence rule covers hints, explicit payment and automatic payment.
+/// Other builds retain the multi-resource rule and its shared two-resource cap.
+pub(crate) fn register_millwright_substitutions(player: &mut Player) {
+    let fence_rule = crate::model::CostSubstitutionRule {
+        scope: CostSubstitutionScope::FenceBuilding,
+        material_from: Good::Wood,
+        material_to: Good::Grain,
+        max_per_action: Some(2),
+    };
+    if !player.cost_substitutions.contains(&fence_rule) {
+        player.cost_substitutions.push(fence_rule);
+    }
+    for rule in FlexibleCostSubstitutionRule::d088_millwright() {
+        if rule.scope != FlexibleCostScope::FenceBuilding {
+            register_flexible_cost_substitution(player, rule);
+        }
+    }
+}
+
 /// Register a [`FlexibleCostSubstitutionRule`] on `player`, deduplicating.
 pub fn register_flexible_cost_substitution(
     player: &mut Player,
@@ -953,7 +977,7 @@ pub enum FieldGainSource {
     PlowAction,
     /// Card-triggered on-play or immediate plow (`A002`, `A020`, `B068`, `C017`).
     CardPlow,
-    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`).
+    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`, `B020`).
     RoundSpacePlow,
     /// Action-less round-space field tile delivery (`RoundSpacePayload::FieldTile`,
     /// `is_plow = false`).
@@ -1164,15 +1188,16 @@ fn field_tiles(player: &Player) -> [bool; FARM_CELLS] {
 /// Resolve the actual delta at one transaction boundary, never in the speculative
 /// plow planner. No observer state, duplicate log events or card-specific flags.
 pub(crate) fn settle_field_gains(
-    set: &crate::cards::CardSet,
-    players: &mut [Player],
+    game: &mut crate::model::Game,
     before: &Player,
-    round: u8,
     source: FieldGainSource,
     chosen: &[usize],
 ) -> Result<(), String> {
     use crate::cards::{CardEffect, PassiveRule};
     let gainer = before.id;
+    let round = game.public.round;
+    let set = &game.card_set;
+    let players = &game.public.players;
     let after = &players[gainer];
     if !set.enabled() || before.farm_fields() >= after.farm_fields() {
         return Ok(());
@@ -1256,12 +1281,27 @@ pub(crate) fn settle_field_gains(
         return Err("incomplete field placement sequence".into());
     }
     for (owner, good, amount) in rewards {
-        let stock = &mut players[owner].supply;
-        let next = stock
+        let player = &mut game.public.players[owner];
+        let before_family = player.family;
+        let next = player
+            .supply
             .get(good)
             .checked_add(amount)
             .ok_or("resource overflow")?;
-        stock.set(good, next);
+        player.supply.set(good, next);
+        if good == Good::Grain {
+            crate::card_events::settle_grain_receipt(
+                player,
+                &mut game.public.card_accumulations,
+                &mut game.public.card_uses_game,
+                round,
+                amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+            if game.public.players[owner].family != before_family {
+                crate::card_events::settle_family_growth(game, owner, before_family)?;
+            }
+        }
     }
     Ok(())
 }

@@ -161,6 +161,19 @@ pub fn field_components(player: &Player) -> Vec<Vec<usize>> {
     connected_components(&fields)
 }
 
+/// Physical fields normally form one connected region. C017 requires three
+/// existing field tiles and can add one detached tile; ordinary plowing still
+/// has to touch an existing field, so up to two regions can remain afterward.
+pub(crate) fn field_connectivity_is_legal(player: &Player) -> bool {
+    match field_components(player).as_slice() {
+        [] | [_] => true,
+        [first, second] => {
+            first.len() + second.len() >= 4 && player.played_cards.iter().any(|id| id == "C017")
+        }
+        _ => false,
+    }
+}
+
 /// Orthogonal connected components of unused cells on `player`'s farm.
 pub fn unused_components(player: &Player) -> Vec<Vec<usize>> {
     let unused: Vec<usize> = (0..player.farm.len().min(FARM_CELLS))
@@ -772,8 +785,8 @@ pub fn execute_out_of_phase_breeding(
             player.pet = Some(species);
         }
         BirthDestination::Card(card_id) => {
-            let definitions = crate::cards::card_set_full_catalog().definitions;
-            crate::card_animal_hold::place(player, card_id, species, &definitions)
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            crate::card_animal_hold::place(player, card_id, species, definitions)
                 .map_err(|e| format!("cannot place newborn on card {card_id}: {e}"))?;
         }
         BirthDestination::Discard => {

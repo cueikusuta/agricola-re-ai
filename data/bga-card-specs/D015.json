@@ -114,7 +114,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost wood 2. Each time a clay (brick) room is built the owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2. The trigger is when_buying (payment-time cost substitution), the substitution is optional, and the documented discount_cost cost_override for scope clay_room (brick_room in the V04 proposal table, renamed under the Issue #423 brick -> clay unification) (docs/bga-card-effect-vocabulary.md) replaces the derived-table discount; the D121 non-stacking rule listed there for this card is recorded. Resource name standardized brick -> clay."
   }
 }

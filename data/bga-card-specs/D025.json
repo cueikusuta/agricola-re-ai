@@ -66,8 +66,8 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "identity.kind: multi_type（種をまける畑・職業・効果なし大進歩『かまど』の3役複合）。小進歩デッキから配布され『小さい進歩』アクション限定でプレイ可能。単一条件判定では1役のみに計上（BGG #2555413）だが、複合ロールの語彙・エンジン基盤が未定義",
-      "effects: 語彙・基盤不足 — 仮想畑（タイル非獲得・播種可能）、職業カウント、効果なし大進歩かまど（調理場等への返却交換可・変換効果なし、BGG #2592254 エラッタ確定）の3役同時提供と条件判定時の単一役制約が未定義",
+      "identity.kind: multi_type（種をまける畑・職業・効果なし大進歩『かまど』の3役複合）。CardKind::MultiType を 2026-12-22 に追加済み（category D025 定義、D025-multi-role の小進歩チャネル限定ゲート実装）。ただし単一条件判定では1役のみに計上（BGG #2555413）で、判定ごとの役選択（選択後固定）のエンジン基盤は未実装。現行は役カウントを fail-closed（occupation_count / improvement_count_in_front とも0役扱い）とし、配布プールからも除外（registry has_unwired_gameplay_effect）",
+      "effects: 語彙・基盤不足 — 仮想畑（タイル非獲得・播種可能、card_as_field 語彙）のRustランタイム未実装、効果なし大進歩かまどの調理場等への返却交換（BGG #2592254 エラッタ確定：変換効果なし）のエンジン経路未実装。印刷テキスト（台帳転記日本語文・PlayAgricola / Compendium v4.1）にはプレイ時の畑耕作効果は存在しないため、effects は空のまま確定（旧PR #2757 草案の OnPlayPlowField は出典 unsupported として再構築時に削除）",
       "bga.base_2016: 文献上は Dulcinaria Deck（2020年拡張）収録で2016基本セット外だが、data/bga-card-base-ledger.csv の unknown と整合させるため未更新。公式印刷カード確認待ち",
       "play.printed_points: 文献上は印刷勝利点0だが、data/bga-card-base-ledger.csv の unknown と整合させるため null 維持。公式印刷カード確認待ち"
     ],
@@ -78,7 +78,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Lane-C Batch C0 (2026-12-14): D025 の存在を確認（欠番ではなく Dulcinaria Deck 収録の Witches' Dance Floor、BGA未実装）。コストなし・印刷0点・「小さい進歩」アクションでのみプレイ可。英語版初版の『all of its effects』は Lookout 開発チームにより誤植と公式訂正済み（BGG #2592254：変換効果なし、ただし調理場等への交換返却は可；日本語版は訂正済み）。単一条件で複数役を同時計上不可（BGG #2555413）。残課題は複合ロール基盤不足および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
+    "implementation_status": "in_progress",
+    "notes": "Lane-C Batch C0 (2026-12-14): D025 の存在を確認（欠番ではなく Dulcinaria Deck 収録の Witches' Dance Floor、BGA未実装）。コストなし・印刷0点・「小さい進歩」アクションでのみプレイ可。英語版初版の『all of its effects』は Lookout 開発チームにより誤植と公式訂正済み（BGG #2592254：変換効果なし、ただし調理場等への交換返却は可；日本語版は訂正済み）。単一条件で複数役を同時計上不可（BGG #2555413）。2026-12-22 (PR #2757 固有意図の再構築): CardKind::MultiType と D025 定義（コスト0・0点・effects 空）を実装。「小さい進歩」アクション限定のプレイチャネルゲート（play_cost.rs）と、職業アクション拒否を tests/d025_witchs_dance_floor.rs で固定。役カウントは fail-closed（BGG #2555413 の単一役制約を満たす保守的扱い、配布プール除外は 40+40 ゲートの multi_type 扱いと同一方針）。プレイ時の畑耕作は印刷テキストに存在しないため実装しない。残課題は複合ロール基盤（判定ごとの役選択・仮想畑・かまど交換）および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

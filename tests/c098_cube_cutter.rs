@@ -69,7 +69,7 @@ fn board(players: usize, starters: &[&str]) -> Game {
 #[test]
 fn cube_cutter_is_experimental_at_every_supported_player_count() {
     let standard = verified_basic_card_set(2).unwrap();
-    assert_eq!(standard.definitions.len(), 59);
+    assert_eq!(standard.definitions.len(), 58);
     assert!(standard.definition(C098).is_none());
     for players in 2..=4 {
         let experimental = card_set_for_game(players, true);
@@ -255,7 +255,7 @@ fn real_field_feed_and_breeding_resume_exactly_once() {
         assert_eq!(resumed.public.round, 5);
         assert_eq!(p.bonus_points, bonus);
         assert_eq!(
-            score_with_cards(p, &resumed.card_set).categories["bonus_points"],
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(p, resumed.cards.hands[p.id].len()), &resumed.card_set).categories["bonus_points"],
             bonus
         );
         assert_eq!(p.supply.wood, 1 - u32::from(accept));

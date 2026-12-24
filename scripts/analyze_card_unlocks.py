@@ -83,6 +83,7 @@ SUPPORTED_OPERATIONS: frozenset[str] = frozenset(
         "modify_capacity",
         "build_stable",
         "exchange",
+        "spend_resource",
         "plow_field",
         "renovate",
         "other",  # Checked further via other.kind.
@@ -145,6 +146,7 @@ SUPPORTED_OTHER_KINDS: frozenset[str] = frozenset(
         "fence_pasture",
         "add_good_to_empty_fields",
         "forbid_house_animals",
+        "place_on_round_spaces",
         "substitute_cost",
     }
 )

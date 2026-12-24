@@ -31,7 +31,7 @@
 //! `check_full` (if at all) — documented here per review P1-A.
 
 use crate::engine::expected_active_player;
-use crate::model::{Game, Tile};
+use crate::model::{Game, Space, Tile};
 
 /// Result of incremental validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,6 +207,26 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
 };
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
+    // No current placement or resume transition opens or consumes V10 windows.
+    if post.turn_flow != pre.turn_flow {
+        return Verdict::Fail("unexpected turn flow change".into());
+    }
+    let simultaneous_stage_changed =
+        post.public
+            .players
+            .iter()
+            .zip(&pre.public.players)
+            .any(|(a, b)| {
+                a.special_ops.simultaneous_placement_stage
+                    != b.special_ops.simultaneous_placement_stage
+            });
+    if !post.turn_flow.is_empty()
+        || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
+        || simultaneous_stage_changed
+        || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
+    {
+        return Verdict::Unsure;
+    }
     // 1. Identity of the game itself.
     if post.config != pre.config {
         return Verdict::Fail("config mutated".into());
@@ -258,15 +278,27 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = expected_active_player(
-        pre.public.active_player,
-        &post.public.workers_placed,
-        &post.public.work_quota,
-    );
+    let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
+        && post.public.workers_placed[actor] < post.public.work_quota[actor]
+    {
+        actor
+    } else {
+        expected_active_player(
+            pre.public.active_player,
+            &post.public.workers_placed,
+            &post.public.work_quota,
+        )
+    };
     if expected >= n {
         if matches!(
             post.pending.as_ref().map(|p| &p.continuation),
             Some(crate::pending::Continuation::HarvestWindow(_))
+                // A029 ビールベンチ: a card-declared optional payment at the
+                // RoundEnd returning-home stage pauses the round flow with
+                // every worker placed and the round not yet advanced. Like
+                // the harvest-window pause above the cheap checks cannot
+                // decide, so the full validator arbitrates the paused state.
+                | Some(crate::pending::Continuation::ReturningHome(_))
         ) {
             return Verdict::Unsure;
         }
@@ -300,7 +332,10 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             (pre.public.space_occupants.get(space).copied().unwrap_or(0) + 1 == n).then_some(*space)
         });
         placed_space
-            .map(|space| pre.passive_shared_space_allowed(actor, space))
+            .map(|space| {
+                pre.passive_shared_space_allowed(actor, space)
+                    || post.is_swagman_arrival(actor, space)
+            })
             .unwrap_or(false)
     } else {
         false
@@ -334,6 +369,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if additional_count > 1 {
             return Verdict::Fail("multiple mutually-exclusive additional spaces used".into());
         }
+        if *added_space == Space::ForestClayGap
+            && !crate::card_action_space_ops::a162_gap_open(&pre.public, actor)
+        {
+            return Verdict::Fail("invalid Forest Tallyman placement".into());
+        }
         // 6b-iii. Space not in available set.
         let available = pre
             .public
@@ -341,6 +381,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         if !available.contains(added_space) {
             return Verdict::Fail("a non-revealed action space was used".into());
         }
+    }
+    if !crate::card_action_space_ops::a162_gap_history_is_valid(&post.public) {
+        return Verdict::Fail("invalid Forest Tallyman placement history".into());
     }
     // 7. Major improvements: the union across market + player tables must keep
     //    every physical major improvement in exactly one location (the same
@@ -719,6 +762,15 @@ pub fn check_incremental_resume_completion_or_full(post: &Game, pre: &Game) -> R
 /// - Major improvement multiset
 /// - Accumulations can only decrease
 pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
+    if post.turn_flow != pre.turn_flow
+        || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
+        || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
+    {
+        return Verdict::Fail("free action changed turn flow".into());
+    }
+    if !post.turn_flow.is_empty() {
+        return Verdict::Unsure;
+    }
     // 1. Identity of the game itself.
     if post.config != pre.config {
         return Verdict::Fail("config mutated".into());
@@ -884,6 +936,11 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     //      so any difference is a definite violation.
     if post.public.card_accumulations != pre.public.card_accumulations {
         return Verdict::Fail("card_accumulations changed in free action".into());
+    }
+    if post.public.players[actor].e148_reserved_spaces
+        != pre.public.players[actor].e148_reserved_spaces
+    {
+        return Verdict::Fail("e148_reserved_spaces changed in free action".into());
     }
     if post.public.space_extra_goods != pre.public.space_extra_goods {
         return Verdict::Unsure;
@@ -1079,6 +1136,47 @@ mod tests {
             seed,
             additional_action_space_enabled: false,
         })
+    }
+
+    #[test]
+    fn turn_flow_preserves_empty_v5_and_protects_open_windows() {
+        use crate::turn_flow_windows::{ActionWindowKind, TurnFlowState};
+
+        let game = cardless(2, 2635);
+        let mut post = game.clone();
+        post.turn_flow = TurnFlowState::new(game.public.round);
+        assert_eq!(post.state_hash(), game.state_hash());
+        assert_eq!(post.integrity_hash(), game.integrity_hash());
+        let json = serde_json::to_value(&post).unwrap();
+        assert!(json.get("turn_flow").is_none());
+        let restored: Game = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+
+        let actor = game.public.active_player;
+        post.turn_flow
+            .open_window(actor, "B024", ActionWindowKind::Anytime, true);
+        assert_ne!(post.state_hash(), game.state_hash());
+        assert_ne!(post.integrity_hash(), game.integrity_hash());
+        assert_eq!(post.search_clone().state_hash(), post.state_hash());
+        let mut tampered = post.clone();
+        tampered.turn_flow.open_windows[0].consumed = true;
+        assert_ne!(tampered.state_hash(), post.state_hash());
+        assert_ne!(tampered.integrity_hash(), post.integrity_hash());
+        assert!(matches!(
+            check_free_action(&tampered, &post, actor),
+            Verdict::Fail(_)
+        ));
+        assert_eq!(check_free_action(&post, &post, actor), Verdict::Unsure);
+    }
+
+    #[test]
+    fn turn_flow_injection_rejected_on_valid_placement() {
+        let (pre, mut post) = transitions(2, 2635, 8)
+            .into_iter()
+            .find(|(pre, post)| check_incremental(post, pre) == Verdict::Pass)
+            .unwrap();
+        post.turn_flow.next_window_id = 42;
+        assert!(matches!(check_incremental(&post, &pre), Verdict::Fail(_)));
     }
 
     /// Drive a cardless game with a fixed-seed random policy and produce
