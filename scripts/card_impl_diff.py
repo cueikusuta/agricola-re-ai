@@ -257,6 +257,13 @@ ENGINE_WIRED_EFFECTS = {
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E068": (
+        "play_from_hand_in_round registers the wood-only card field "
+        "(src/card_zones.rs); wood sowing reaches it through "
+        "wood_sow_cells (src/engine.rs), and the field phase grants 1 "
+        "vegetable only when the last wood is harvested from this card "
+        "(src/harvest.rs; src/cards/per_card/e068.rs)"
+    ),
     "E112": (
         "the owner's per-field grain retention choices ride "
         "FeedingPlan::e112_leave_crop_fields, validated in "
