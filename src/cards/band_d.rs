@@ -2044,6 +2044,25 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        // D153 裕福な男 (Wealthy Man): 4-player-only occupation (ledger
+        // eligible_2=no, eligible_3=no, eligible_4=yes), like the sibling
+        // D152/D154/D163 entries in this deck: the leading MinimumPlayers(4)
+        // run guards the harvest effect so a raw 2-3 player projection stays
+        // empty instead of firing a 4+-only card.
+        CardDefinition {
+            id: "D153".to_owned(),
+            use_limit: None,
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 
