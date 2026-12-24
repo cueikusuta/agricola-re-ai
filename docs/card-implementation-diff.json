@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 684,
-    "default_registry_cards": 669,
-    "code_definitions": 686,
+    "code_cards": 685,
+    "default_registry_cards": 670,
+    "code_definitions": 687,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 653,
+    "cards_with_findings": 654,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 640,
+    "cards_with_informational_findings_only": 641,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 632,
+      "preliminary-says-unimplemented": 633,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -527,6 +527,7 @@
       "D110",
       "D111",
       "D112",
+      "D113",
       "D114",
       "D116",
       "D117",
@@ -31741,6 +31742,58 @@
       }
     },
     {
+      "card_id": "D113",
+      "name_ja": "食料商人",
+      "name_en": "Food Merchant",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_field_phase"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d113"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d113.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D114",
       "name_ja": "種商人",
       "name_en": "Seed Trader",
@@ -40334,6 +40387,7 @@
       "per_card_d106",
       "per_card_d107",
       "per_card_d108",
+      "per_card_d113",
       "per_card_d114",
       "per_card_d122",
       "per_card_d133",
