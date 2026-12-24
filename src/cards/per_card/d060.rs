@@ -9,7 +9,9 @@ pub fn card_definition() -> CardDefinition {
         cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
         points: 3,
         effects: vec![
-            CardEffect::Prerequisite { rule: CardRequirement::HasImprovement(Improvement::Pottery) },
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HasImprovement(Improvement::Pottery),
+            },
             CardEffect::Anytime(AnytimeSpec {
                 allowed_windows: vec![
                     AnytimeWindowKind::OwnTurnBeforeWork,
