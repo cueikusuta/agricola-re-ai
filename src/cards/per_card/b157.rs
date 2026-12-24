@@ -92,7 +92,6 @@ mod tests {
 
     const CARD: &str = "B157";
 
-
     fn setup() -> Game {
         let mut definitions = vec![card_definition()];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -187,7 +186,6 @@ mod tests {
             }
             other => panic!("unexpected B157 effects: {other:?}"),
         }
-
     }
 
     #[test]

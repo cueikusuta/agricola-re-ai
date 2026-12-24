@@ -423,7 +423,7 @@ pub enum AnytimeActionKind {
     BuildRoomWithoutPerson {
         minimum_rooms: u8,
         stone_only: bool,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "is_false")]
         pay_if_smallest_family: bool,
     },
     FarmExchange(AnytimeExchange),

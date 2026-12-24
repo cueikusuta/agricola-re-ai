@@ -58,7 +58,6 @@ mod tests {
 
     const CARD: &str = "C087";
 
-
     fn room_action(site: usize) -> FreeAction {
         FreeAction::CardAnytime {
             card_id: CARD.to_owned(),
@@ -167,6 +166,12 @@ mod tests {
                         stone_only: true,
                         pay_if_smallest_family: false,
                     }
+                );
+                let encoded = serde_json::to_string(&spec.action).unwrap();
+                assert!(!encoded.contains("pay_if_smallest_family"));
+                assert_eq!(
+                    serde_json::from_str::<AnytimeActionKind>(&encoded).unwrap(),
+                    spec.action
                 );
                 let accepts = |window: ActionWindow| {
                     spec.allowed_windows
