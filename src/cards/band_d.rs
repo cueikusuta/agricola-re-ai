@@ -1512,20 +1512,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D166 厩の乳搾り (Stable Milker): occupation, 0 VP.
-        CardDefinition {
-            use_limit: None,
-            id: "D166".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterTurnMultipleStablesGainAnimal {
-                min_stables: 2,
-                animal: crate::model::Animal::Cattle,
-                amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // D166 厩の乳搾り (Stable Milker) moved to src/cards/per_card/d166.rs
+        // (Issue #3219): a second `id: "D166"` literal here would be a
+        // duplicate definition site that scripts/audit_card_reachability.py
+        // --check rejects. The definition keeps the same
+        // AfterTurnMultipleStablesGainAnimal { min_stables: 2, Cattle, 1 }
+        // effect and rejoins the default registry through build.rs's
+        // per-card collector: verified_band_a_cards() appends
+        // all_per_card_definitions() and drops none of D166, while this
+        // function's trailing exact-id chain stays D056-only (Issue #3113),
+        // so the id is registered exactly once.
         // D168 家畜の世話人 (Livestock Attendant): occupation, 0 VP.
         CardDefinition {
             use_limit: None,
