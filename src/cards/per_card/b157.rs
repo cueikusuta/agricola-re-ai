@@ -215,7 +215,8 @@ mod tests {
                 .count(),
             1
         );
-        let entry = default_registry()
+        let registry = default_registry();
+        let entry = registry
             .get_by_external(CARD)
             .expect("B157 in default registry");
         use crate::card_pool::Eligibility;
