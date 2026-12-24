@@ -1247,27 +1247,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A043 堆肥 (Farmyard Manure): minor improvement, no cost and no
-        // printed points. Whenever the owner builds at least one stable during
-        // their own turn, place 1 food on each of the next 3 round spaces and
-        // collect it at the start of those rounds. Several stables built by
-        // one action still constitute one trigger. Card text/spec:
-        // data/bga-card-specs/A043.json.
-        CardDefinition {
-            use_limit: None,
-            id: "A043".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
-                    amount: 1,
-                    rounds: 3,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
         // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
         // place 1 food on each of the next 3 round spaces and gain it when each
@@ -1674,32 +1653,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     grain: 1,
                     allow_field_grain: true,
                 },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
-        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
-        // food on each of the next 2 round spaces and collect it at the start
-        // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
-        CardDefinition {
-            use_limit: None,
-            id: "A046".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::ExactPastureCount(1),
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::SheepMarket],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },

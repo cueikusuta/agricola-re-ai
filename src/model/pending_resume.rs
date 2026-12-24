@@ -3557,9 +3557,9 @@ impl Game {
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)?;
                 // A015 can build the stable after the WorkerPlaced scan
-                // passed A074. The continuation resumes strictly after
+                // passed A043 or A074. The continuation resumes strictly after
                 // its cursor, so settle the newly earned delivery here;
-                // the same ledger guard prevents a repeat if A074 follows.
+                // the same ledger guard prevents a repeat if either follows.
                 if let crate::pending::Continuation::PostWork {
                     player: actor,
                     completion,
@@ -3572,23 +3572,12 @@ impl Game {
                                 continue;
                             };
                             for effect in &card.effects {
-                                if let crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
-                                    good,
-                                    amount,
-                                    rounds,
-                                } = effect
-                                {
-                                    player.award_stable_build_round_good(
-                                        &completion.previous_player,
-                                        self.public.round,
-                                        card_id,
-                                        crate::model::RoundSpacePayload::Good {
-                                            good: *good,
-                                            amount: *amount,
-                                        },
-                                        *rounds,
-                                    );
-                                }
+                                player.award_stable_build_round_good(
+                                    &completion.previous_player,
+                                    self.public.round,
+                                    card_id,
+                                    effect,
+                                );
                             }
                         }
                     }

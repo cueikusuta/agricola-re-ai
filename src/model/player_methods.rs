@@ -538,9 +538,21 @@ impl Player {
         before: &Player,
         round: u8,
         card_id: &str,
-        payload: RoundSpacePayload,
-        rounds: u8,
+        effect: &crate::cards::CardEffect,
     ) {
+        use crate::cards::CardEffect;
+        let (good, amount, rounds) = match *effect {
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+                (Good::Food, amount, rounds)
+            }
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => (good, amount, rounds),
+            _ => return,
+        };
+        let payload = RoundSpacePayload::Good { good, amount };
         if !before.played_cards.iter().any(|id| id == card_id)
             || self.occupied_stables() <= before.occupied_stables()
         {
