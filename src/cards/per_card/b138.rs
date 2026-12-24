@@ -973,11 +973,10 @@ mod tests {
             Space::Forest
         ));
         assert!(game.available_spaces().contains(&Space::Forest));
-        game.apply(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .expect("2 food pays both B138 owners");
+        // Full `game.apply` rejects globally duplicate card IDs during state validation,
+        // so invoke `collect_tax_before_taking` directly for the synthetic two-owner test.
+        collect_tax_before_taking(&game.card_set, &mut game.public, 4, 1, Space::Forest)
+            .expect("2 food pays both B138 owners");
         assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
         assert_eq!(game.public.players[2].supply.get(Good::Food), 1);
