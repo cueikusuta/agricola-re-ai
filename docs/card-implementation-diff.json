@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 680,
-    "default_registry_cards": 665,
-    "code_definitions": 682,
+    "code_cards": 685,
+    "default_registry_cards": 670,
+    "code_definitions": 687,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 649,
+    "cards_with_findings": 654,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 636,
+    "cards_with_informational_findings_only": 641,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 628,
+      "preliminary-says-unimplemented": 633,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -614,6 +614,7 @@
       "E067",
       "E071",
       "E072",
+      "E075",
       "E076",
       "E077",
       "E078",
@@ -37124,6 +37125,75 @@
       }
     },
     {
+      "card_id": "E075",
+      "name_ja": "石斧",
+      "name_en": "Stone Axe",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e075"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e075.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E076",
       "name_ja": "材木の山",
       "name_en": "Lumber Pile",
@@ -40340,6 +40410,7 @@
       "per_card_d155",
       "per_card_d156",
       "per_card_d166",
+      "per_card_e075",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
