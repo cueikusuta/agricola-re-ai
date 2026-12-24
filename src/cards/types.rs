@@ -420,6 +420,37 @@ pub enum AnytimeActionKind {
     /// the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
+    /// C050 厩の庭 (Stable Yard): a farm-referencing exchange. The printed
+    /// reward is one cattle paid by one sheep plus one boar from the owner's
+    /// farm, so the reward list is validated in both registry entry points.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    FarmExchange(AnytimeExchange),
+}
+
+/// Exchanges involving the owner's farm, beyond fixed supply rates.
+/// Appended after `AnytimeActionKind` so existing serde variants,
+/// saved-game bytes and `CardSet::content_hash` stay identical.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeExchange {
+    /// C050 厩の庭 (Stable Yard): the animals the exchange may deliver.
+    StableYard { receive_animals: Vec<Animal> },
+}
+
+impl AnytimeActionKind {
+    /// Both registry entry points (`CardSet::validate` and
+    /// `CardRegistryBuilder::freeze`) must validate every rate independently.
+    /// This slice covers the C050 farm exchange; the stricter checks for the
+    /// other exchange shapes travel with their own cards.
+    pub(crate) fn valid_exchange(&self) -> bool {
+        match self {
+            Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
+                receive_animals == &[Animal::Cattle]
+            }
+            _ => true,
+        }
+    }
 }
 
 /// V10 anytime free-action specification attached to a card via
