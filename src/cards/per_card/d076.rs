@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(
             spec["play"]["prerequisites"],
-            serde_json::json!([{ "kind": "maximum_occupations", "value": 1 }])
+            serde_json::json!([{ "predicate": "occupation_count", "params": { "max": 1 } }])
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
         for players in ["2", "3", "4"] {
