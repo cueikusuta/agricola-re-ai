@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 685,
-    "default_registry_cards": 670,
-    "code_definitions": 687,
+    "code_cards": 686,
+    "default_registry_cards": 672,
+    "code_definitions": 688,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 654,
+    "cards_with_findings": 655,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 641,
+    "cards_with_informational_findings_only": 642,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -22,10 +22,10 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 15,
+      "not-in-default-registry": 14,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 633,
+      "preliminary-says-unimplemented": 634,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -682,7 +682,6 @@
       "A036",
       "A039",
       "B149",
-      "C016",
       "C035",
       "C117",
       "C132",
@@ -19548,27 +19547,27 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
-      "enclosing_functions": [
-        "new_mechanism_card_definitions"
+      "registered_pools": [
+        "verified_band_c_cards"
       ],
-      "implemented": false,
+      "enclosing_functions": [
+        "per_card_c016"
+      ],
+      "implemented": true,
       "files": [
-        "src/cards/mod.rs"
+        "src/cards/per_card/c016.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -40463,6 +40462,7 @@
       "per_card_b166",
       "per_card_b168",
       "per_card_c010",
+      "per_card_c016",
       "per_card_c043",
       "per_card_c045",
       "per_card_c050",
