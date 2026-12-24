@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 647,
-    "default_registry_cards": 636,
-    "code_definitions": 649,
+    "code_cards": 649,
+    "default_registry_cards": 638,
+    "code_definitions": 651,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 616,
+    "cards_with_findings": 618,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 603,
+    "cards_with_informational_findings_only": 605,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 595,
+      "preliminary-says-unimplemented": 597,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -361,6 +361,7 @@
       "C083",
       "C084",
       "C086",
+      "C087",
       "C088",
       "C090",
       "C091",
@@ -435,6 +436,7 @@
       "D025",
       "D026",
       "D027",
+      "D028",
       "D029",
       "D030",
       "D031",
@@ -21819,6 +21821,56 @@
       }
     },
     {
+      "card_id": "C087",
+      "name_ja": "左官屋",
+      "name_en": "Mason",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c087"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c087.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C088",
       "name_ja": "見習い大工",
       "name_en": "Carpenter's Apprentice",
@@ -26168,6 +26220,71 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/d027.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D028",
+      "name_ja": "書き机",
+      "name_en": "Writing Desk",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d028"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d028.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38059,6 +38176,7 @@
       "per_card_b101",
       "per_card_c010",
       "per_card_c069",
+      "per_card_c087",
       "per_card_c125",
       "per_card_d009",
       "per_card_d010",
@@ -38066,6 +38184,7 @@
       "per_card_d016",
       "per_card_d018",
       "per_card_d027",
+      "per_card_d028",
       "per_card_d031",
       "per_card_d036",
       "per_card_d039",
