@@ -2,6 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::c101;
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -178,6 +179,22 @@ impl Game {
                                     });
                                 }
                             }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::FarmExchange(
+                        crate::cards::AnytimeExchange::StallHolder,
+                    ) => {
+                        let choices: Vec<AnytimePayload> = if p.supply.grain >= 2 {
+                            vec![AnytimePayload::Simple]
+                        } else {
+                            Vec::new()
+                        };
+                        for payload in choices {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload,
+                            });
                         }
                     }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
@@ -960,6 +977,15 @@ impl Game {
                 }
                 p.farm[*site].tile = Tile::Room;
                 take_clay_from_cells(p, cells);
+            }
+            crate::cards::AnytimeActionKind::FarmExchange(
+                crate::cards::AnytimeExchange::StallHolder,
+            ) => {
+                let p = &mut self.public.players[id];
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("invalid farm exchange payload".into());
+                }
+                c101::apply(p)?;
             }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
