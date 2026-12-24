@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 258 |
+| `effect-hook-differs-from-spec` | 情報提供 | 259 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 13 |
@@ -435,6 +435,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B165 | 獲物調達人 | Game Provider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_harvest | 4/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B166 | 牛飼いの女 | Cattle Feeder | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/after_worker_space | 4/4 | resolved | b166.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | B167 | 厩舎長 | Stable Sergeant | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
+| B168 | 牧畜の達人 | Pasture Master | occupation/occupation/occupation | 0/0 | 0/0 | after_renovation/renovate | 未記録/4 | resolved | b168.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C001 | オーバーホール | Overhaul | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play, post_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C002 | 厩 | Stable | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_build_stable_cards | `preliminary-says-unimplemented` |
 | C003 | 馬車旅行 | Carriage Trip | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
