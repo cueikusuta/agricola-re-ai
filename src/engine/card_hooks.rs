@@ -643,7 +643,7 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
-                        if let Some(decision) = crate::on_play_real_actions::shelter_pending_offer(
+                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
                             card,
                             &self.public.players[player],
                             action.space,

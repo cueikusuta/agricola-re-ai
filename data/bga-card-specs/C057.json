@@ -127,7 +127,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: free. Printed points: 0. Effect 1 (on play): optionally buy 1 vegetable for 3 food. Effect 2 (any-time free action): discard the top vegetable of a field stack of 2+ vegetables for 4 food. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=3032). The any-time window boundary and the engine implementation stay open (PR #681 review P1-3/P2-2, Issue #714)."
   }
 }

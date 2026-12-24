@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 245,
+      "effect-hook-differs-from-spec": 246,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -341,6 +341,7 @@
       "C052",
       "C055",
       "C056",
+      "C057",
       "C058",
       "C059",
       "C061",
@@ -20558,6 +20559,62 @@
       }
     },
     {
+      "card_id": "C057",
+      "name_ja": "生野菜",
+      "name_en": "Crudite",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c057"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c057.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C058",
       "name_ja": "木彫",
       "name_en": "Woodcraft",
@@ -38717,6 +38774,7 @@
       "per_card_c043",
       "per_card_c045",
       "per_card_c050",
+      "per_card_c057",
       "per_card_c069",
       "per_card_c087",
       "per_card_c101",
