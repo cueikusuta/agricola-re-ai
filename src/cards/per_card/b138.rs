@@ -1103,7 +1103,11 @@ mod tests {
         night.public.players[1].supply.set(Good::Food, 1);
         night.public.players[0].supply.set(Good::Food, 0);
         let updated_hash = night.state_hash();
-        night.pending.as_mut().expect("pending decision").state_hash = updated_hash;
+        night
+            .pending
+            .as_mut()
+            .expect("pending decision")
+            .state_hash_before = updated_hash;
         let wood_before_night = night.public.players[1].supply.get(Good::Wood);
         night
             .resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {
