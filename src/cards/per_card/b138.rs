@@ -1102,6 +1102,8 @@ mod tests {
         // With 1 food -> resolves, pays 1 food to seat 0, and gains 5 wood.
         night.public.players[1].supply.set(Good::Food, 1);
         night.public.players[0].supply.set(Good::Food, 0);
+        let updated_hash = night.state_hash();
+        night.pending.as_mut().expect("pending decision").state_hash = updated_hash;
         let wood_before_night = night.public.players[1].supply.get(Good::Wood);
         night
             .resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {
