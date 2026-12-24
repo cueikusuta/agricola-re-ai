@@ -28,6 +28,9 @@ fn craft_tier(available: u32, thresholds: &[u32; 4]) -> usize {
 }
 
 fn craft_bonus(p: &Player) -> i32 {
+    if p.played_cards.iter().any(|id| id == "D060") {
+        return craft_allocation(p, 0).points;
+    }
     CRAFT_SCORING
         .iter()
         .filter(|(improvement, _, _)| p.improvements.contains(improvement))
@@ -44,7 +47,15 @@ fn craft_allocation(p: &Player, reserve: u32) -> CraftAllocation {
     let mut remaining = p.supply.clone();
     let mut points = 0;
     for (improvement, good, thresholds) in &CRAFT_SCORING {
-        if p.improvements.contains(improvement) {
+        if *improvement == Improvement::Pottery && p.played_cards.iter().any(|id| id == "D060") {
+            let available = p.supply.clay.saturating_sub(reserve);
+            let (bonus, left) = crate::cards::per_card_generated::d060::allocate(
+                available,
+                p.improvements.contains(improvement),
+            );
+            remaining.clay -= available - left;
+            points += bonus;
+        } else if p.improvements.contains(improvement) {
             let owned = p.supply.get(*good);
             let tier = craft_tier(owned.saturating_sub(reserve), thresholds);
             remaining.set(*good, owned - thresholds[tier]);
@@ -200,7 +211,11 @@ pub fn score(p: &Player) -> Score {
         player_id: p.id,
         categories: c,
         total,
-        tiebreak_resources: p.supply.building_total(),
+        tiebreak_resources: if p.played_cards.iter().any(|id| id == "D060") {
+            craft_allocation(p, 0).remaining.building_total()
+        } else {
+            p.supply.building_total()
+        },
     }
 }
 /// C031 awards bonus points rather than removing the original penalties.
@@ -317,6 +332,7 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         .map(|(seat, (p, cross_player_bonus))| {
             let mut result = score_with_cards(p, cards);
             if let Some(allocations) = &allocations {
+                result.tiebreak_resources = allocations[seat].remaining.building_total();
                 let points = allocations[seat].points;
                 if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), points) {
                     result.total += points - previous;
