@@ -128,18 +128,30 @@ mod verified_band_a_tests {
         assert_eq!(card.cost, vec![(Good::Food, 2)]);
         let mut p = Player::new(0, 0);
         p.played_cards.push("A031".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         for cell in &mut p.farm[2..] {
             cell.tile = Tile::Room;
         }
         p.farm[0].tile = Tile::Empty;
         p.farm[1].tile = Tile::Empty;
         p.farm[1].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1
+        );
         p.farm[0].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -148,7 +160,10 @@ mod verified_band_a_tests {
         let set = card_set_from_registry(&registry);
         let mut p = Player::new(0, 0);
         p.played_cards.push("A099".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 2マス牧場は対象外。
         p.pastures.push(Pasture {
             id: 1,
@@ -156,17 +171,26 @@ mod verified_band_a_tests {
             animal: None,
             quantity: 0,
         });
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 3マス以上の牧場1つにつき2点。
         p.pastures[0].cells.push(3);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         p.pastures.push(Pasture {
             id: 2,
             cells: vec![10, 11, 12, 13],
             animal: None,
             quantity: 0,
         });
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     #[test]
@@ -176,13 +200,19 @@ mod verified_band_a_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards.push("A101".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // かまど系は対象、窯やその他は対象外。
         p.improvements.push(Improvement::Fireplace2);
         p.improvements.push(Improvement::Hearth4);
         p.improvements.push(Improvement::ClayOven);
         p.improvements.push(Improvement::Well);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -4967,7 +4997,11 @@ mod a136_drudgery_reeve_tests {
         let mut holder = a136_player_with_resources(0, 3, 3, 3, 3);
         holder.played_cards.push("A136".to_owned());
         let players = vec![holder, a136_player_with_resources(1, 1, 1, 1, 1)];
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(standings.scores[0].categories.get("card_bonus"), Some(&5));
         assert_eq!(standings.scores[1].categories.get("card_bonus"), Some(&1));
     }
@@ -6022,7 +6056,6 @@ mod a138_scenario_tests {
         .expect("three/four-player fixture with unchanged eligibility guard");
         if in_play {
             game.cards.hands[0].retain(|id| id != "A138");
-            game.public.players[0].hand_size = game.cards.hands[0].len() as u32;
             game.public.players[0].played_cards.push("A138".into());
         }
         game.public.players[0].supply.set(Good::Wood, 1);
@@ -6748,9 +6781,17 @@ mod a031_debt_security_tests {
         let mut player = Player::new(0, 0);
         player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
         set_unused_spaces(&mut player, 5);
-        assert_eq!(end_game_bonus(&set, &player), 0, "no card, no bonus");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            0,
+            "no card, no bonus"
+        );
         player.played_cards.push("A031".to_owned());
-        assert_eq!(end_game_bonus(&set, &player), 2, "the card adds its bonus");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            2,
+            "the card adds its bonus"
+        );
     }
 
     /// 対象範囲の境界：大きい進歩数と未使用スペース数の小さい方が加点になる。
@@ -6760,17 +6801,29 @@ mod a031_debt_security_tests {
         let mut player = a031_owner();
         player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
         set_unused_spaces(&mut player, 2);
-        assert_eq!(end_game_bonus(&set, &player), 2, "equal counts score");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            2,
+            "equal counts score"
+        );
         set_unused_spaces(&mut player, 4);
         assert_eq!(
-            end_game_bonus(&set, &player),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
             2,
             "surplus spaces do nothing"
         );
         player.improvements.push(Improvement::Well);
-        assert_eq!(end_game_bonus(&set, &player), 3, "the third major scores");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            3,
+            "the third major scores"
+        );
         set_unused_spaces(&mut player, 3);
-        assert_eq!(end_game_bonus(&set, &player), 3, "the cap is inclusive");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            3,
+            "the cap is inclusive"
+        );
     }
 
     /// 対象範囲の境界：片側が0なら加点は0。
@@ -6779,14 +6832,22 @@ mod a031_debt_security_tests {
         let set = a031_set();
         let mut player = a031_owner();
         set_unused_spaces(&mut player, 5);
-        assert_eq!(end_game_bonus(&set, &player), 0, "no major improvement");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            0,
+            "no major improvement"
+        );
         player.improvements = vec![
             Improvement::Fireplace2,
             Improvement::ClayOven,
             Improvement::Well,
         ];
         set_unused_spaces(&mut player, 0);
-        assert_eq!(end_game_bonus(&set, &player), 0, "no unused space");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            0,
+            "no unused space"
+        );
     }
 
     /// 対象範囲：空きマスでも厩があるマスは未使用スペースとして数えない。
@@ -6796,14 +6857,20 @@ mod a031_debt_security_tests {
         let mut player = a031_owner();
         player.improvements = vec![Improvement::Fireplace2];
         set_unused_spaces(&mut player, 1);
-        assert_eq!(end_game_bonus(&set, &player), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            1
+        );
         let empty_cell = player
             .farm
             .iter()
             .position(|cell| cell.tile == Tile::Empty)
             .expect("one unused cell remains");
         player.farm[empty_cell].stable = true;
-        assert_eq!(end_game_bonus(&set, &player), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            0
+        );
     }
 
     /// コストの支払い：2食料を払って手札からプレイエリアへ移り、即時の得点は0。
@@ -6874,14 +6941,14 @@ mod a031_debt_security_tests {
         )
         .expect("2 food pays for A031");
         assert_eq!(player.card_points, 0, "no points are banked at play time");
-        let at_play = score_with_cards(&player, &set);
+        let at_play = score_with_cards(crate::score::ScoringInput::new(&player, 0), &set);
         assert_eq!(at_play.categories["card_bonus"], 0, "no major yet");
         player.improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
-        let two_majors = score_with_cards(&player, &set);
+        let two_majors = score_with_cards(crate::score::ScoringInput::new(&player, 0), &set);
         assert_eq!(two_majors.categories["card_bonus"], 2);
         assert_eq!(two_majors.total, crate::score::score(&player).total + 2);
         set_unused_spaces(&mut player, 1);
-        let capped = score_with_cards(&player, &set);
+        let capped = score_with_cards(crate::score::ScoringInput::new(&player, 0), &set);
         assert_eq!(
             capped.categories["card_bonus"], 1,
             "the cap follows the farm"
@@ -6897,7 +6964,10 @@ mod a031_debt_security_tests {
         game.public.players[0].improvements = vec![Improvement::Fireplace2, Improvement::ClayOven];
         set_unused_spaces(&mut game.public.players[0], 4);
         assert_eq!(
-            end_game_bonus(&game.card_set, &game.public.players[0]),
+            end_game_bonus(
+                &game.card_set,
+                crate::score::ScoringInput::new(&game.public.players[0], game.cards.hands[0].len())
+            ),
             0,
             "no bonus before the card is played"
         );
@@ -6912,8 +6982,17 @@ mod a031_debt_security_tests {
         assert_eq!(owner.supply.food, 2, "the 2-food cost is paid once");
         assert!(owner.played_cards.iter().any(|id| id == "A031"));
         assert_eq!(owner.card_points, 0, "A031 prints 0 points");
-        assert_eq!(end_game_bonus(&game.card_set, owner), 2);
-        let scored = score_with_cards(owner, &game.card_set);
+        assert_eq!(
+            end_game_bonus(
+                &game.card_set,
+                crate::score::ScoringInput::new(owner, game.cards.hands[owner.id].len())
+            ),
+            2
+        );
+        let scored = score_with_cards(
+            crate::score::ScoringInput::new(owner, game.cards.hands[owner.id].len()),
+            &game.card_set,
+        );
         assert_eq!(scored.categories["card_bonus"], 2);
         assert_eq!(scored.total, crate::score::score(owner).total + 2);
     }
