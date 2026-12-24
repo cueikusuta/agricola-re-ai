@@ -45,7 +45,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::breeding::{BirthChoice, BirthDestination, BreedingPlan};
-    use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
+    use crate::cards::{card_set_for_game, CardKind, PostPlayDestination};
     use crate::engine::Plant;
     use crate::model::{Animal, Config, Crop, Game, Pasture, Player, Tile};
 
