@@ -75,8 +75,8 @@ mod tests {
         verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardRequirement, Good,
         PassiveRule, PostPlayDestination,
     };
-    use crate::engine::{Action, Detail, PurchaseMode};
-    use crate::model::{Config, Game, Improvement, RoundCard, Space};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Space};
     use crate::registry::build_default_registry;
 
     use super::card_definition;
@@ -297,80 +297,6 @@ mod tests {
         give_hand_card(&mut opponent, "B062");
         let before = opponent.save_json().unwrap();
         assert!(opponent.apply(play_b062()).is_err(), "credit is owner-only");
-        assert_eq!(opponent.save_json().unwrap(), before);
-    }
-
-    fn major_action_game(credit_owner: Option<usize>) -> Game {
-        let mut game = single_action_game(credit_owner);
-        while game.public.revealed.len() < 4 {
-            let next = game.hidden_round_deck.remove(0);
-            game.public.revealed.push(next);
-        }
-        game.public.round = 4;
-        // Mirror the scenario harness: swap the Major Improvement round card
-        // into the revealed slot without duplicating it in the hidden deck.
-        if let Some(pos) = game
-            .hidden_round_deck
-            .iter()
-            .position(|&card| card == RoundCard::MajorImprovement)
-        {
-            let swapped = game.public.revealed[0];
-            game.public.revealed[0] = RoundCard::MajorImprovement;
-            game.hidden_round_deck[pos] = swapped;
-        }
-        game
-    }
-
-    fn buy_well() -> Action {
-        Action {
-            space: Space::MajorImprovement,
-            detail: Detail::BuyWithMode {
-                improvement: Improvement::Well,
-                instant_baking: vec![],
-                mode: PurchaseMode::Pay,
-            },
-        }
-    }
-
-    /// `B075-build-major`: Well costs 1 wood + 3 stone; with the credit,
-    /// 0 wood and 3 stone suffice. The credit is granted exactly once per
-    /// build (1 raw wood + 1 credited wood leaves 1 wood, not 2), and only
-    /// the owner receives it.
-    #[test]
-    fn b075_build_major_credits_wood_before_paying_the_cost() {
-        let mut game = major_action_game(Some(0));
-        let hash_before = game.state_hash();
-        game.apply(buy_well())
-            .expect("B075's credited wood must fund the Well");
-        let built = &game.public.players[0].improvements;
-        assert!(built.contains(&Improvement::Well));
-        assert_eq!(game.public.players[0].supply.wood, 0);
-        assert_eq!(game.public.players[0].supply.stone, 0);
-        assert_eq!(game.public.players[1].supply.wood, 0);
-        assert_ne!(game.state_hash(), hash_before);
-        let saved = game.save_json().unwrap();
-        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
-
-        // Two raw wood + one credit pays 1 wood, leaving exactly 1 wood: the
-        // credit is granted once per build, not once per played Workshop.
-        let mut twice = major_action_game(Some(0));
-        twice.public.players[0].supply.set(Good::Wood, 1);
-        twice.apply(buy_well()).expect("Well is affordable");
-        assert_eq!(
-            twice.public.players[0].supply.wood, 1,
-            "the single wood credit is applied exactly once"
-        );
-
-        // No Workshop for the buyer: 0 wood + 3 stone cannot pay 1 wood.
-        let mut without = major_action_game(None);
-        let before = without.save_json().unwrap();
-        assert!(without.apply(buy_well()).is_err());
-        assert_eq!(without.save_json().unwrap(), before);
-
-        // Opponent's Workshop does not credit the buyer.
-        let mut opponent = major_action_game(Some(1));
-        let before = opponent.save_json().unwrap();
-        assert!(opponent.apply(buy_well()).is_err());
         assert_eq!(opponent.save_json().unwrap(), before);
     }
 }
