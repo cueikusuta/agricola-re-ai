@@ -568,9 +568,7 @@ mod tests {
             player_id: 0,
             card_id: "E087".to_string(),
             effect: WorkPhaseEndEffect::FreeAction {
-                action: FreeWorkPhaseEndAction::Renovate {
-                    discount: None,
-                },
+                action: FreeWorkPhaseEndAction::Renovate { discount: None },
                 optional: false,
             },
         };
@@ -604,8 +602,7 @@ mod tests {
                 optional: true,
             },
         };
-        let picked =
-            WorkPhaseEndDecision::from_resolutions(&[gain, optional]).unwrap();
+        let picked = WorkPhaseEndDecision::from_resolutions(&[gain, optional]).unwrap();
         assert_eq!(picked.card_id, "E020");
         assert_eq!(picked.player_id, 1);
         assert_eq!(picked.action, FreeWorkPhaseEndAction::PlowField);

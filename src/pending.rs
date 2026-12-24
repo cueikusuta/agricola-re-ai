@@ -2955,9 +2955,7 @@ mod tests {
             .unwrap();
         // Wrong-kind resolution must be refused.
         assert!(restored
-            .validate_resolution(&PendingResolution::BakeBread {
-                confirmed: true,
-            })
+            .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
             .is_err());
     }
 }
