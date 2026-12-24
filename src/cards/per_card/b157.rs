@@ -84,8 +84,8 @@ mod tests {
     use super::card_definition;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, default_registry, AnytimeActionKind,
-        AnytimeFrequency, AnytimeWindowKind, CardEffect, CardKind, CardRequirement, CardSet,
-        CommitBoundary, PostPlayDestination, RoundSpaceTargets,
+        AnytimeFrequency, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardRequirement,
+        CardSet, CommitBoundary, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::engine::{AnytimePayload, FreeAction};
     use crate::model::{Animal, Config, Game, Good, RoundSpacePayload};
@@ -97,15 +97,27 @@ mod tests {
     ));
 
     fn setup() -> Game {
+        let mut definitions = vec![card_definition()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for i in 0..28 {
+                definitions.push(CardDefinition {
+                    id: format!("PAD_{kind:?}_{i}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+            }
+        }
         let mut game = Game::with_cards(
             Config {
                 players: 4,
                 seed: 157,
                 additional_action_space_enabled: false,
             },
-            CardSet {
-                definitions: vec![card_definition()],
-            },
+            CardSet { definitions },
         )
         .expect("4p B157 game setup");
         for hand in &mut game.cards.hands {
