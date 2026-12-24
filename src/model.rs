@@ -1704,6 +1704,14 @@ impl PublicState {
         if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
             available.insert(Space::ForestClayGap);
         }
+        if card_set_enabled
+            && crate::d023_pioneering_spirit_ops::structural_space_available(
+                &self.players,
+                self.round,
+            )
+        {
+            available.insert(Space::PioneeringSpirit);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }

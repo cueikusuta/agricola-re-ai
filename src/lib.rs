@@ -260,6 +260,7 @@ pub use model::{Config, Game, Observation};
 pub mod accum_and_barter_ops;
 pub mod card_action_space_ops;
 pub mod cd_special_and_renovate_ops;
+pub mod d023_pioneering_spirit_ops;
 pub mod end_scoring_c031_c033_ops;
 pub mod future_round_goods_ops;
 pub mod hard_cluster_2_ops;

@@ -150,6 +150,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
+        Space::PioneeringSpirit => 30,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -633,6 +634,21 @@ impl DetailPolicy for SimpleDetails {
             | Space::ModestFamilyGrowth
             | Space::FamilyGrowthNoRoom
             | Space::ForestClayGap => Detail::None,
+            Space::PioneeringSpirit => {
+                use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
+                match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
+                    PioneeringSpiritMode::Renovate => {
+                        crate::engine::work_renovation_quotes(p, &card_set).first()?;
+                        Detail::Renovate {
+                            bonus_improvement: None,
+                            instant_bake: 0,
+                            pastures: vec![],
+                        }
+                    }
+                    PioneeringSpiritMode::ChooseGain => Detail::MarketChoice(Good::Vegetable),
+                    PioneeringSpiritMode::Inactive => return None,
+                }
+            }
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,

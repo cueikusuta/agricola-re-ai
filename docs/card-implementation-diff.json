@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 660,
-    "default_registry_cards": 649,
-    "code_definitions": 662,
+    "code_cards": 661,
+    "default_registry_cards": 650,
+    "code_definitions": 663,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 629,
+    "cards_with_findings": 630,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 616,
+    "cards_with_informational_findings_only": 617,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 608,
+      "preliminary-says-unimplemented": 609,
       "spec-cost-not-comparable": 15,
       "spec-points-pending-official-source": 1
     },
@@ -438,6 +438,7 @@
       "D018",
       "D019",
       "D020",
+      "D023",
       "D025",
       "D026",
       "D027",
@@ -26358,6 +26359,54 @@
       }
     },
     {
+      "card_id": "D023",
+      "name_ja": "開拓者の魂",
+      "name_en": "Pioneering Spirit",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d023"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d023.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D025",
       "name_ja": "魔女の踊り場",
       "name_en": "Witch's Dance Floor",
@@ -38850,6 +38899,7 @@
       "per_card_d013",
       "per_card_d016",
       "per_card_d018",
+      "per_card_d023",
       "per_card_d027",
       "per_card_d028",
       "per_card_d031",
