@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 653,
-    "default_registry_cards": 642,
-    "code_definitions": 655,
+    "code_cards": 655,
+    "default_registry_cards": 644,
+    "code_definitions": 657,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 622,
+    "cards_with_findings": 624,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 609,
+    "cards_with_informational_findings_only": 611,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 243,
+      "effect-hook-differs-from-spec": 244,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 601,
+      "preliminary-says-unimplemented": 603,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -400,6 +400,7 @@
       "C135",
       "C136",
       "C139",
+      "C140",
       "C141",
       "C142",
       "C143",
@@ -24023,6 +24024,66 @@
       "hooks_spec": [
         "on_play",
         "passive"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C140",
+      "name_ja": "包装の達人",
+      "name_en": "Packaging Artist",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "replace_action"
       ],
       "players_code": [
         3,
