@@ -114,7 +114,7 @@ fn d127_is_dealt_only_with_three_or_more_players() {
 }
 
 #[test]
-fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
+fn d027_is_dealt_once_the_retraining_swap_offer_is_wired() {
     use agricola_re_ai::card_pool::Eligibility;
     use agricola_re_ai::cards::{CardEffect, CardRequirement};
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
@@ -126,11 +126,24 @@ fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
             rule: CardRequirement::MinimumOccupations(1)
         }
     )));
+    // The live end-of-renovation-turn swap offer replaces the former
+    // `has_unwired_gameplay_effect` D027 special case, so D027 joins the
+    // dealt pool like every other wired card (A152 precedent, PR #2665).
+    assert!(
+        card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::AfterTurnRetrainingSwapOffer)),
+        "the wired swap offer rides the definition"
+    );
     for players in 2..=4 {
         assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
-        assert!(card_set_for_game(players, true)
-            .definition("D027")
-            .is_none());
+        assert!(
+            card_set_for_game(players, true)
+                .definition("D027")
+                .is_some(),
+            "D027 must be dealt at {players}p once the exchange is wired"
+        );
     }
 }
 

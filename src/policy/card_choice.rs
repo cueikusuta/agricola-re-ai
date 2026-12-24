@@ -913,6 +913,12 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // D027 再教育: a post-renovation-turn swap
+                                // offer. The exchange itself is free (the
+                                // owned major is traded against the market
+                                // copy for its printed upgrade), so it is
+                                // valued like the other improvement grants.
+                                CardEffect::AfterTurnRetrainingSwapOffer => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,

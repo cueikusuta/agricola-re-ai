@@ -132,11 +132,6 @@ impl RegisteredCard {
         if self.kind == crate::cards::CardKind::MultiType {
             return true;
         }
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
-            return true;
-        }
         // The old Bucksaw definition has its printed price but no effect.
         // Keep it in the catalog, not in new games' card pool.
         if self.external_id == "A037" && self.effects.is_empty() {
