@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 668,
-    "default_registry_cards": 656,
-    "code_definitions": 670,
+    "code_cards": 669,
+    "default_registry_cards": 657,
+    "code_definitions": 671,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 637,
+    "cards_with_findings": 638,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 624,
+    "cards_with_informational_findings_only": 625,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 250,
+      "effect-hook-differs-from-spec": 251,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 616,
+      "preliminary-says-unimplemented": 617,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -33131,14 +33131,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d166"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d166.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -39520,6 +39520,7 @@
       "per_card_d107",
       "per_card_d147",
       "per_card_d155",
+      "per_card_d166",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
