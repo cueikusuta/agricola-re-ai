@@ -2033,9 +2033,9 @@ fn farm_and_other_condition_holds(
                 // reading as A168). The handler applies the remaining gates
                 // (own-play exclusion, affordability).
                 trigger.site == EventKind::WorkerPlaced
-                    && trigger.space.is_some_and(|s| {
-                        worker::space_matches_spend_resource(spaces, s)
-                    })
+                    && trigger
+                        .space
+                        .is_some_and(|s| worker::space_matches_spend_resource(spaces, s))
             }
             crate::cards::SpendResourceTrigger::AfterBakeBread => {
                 trigger.site == EventKind::AfterBakeBread && trigger.baked
