@@ -26,10 +26,13 @@ PER_CARD_CHAIN = re.compile(
     re.DOTALL,
 )
 # One conjunct of a chain filter: an optional id-prefix slice such as
-# `!card.id.starts_with('C')` or `card.id.starts_with('C')`, or an exact-id
-# drop such as `card.id != "D009"` (Issue #2798), after `.into_iter()`.
+# `!card.id.starts_with('C')` or `card.id.starts_with('C')`, an exact-id
+# drop such as `card.id != "D009"` (Issue #2798), or an exact-id keep such
+# as `card.id == "D056"` (Issue #3113, band D's single-card chain), after
+# `.into_iter()`.
 PER_CARD_PREFIX_TERM = re.compile(r"(!?)\s*card\.id\.starts_with\('([A-Z])'\)")
 PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([^"]+)"')
+PER_CARD_ID_INCLUSION_TERM = re.compile(r'card\.id\s*==\s*"([^"]+)"')
 
 
 def is_per_card_source(path: str) -> bool:
@@ -58,15 +61,19 @@ class PerCardRoute(NamedTuple):
     of `&&`-joined id-prefix and exact-id terms, mirroring the registry's
     rule that a card id may appear in only one card array: e.g. band A
     keeps the non-C per-card files while band C chains the C-prefixed
-    ones (Issue #2777), and band A drops D009 by exact id (Issue #2798).
+    ones (Issue #2777), band A drops D009 by exact id (Issue #2798), and
+    band D keeps only D056 through an exact-id chain (Issue #3113).
     """
 
     pool: str
     required_prefix: str | None = None
     excluded_prefix: str | None = None
     excluded_ids: frozenset[str] = frozenset()
+    required_ids: frozenset[str] = frozenset()
 
     def covers(self, card_id: str) -> bool:
+        if self.required_ids and card_id not in self.required_ids:
+            return False
         if self.required_prefix is not None and not card_id.startswith(
             self.required_prefix
         ):
@@ -114,14 +121,22 @@ def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
     required_prefix: str | None = None
     excluded_prefix: str | None = None
     excluded_ids: set[str] = set()
+    required_ids: set[str] = set()
     if filter_body:
         closure = re.fullmatch(r"\s*\|card\|\s*(.*?)\s*", filter_body, re.DOTALL)
         if not closure:
             return None
-        for term in closure.group(1).split("&&"):
+        closure_body = closure.group(1).strip()
+        # A block closure (`|card| { .. }`) wraps the same `&&` chain once
+        # rustfmt breaks a long filter across lines; drop the outer braces
+        # so the term parser sees the bare conjuncts.
+        if closure_body.startswith("{") and closure_body.endswith("}"):
+            closure_body = closure_body[1:-1].strip()
+        for term in closure_body.split("&&"):
             term = term.strip()
             prefix_match = PER_CARD_PREFIX_TERM.fullmatch(term)
             id_match = PER_CARD_ID_EXCLUSION_TERM.fullmatch(term)
+            id_keep_match = PER_CARD_ID_INCLUSION_TERM.fullmatch(term)
             if prefix_match and not prefix_match.group(1):
                 if required_prefix is not None:
                     return None
@@ -132,10 +147,16 @@ def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
                 excluded_prefix = prefix_match.group(2)
             elif id_match:
                 excluded_ids.add(id_match.group(1))
+            elif id_keep_match:
+                required_ids.add(id_keep_match.group(1))
             else:
                 return None
     return PerCardRoute(
-        pool, required_prefix, excluded_prefix, frozenset(excluded_ids)
+        pool,
+        required_prefix,
+        excluded_prefix,
+        frozenset(excluded_ids),
+        frozenset(required_ids),
     )
 
 
