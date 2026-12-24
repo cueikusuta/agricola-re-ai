@@ -305,7 +305,10 @@ impl Game {
                             .flatten()
                             .any(|r| r <= 14);
                         let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
-                        if has_target && can_pay {
+                        // D106 (Whisky Distiller): the printed payment stays
+                        // due even when current+2 is past round 14; the
+                        // placement is then discarded (D106-round-boundary-14).
+                        if (has_target || card_id == "D106") && can_pay {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
@@ -1385,7 +1388,9 @@ impl Game {
                     .flatten()
                     .filter(|&r| r <= 14)
                     .collect();
-                if rounds.is_empty() {
+                // D106 discards placements past round 14 (never clamps),
+                // so an empty target list still pays the printed cost.
+                if rounds.is_empty() && card_id != "D106" {
                     return Err("no remaining future round spaces to place on".into());
                 }
                 let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
