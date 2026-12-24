@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 646,
-    "default_registry_cards": 635,
-    "code_definitions": 648,
+    "code_cards": 648,
+    "default_registry_cards": 637,
+    "code_definitions": 650,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 615,
+    "cards_with_findings": 617,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 602,
+    "cards_with_informational_findings_only": 604,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 239,
+      "effect-hook-differs-from-spec": 240,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 594,
+      "preliminary-says-unimplemented": 596,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -335,6 +335,7 @@
       "C044",
       "C045",
       "C047",
+      "C050",
       "C052",
       "C055",
       "C056",
@@ -20163,6 +20164,66 @@
       }
     },
     {
+      "card_id": "C050",
+      "name_ja": "厩の庭",
+      "name_en": "Stable Yard",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumStables",
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c050"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c050.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C052",
       "name_ja": "猟師の帽子",
       "name_en": "Huntsman's Hat",
@@ -38056,6 +38117,7 @@
       "per_card_b081",
       "per_card_b101",
       "per_card_c010",
+      "per_card_c050",
       "per_card_c069",
       "per_card_c125",
       "per_card_d009",

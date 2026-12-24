@@ -2,6 +2,8 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::c050;
+use crate::cards::{AnytimeActionKind, AnytimeExchange};
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -162,6 +164,20 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    AnytimeActionKind::FarmExchange(exchange) => {
+                        let choices = match exchange {
+                            AnytimeExchange::StableYard { receive_animals } => {
+                                c050::choices(p, receive_animals, &self.card_set.definitions)
+                            }
+                        };
+                        for payload in choices {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                         if rule.card_id == *card_id {
                             for choice in rule.legal_choices(p, &self.card_set.definitions) {
@@ -921,6 +937,14 @@ impl Game {
         }
 
         match &spec.action {
+            AnytimeActionKind::FarmExchange(exchange) => {
+                let p = &mut self.public.players[id];
+                match (exchange, payload) {
+                    (AnytimeExchange::StableYard { receive_animals }, _) => {
+                        c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                    }
+                }
+            }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
                     return Err("expected farm animal exchange choice".into());
