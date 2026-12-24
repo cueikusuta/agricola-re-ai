@@ -282,6 +282,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterRenovationBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_build_stable")
         }
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_cancel_own_round_space_deliveries",
+        ),
         CardEffect::AfterRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
         }

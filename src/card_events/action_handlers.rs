@@ -367,6 +367,30 @@ pub(super) fn handle_after_renovation_gain(
     Ok(EffectResult::Resolved)
 }
 
+/// B076 天井 (Ceilings): at the owner's next renovation, remove every
+/// delivery this card placed on future round spaces. Entries are tagged
+/// with the placing card, so only this card's own markers are dropped and
+/// other cards' deliveries on the same rounds survive; rounds left empty
+/// are removed from the schedule entirely. Fires at most once in practice:
+/// the card places its deliveries only on play, so after the first
+/// renovation removes them there is nothing left to remove.
+pub(super) fn handle_after_renovation_cancel_own_round_space_deliveries(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player
+        .round_space_deliveries
+        .retain(|_, entries| {
+            entries.retain(|delivery| delivery.card_id != card_id);
+            !entries.is_empty()
+        });
+    Ok(EffectResult::Resolved)
+}
+
 pub(super) fn handle_after_renovation_place_on_round_spaces(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
