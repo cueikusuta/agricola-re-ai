@@ -578,6 +578,40 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
+                        // One canonical free action per purchasable rate: the
+                        // rate's cost must fit the supply and its single gain
+                        // good must still be stocked on the card's counter.
+                        for (rate_idx, rate) in rates.iter().enumerate() {
+                            let Ok(rate_idx_u8) = u8::try_from(rate_idx) else {
+                                continue;
+                            };
+                            let [gain] = rate.gain.as_slice() else {
+                                continue;
+                            };
+                            let stored = self
+                                .public
+                                .card_accumulations
+                                .get(&player)
+                                .and_then(|cards| cards.get(card_id))
+                                .and_then(|goods| goods.get(&gain.0))
+                                .copied()
+                                .unwrap_or(0);
+                            if gain.1 == 1
+                                && stored >= 1
+                                && rate
+                                    .cost
+                                    .iter()
+                                    .all(|(good, amt)| p.supply.get(*good) >= *amt)
+                            {
+                                out.push(FreeAction::CardAnytime {
+                                    card_id: card_id.clone(),
+                                    effect_index,
+                                    payload: AnytimePayload::RateMix(vec![(rate_idx_u8, 1)]),
+                                });
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1780,6 +1814,76 @@ impl Game {
                 }
                 let built = &mut p.special_ops.free_action_stables_this_turn;
                 *built = built.saturating_add(count as u8);
+            }
+            crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
+                // D114 種商人 (Seed Trader): exactly one unit per use, chosen
+                // by a single-entry `RateMix`; the unlimited frequency covers
+                // repeated purchases.
+                let AnytimePayload::RateMix(entries) = payload else {
+                    return Err("expected RateMix payload for a card-counter purchase".into());
+                };
+                if entries.len() != 1 || entries[0].1 != 1 {
+                    return Err("a card-counter purchase buys exactly one unit per use".into());
+                }
+                let rate = rates
+                    .get(usize::from(entries[0].0))
+                    .ok_or("rate index out of range for a card-counter purchase")?;
+                let [gain] = rate.gain.as_slice() else {
+                    return Err("expected exactly one purchasable good".into());
+                };
+                if gain.1 != 1 {
+                    return Err("a card-counter purchase buys exactly one unit".into());
+                }
+                let p = &mut self.public.players[id];
+                for &(good, amt) in &rate.cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for a card-counter purchase"));
+                    }
+                }
+                let stored = self
+                    .public
+                    .card_accumulations
+                    .get(&id)
+                    .and_then(|cards| cards.get(card_id))
+                    .and_then(|goods| goods.get(&gain.0))
+                    .copied()
+                    .unwrap_or(0);
+                if stored < 1 {
+                    return Err(format!("card {card_id} stores no {:?} to buy", gain.0));
+                }
+                for &(good, amt) in &rate.cost {
+                    p.supply.pay(good, amt)?;
+                }
+                // Move the bought unit from the card counter into the supply,
+                // pruning emptied counter entries (E027 spending pattern).
+                if let Some(player_cards) = self.public.card_accumulations.get_mut(&id) {
+                    if let Some(goods) = player_cards.get_mut(card_id) {
+                        let entry = goods.entry(gain.0).or_insert(0);
+                        *entry = entry.checked_sub(1).ok_or("card counter underflow")?;
+                        if *entry == 0 {
+                            goods.remove(&gain.0);
+                        }
+                    }
+                    if player_cards.get(card_id).is_some_and(BTreeMap::is_empty) {
+                        player_cards.remove(card_id);
+                    }
+                    if player_cards.is_empty() {
+                        self.public.card_accumulations.remove(&id);
+                    }
+                }
+                p.supply.gain(gain.0, 1);
+                // A purchased grain entering the supply is a card-effect grain
+                // receipt, same as the anytime Exchange gains above.
+                if gain.0 == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        p,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        1,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
             }
         }
 
