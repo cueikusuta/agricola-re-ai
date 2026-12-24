@@ -566,13 +566,7 @@ impl DetailPolicy for SimpleDetails {
         if space.is_card_action_space() {
             let card_id = space.card_action_space_id()?;
             if obs.public.used.contains(&space)
-                || obs
-                    .public
-                    .space_occupants
-                    .get(&space)
-                    .copied()
-                    .unwrap_or(0)
-                    > 0
+                || obs.public.space_occupants.get(&space).copied().unwrap_or(0) > 0
             {
                 return None;
             }

@@ -245,6 +245,11 @@ pub struct MinorActionMajorOverride {
 pub struct CardActionSpaceRegistry {
     spaces: BTreeMap<String, CardActionSpace>,
     minor_action_major_overrides: Vec<MinorActionMajorOverride>,
+    /// Declarations from `CardEffect::CardActionSpace` use the ordinary typed
+    /// `Space` protocol. Legacy `register_space` callers retain their existing
+    /// `UseCardActionSpace` protocol. The default keeps old saves legacy-only.
+    #[serde(default)]
+    declared_spaces: BTreeMap<String, Space>,
 }
 
 fn add_good(supply: &mut Supply, good: Good, amount: u32) {
@@ -269,6 +274,7 @@ impl CardActionSpaceRegistry {
     /// definition without resetting round occupancy or accumulation.
     pub fn register_space(&mut self, space: CardActionSpace) {
         let card_id = space.card_id.clone();
+        self.declared_spaces.remove(&card_id);
         if let Some(current) = self.spaces.get(&card_id) {
             if current.owner_seat == space.owner_seat {
                 let mut updated = space;
@@ -302,22 +308,20 @@ impl CardActionSpaceRegistry {
             accumulated_goods: 0,
             occupied_by: None,
         });
+        self.declared_spaces.insert(card_id.to_string(), space_id);
         debug_assert_eq!(Space::from_card_action_space_id(card_id), Some(space_id));
     }
 
     /// Typed identity and currently registered typed spaces for engine
     /// enumeration. Registry-only legacy cards deliberately return `None`.
     pub fn space_for_card(&self, card_id: &str) -> Option<Space> {
-        self.spaces
-            .contains_key(card_id)
-            .then(|| Space::from_card_action_space_id(card_id))
-            .flatten()
+        self.declared_spaces.get(card_id).copied()
     }
 
     pub fn registered_spaces(&self) -> Vec<Space> {
-        self.spaces
-            .keys()
-            .filter_map(|card_id| self.space_for_card(card_id))
+        self.declared_spaces
+            .values()
+            .copied()
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect()
@@ -326,18 +330,22 @@ impl CardActionSpaceRegistry {
     /// Registers `A039` Chapel (礼拝所):
     /// Public action space; actor gains 3 bonus points; non-owner actors must first give 1 grain to owner.
     pub fn register_a039_chapel(&mut self, owner_seat: usize) {
-        self.register_card_space(
-            "A039",
+        // Legacy experimental A039 definitions keep the original
+        // UseCardActionSpace protocol. The declarative per-card definition calls
+        // `register_card_space` instead and opts into ordinary typed placement.
+        self.register_space(CardActionSpace {
+            card_id: "A039".to_string(),
             owner_seat,
-            Space::Chapel,
-            SpaceAccess::AllPlayers,
-            SpaceAvailability::Always,
-            Some(NonOwnerToll {
+            access: SpaceAccess::AllPlayers,
+            availability: SpaceAvailability::Always,
+            non_owner_toll: Some(NonOwnerToll {
                 good: Good::Grain,
                 amount: 1,
             }),
-            CardSpaceEffect::BonusPoints(3),
-        );
+            effect: CardSpaceEffect::BonusPoints(3),
+            accumulated_goods: 0,
+            occupied_by: None,
+        });
     }
 
     /// Registers `A162` Forest Tallyman (森の監督者):

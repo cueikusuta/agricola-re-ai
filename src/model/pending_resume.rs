@@ -328,15 +328,22 @@ impl Game {
             ..
         } = &pending.continuation
         {
-            let space = completion.action.space;
+            let space = self
+                .canonical_typed_action(&completion.action)?
+                .map_or(completion.action.space, |action| action.space);
             let available = self.available_spaces_for_resume();
+            let space_available = if space.is_card_action_space() {
+                self.card_space_enterable_for_resume(space, *player)
+            } else {
+                available.contains(&space)
+            };
             if resume.space_applied {
                 if !self.public.used.contains(&space) {
                     return Err(format!(
                         "resume claims space {space:?} already applied, but it is not marked used"
                     ));
                 }
-            } else if !available.contains(&space)
+            } else if !space_available
                 && !self.passive_shared_space_allowed(*player, space)
             {
                 // A025/A026 shared entry: the target space is already in
@@ -351,7 +358,9 @@ impl Game {
             player, completion, ..
         } = &pending.continuation
         {
-            let space = completion.action.space;
+            let space = self
+                .canonical_typed_action(&completion.action)?
+                .map_or(completion.action.space, |action| action.space);
             let available = self.available_spaces_for_resume();
             if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
                 return Err(format!(
@@ -760,10 +769,13 @@ impl Game {
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
-        completion: crate::pending::WorkCompletion,
+        mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
+        if let Some(action) = self.canonical_typed_action(&completion.action)? {
+            completion.action = action;
+        }
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
         // available into `used`. `available_spaces()` re-applies the same
@@ -776,13 +788,18 @@ impl Game {
         // stale save resume onto another player's used space.
         let space = completion.action.space;
         let available = self.available_spaces();
+        let space_available = if space.is_card_action_space() {
+            self.card_space_enterable_for_resume(space, player)
+        } else {
+            available.contains(&space)
+        };
         if resume.space_applied {
             if !self.public.used.contains(&space) {
                 return Err(format!(
                     "resume claims space {space:?} already applied, but it is not marked used"
                 ));
             }
-        } else if !available.contains(&space) && !self.passive_shared_space_allowed(player, space) {
+        } else if !space_available && !self.passive_shared_space_allowed(player, space) {
             // A025/A026 shared entry: same passive-gate exception as the
             // pre-resume re-check in `resolve_pending_and_resume` — the
             // target space is in `used` by definition when it is shared.
@@ -799,17 +816,31 @@ impl Game {
         // (`space_applied == true`) must find it already in place — enforced
         // by the guard above — and must not re-apply it (Round 2 P0-2).
         if !resume.space_applied {
-            // Same shared bookkeeping as the one-shot apply path (A025
-            // chronological-first record, occupant counts, used set) so a
-            // paused-then-resumed placement cannot skip the Bassinet
-            // consumption or the space occupancy tracking.
-            next.consume_bassinet_share(player, completion.action.space);
-            next.commit_work_action(player, &completion.action)?;
-            next.record_work_phase_commit(
+            // Use the same typed commit as the one-shot path. In particular,
+            // payment/reward may already have resolved before this pause, but
+            // registry occupancy and ordinary worker history commit here once.
+            let typed_commit = next.commit_typed_card_action(
                 player,
-                completion.action.space,
+                &completion.action,
                 &completion.previous_player,
-            );
+            )?;
+            if !typed_commit {
+                if let crate::engine::Detail::UseCardActionSpace { card_id } =
+                    &completion.action.detail
+                {
+                    next.commit_card_action_space_placement(player, card_id);
+                } else {
+                    // Same shared bookkeeping as the one-shot apply path (A025
+                    // chronological-first record, occupant counts, used set).
+                    next.consume_bassinet_share(player, completion.action.space);
+                    next.commit_work_action(player, &completion.action)?;
+                    next.record_work_phase_commit(
+                        player,
+                        completion.action.space,
+                        &completion.previous_player,
+                    );
+                }
+            }
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);

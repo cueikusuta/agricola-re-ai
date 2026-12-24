@@ -524,6 +524,19 @@ impl Game {
         }
     }
 
+    /// Canonicalize only declaration-based card spaces. The returned action
+    /// uses the ordinary worker protocol; legacy registry-only actions are
+    /// returned as `None` so their recorded protocol remains untouched.
+    pub(crate) fn canonical_typed_action(&self, action: &Action) -> Result<Option<Action>> {
+        let Some((space, _card_id)) = self.typed_card_action(action)? else {
+            return Ok(None);
+        };
+        Ok(Some(Action {
+            space,
+            detail: Detail::None,
+        }))
+    }
+
     /// Resolve only the new typed card-space protocol. Legacy registry-only
     /// actions return `None` and continue through their original path.
     pub(crate) fn typed_card_action(&self, action: &Action) -> Result<Option<(Space, String)>> {
@@ -559,15 +572,52 @@ impl Game {
         Ok(None)
     }
 
-    /// Structural occupancy/access check used by enumeration. Tolls are checked
-    /// separately at apply time so resume does not charge them twice.
+    /// Whether the actor can currently place on a typed card space. Payment
+    /// and access are checked without mutating state, so legal-action
+    /// enumeration cannot advertise an unaffordable placement.
     pub(crate) fn card_space_available_for(&self, space: Space, player: usize) -> bool {
         let Some(card_id) = space.card_action_space_id() else {
             return false;
         };
         if self.public.card_action_spaces.space_for_card(card_id) != Some(space)
             || self.public.used.contains(&space)
-            || self.public.space_occupants.get(&space).copied().unwrap_or(0) > 0
+            || self
+                .public
+                .space_occupants
+                .get(&space)
+                .copied()
+                .unwrap_or(0)
+                > 0
+        {
+            return false;
+        }
+        self.public
+            .card_action_spaces
+            .can_use_space(
+                card_id,
+                player,
+                &self.public.players[player].supply,
+                &self.card_action_board(),
+            )
+            .is_ok()
+    }
+
+    /// Resume checks happen after a post-work pause may already have paid the
+    /// toll. Check identity, occupancy and access only; the core execution
+    /// remains the sole place that validates and charges a new payment.
+    pub(crate) fn card_space_enterable_for_resume(&self, space: Space, player: usize) -> bool {
+        let Some(card_id) = space.card_action_space_id() else {
+            return false;
+        };
+        if self.public.card_action_spaces.space_for_card(card_id) != Some(space)
+            || self.public.used.contains(&space)
+            || self
+                .public
+                .space_occupants
+                .get(&space)
+                .copied()
+                .unwrap_or(0)
+                > 0
         {
             return false;
         }
@@ -601,15 +651,7 @@ impl Game {
         if !self.card_space_available_for(space, player) {
             return Err(format!("card action space {card_id} is not available"));
         }
-        self.public
-            .card_action_spaces
-            .can_use_space(
-                card_id,
-                player,
-                &self.public.players[player].supply,
-                &self.card_action_board(),
-            )
-            .map_err(|error| format!("{error:?}"))
+        Ok(())
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -1157,10 +1199,7 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
-        self.record_lasso_first(
-            player,
-            (!space.is_card_action_space()).then_some(space),
-        );
+        self.record_lasso_first(player, (!space.is_card_action_space()).then_some(space));
         if self.public.first_non_accum_space_used.is_none()
             && !space.is_card_action_space()
             && space.accumulation_for(self.config.players).is_none()
@@ -2516,6 +2555,7 @@ impl Game {
             WorkResolution::ReplayWebWaresSalesman => (true, false),
             WorkResolution::LiveWebRoundBoundary | WorkResolution::ReplayComplete => (false, false),
         };
+        let action = self.canonical_typed_action(&action)?.unwrap_or(action);
         let player = self.public.active_player;
 
         let typed_action = self.typed_card_action(&action)?;
@@ -2707,11 +2747,8 @@ impl Game {
             }
         }
         // Commit the placement (board space or card action space).
-        let typed_commit = next.commit_typed_card_action(
-            player,
-            &action,
-            &self.public.players[player],
-        )?;
+        let typed_commit =
+            next.commit_typed_card_action(player, &action, &self.public.players[player])?;
         if !typed_commit {
             if let Detail::UseCardActionSpace { card_id } = &action.detail {
                 next.commit_card_action_space_placement(player, card_id);
@@ -3256,8 +3293,11 @@ impl Game {
         stage: crate::pending::BeforeWorkStage,
         next_owner: usize,
         next_card_index: usize,
-        completion: crate::pending::WorkCompletion,
+        mut completion: crate::pending::WorkCompletion,
     ) -> Result<Transition> {
+        if let Some(action) = self.canonical_typed_action(&completion.action)? {
+            completion.action = action;
+        }
         let mut next = self.clone();
         if next.card_set.enabled() {
             if let Some((mut decision, next_stage, next_idx, next_next_owner)) =
@@ -3355,11 +3395,8 @@ impl Game {
             return Ok(Transition::Paused(pending));
         }
         // Commit the placement (board space or card action space).
-        let typed_commit = next.commit_typed_card_action(
-            player,
-            &completion.action,
-            &pre_work_player,
-        )?;
+        let typed_commit =
+            next.commit_typed_card_action(player, &completion.action, &pre_work_player)?;
         if !typed_commit {
             if let Detail::UseCardActionSpace { card_id } = &completion.action.detail {
                 next.commit_card_action_space_placement(player, card_id);
@@ -3527,6 +3564,9 @@ impl Game {
             .filter(|(source, _)| *source == OwnerPlowSource::SeedAlmanac)
             .map(|(_, sites)| sites);
         let mut worker_plow = plow.filter(|(source, _)| *source != OwnerPlowSource::SeedAlmanac);
+        let action = self
+            .canonical_typed_action(action)?
+            .unwrap_or_else(|| action.clone());
         let id = self.public.active_player;
         if !self.will_harvest_after_work()
             || (!self.available_spaces().contains(&action.space)
@@ -3703,11 +3743,7 @@ impl Game {
             return Err("this work action did not offer the requested plow choice".into());
         }
         // Commit the placement (board space or card action space).
-        let typed_commit = next.commit_typed_card_action(
-            id,
-            action,
-            &self.public.players[id],
-        )?;
+        let typed_commit = next.commit_typed_card_action(id, action, &self.public.players[id])?;
         if !typed_commit {
             if let Detail::UseCardActionSpace { card_id } = &action.detail {
                 next.commit_card_action_space_placement(id, card_id);
