@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 648,
-    "default_registry_cards": 637,
-    "code_definitions": 650,
+    "code_cards": 652,
+    "default_registry_cards": 641,
+    "code_definitions": 654,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 617,
+    "cards_with_findings": 621,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 604,
+    "cards_with_informational_findings_only": 608,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 240,
+      "effect-hook-differs-from-spec": 242,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 596,
+      "preliminary-says-unimplemented": 600,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -240,6 +240,7 @@
       "B074",
       "B075",
       "B076",
+      "B078",
       "B079",
       "B080",
       "B081",
@@ -291,6 +292,7 @@
       "B154",
       "B155",
       "B156",
+      "B157",
       "B158",
       "B159",
       "B160",
@@ -361,6 +363,7 @@
       "C083",
       "C084",
       "C086",
+      "C087",
       "C088",
       "C090",
       "C091",
@@ -435,6 +438,7 @@
       "D025",
       "D026",
       "D027",
+      "D028",
       "D029",
       "D030",
       "D031",
@@ -3859,11 +3863,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a054"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a054.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -14151,6 +14155,71 @@
       }
     },
     {
+      "card_id": "B078",
+      "name_ja": "葦の群生帯",
+      "name_en": "Reed Belt",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b078"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/B078.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B079",
       "name_ja": "荷揚げかご",
       "name_en": "Corf",
@@ -17393,6 +17462,64 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B157",
+      "name_ja": "塩作り",
+      "name_en": "Salter",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b157"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b157.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -21820,6 +21947,56 @@
       }
     },
     {
+      "card_id": "C087",
+      "name_ja": "左官屋",
+      "name_en": "Mason",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c087"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c087.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C088",
       "name_ja": "見習い大工",
       "name_en": "Carpenter's Apprentice",
@@ -26169,6 +26346,71 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/d027.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D028",
+      "name_ja": "書き机",
+      "name_en": "Writing Desk",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d028"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d028.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38094,6 +38336,7 @@
       "per_card_a034",
       "per_card_a036",
       "per_card_a053",
+      "per_card_a054",
       "per_card_a058",
       "per_card_a059",
       "per_card_a061",
@@ -38123,10 +38366,13 @@
       "per_card_b069",
       "per_card_b074",
       "per_card_b076",
+      "per_card_b078",
       "per_card_b081",
       "per_card_b101",
+      "per_card_b157",
       "per_card_c010",
       "per_card_c069",
+      "per_card_c087",
       "per_card_c125",
       "per_card_d009",
       "per_card_d010",
@@ -38134,6 +38380,7 @@
       "per_card_d016",
       "per_card_d018",
       "per_card_d027",
+      "per_card_d028",
       "per_card_d031",
       "per_card_d036",
       "per_card_d039",
