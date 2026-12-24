@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 655,
-    "default_registry_cards": 644,
-    "code_definitions": 657,
+    "code_cards": 659,
+    "default_registry_cards": 648,
+    "code_definitions": 661,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 624,
+    "cards_with_findings": 628,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 611,
+    "cards_with_informational_findings_only": 615,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 244,
+      "effect-hook-differs-from-spec": 246,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 603,
+      "preliminary-says-unimplemented": 607,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -341,6 +341,7 @@
       "C052",
       "C055",
       "C056",
+      "C057",
       "C058",
       "C059",
       "C061",
@@ -474,6 +475,7 @@
       "D066",
       "D067",
       "D068",
+      "D069",
       "D070",
       "D071",
       "D072",
@@ -487,6 +489,7 @@
       "D083",
       "D084",
       "D086",
+      "D087",
       "D088",
       "D089",
       "D090",
@@ -529,6 +532,7 @@
       "D149",
       "D152",
       "D154",
+      "D155",
       "D157",
       "D160",
       "D161",
@@ -3216,11 +3220,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a043"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a043.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -3421,11 +3425,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a046"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a046.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -20079,11 +20083,11 @@
         "verified_band_c_cards"
       ],
       "enclosing_functions": [
-        "verified_band_c_cards"
+        "per_card_c043"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_c.rs"
+        "src/cards/per_card/c043.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -20206,11 +20210,11 @@
         "verified_band_c_cards"
       ],
       "enclosing_functions": [
-        "verified_band_c_cards"
+        "per_card_c045"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_c.rs"
+        "src/cards/per_card/c045.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -20537,6 +20541,62 @@
       "implemented": true,
       "files": [
         "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C057",
+      "name_ja": "生野菜",
+      "name_en": "Crudite",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c057"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c057.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -28101,11 +28161,11 @@
         "verified_band_d_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d056"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d056.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -28634,6 +28694,69 @@
       "implemented": true,
       "files": [
         "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D069",
+      "name_ja": "小温室",
+      "name_en": "Small Greenhouse",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d069"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D069.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -29399,6 +29522,60 @@
       "implemented": true,
       "files": [
         "src/cards/animal_holding.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D087",
+      "name_ja": "建築士",
+      "name_en": "Master Builder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d087"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d087.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -31511,14 +31688,14 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d147"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d147.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -31733,6 +31910,59 @@
       "implemented": true,
       "files": [
         "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D155",
+      "name_ja": "黒檀細工職人",
+      "name_en": "Ebonist",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d155"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d155.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38501,6 +38731,8 @@
       "per_card_a029",
       "per_card_a034",
       "per_card_a036",
+      "per_card_a043",
+      "per_card_a046",
       "per_card_a053",
       "per_card_a054",
       "per_card_a058",
@@ -38540,7 +38772,10 @@
       "per_card_b101",
       "per_card_b157",
       "per_card_c010",
+      "per_card_c043",
+      "per_card_c045",
       "per_card_c050",
+      "per_card_c057",
       "per_card_c069",
       "per_card_c087",
       "per_card_c101",
@@ -38557,9 +38792,14 @@
       "per_card_d039",
       "per_card_d045",
       "per_card_d050",
+      "per_card_d056",
       "per_card_d067",
+      "per_card_d069",
       "per_card_d083",
+      "per_card_d087",
       "per_card_d107",
+      "per_card_d147",
+      "per_card_d155",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
