@@ -3,6 +3,7 @@
 
 Usage:
   python3 scripts/ci_adaptive_shards.py plan-build
+  python3 scripts/ci_adaptive_shards.py integration-targets
   python3 scripts/ci_adaptive_shards.py plan
   python3 scripts/ci_adaptive_shards.py timings [path/to/cargo-timing.html]
 
@@ -22,6 +23,7 @@ import concurrent.futures
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -342,12 +344,56 @@ def cmd_timings(path_arg: str | None) -> int:
     return 0
 
 
+
+def integration_test_flags_from_metadata(metadata: dict[str, Any], package_name: str = "agricola-re-ai") -> list[str]:
+    """Return `--test <name>` flags for every integration test target in `package_name`.
+
+    Cargo's `--tests` includes `--lib` (which compiles the huge `lib (test)` unit),
+    so split-build integration jobs must enumerate explicit `--test <name>` flags
+    derived dynamically from `cargo metadata` so newly added `[[test]]` targets
+    are never missed.
+    """
+    names: list[str] = []
+    for pkg in metadata.get("packages", []):
+        if pkg.get("name") != package_name:
+            continue
+        for target in pkg.get("targets", []):
+            kinds = target.get("kind", [])
+            if "test" in kinds:
+                name = str(target.get("name", "")).strip()
+                if name:
+                    names.append(name)
+    flags: list[str] = []
+    for name in sorted(set(names)):
+        flags.extend(["--test", name])
+    return flags
+
+
+def cmd_integration_targets() -> int:
+    raw = subprocess.check_output(
+        ["cargo", "metadata", "--no-deps", "--format-version", "1"],
+        text=True,
+        encoding="utf-8",
+    )
+    flags = integration_test_flags_from_metadata(json.loads(raw))
+    if not flags:
+        print("error: no [[test]] targets found in cargo metadata", file=sys.stderr)
+        return 1
+    print(" ".join(flags))
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) < 2 or argv[1] not in ("plan-build", "plan", "timings"):
-        print("usage: ci_adaptive_shards.py {plan-build|plan|timings [cargo-timing.html]}", file=sys.stderr)
+    if len(argv) < 2 or argv[1] not in ("plan-build", "integration-targets", "plan", "timings"):
+        print(
+            "usage: ci_adaptive_shards.py {plan-build|integration-targets|plan|timings [cargo-timing.html]}",
+            file=sys.stderr,
+        )
         return 2
     if argv[1] == "plan-build":
         return cmd_plan_build()
+    if argv[1] == "integration-targets":
+        return cmd_integration_targets()
     if argv[1] == "plan":
         return cmd_plan()
     return cmd_timings(argv[2] if len(argv) > 2 else None)

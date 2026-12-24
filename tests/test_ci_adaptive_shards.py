@@ -160,5 +160,33 @@ class ChooseBuildModeTests(unittest.TestCase):
             self.assertIn("api_error", text)
 
 
+
+
+class IntegrationTargetsTests(unittest.TestCase):
+    def test_extracts_only_integration_test_targets_excluding_lib_and_bins(self) -> None:
+        meta = {
+            "packages": [
+                {
+                    "name": "agricola-re-ai",
+                    "targets": [
+                        {"name": "agricola-re-ai", "kind": ["lib"]},
+                        {"name": "eval_harness", "kind": ["bin"]},
+                        {"name": "tests_bundle_1", "kind": ["test"]},
+                        {"name": "tests_bundle_0", "kind": ["test"]},
+                        {"name": "card_scenarios", "kind": ["test"]},
+                    ],
+                },
+                {
+                    "name": "other-crate",
+                    "targets": [{"name": "ignored", "kind": ["test"]}],
+                },
+            ]
+        }
+        self.assertEqual(
+            mod.integration_test_flags_from_metadata(meta),
+            ["--test", "card_scenarios", "--test", "tests_bundle_0", "--test", "tests_bundle_1"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
