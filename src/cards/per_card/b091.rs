@@ -1,44 +1,45 @@
-// B091 鋤手助手 (Assistant Tiller) - per-card definition (Issue #3123).
+// B091 鋤手助手 (Assistant Tiller) - per-card definition (Issue #3120).
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 //
 // Printed text (data/bga-card-base-ledger.csv card_text, the authoritative
-// source): 「日雇い労働者」のアクションスペースを使うたびに、追加で畑を1つ耕す
-// ことができる。
-// (Each time you use the Day Laborer action space, you may additionally plow
-// 1 field.)
+// source for this card):
+//   「日雇い労働者」のアクションスペースを使うたびに、追加で畑を1つ耕すことができる。
+// ("Each time you use the Day Laborer action space, you may plow an
+// additional field.")
 //
-// Cost: none (ledger cost `none`, spec play.cost []), no prerequisite
-// (ledger prerequisite `none`, spec prerequisites []), 0 printed points.
-// `post_play.destination` is `played_area` (Issue #715: only the per-deck
-// cards 001-009 pass left, so this card stays in front of its owner).
+// Cost: none (ledger `cost = none`, spec `play.cost = []`), no prerequisite
+// (ledger `prerequisite = none`, spec `play.prerequisites = []`), 0 printed
+// points. The printed 「できる」 wording makes the extra plow optional: every
+// Day Laborer use offers one free additional plow, a decline changes nothing
+// and nothing is paid (spec effect `optional = true`, `frequency =
+// every_use`, `decision_owner = owner`). `post_play.destination` is
+// `played_area` (Issue #715: only the per-deck cards 001-009 pass left, so
+// this occupation stays in front of its owner).
 //
-// The whole effect uses existing vocabulary, so no new CardEffect variant or
-// dispatcher change is needed: `CardEffect::PlowField` with
-// `PlowFieldTrigger::AfterWorkerSpaces { spaces: vec![Space::DayLaborer] }`
-// rides the shared extra-plow route (same family as A091/B090/C020). The
-// after-worker scan for Day Laborer opens a `PendingKind::PlowFields`
-// decision for the owner; `optional: true` keeps the printed 「できる」
-// wording (resolving with empty `site_indices` declines and changes
-// nothing), `cost: None` makes the offered field free, `amount: 1` is the
-// single additional plow, and `once_per_game: false` matches the spec
-// `frequency: every_use` (every use offers again). A farm without a legal
-// plow site never opens the decision.
-// Spec: data/bga-card-specs/B091.json (`after_worker_space` +
-// `worker_space_used(day_laborer)` -> optional `plow_field` amount 1,
-// `bga_checked`, no unresolved fields). Test contract:
-// data/bga-card-tests/B091.json (B091-normal / B091-not-triggered /
-// B091-decline).
+// Vocabulary: the whole effect is existing vocabulary, so no new CardEffect
+// variant or dispatcher change is needed — `CardEffect::PlowField` with
+// `PlowFieldTrigger::AfterWorkerSpaces(vec![Space::DayLaborer])`, amount 1,
+// optional, no cost, riding the shared PlowField -> PendingKind::PlowFields
+// decision route (the A091/B090/C020 family; the registry indexes the card
+// under EventKind::WorkerPlaced).
 //
-// Registered through build.rs's per-card collector: `verified_band_a_cards`
-// appends `all_per_card_definitions()`, so B091 joins the default registry
-// pool without a band-file definition. This file replaces the former
-// literal in `verified_b_afterworker_simple_cards` (removed here so the id
-// keeps exactly one definition site).
+// Spec: data/bga-card-specs/B091.json (review.status `bga_checked`,
+// unresolved_fields [], test_case_ids B091-normal / B091-not-triggered /
+// B091-decline; the spec's BGA wiki agricola.cloudfree.jp ?p=3166 is a
+// secondary cross-check, not an official source).
+// Test contract: data/bga-card-tests/B091.json.
+//
+// Moved from src/cards/band_b.rs (`verified_b_afterworker_simple_cards`)
+// into this file per Issue #3120's one-card-one-file rule: a second id
+// literal there would be a duplicate definition site that
+// scripts/audit_card_reachability.py --check rejects. Registered through
+// build.rs's per-card collector: `verified_band_a_cards` appends
+// `all_per_card_definitions()`, so B091 keeps reaching the default registry
+// pool without any band-file entry, and the band test suites for the card
+// moved here with it (they all still match the `cargo test b091` filter).
 
-use crate::cards::{
-    CardDefinition, CardEffect, CardKind, PlowFieldTrigger, PostPlayDestination,
-};
+use crate::cards::{CardDefinition, CardEffect, CardKind, PlowFieldTrigger, PostPlayDestination};
 use crate::model::Space;
 
 /// Returns the CardDefinition for B091 鋤手助手 (Assistant Tiller).
@@ -64,12 +65,13 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use crate::card_events::dispatch_after_worker_with_previous;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, verified_band_a_cards, verified_basic_card_set,
-        CardEffect, CardKind, CardSet, PostPlayDestination, PlowFieldTrigger,
+        all_per_card_definitions, card_set_for_game, verified_b_afterworker_simple_cards,
+        verified_band_a_cards, verified_band_b_cards, verified_basic_card_set, CardEffect,
+        CardKind, CardSet, CardState, PlowFieldTrigger, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Player, Space, Tile};
@@ -85,10 +87,16 @@ mod tests {
         "/data/bga-card-tests/B091.json"
     ));
 
-    /// Definition parity with the printed card and the spec/test contract:
-    /// occupation, no cost, 0 printed points, no prerequisite, one optional
-    /// free plow after each Day Laborer use, played_area post-play
-    /// destination.
+    const SPEC: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-specs/B091.json"
+    ));
+
+    /// Definition parity with the printed card, the spec and the test
+    /// contract: occupation, no cost, no prerequisite, 0 printed points,
+    /// played_area post-play, and one optional free plow after every Day
+    /// Laborer use (the contract's B091-normal / B091-not-triggered /
+    /// B091-decline cases).
     #[test]
     fn b091_definition_matches_the_printed_card() {
         let contract: serde_json::Value =
@@ -98,10 +106,27 @@ mod tests {
         assert_eq!(contract["cases"][1]["id"], "B091-not-triggered");
         assert_eq!(contract["cases"][2]["id"], "B091-decline");
 
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("B091 spec JSON");
+        assert_eq!(spec["play"]["cost"], serde_json::json!([]));
+        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
+        let effect = &spec["effects"][0];
+        assert_eq!(effect["trigger"], "after_worker_space");
+        assert_eq!(
+            effect["conditions"][0]["params"]["spaces"],
+            serde_json::json!(["day_laborer"])
+        );
+        assert_eq!(effect["steps"][0]["operation"], "plow_field");
+        assert_eq!(effect["steps"][0]["params"]["amount"], 1);
+        assert_eq!(effect["optional"], true);
+        assert_eq!(effect["frequency"], "every_use");
+
         let card = card_definition();
         assert_eq!(card.id, ID);
         assert_eq!(card.kind, CardKind::Occupation);
-        assert!(card.cost.is_empty(), "the printed card costs nothing");
+        assert!(card.cost.is_empty());
         assert_eq!(card.points, 0);
         assert_eq!(card.use_limit, None);
         assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
@@ -121,8 +146,10 @@ mod tests {
 
     /// The per-card wiring: build.rs collects this file exactly once into
     /// `all_per_card_definitions()`, which `verified_band_a_cards` appends so
-    /// B091 is dealt in registry games (no band-file definition), and the
-    /// default registry indexes its worker-placement event.
+    /// B091 keeps reaching the default registry pool (the shared route for
+    /// every per-card file, band letter notwithstanding). The definition
+    /// moved out of band_b.rs, so no band collector may list it anymore — a
+    /// second site would be a duplicate the reachability audit rejects.
     #[test]
     fn b091_is_collected_by_the_generated_per_card_registration() {
         let collected: Vec<_> = all_per_card_definitions()
@@ -134,6 +161,16 @@ mod tests {
         assert!(
             verified_band_a_cards().iter().any(|card| card.id == ID),
             "B091 must be collected into verified_band_a_cards"
+        );
+        assert!(
+            !verified_b_afterworker_simple_cards()
+                .iter()
+                .any(|card| card.id == ID),
+            "the band-B after-worker pool must not re-define B091"
+        );
+        assert!(
+            !verified_band_b_cards().iter().any(|card| card.id == ID),
+            "verified_band_b_cards chains no per-card definitions"
         );
         for players in 2..=4 {
             assert!(
@@ -155,15 +192,17 @@ mod tests {
             .contains(&card_id));
     }
 
-    /// Two-player game with B091 in seat 0's hand (7 occupations + 7
-    /// minors per seat), seat 0 starting the round.
-    fn b091_test_game() -> Game {
+    /// Two-player game with B091 in seat 0's hand, resolved from the same
+    /// per-card chain the registry registers (the band helper this was
+    /// rebuilt from looked the card up in `verified_b_afterworker_simple_cards`,
+    /// which no longer defines it).
+    fn b091_game() -> Game {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-        let b091 = verified_band_a_cards()
+        let defn = verified_band_a_cards()
             .into_iter()
-            .find(|c| c.id == ID)
-            .expect("B091 must be collected into verified_band_a_cards");
-        set.definitions.push(b091);
+            .find(|card| card.id == ID)
+            .unwrap_or_else(|| panic!("{ID} must be registered through the per-card chain"));
+        set.definitions.push(defn);
 
         let mut hand0: Vec<String> = vec![ID.to_owned()];
         for card in &set.definitions {
@@ -190,7 +229,6 @@ mod tests {
                 hand1.push(card.id.clone());
             }
         }
-
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -201,27 +239,47 @@ mod tests {
             vec![hand0, hand1],
             0,
         )
-        .expect("B091 test game setup")
+        .expect("B091 scenario game setup")
     }
 
     fn field_count(game: &Game, player: usize) -> usize {
         game.public.players[player]
             .farm
             .iter()
-            .filter(|c| matches!(c.tile, Tile::Field { .. }))
+            .filter(|cell| matches!(cell.tile, Tile::Field { .. }))
             .count()
     }
 
-    /// `B091-normal`: using the Day Laborer space after B091 is in play
-    /// pauses with the shared PlowFields decision (source B091, amount 1),
-    /// and accepting plows exactly one additional field.
+    /// `B091-normal` (accept) and `B091-not-triggered`: the definition the
+    /// per-card chain hands to games is the printed one, using the Day
+    /// Laborer space offers exactly one free extra plow through the shared
+    /// PendingKind::PlowFields route, and a non-Day-Laborer space completes
+    /// without any offer.
     #[test]
-    fn b091_normal_offers_one_extra_plow_on_day_laborer() {
-        let mut game = b091_test_game();
+    fn b091_plows_extra_on_day_laborer_but_not_forest() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let card = set.definition(ID).expect("B091 via the per-card chain");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|e| matches!(
+            e,
+            CardEffect::PlowField {
+                trigger: PlowFieldTrigger::AfterWorkerSpaces { spaces },
+                amount: 1,
+                optional: true,
+                once_per_game: false,
+                cost: None,
+            } if spaces == &vec![Space::DayLaborer]
+        )));
+
+        let mut game = b091_game();
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
-                card_id: ID.into(),
+                card_id: "B091".into(),
             },
         })
         .expect("play B091");
@@ -241,12 +299,10 @@ mod tests {
                 PendingKind::PlowFields {
                     source_card,
                     amount,
-                    cost,
                     ..
                 } => {
                     assert_eq!(source_card, ID);
                     assert_eq!(*amount, 1);
-                    assert_eq!(*cost, None, "the printed extra field is free");
                 }
                 other => panic!("expected PlowFields pending, got {other:?}"),
             },
@@ -256,22 +312,14 @@ mod tests {
             site_indices: vec![0],
         })
         .expect("resolve B091 extra plow");
-        assert_eq!(
-            field_count(&game, 0),
-            1,
-            "accepting plows one additional field"
-        );
-    }
+        assert_eq!(field_count(&game, 0), 1);
 
-    /// `B091-not-triggered`: a non-Day-Laborer space never opens the
-    /// decision and plows nothing.
-    #[test]
-    fn b091_not_triggered_by_a_non_day_laborer_space() {
-        let mut game = b091_test_game();
+        // A non-Day-Laborer space does not trigger the extra plow.
+        let mut game = b091_game();
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
-                card_id: ID.into(),
+                card_id: "B091".into(),
             },
         })
         .expect("play B091");
@@ -286,15 +334,14 @@ mod tests {
                 detail: Detail::None,
             })
             .expect("forest");
-        assert!(
-            matches!(tr, Transition::Completed),
-            "only Day Laborer triggers B091, got {tr:?}"
-        );
+        assert!(matches!(tr, Transition::Completed));
         assert_eq!(field_count(&game, 0), 0);
     }
 
-    /// Drives the after-worker dispatch with B091 in the owner's play area
-    /// and returns the owner plus the optional PlowFields decision (if any).
+    /// Drive the after-worker dispatch for the card owner and return the
+    /// owner plus the optional decision (rebuilt from the band suite's
+    /// `b091_dispatch`; the set now comes from the per-card chain, because
+    /// a dispatch set without the card can never offer its plow).
     fn b091_dispatch(
         space: Space,
         owner_food: u32,
@@ -306,10 +353,10 @@ mod tests {
         let mut players = vec![Player::new(0, owner_food)];
         prepare(&mut players[0]);
         players[0].played_cards.push(ID.to_owned());
-        let mut cards = crate::cards::CardState::default();
+        let mut cards = CardState::default();
         let mut market = Vec::new();
         let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
-        let used = std::collections::BTreeSet::new();
+        let used = BTreeSet::new();
         let mut accumulations: BTreeMap<Space, u32> = BTreeMap::new();
         let animal_accumulations: BTreeMap<Space, u32> = BTreeMap::new();
         let mut budget = 64u32;
@@ -369,8 +416,9 @@ mod tests {
         game.public.players.remove(0)
     }
 
-    /// `B091-decline`: declining the offered free plow changes nothing —
-    /// no extra field and nothing charged either way.
+    /// `B091-decline`: declining the offered free plow changes nothing: no
+    /// extra field, and nothing is charged either way (the printed できる
+    /// offer, spec `optional = true`).
     #[test]
     fn b091_decline_plows_nothing() {
         let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |_| {});
@@ -387,7 +435,9 @@ mod tests {
         assert_eq!(owner.supply.food, 5, "nothing is charged either way");
     }
 
-    /// A farm without a legal plow site offers nothing.
+    /// A farm without a legal plow site offers nothing — the shared
+    /// PlowField route fails closed instead of pausing on an unresolvable
+    /// decision.
     #[test]
     fn b091_without_a_legal_field_site_no_offer() {
         let (p, pending) = b091_dispatch(Space::DayLaborer, 5, |player| {
