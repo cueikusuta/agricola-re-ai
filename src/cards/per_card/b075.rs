@@ -391,8 +391,18 @@ mod tests {
         let rejected = game.save_json().expect("scenario save");
         assert_eq!(rejected, before, "a rejected play changes nothing");
 
+        let dbg_load = |tag: &str, game: &Game| {
+            let saved = game.save_json().expect("dbg save");
+            match Game::load_json(&saved) {
+                Ok(_) => eprintln!("DBG {tag}: load OK"),
+                Err(e) => eprintln!("DBG {tag}: load FAIL: {e}"),
+            }
+        };
+        dbg_load("after_setup", &game);
         seat_turn(&mut game, 0, &play_occupation("O_FREE"));
+        dbg_load("after_occupation", &game);
         seat_turn(&mut game, 0, &play_minor(ID));
+        dbg_load("after_b075_play", &game);
         let played = game.public.players[0].played_cards.clone();
         assert!(played.iter().any(|id| id == ID), "B075 stays played");
         let clay = game.public.players[0].supply.clay;
