@@ -3753,6 +3753,70 @@ pub(super) fn grain_utilization_has_fence_replacement(
     }
 }
 
+/// D027 再教育 (Retraining): opens the optional end-of-renovation-turn
+/// improvement swap offer when the owner's work turn shows a house-material
+/// change against the pre-action snapshot.
+pub(super) fn handle_after_turn_retraining_swap_offer(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let renovated = trigger.previous_player.as_ref().is_some_and(|prev| {
+        prev.played_cards.iter().any(|id| id == card_id) && ctx.player.house != prev.house
+    });
+    if !renovated {
+        return Ok(EffectResult::Resolved);
+    }
+    const SWAPS: [crate::anytime_free_action_ops::RetrainingSwap; 2] = [
+        crate::anytime_free_action_ops::RetrainingSwap::JoineryToPottery,
+        crate::anytime_free_action_ops::RetrainingSwap::PotteryToBasketry,
+    ];
+    let source_of = |swap: crate::anytime_free_action_ops::RetrainingSwap| match swap {
+        crate::anytime_free_action_ops::RetrainingSwap::JoineryToPottery => {
+            crate::model::Improvement::Joinery
+        }
+        crate::anytime_free_action_ops::RetrainingSwap::PotteryToBasketry => {
+            crate::model::Improvement::Pottery
+        }
+    };
+    let target_of = |swap: crate::anytime_free_action_ops::RetrainingSwap| match swap {
+        crate::anytime_free_action_ops::RetrainingSwap::JoineryToPottery => {
+            crate::model::Improvement::Pottery
+        }
+        crate::anytime_free_action_ops::RetrainingSwap::PotteryToBasketry => {
+            crate::model::Improvement::Basketry
+        }
+    };
+    let options: Vec<crate::anytime_free_action_ops::RetrainingSwap> = SWAPS
+        .into_iter()
+        .filter(|swap| {
+            ctx.improvement_market.contains(&target_of(*swap))
+                && ctx.player.improvements.contains(&source_of(*swap))
+        })
+        .collect();
+    if options.is_empty() || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterTurnRetrainingSwapOffer {
+        source_card: card_id.to_string(),
+        options,
+    };
+    let decision = crate::pending::PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": card_id }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(
