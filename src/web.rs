@@ -1800,20 +1800,16 @@ impl Session {
         let action = work.action().clone();
         if early_feeding.is_none()
             && matches!(work, HarvestWork::Ordinary(_))
-            && staged
-                .public
-                .players
-                .iter()
-                .any(|player| player.played_cards.iter().any(|card| card == "A152"))
+            && crate::returning_home::may_open_pre_harvest_offer(&staged)
         {
             // Probe Web's deterministic defaults (notably B060). Adopt
-            // this route only if it reaches an actual A152 owner decision.
+            // this route only if it reaches an actual A152/D018 owner decision.
             if staged
                 .apply_web_round_boundary(action.clone(), &SimpleHarvestDetails)
                 .is_ok()
                 && staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_night_school_offer)
+                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
             {
                 return Ok(Some(staged));
             }
@@ -1908,17 +1904,12 @@ impl Session {
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
-        let might_offer_night_school = self
-            .game
-            .public
-            .players
-            .iter()
-            .any(|player| player.played_cards.iter().any(|card| card == "A152"));
-        if self.has_cube_cutter_rule() || might_offer_night_school {
+        let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
+        if self.has_cube_cutter_rule() || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_night_school_offer)
+                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
                 {
                     self.game = *staged;
                     self.pending = None;
@@ -2086,7 +2077,7 @@ impl Session {
                         })?;
                     continue;
                 }
-                if pending.player != 0 && crate::returning_home::is_night_school_offer(pending) {
+                if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
                     self.game
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"action":"decline", "manual_harvest":true}),
@@ -2333,6 +2324,15 @@ impl Session {
                         "type": "night_school",
                         "decision_id": pending.id,
                         "options": crate::returning_home::night_school_choices(pending).unwrap_or_default(),
+                    })
+                },
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && crate::returning_home::is_paid_farmland_offer(pending) =>
+                {
+                    json!({
+                        "type": "steam_plow",
+                        "decision_id": pending.id,
+                        "options": crate::returning_home::farmland_plow_options(&self.game, 0),
                     })
                 },
                 PendingKind::Custom { .. }
@@ -4744,6 +4744,38 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if crate::returning_home::is_paid_farmland_offer(pending) {
+            if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在の蒸気鋤の選択ではありません。".into());
+            }
+            let cells: Option<Vec<usize>> = serde_json::from_value(
+                input
+                    .get("steam_plow")
+                    .cloned()
+                    .ok_or("畑にするマスを選ぶか、辞退してください。")?,
+            )
+            .map_err(|_| "このマスは選べません。")?;
+            let payload = match cells.as_deref() {
+                None => json!({"action":"decline", "manual_harvest":true}),
+                Some(cells) => {
+                    let detail = match *cells {
+                        [cell] => Detail::Plow { cell },
+                        [first, second] => Detail::PlowTwo {
+                            cells: [first, second],
+                        },
+                        _ => return Err("このマスは選べません。".into()),
+                    };
+                    json!({"action":"accept", "detail":detail, "manual_harvest":true})
+                }
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom { payload })?;
+            finish_cpu_final_bonus(&mut next.game)?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if crate::returning_home::is_ale_benches_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在のビールベンチの選択ではありません。".into());
@@ -5616,6 +5648,101 @@ mod tests {
             let loaded = Game::load_json(&saved["game"].to_string()).unwrap();
             assert_eq!(loaded.public.players[0].supply.stone, initial_stone + 1);
             assert_eq!(loaded.public.players[0].supply.reed, before_reed + 1);
+        }
+    }
+
+    #[test]
+    fn d018_web_offers_farmland_before_the_manual_harvest() {
+        use crate::cards::{card_set_for_game, CardKind};
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec!["D018".to_owned()], Vec::new()];
+        for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+            let mut pool = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != "D018")
+                .map(|card| card.id.clone());
+            let reserved = usize::from(kind == CardKind::MinorImprovement);
+            hands[0].extend(pool.by_ref().take(7 - reserved));
+            hands[1].extend(pool.take(7));
+        }
+        let cfg = Config {
+            players: 2,
+            seed: 1,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(cfg, set, hands, 0).unwrap();
+        let last = Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        };
+        for round in 1..=4 {
+            let second = if round == 1 {
+                let card_id = "D018".to_owned();
+                (Space::MeetingPlace, Detail::PlayMinor { card_id })
+            } else {
+                (Space::ReedBank, Detail::None)
+            };
+            for (space, detail) in [
+                (Space::Forest, Detail::None),
+                (Space::ClayPit, Detail::None),
+                second,
+            ] {
+                game.apply(Action { space, detail }).unwrap();
+            }
+            if round < 4 {
+                game.apply(last.clone()).unwrap();
+            }
+        }
+        let mut session = Session {
+            game,
+            mcts: false,
+            budget: 8,
+            pending: None,
+            draft: None,
+            clock_match_id: next_clock_match_id(),
+            clock: crate::game_clock::GameClock::from_preset(
+                2,
+                crate::game_clock::ClockPreset::Unlimited,
+                crate::game_clock::TimeoutPolicy::default(),
+                now_millis(),
+            )
+            .unwrap(),
+        };
+        session.queue_or_apply(last).unwrap();
+        session.advance_cpu().unwrap();
+        let offer = session.view()["decision"].clone();
+        assert_eq!(offer["type"], "steam_plow");
+        let id = offer["decision_id"].as_u64().unwrap();
+        let wood = session.game.public.players[0].supply.wood;
+        let saved = session.export_save().unwrap();
+        for cells in [Value::Null, json!([4])] {
+            let mut restored = session.clone();
+            restored.import_save(&saved).unwrap();
+            assert_eq!(restored.view()["decision"], offer);
+            for stale in [
+                json!({"decision_id": id + 1, "steam_plow": cells}),
+                json!({"decision_id": id, "steam_plow": [0]}),
+                json!({"decision_id": id}),
+            ] {
+                assert!(restored.resolve_decision(&stale).is_err());
+            }
+            assert_eq!(restored.export_save().unwrap(), saved);
+            restored
+                .resolve_decision(&json!({"decision_id": id, "steam_plow": cells}))
+                .unwrap();
+            let paid = !cells.is_null();
+            let owner = &restored.game.public.players[0];
+            assert_eq!(owner.supply.wood, wood - 2 * u32::from(paid));
+            assert_eq!(owner.farm_fields(), usize::from(paid));
+            assert_eq!(restored.view()["harvest"]["phase"], "feeding");
+            restored
+                .harvest(&json!({ "feeding": FeedingPlan::default() }))
+                .unwrap();
+            let breeding = BreedingPlan::simple(&restored.game.public.players[0]);
+            restored.harvest(&json!({ "breeding": breeding })).unwrap();
+            assert_eq!(restored.game.public.round, 5);
         }
     }
 
