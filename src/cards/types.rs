@@ -413,6 +413,13 @@ pub enum AnytimeActionKind {
         cost_per_stable: Vec<(Good, u32)>,
         max_stables_per_use: u8,
     },
+    /// C057 生野菜 (Crudite): anytime discard the top vegetable of a field
+    /// stack holding at least `min_stack` vegetables to gain `food_gain` food
+    /// (printed `min_stack` 2, `food_gain` 4). The stack may sit on a farm
+    /// field or on a virtual card field. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay identical.
+    DiscardTopFieldVegetable { min_stack: u8, food_gain: u32 },
 }
 
 /// V10 anytime free-action specification attached to a card via
