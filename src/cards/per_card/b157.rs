@@ -126,6 +126,9 @@ mod tests {
         game.cards.undealt.retain(|id| id != CARD);
         game.public.active_player = 0;
         game.public.players[0].played_cards.push(CARD.into());
+        for player in &mut game.public.players {
+            player.supply.food = 0;
+        }
         game
     }
 
