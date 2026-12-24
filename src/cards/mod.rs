@@ -3470,6 +3470,15 @@ pub enum CardEffect {
     ReturningHomeOptionalFamilyGrowth {
         food_cost: u32,
     },
+    /// D018 蒸気鋤 (Steam Plow): immediately after every returning-home phase
+    /// (before a harvest) the owner may pay `cost` once to use the Farmland
+    /// action space without placing a person. Scheduled and resolved by the
+    /// returning-home machinery (`ReturningHomeOp::PaidFarmlandUse`); the
+    /// headless path declines. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes stay byte-identical.
+    ReturningHomePaidFarmlandUse {
+        cost: BTreeMap<Good, u32>,
+    },
     /// D027 再教育 (Retraining): at the end of the owner's own work-phase
     /// turn in which their house material changed (printed 「改築した手番の
     /// 終わりに、あなたの家具製作所を製陶所に、もしくは製陶所をカゴ製作所に
@@ -4420,6 +4429,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // scheduled_round_end_effects`), so the on-play projection
             // intentionally applies nothing here.
             CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {}
+            // D018 蒸気鋤: offered after returning home, never on play.
+            CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
@@ -5191,6 +5202,10 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     if players != 2 {
         return Err("built-in A/B card pool currently supports two players only".into());
     }
+    static VERIFIED_BASIC_2P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    if let Some(cached) = VERIFIED_BASIC_2P.get() {
+        return Ok(cached.clone());
+    }
     let mut definitions = Vec::new();
     definitions.extend(verified_scoring_cards(players));
     definitions.extend(verified_minor_worker_cards(players));
@@ -5223,6 +5238,7 @@ pub fn verified_basic_card_set(players: usize) -> Result<CardSet, String> {
     );
     let set = CardSet { definitions };
     set.validate(players)?;
+    let _ = VERIFIED_BASIC_2P.set(set.clone());
     Ok(set)
 }
 
@@ -5361,13 +5377,30 @@ pub fn card_set_for_game(players: usize, cards_enabled: bool) -> CardSet {
     if !cards_enabled {
         return CardSet::default();
     }
-    let registry = default_registry();
-    card_set_from_pool(&registry, &CardPool::new(&registry, players))
+    static POOL_2P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    static POOL_3P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    static POOL_4P: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    let build = || {
+        let registry = default_registry();
+        card_set_from_pool(&registry, &CardPool::new(&registry, players))
+    };
+    match players {
+        2 => POOL_2P.get_or_init(build).clone(),
+        3 => POOL_3P.get_or_init(build).clone(),
+        4 => POOL_4P.get_or_init(build).clone(),
+        _ => build(),
+    }
+}
+
+/// Borrow the immutable full-catalog [`CardSet`] without cloning all definitions.
+pub(crate) fn card_set_full_catalog_ref() -> &'static CardSet {
+    static FULL_CATALOG: std::sync::OnceLock<CardSet> = std::sync::OnceLock::new();
+    FULL_CATALOG.get_or_init(|| card_set_from_registry(&default_registry()))
 }
 
 /// Get a legacy CardSet with ALL implemented cards (for full-catalog observations).
 pub fn card_set_full_catalog() -> CardSet {
-    card_set_from_registry(&default_registry())
+    card_set_full_catalog_ref().clone()
 }
 
 /// Look up a card definition by external ID from the default registry.

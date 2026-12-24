@@ -696,6 +696,8 @@ impl CardRegistryBuilder {
                 // machinery, not the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeOptionalPayment { .. }
                 | crate::cards::CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+                // D018 蒸気鋤: fired by the AfterReturningHome machinery.
+                | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1257,7 +1259,8 @@ impl CardRegistryBuilder {
                         // and per-player grant are each 1; the payment bounds
                         // the bounded quantity (twin of the `CardSet::validate`
                         // arm in cards/card_set.rs).
-                        crate::cards::CardEffect::ReturningHomeOptionalPayment { cost, .. } => {
+                        crate::cards::CardEffect::ReturningHomeOptionalPayment { cost, .. }
+                        | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
                         // D010 コウノトリの巣: the printed payment bounds
