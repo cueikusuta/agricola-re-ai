@@ -4217,6 +4217,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // Card-hosted spaces are registered by the live engine's post-play
+            // hook, not by this hand-less on-play reward projection.
+            CardEffect::CardActionSpace { .. } => {}
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth so
             // legacy on-play projections agree with the dispatcher handler;
             // the harvest route consumes it at the next harvest start.

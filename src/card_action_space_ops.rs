@@ -288,6 +288,7 @@ impl CardActionSpaceRegistry {
     }
 
     /// Registers the shared declarative payload and its typed space identity.
+    #[allow(clippy::too_many_arguments)] // mirrors the CardActionSpace declaration fields
     pub fn register_card_space(
         &mut self,
         card_id: &str,

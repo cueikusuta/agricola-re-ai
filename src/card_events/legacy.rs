@@ -412,6 +412,9 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // Registration belongs to the live engine post-play hook; the
+            // legacy on-play projection has no public occupancy state to update.
+            CardEffect::CardActionSpace { .. } => {}
             _ => {}
         }
     }

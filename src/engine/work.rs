@@ -816,17 +816,18 @@ impl Game {
             .card_action_spaces
             .space_for_card(card_id)
             .filter(|space| space.is_card_action_space());
-        if typed_space.is_some()
-            && (self.public.used.contains(&typed_space.unwrap())
+        if let Some(space) = typed_space {
+            if self.public.used.contains(&space)
                 || self
                     .public
                     .space_occupants
-                    .get(&typed_space.unwrap())
+                    .get(&space)
                     .copied()
                     .unwrap_or(0)
-                    > 0)
-        {
-            return Err("card action space is already occupied".into());
+                    > 0
+            {
+                return Err("card action space is already occupied".into());
+            }
         }
 
         // Typed spaces resolve payment/reward now and mark occupancy at the

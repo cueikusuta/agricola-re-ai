@@ -163,6 +163,8 @@ mod tests {
 
         game.public.players[1].supply.grain = 2;
         assert!(game.available_spaces().contains(&Space::Chapel));
+        assert!(game.legal_spaces().contains(&Space::Chapel));
+        assert!(game.validate_action(&chapel()).is_ok());
         let owner_grain = game.public.players[0].supply.grain;
         let actor_points = game.public.players[1].bonus_points;
         game.apply(chapel()).expect("non-owner Chapel use");
@@ -176,6 +178,12 @@ mod tests {
         assert!(game.public.used.contains(&Space::Chapel));
         assert_eq!(game.public.space_occupants.get(&Space::Chapel), Some(&1));
         game.validate().expect("valid non-owner Chapel placement");
+
+        // The recorded action replays through the same typed engine path.
+        let saved = game.save_json().expect("save Chapel game");
+        let restored = Game::load_json(&saved).expect("reload Chapel game");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.public, game.public);
 
         // The next actor cannot occupy the same card space this round.
         let before = game.clone();
