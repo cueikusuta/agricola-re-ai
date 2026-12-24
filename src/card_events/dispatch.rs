@@ -108,6 +108,20 @@ pub fn building_resources_converted_to_food_by_card(
                     push_unique(*give);
                 }
             }
+            CardEffect::Anytime(crate::cards::AnytimeSpec {
+                action: crate::cards::AnytimeActionKind::Exchange { rates, .. },
+                ..
+            }) => {
+                for rate in rates {
+                    if rate.gain.iter().any(|&(g, n)| g == Good::Food && n > 0) {
+                        for &(good, amount) in &rate.cost {
+                            if amount > 0 {
+                                push_unique(good);
+                            }
+                        }
+                    }
+                }
+            }
             // D046 ペレット圧縮機: once per round, pay 1 reed to place food on
             // the next round spaces — the reed is converted into (delayed) food.
             CardEffect::Anytime(spec) => {
@@ -1275,6 +1289,17 @@ pub fn dispatch_play_with_board_spaces<'a>(
     )? {
         // A prerequisite cannot require a choice; treat as an engine error.
         return Err("play prerequisites must resolve immediately".into());
+    }
+
+    // D060 must still own the Pottery during the Replace check above.
+    // Return it once, before resolving gains or notifying other players.
+    if new_card_id == "D060" {
+        let owned = &mut ctx.player.improvements;
+        let index = owned
+            .iter()
+            .position(|&major| major == Improvement::Pottery)
+            .ok_or("D060 requires Pottery")?;
+        ctx.improvement_market.push(owned.remove(index));
     }
 
     // Phase 2: Before (on-play gains, passives) - ONLY for the new card
