@@ -71,11 +71,12 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, verified_band_a_cards, verified_band_b_cards,
-        CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule, PostPlayDestination,
+        all_per_card_definitions, can_play, card_set_for_game, verified_band_a_cards,
+        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardRequirement, Good,
+        PassiveRule, PostPlayDestination,
     };
     use crate::engine::{Action, Detail, PurchaseMode};
-    use crate::model::{Config, Game, Good, Improvement, RoundCard, Space};
+    use crate::model::{Config, Game, Improvement, RoundCard, Space};
     use crate::registry::build_default_registry;
 
     use super::card_definition;
@@ -163,7 +164,8 @@ mod tests {
     /// B075 keeps reaching the default registry and every 2-4 player deal
     /// pool. The band-B pool chains no per-card definitions, so no band
     /// collector may re-define B075 (a second site would be a duplicate the
-    /// reachability audit rejects).
+    /// reachability audit rejects). The printed occupation-1 prerequisite and
+    /// 1-clay cost are checked through `can_play` on the collected definition.
     #[test]
     fn b075_is_auto_collected_once_and_registered() {
         let collected: Vec<CardDefinition> = all_per_card_definitions()
@@ -195,92 +197,23 @@ mod tests {
             .get_by_external(ID)
             .expect("B075 must stay catalogued in the default registry");
         assert_eq!(card.to_card_definition(), card_definition());
-    }
 
-    /// Two-player game with the requested cards pinned in seat 0's hand,
-    /// mirroring the proven `tests/b075_wood_workshop.rs` scenario setup
-    /// (7 occupations + 7 minor improvements per seat, seat 0 active).
-    fn b075_game(extra_hand0: &[&str]) -> Game {
         let set = card_set_for_game(2, true);
-        let mut hand0: Vec<String> = extra_hand0.iter().map(|id| (*id).to_owned()).collect();
-        let mut hand1: Vec<String> = Vec::new();
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut rest: Vec<String> = set
-                .definitions
-                .iter()
-                .filter(|card| card.kind == kind)
-                .map(|card| card.id.clone())
-                .collect();
-            rest.retain(|id| !extra_hand0.contains(&id.as_str()));
-            let pinned = extra_hand0
-                .iter()
-                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
-                .count();
-            hand0.extend(rest.drain(..).take(7 - pinned));
-            hand1.extend(rest.into_iter().take(7));
-        }
-        Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 2,
-                additional_action_space_enabled: false,
-            },
-            set,
-            vec![hand0, hand1],
-            0,
-        )
-        .expect("B075 scenario game setup")
+        let def = set.definition(ID).expect("B075 in the 2-player pool");
+        let mut player = crate::model::Player::new(0, 2);
+        player.supply.set(Good::Clay, 1);
+        assert!(!can_play(&set, def, &player, 1, 0), "occupation-1 prereq");
+        player.played_cards.push("A085".to_owned());
+        assert!(can_play(&set, def, &player, 1, 0), "1 clay + 1 occupation");
+        player.supply.set(Good::Clay, 0);
+        assert!(!can_play(&set, def, &player, 1, 0), "1 clay is required");
     }
 
-    fn probe(name: &str, body: impl FnOnce()) {
-        if let Err(err) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
-            let msg = err
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| err.downcast_ref::<&str>().map(|s| (*s).to_owned()))
-                .unwrap_or_else(|| "unknown panic".to_owned());
-            eprintln!("::error title=B075 probe::{name}: {msg}");
-            panic!("{name} failed: {msg}");
-        }
-    }
-
-    fn play_minor(card_id: &str) -> Action {
-        Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: card_id.to_owned(),
-            },
-        }
-    }
-
-    fn play_occupation(card_id: &str) -> Action {
-        Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: card_id.to_owned(),
-            },
-        }
-    }
-
-    fn work(space: Space) -> Action {
-        Action {
-            space,
-            detail: Detail::None,
-        }
-    }
-
-    /// Place B075 directly in `seat`'s played area while preserving the
+    /// Single-action scenario game: seat 0 active, 0 wood and 3 stone, with
+    /// B075 placed in `credit_owner`'s played area while preserving the
     /// one-zone-per-card invariant (B075 has 0 points and no passive state
     /// mutation, so pushing the id is equivalent to the scenario helper).
-    fn place_b075(game: &mut Game, seat: usize) {
-        for hand in &mut game.cards.hands {
-            hand.retain(|id| id.as_str() != ID);
-        }
-        game.cards.undealt.retain(|id| id.as_str() != ID);
-        game.public.players[seat].played_cards.push(ID.to_owned());
-    }
-
-    fn major_game(credit_owner: Option<usize>) -> Game {
+    fn single_action_game(credit_owner: Option<usize>) -> Game {
         let mut game = Game::with_cards(
             Config {
                 players: 2,
@@ -289,9 +222,82 @@ mod tests {
             },
             card_set_for_game(2, true),
         )
-        .expect("B075 major scenario setup");
+        .expect("B075 scenario game setup");
         game.public.active_player = 0;
         game.public.start_player = 0;
+        game.public.players[0].supply.set(Good::Wood, 0);
+        game.public.players[0].supply.set(Good::Stone, 3);
+        if let Some(seat) = credit_owner {
+            for hand in &mut game.cards.hands {
+                hand.retain(|id| id.as_str() != ID);
+            }
+            game.cards.undealt.retain(|id| id.as_str() != ID);
+            game.public.players[seat].played_cards.push(ID.to_owned());
+        }
+        game
+    }
+
+    /// Put `card_id` into seat 0's hand without duplicating a card zone.
+    fn give_hand_card(game: &mut Game, card_id: &str) {
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id.as_str() != card_id);
+        }
+        game.cards.undealt.retain(|id| id.as_str() != card_id);
+        for player in &mut game.public.players {
+            player.played_cards.retain(|id| id.as_str() != card_id);
+        }
+        game.cards.hands[0].push(card_id.to_owned());
+    }
+
+    fn play_b062() -> Action {
+        Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "B062".to_owned(),
+            },
+        }
+    }
+
+    /// `B075-play-minor`: B062 is a minor improvement costing 1 wood. With
+    /// the Workshop in front of its owner, the mandatory 1 wood is credited
+    /// before the cost is paid, so 0 raw wood suffices; without it (or with
+    /// the Workshop owned by the opponent) the same play is rejected and the
+    /// state is unchanged.
+    #[test]
+    fn b075_play_minor_credits_wood_before_paying_the_cost() {
+        let mut game = single_action_game(Some(0));
+        give_hand_card(&mut game, "B062");
+        game.apply(play_b062())
+            .expect("B075's credited wood must fund B062");
+        let played = &game.public.players[0].played_cards;
+        assert!(played.iter().any(|id| id == "B062"));
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[1].supply.wood, 0);
+        let saved = game.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&saved).unwrap().save_json().unwrap(),
+            saved,
+            "save/load roundtrip preserves the played Workshop"
+        );
+
+        let mut without = single_action_game(None);
+        give_hand_card(&mut without, "B062");
+        let before = without.save_json().unwrap();
+        assert!(
+            without.apply(play_b062()).is_err(),
+            "1 wood is still required"
+        );
+        assert_eq!(without.save_json().unwrap(), before);
+
+        let mut opponent = single_action_game(Some(1));
+        give_hand_card(&mut opponent, "B062");
+        let before = opponent.save_json().unwrap();
+        assert!(opponent.apply(play_b062()).is_err(), "credit is owner-only");
+        assert_eq!(opponent.save_json().unwrap(), before);
+    }
+
+    fn major_action_game(credit_owner: Option<usize>) -> Game {
+        let mut game = single_action_game(credit_owner);
         while game.public.revealed.len() < 4 {
             let next = game.hidden_round_deck.remove(0);
             game.public.revealed.push(next);
@@ -308,11 +314,6 @@ mod tests {
             game.public.revealed[0] = RoundCard::MajorImprovement;
             game.hidden_round_deck[pos] = swapped;
         }
-        game.public.players[0].supply.set(Good::Wood, 0);
-        game.public.players[0].supply.set(Good::Stone, 3);
-        if let Some(seat) = credit_owner {
-            place_b075(&mut game, seat);
-        }
         game
     }
 
@@ -327,90 +328,18 @@ mod tests {
         }
     }
 
-    /// `B075-play-minor`: the printed occupation-1 prerequisite guards the
-    /// play; after B075 itself is played (paying 1 clay, crediting no wood for
-    /// itself), each later minor improvement's wood cost is paid from the 1
-    /// wood credited beforehand — B062 costs 1 wood and is payable from a
-    /// raw stock of 0. Without B075 the identical play fails closed.
-    #[test]
-    fn b075_play_minor_credits_wood_before_paying_the_cost() {
-        probe("b075_minor_play", || {
-        let mut game = b075_game(&[ID, "B062", "A085"]);
-        game.public.players[0].supply.set(Good::Clay, 1);
-        game.public.players[0].supply.set(Good::Wood, 0);
-        let initial = game.save_json().unwrap();
-
-        // No occupation yet: the printed prerequisite still blocks B075.
-        assert!(
-            game.apply(play_minor(ID)).is_err(),
-            "B075 requires at least one played occupation"
-        );
-        assert_eq!(game.save_json().unwrap(), initial);
-
-        // Play A085 (cost 0 occupation) from Lessons to satisfy the prereq.
-        game.apply(play_occupation("A085"))
-            .expect("play A085 from Lessons");
-        for space in [Space::Fishing, Space::ClayPit, Space::ReedBank] {
-            game.apply(work(space)).expect("complete round 1");
-        }
-        game.public.players[0].supply.set(Good::Clay, 1);
-        game.public.players[0].supply.set(Good::Wood, 0);
-
-        game.apply(play_minor(ID)).expect("play B075");
-        assert!(game.public.players[0].played_cards.iter().any(|id| id == ID));
-        assert_eq!(
-            game.public.players[0].supply.wood, 0,
-            "Workshop must not credit its own play"
-        );
-        for space in [Space::Fishing, Space::ClayPit, Space::ReedBank] {
-            game.apply(work(space)).expect("complete round 2");
-        }
-        game.public.players[0].supply.set(Good::Wood, 0);
-        assert_eq!(game.public.players[0].supply.clay, 1, "1 clay paid for B075");
-
-        // B062 costs 1 wood: the credit before the improvement cost pays it.
-        game.apply(play_minor("B062"))
-            .expect("B075's credited wood must fund B062");
-        assert!(game.public.players[0].played_cards.iter().any(|id| id == "B062"));
-        assert_eq!(game.public.players[0].supply.wood, 0);
-        assert_eq!(game.public.players[1].supply.wood, 0);
-        let saved = game.save_json().unwrap();
-        assert_eq!(
-            Game::load_json(&saved).unwrap().save_json().unwrap(),
-            saved,
-            "save/load roundtrip preserves the played Workshop"
-        );
-
-        // Control: without B075 the same 0-wood stock cannot pay for B062.
-        let mut control = b075_game(&["B062", "A085"]);
-        control
-            .apply(play_occupation("A085"))
-            .expect("play A085 from Lessons");
-        for space in [Space::Fishing, Space::ClayPit, Space::ReedBank] {
-            control.apply(work(space)).expect("complete round 1");
-        }
-        control.public.players[0].supply.set(Good::Wood, 0);
-        let before = control.save_json().unwrap();
-        assert!(
-            control.apply(play_minor("B062")).is_err(),
-            "1 wood is still required without B075"
-        );
-        assert_eq!(control.save_json().unwrap(), before);
-    }
-
-    /// `B075-build-major`: building a major improvement also credits 1 wood
-    /// beforehand. Well costs 1 wood + 3 stone; with the credit, 0 wood and
-    /// 3 stone suffice, and the credit is paid exactly once (1 raw wood +
-    /// 1 credited wood leaves 1 wood, not 2). Without B075 or with B075 owned
-    /// by the opponent, the purchase is refused.
+    /// `B075-build-major`: Well costs 1 wood + 3 stone; with the credit,
+    /// 0 wood and 3 stone suffice. The credit is granted exactly once per
+    /// build (1 raw wood + 1 credited wood leaves 1 wood, not 2), and only
+    /// the owner receives it.
     #[test]
     fn b075_build_major_credits_wood_before_paying_the_cost() {
-        probe("b075_major_build", || {
-        let mut game = major_game(Some(0));
+        let mut game = major_action_game(Some(0));
         let hash_before = game.state_hash();
         game.apply(buy_well())
             .expect("B075's credited wood must fund the Well");
-        assert!(game.public.players[0].improvements.contains(&Improvement::Well));
+        let built = &game.public.players[0].improvements;
+        assert!(built.contains(&Improvement::Well));
         assert_eq!(game.public.players[0].supply.wood, 0);
         assert_eq!(game.public.players[0].supply.stone, 0);
         assert_eq!(game.public.players[1].supply.wood, 0);
@@ -420,7 +349,7 @@ mod tests {
 
         // Two raw wood + one credit pays 1 wood, leaving exactly 1 wood: the
         // credit is granted once per build, not once per played Workshop.
-        let mut twice = major_game(Some(0));
+        let mut twice = major_action_game(Some(0));
         twice.public.players[0].supply.set(Good::Wood, 1);
         twice.apply(buy_well()).expect("Well is affordable");
         assert_eq!(
@@ -429,16 +358,15 @@ mod tests {
         );
 
         // No Workshop for the buyer: 0 wood + 3 stone cannot pay 1 wood.
-        let mut without = major_game(None);
+        let mut without = major_action_game(None);
         let before = without.save_json().unwrap();
         assert!(without.apply(buy_well()).is_err());
         assert_eq!(without.save_json().unwrap(), before);
 
         // Opponent's Workshop does not credit the buyer.
-        let mut opponent = major_game(Some(1));
+        let mut opponent = major_action_game(Some(1));
         let before = opponent.save_json().unwrap();
         assert!(opponent.apply(buy_well()).is_err());
         assert_eq!(opponent.save_json().unwrap(), before);
-        });
     }
 }
