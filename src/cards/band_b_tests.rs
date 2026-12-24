@@ -712,7 +712,7 @@ mod verified_band_b_tests {
             let mut p = Player::new(0, 0);
             p.played_cards.push("B153".into());
             p.improvements = vec![Improvement::Fireplace2; count];
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus(0), 0, "no major improvement -> no bonus");
         assert_eq!(bonus(3), 0, "doubled total 4 < 5");
@@ -739,7 +739,7 @@ mod verified_band_b_tests {
             Improvement::StoneOven,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 4, "doubled total 11 -> +4");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4, "doubled total 11 -> +4");
     }
 
     /// A tied lowest score is doubled exactly once (BGA plays it that way:
@@ -756,7 +756,7 @@ mod verified_band_b_tests {
             Improvement::ClayOven,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 3, "4+4+2 = 10 -> +3");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 3, "4+4+2 = 10 -> +3");
         // Two tied lowest scores: ClayOven 2 + Basketry 2 tie, StoneOven 3;
         // only one of the tied 2s doubles, so 4+2+3 = 9 -> +3. Doubling
         // both tied scores would give 4+4+3 = 11 -> +4, which BGA does not
@@ -768,14 +768,14 @@ mod verified_band_b_tests {
             Improvement::Basketry,
             Improvement::StoneOven,
         ]);
-        assert_eq!(end_game_bonus(&set, &q), 3, "4+2+3 = 9 -> +3");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 3, "4+2+3 = 9 -> +3");
         // A lone 1-point major doubles to 2: Well 4 + Fireplace2 -> 4+2 = 6,
         // which clears only the 5 threshold (6 < 7).
         let mut r = Player::new(0, 0);
         r.played_cards.push("B153".into());
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
-        assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&r, 0)), 1, "4+2 = 6 -> +1");
     }
 
     #[test]
@@ -1415,7 +1415,7 @@ mod verified_band_b_tests {
                 });
             }
             assert_eq!(
-                end_game_bonus(&set, &p),
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
                 expected_bonus,
                 "end-game bonus mismatch for {sheep} sheep"
             );
@@ -1529,13 +1529,13 @@ mod verified_band_b_tests {
         // Default farm: rooms at cells 0 and 5, the other 13 cells Empty
         // without stables — cells 1 and 6 share an edge, so a pair exists.
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             2,
             "two adjacent unused farmyard spaces grant the printed +2"
         );
         // Without the card in play the bonus cannot fire.
         let q = Player::new(0, 0);
-        assert_eq!(end_game_bonus(&set, &q), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 0);
     }
 
     #[test]
@@ -1556,7 +1556,7 @@ mod verified_band_b_tests {
             };
         }
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0,
             "isolated unused spaces grant no bonus"
         );
@@ -1577,12 +1577,12 @@ mod verified_band_b_tests {
                 remaining: 0,
             };
         }
-        assert_eq!(end_game_bonus(&set, &p), 2, "the adjacent pair scores");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2, "the adjacent pair scores");
         // A stable on one half of the pair makes that space used, so no two
         // unused spaces remain adjacent.
         p.farm[6].stable = true;
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0,
             "a stable on the empty space breaks the pair"
         );
@@ -2780,19 +2780,19 @@ mod verified_b_afterworker_simple_tests {
         let mut p = Player::new(0, 2);
         p.played_cards.push("B133".into());
         // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
-        assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);
+        assert_eq!(score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["vegetables"], -1);
 
         // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
         p.improvements.push(Improvement::Fireplace2);
         p.played_cards.push(minors[0].clone());
-        let s1 = score_with_cards(&p, &set);
+        let s1 = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(s1.categories["vegetables"], 1);
 
         // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
         p.improvements.push(Improvement::Well);
         p.played_cards.push(minors[1].clone());
         p.played_cards.push(occs[0].clone());
-        let s2 = score_with_cards(&p, &set);
+        let s2 = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(s2.categories["vegetables"], 2);
     }
 
@@ -4783,7 +4783,7 @@ mod b136_house_steward_tests {
             vec![3, 3, 0],
             "both most-rooms leaders score even when only one owns B136"
         );
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
         for score in &standings.scores[..2] {
             assert_eq!(score.categories.get("card_bonus"), Some(&3));
         }

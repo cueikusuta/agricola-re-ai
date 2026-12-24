@@ -206,7 +206,6 @@ mod verified_band_c_tests {
             .played_cards
             .push("TEST_HAND_PENALTY".to_owned());
         negative_owner_bonus.card_points = 7;
-        negative_owner_bonus.hand_size = 1;
 
         let players = vec![
             holder,
@@ -216,12 +215,14 @@ mod verified_band_c_tests {
             negative_printed,
             negative_owner_bonus,
         ];
+        let mut inputs = crate::score::ScoringInput::with_uniform_hand_len(&players, 0);
+        inputs[5] = crate::score::ScoringInput::new(&players[5], 1);
         assert_eq!(
-            compute_cross_player_end_game_bonuses(&players, &set.definitions),
+            compute_cross_player_end_game_bonuses(&inputs, &set.definitions),
             vec![3, 3, 0, 0, 0, 0]
         );
 
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(&inputs, &set).unwrap();
         assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
         assert_eq!(standings.scores[1].categories["cross_player_card_bonus"], 3);
         for score in &standings.scores[2..] {
@@ -250,7 +251,7 @@ mod verified_band_c_tests {
         constable.played_cards.push("C135".to_owned());
         let third = zero_negative_player(2);
         let standings =
-            crate::score::standings_with_cards(&[village_peasant, constable, third], &set);
+            crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&[village_peasant, constable, third], 0), &set).unwrap();
 
         assert_eq!(standings.scores[0].categories["vegetables"], 1);
         assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
@@ -1542,7 +1543,7 @@ mod verified_band_c_tests {
             let mut p = Player::new(0, 0);
             p.played_cards.push("C059".into());
             p.supply.vegetable = vegetables;
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(score_with_veg(0), 0);
         assert_eq!(score_with_veg(4), 0, "4 vegetables: no bonus");
@@ -1557,7 +1558,7 @@ mod verified_band_c_tests {
         let set = set();
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
 
         // Planted vegetables do not score without the card either.
         p.supply.vegetable = 0;
@@ -1565,7 +1566,7 @@ mod verified_band_c_tests {
             cell.tile = field(Some(Crop::Vegetable), 2);
         }
         assert_eq!(p.total_crop(Crop::Vegetable), 6);
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
     }
 
     /// C059 definition: minor improvement, 2 stone + 1 vegetable, 2 printed
@@ -1618,7 +1619,7 @@ mod verified_band_c_tests {
             for (cell, &remaining) in (1..).zip(planted) {
                 p.farm[cell].tile = field(Some(Crop::Vegetable), remaining);
             }
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus(0, &[]), 0, "grain alone scores nothing");
         assert_eq!(bonus(2, &[2]), 0, "4 in total: no bonus");
@@ -1643,7 +1644,7 @@ mod verified_band_c_tests {
             p.supply.vegetable = 4;
             register_card_field(&mut p, CardFieldSpec::standard("E072")).unwrap();
             resow_card_field_free(&mut p, "E072", 0, crop).unwrap();
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus(CardFieldCrop::Vegetable), 2, "4 + 2 on the card");
         assert_eq!(bonus(CardFieldCrop::Grain), 0, "grain is not a vegetable");
@@ -1670,16 +1671,16 @@ mod verified_band_c_tests {
         p.supply.vegetable = 1;
         p.farm[1].tile = field(Some(Crop::Vegetable), 2);
         // 1 minor and 1 occupation but no major: B133 grants nothing.
-        let without_set = score_with_cards(&p, &set);
+        let without_set = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(without_set.categories["vegetables"], 3);
         assert_eq!(without_set.categories["card_bonus"], 0);
 
         p.supply.vegetable = 2;
-        assert_eq!(score_with_cards(&p, &set).categories["card_bonus"], 0);
+        assert_eq!(score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["card_bonus"], 0);
 
         // One major completes the set: 2 supply + 2 field + 1 from B133 = 5.
         p.improvements.push(Improvement::Fireplace2);
-        let with_set = score_with_cards(&p, &set);
+        let with_set = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(with_set.categories["vegetables"], 4);
         assert_eq!(with_set.categories["card_bonus"], 1);
     }
@@ -1741,7 +1742,7 @@ mod verified_band_c_tests {
             for cell in p.farm.iter_mut().take(empty) {
                 cell.tile = field(None, 0);
             }
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus_with_empty(0), 0);
         assert_eq!(bonus_with_empty(1), 0, "1 empty field: no bonus");
@@ -1764,7 +1765,7 @@ mod verified_band_c_tests {
             cell.tile = field(Some(Crop::Grain), 1);
         }
         assert_eq!(
-            end_game_bonus(&set, &planted),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&planted, 0)),
             0,
             "fields with a growing crop are not empty"
         );
@@ -1774,7 +1775,7 @@ mod verified_band_c_tests {
             cell.tile = field(None, 0);
         }
         assert_eq!(
-            end_game_bonus(&set, &unowned),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&unowned, 0)),
             0,
             "C033 must be in the played area to score"
         );
@@ -4781,7 +4782,7 @@ mod verified_band_c_tests {
             p.played_cards.push("C133".into());
             p.supply.stone = stone;
             p.supply.wood = wood;
-            (end_game_bonus(&set, &p), p.supply.stone, p.supply.wood)
+            (end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), p.supply.stone, p.supply.wood)
         };
         // 3 stone + 2 wood = 2 pairs = 2 points (spec case
         // C133-scoring-with-pairs); the leftover stone stays in the stock.
@@ -4795,7 +4796,7 @@ mod verified_band_c_tests {
         let mut unowned = Player::new(0, 0);
         unowned.supply.stone = 2;
         unowned.supply.wood = 2;
-        assert_eq!(end_game_bonus(&set, &unowned), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&unowned, 0)), 0);
     }
 
     /// The shared scoring pool: C133 spends min(stone, wood) pairs from it,
@@ -4838,7 +4839,7 @@ mod verified_band_c_tests {
             all_player_end_game_bonuses(&set, &[holder.clone()]),
             vec![0]
         );
-        assert_eq!(end_game_bonus(&set, &holder), 2);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&holder, 0)), 2);
     }
 
     /// With A136 and C133 both in play, the scoring-time craft reserve is
@@ -4855,7 +4856,7 @@ mod verified_band_c_tests {
         p.supply.stone = 2;
         p.supply.clay = 2;
         p.supply.reed = 2;
-        let standings = crate::score::standings_with_cards(&[p], &set);
+        let standings = crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&[p], 0), &set).unwrap();
         let score = &standings.scores[0];
         // Optimal play under the pair-exclusive rule: keeping the 3 wood and
         // 2 stone scores 2 soldier pairs (2 points) and leaves nothing in the
@@ -4883,7 +4884,7 @@ mod verified_band_c_tests {
         p.supply.wood = 1;
         // 1 pair scores +1 for C133; the same stone and wood stay in the
         // stock, so E124 still deducts -2 for them.
-        assert_eq!(end_game_bonus(&set, &p), -1);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), -1);
     }
 
     /// Production-path game for the C072 tests: the band-C production

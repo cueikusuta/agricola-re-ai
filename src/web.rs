@@ -25,7 +25,7 @@ use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
     SpacePolicy,
 };
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
@@ -1502,7 +1502,7 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
                         )
                         .ok()?;
                         Some((
-                            crate::score::score_with_cards(&scored, &game.card_set).total,
+                            crate::score::score_with_cards(crate::score::ScoringInput::new(&scored, game.cards.hands[pending.player].len()), &game.card_set).total,
                             std::cmp::Reverse(count),
                         ))
                     })
@@ -2632,7 +2632,10 @@ impl Session {
                 ),
                 "feeding_hints": feeding_hints,
                 "breeding_hints": breeding_hints,
-                "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+                "standings": match standings_for_game(&self.game) {
+                    Ok(standings) => json!(standings),
+                    Err(error) => json!({ "error": error.to_string() }),
+                },
                 "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
                     "player": e.player,
                     "kind": &e.kind,
@@ -8314,7 +8317,7 @@ mod tests {
             assert_eq!(owner.supply.grain, before.supply.grain - count);
             assert_eq!(owner.supply.vegetable, before.supply.vegetable - count);
             assert_eq!(owner.bonus_points, before.bonus_points + count as i32 * 2);
-            let score = crate::score::score_with_cards(owner, &branch.game.card_set);
+            let score = crate::score::score_with_cards(crate::score::scoring_input_for_game_player(&branch.game, owner.id).unwrap(), &branch.game.card_set);
             let mut paid = before.clone();
             paid.supply.grain -= count;
             paid.supply.vegetable -= count;
@@ -8797,10 +8800,7 @@ mod tests {
             assert_eq!(owner.supply.grain, midway.supply.grain - 2);
             assert_eq!(owner.supply.vegetable, midway.supply.vegetable - 2);
             assert_eq!(owner.bonus_points, midway.bonus_points + 4);
-            let final_score = crate::score::standings_with_cards(
-                &branch.game.public.players,
-                &branch.game.card_set,
-            );
+            let final_score = standings_for_game(&branch.game).unwrap();
             let saved = branch.export_save().unwrap();
             branch.import_save(&saved).unwrap();
             let replay = Game::replay_with_setup_and_start_player(
@@ -8813,7 +8813,7 @@ mod tests {
             .unwrap();
             assert_eq!(replay.public, branch.game.public);
             assert_eq!(
-                crate::score::standings_with_cards(&replay.public.players, &replay.card_set),
+                standings_for_game(&replay).unwrap(),
                 final_score
             );
         }

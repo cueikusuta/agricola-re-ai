@@ -26,7 +26,7 @@ use crate::policy::{
     play_to_end, CardChoiceDetails, DetailPolicy, GreedyPolicy, RandomPolicy, SimpleDetails,
     SpacePolicy,
 };
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -869,7 +869,7 @@ pub fn run_mass_replay(
             true
         };
 
-        let standings = standings_with_cards(&game.public.players, &game.card_set);
+        let standings = standings_for_game(&game).expect("valid game scoring inputs");
         let scores = standings
             .scores
             .iter()
@@ -1337,7 +1337,7 @@ pub fn run_seat_rotated_eval_match(
                 replay_matches += 1;
             }
 
-            let standings = standings_with_cards(&game.public.players, &game.card_set);
+            let standings = standings_for_game(&game).expect("valid game scoring inputs");
             let focus_score = standings.scores[focus_seat].total;
             let opp_sum: i64 = standings
                 .scores
