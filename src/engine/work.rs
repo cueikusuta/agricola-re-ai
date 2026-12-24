@@ -128,6 +128,11 @@ impl Game {
             _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
+        if delivery.card_id == "E152" {
+            // Pending resolution is transactional: a rejected minor also
+            // rolls back the deposit and leaves the reservation available.
+            crate::cards::per_card_generated::e152::deposit(self, player)?;
+        }
         match (&action, detail) {
             (RoundSpaceAction::BuildStable, Detail::Build { rooms, stables })
                 if rooms.is_empty() && stables.len() == 1 =>
@@ -177,7 +182,8 @@ impl Game {
                         (RoundSpaceGrantedAction::Fence, Space::Fencing)
                     }
                     Detail::PlayMinor { card_id }
-                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                        if delivery.card_id != "E152"
+                            && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
                         self.pay_for_card_play(
                             player,
@@ -224,6 +230,7 @@ impl Game {
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
+                    | Detail::PlayMinorRoundSpaceOrder { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithPlow { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. }
