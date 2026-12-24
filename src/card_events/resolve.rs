@@ -880,7 +880,21 @@ fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            handle_on_play_exchange_gain(ctx, player, give, *give_amount, receive, *receive_amount)?
+            if card_id == "C057" {
+                // C057 Crudite's purchase is optional and offered once by the
+                // interruptible post-play scan (`post_play_offer`); paying it
+                // unconditionally here would deny the printed decline.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_exchange_gain(
+                    ctx,
+                    player,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                )?
+            }
         }
         CardEffect::OnPlayGainOrExchangeAnimal {
             gain_good,
