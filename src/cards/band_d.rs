@@ -1723,15 +1723,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113. Only D056 is chained — every other protected consumer of
-    // this function must keep seeing exactly today's card list — and
-    // verified_band_a_cards() drops the id by exact id, so the registered
-    // pools collect the card exactly once.
+    // Issue #3113, and D114 種商人 since Issue #3155. Only those ids are
+    // chained — every other protected consumer of this function must keep
+    // seeing exactly today's card list — and verified_band_a_cards() drops
+    // the ids by exact id, so the registered pools collect each card exactly
+    // once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056"),
+            .filter(|card| card.id == "D056" || card.id == "D114"),
     )
     .collect()
 }
@@ -2040,6 +2041,25 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                     good: Good::Stone,
                     amount: 1,
                 },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D153 裕福な男 (Wealthy Man): 4-player-only occupation (ledger
+        // eligible_2=no, eligible_3=no, eligible_4=yes), like the sibling
+        // D152/D154/D163 entries in this deck: the leading MinimumPlayers(4)
+        // run guards the harvest effect so a raw 2-3 player projection stays
+        // empty instead of firing a 4+-only card.
+        CardDefinition {
+            id: "D153".to_owned(),
+            use_limit: None,
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },

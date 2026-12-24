@@ -290,6 +290,20 @@ fn card_priority(
                 } => {
                     card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
                 }
+                // B168 牧畜の達人: 1 extra animal per stabled pasture per
+                // renovation. The species is the one already kept in the
+                // pasture (unknown ahead of time), so value one unit at the
+                // sheep weight — the commonest and lowest board value — and
+                // halve like the other renovation follow-ups (at most two
+                // renovations per game, and only stabled pastures count).
+                CardEffect::AfterRenovationGainPerStabledPasture {
+                    animals_per_pasture,
+                } => {
+                    card_animal_value(Animal::Sheep)
+                        * i64::from(*animals_per_pasture)
+                        * horizon
+                        / 2
+                }
                 CardEffect::AfterSowGainPerDistinctCrop { amount }
                 | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
@@ -787,6 +801,7 @@ fn card_priority(
                                 CardEffect::HarvestStartGain { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => horizon * 3,
                                 CardEffect::HarvestStartGainAnimalByFencedStables => horizon * 3,
                                 CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
                                     good,

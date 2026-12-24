@@ -351,6 +351,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationGainPerStabledPasture { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
@@ -549,6 +550,7 @@ impl CardRegistryBuilder {
                     EventKind::RoundEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
+                | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables
                 | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
@@ -1135,6 +1137,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                         | crate::cards::CardEffect::AfterRoomBuildGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        // B168: the printed per-stabled-pasture
+                                                                        // animal gain bounds the sanity check like
+                                                                        // the other per-unit grants.
+                                                                        | crate::cards::CardEffect::AfterRenovationGainPerStabledPasture {
+                                                                            animals_per_pasture: amount,
+                                                                        }
                                                                         | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
@@ -1772,6 +1780,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
+                        | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                         | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..
