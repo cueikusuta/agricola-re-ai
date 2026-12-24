@@ -86,7 +86,7 @@ mod tests {
     use crate::breeding::BreedingPlan;
     use crate::cards::{
         all_per_card_definitions, card_set_for_game, default_registry, CardDefinition, CardEffect,
-        CardKind, CardSet, FeedingExchangeOption, PostPlayDestination,
+        CardKind, CardSet, PostPlayDestination,
     };
     use crate::harvest::FeedingPlan;
     use crate::model::{Config, Game, Good};
@@ -310,22 +310,39 @@ mod tests {
     /// opens a fresh window: 「収穫時」 means once in EVERY harvest.
     #[test]
     fn d108_exchange_resolves_once_per_harvest_and_reopens_next_harvest() {
-        let mut game = run_harvest(setup(3, 6), 4, true);
+        // Surplus stone: exactly one exchange resolves in the round-4
+        // harvest (the plan carries a single bool).
+        let once = run_harvest(setup(3, 6), 4, true);
         assert_eq!(
-            game.public.players[0].supply.stone, 2,
+            once.public.players[0].supply.stone, 2,
             "only one exchange in the round-4 harvest"
         );
-        let food_after_first = game.public.players[0].supply.food;
 
-        game = run_harvest(game, 7, true);
+        // 「収穫時」 means once in EVERY harvest: identical fresh setups
+        // that declined round 4, topped up so the round-7 meal payment
+        // never forces begging, then differing only in the round-7 choice,
+        // so the round-7 deltas are exactly the printed exchange.
+        let mut declined = run_harvest(setup(3, 6), 4, false);
+        let mut accepted = run_harvest(setup(3, 6), 4, false);
+        for game in [&mut declined, &mut accepted] {
+            for player in &mut game.public.players {
+                player.supply.food += 6;
+            }
+        }
+        let declined = run_harvest(declined, 7, false);
+        let accepted = run_harvest(accepted, 7, true);
+        let before = &declined.public.players[0].supply;
+        let after = &accepted.public.players[0].supply;
+        assert_eq!(before.stone, 3, "the declined round-7 run keeps its stone");
         assert_eq!(
-            game.public.players[0].supply.stone, 1,
+            after.stone,
+            before.stone - 1,
             "exactly one more exchange in the round-7 harvest"
         );
         assert_eq!(
-            game.public.players[0].supply.food,
-            food_after_first + 3,
-            "the per-harvest window reopens (the two meal payments are identical)"
+            after.food,
+            before.food + 3,
+            "3 more food on top of the identical round-7 meal payment"
         );
     }
 
