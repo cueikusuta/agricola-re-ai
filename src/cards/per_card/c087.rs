@@ -60,6 +60,10 @@ mod tests {
         env!("CARGO_MANIFEST_DIR"),
         "/data/bga-card-specs/C087.json"
     ));
+    const LEDGER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-base-ledger.csv"
+    ));
 
     fn room_action(site: usize) -> FreeAction {
         FreeAction::CardAnytime {
@@ -358,5 +362,85 @@ mod tests {
         assert_eq!(other_turn.current_action_window(0), ActionWindow::Closed);
         assert!(other_turn.legal_anytime_actions(0).is_empty());
         assert_rejected(&mut other_turn, room_action(2));
+    }
+
+    /// Regression for Issue #3343 (C087 左官屋 activation-condition verification).
+    ///
+    /// The authoritative ledger `card_text` reads:
+    ///   「このカードの上に石の部屋1を置く。石の家4部屋以上になり次第、
+    ///     いつでも資材を支払うことなくその部屋を建築できる。」
+    /// i.e. the stored stone room may be built at any time, without paying
+    /// building resources, *once the owner has a stone house with at least four
+    /// rooms*. This test pins the definition and the engine gate directly to that
+    /// activation condition so a future change to either side cannot silently
+    /// drift from the printed text.
+    #[test]
+    fn c087_activation_condition_matches_the_ledger_card_text() {
+        // Locate the C087 row in the authoritative ledger and read its card_text.
+        let ledger_row = LEDGER
+            .lines()
+            .find(|line| line.starts_with("C087,"))
+            .expect("C087 row must exist in data/bga-card-base-ledger.csv");
+        let cols: Vec<&str> = ledger_row.split(',').collect();
+        assert_eq!(cols[0], CARD);
+        assert_eq!(cols[3], "左官屋");
+        assert_eq!(cols[4], "Mason");
+        // card_text is the final column (no embedded commas on this row).
+        let card_text = *cols.last().expect("C087 card_text column");
+        assert!(
+            card_text.contains("石の家4部屋以上"),
+            "ledger card_text must state the activation condition 石の家4部屋以上, got: {card_text}"
+        );
+        assert!(
+            card_text.contains("資材を支払うことなく"),
+            "ledger card_text must state the no-cost build, got: {card_text}"
+        );
+
+        // The definition encodes exactly that activation condition:
+        // stone_only == true (石の家) and minimum_rooms == 4 (4部屋以上),
+        // usable at any time (before/after work) and free of building resources.
+        let definition = card_definition();
+        match definition.effects.as_slice() {
+            [CardEffect::Anytime(spec)] => {
+                match spec.action {
+                    AnytimeActionKind::BuildRoomWithoutPerson {
+                        minimum_rooms,
+                        stone_only,
+                    } => {
+                        assert!(
+                            stone_only,
+                            "activation requires a stone house (石の家) per ledger card_text"
+                        );
+                        assert_eq!(
+                            minimum_rooms, 4,
+                            "activation requires at least four rooms (4部屋以上) per ledger card_text"
+                        );
+                    }
+                    ref other => panic!("unexpected C087 action: {other:?}"),
+                }
+                assert_eq!(spec.frequency, AnytimeFrequency::OncePerGame);
+            }
+            other => panic!("unexpected C087 effects: {other:?}"),
+        }
+
+        // Boundary behaviour of the engine gate, pinned to the ledger wording:
+        // (a) stone house with exactly four rooms → activation condition met.
+        let mut activated = game_with_c087(House::Stone, 4);
+        give_supplies(&mut activated);
+        assert!(activated.legal_anytime_actions(0).contains(&room_action(2)));
+        // (b) stone house with five rooms → still met (4部屋以上 is a lower bound).
+        let mut above = game_with_c087(House::Stone, 5);
+        give_supplies(&mut above);
+        assert!(above.legal_anytime_actions(0).contains(&room_action(3)));
+        // (c) stone house with only three rooms → below 4部屋以上, blocked.
+        let mut below_rooms = game_with_c087(House::Stone, 3);
+        give_supplies(&mut below_rooms);
+        assert!(below_rooms.legal_anytime_actions(0).is_empty());
+        assert_rejected(&mut below_rooms, room_action(2));
+        // (d) four rooms but a clay house → not 石の家, blocked.
+        let mut not_stone = game_with_c087(House::Clay, 4);
+        give_supplies(&mut not_stone);
+        assert!(not_stone.legal_anytime_actions(0).is_empty());
+        assert_rejected(&mut not_stone, room_action(2));
     }
 }

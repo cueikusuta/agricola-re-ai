@@ -28,6 +28,13 @@ pub enum OtherPlayerInterruptCardKind {
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
+    /// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
+    /// the owner may pay that player 1 food to immediately play an occupation
+    /// without paying its occupation cost. The atomic food transfer is
+    /// `apply_puppeteer_interrupt` in `other_player_interrupt_ops`; the
+    /// interrupt-window decision (accept/decline plus the occupation choice)
+    /// is resolved through the engine's pending-decision machinery.
+    C152Puppeteer,
     /// C153 原型製作者 (Pattern Maker): each time another player renovates,
     /// the owner may exchange exactly 2 Wood for 1 Grain, 1 Food, and 1 bonus
     /// point. No renovation-target restriction — any completed renovation by
