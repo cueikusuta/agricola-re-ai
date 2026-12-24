@@ -271,9 +271,221 @@ pub fn standings(players: &[Player]) -> Standings {
     Standings { scores, rank }
 }
 
+/// Errors raised when constructing validated read-only scoring inputs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScoringInputError {
+    SeatCountMismatch {
+        players: usize,
+        hand_counts: usize,
+    },
+    SeatIdMismatch {
+        expected: usize,
+        actual: usize,
+    },
+    ObserverSeatOutOfBounds {
+        player_id: usize,
+        players: usize,
+    },
+    ObserverHandLenMismatch {
+        player_id: usize,
+        hand_len: usize,
+        hand_count: usize,
+    },
+}
+
+impl std::fmt::Display for ScoringInputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SeatCountMismatch {
+                players,
+                hand_counts,
+            } => write!(
+                f,
+                "scoring input seat count mismatch: {players} players vs {hand_counts} hand counts"
+            ),
+            Self::SeatIdMismatch { expected, actual } => write!(
+                f,
+                "scoring input seat id mismatch: expected seat {expected}, found player.id {actual}"
+            ),
+            Self::ObserverSeatOutOfBounds { player_id, players } => write!(
+                f,
+                "observer player_id {player_id} out of bounds for {players} players"
+            ),
+            Self::ObserverHandLenMismatch {
+                player_id,
+                hand_len,
+                hand_count,
+            } => write!(
+                f,
+                "observer seat {player_id} hand length {hand_len} does not match public hand_count {hand_count}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ScoringInputError {}
+
+/// Read-only per-seat scoring input pairing a player's public state with their
+/// public hand count from the single source of truth (`Game.cards.hands` or
+/// `Observation.hand_counts`). Never exposes private hand card IDs.
+#[derive(Clone, Copy, Debug)]
+pub struct ScoringInput<'a> {
+    player: &'a Player,
+    hand_len: usize,
+}
+
+impl<'a> ScoringInput<'a> {
+    /// Construct a scoring input with an explicit hand card count (including zero).
+    pub fn new(player: &'a Player, hand_len: usize) -> Self {
+        Self { player, hand_len }
+    }
+
+    /// Build a table with the same explicit hand count for every seat.
+    pub fn with_uniform_hand_len(players: &'a [Player], hand_len: usize) -> Vec<Self> {
+        players.iter().map(|p| Self::new(p, hand_len)).collect()
+    }
+
+    pub fn player(self) -> &'a Player {
+        self.player
+    }
+
+    pub fn hand_len(self) -> usize {
+        self.hand_len
+    }
+}
+
+/// Build validated per-seat scoring inputs for every player in `game`,
+/// reading only `game.cards.hands[seat].len()` from the private card state.
+pub fn scoring_inputs_for_game(game: &Game) -> Result<Vec<ScoringInput<'_>>, ScoringInputError> {
+    let players = &game.public.players;
+    let hands = &game.cards.hands;
+    if players.len() != hands.len() {
+        return Err(ScoringInputError::SeatCountMismatch {
+            players: players.len(),
+            hand_counts: hands.len(),
+        });
+    }
+    let mut inputs = Vec::with_capacity(players.len());
+    for (seat, (player, hand)) in players.iter().zip(hands.iter()).enumerate() {
+        if player.id != seat {
+            return Err(ScoringInputError::SeatIdMismatch {
+                expected: seat,
+                actual: player.id,
+            });
+        }
+        inputs.push(ScoringInput::new(player, hand.len()));
+    }
+    Ok(inputs)
+}
+
+/// Build a validated scoring input for one seat in `game`.
+pub fn scoring_input_for_game_player(
+    game: &Game,
+    player_id: usize,
+) -> Result<ScoringInput<'_>, ScoringInputError> {
+    let players = &game.public.players;
+    let hands = &game.cards.hands;
+    if players.len() != hands.len() {
+        return Err(ScoringInputError::SeatCountMismatch {
+            players: players.len(),
+            hand_counts: hands.len(),
+        });
+    }
+    let player = players
+        .get(player_id)
+        .ok_or(ScoringInputError::ObserverSeatOutOfBounds {
+            player_id,
+            players: players.len(),
+        })?;
+    if player.id != player_id {
+        return Err(ScoringInputError::SeatIdMismatch {
+            expected: player_id,
+            actual: player.id,
+        });
+    }
+    Ok(ScoringInput::new(player, hands[player_id].len()))
+}
+
+/// Build validated per-seat scoring inputs from an [`Observation`].
+/// Checks seat alignment and that the observer's own `hand.len()` matches
+/// `hand_counts[player_id]`, without reading or requiring opponent hand IDs.
+pub fn scoring_inputs_for_observation(
+    obs: &Observation,
+) -> Result<Vec<ScoringInput<'_>>, ScoringInputError> {
+    let players = &obs.public.players;
+    let hand_counts = &obs.hand_counts;
+    if players.len() != hand_counts.len() {
+        return Err(ScoringInputError::SeatCountMismatch {
+            players: players.len(),
+            hand_counts: hand_counts.len(),
+        });
+    }
+    if obs.player_id >= players.len() {
+        return Err(ScoringInputError::ObserverSeatOutOfBounds {
+            player_id: obs.player_id,
+            players: players.len(),
+        });
+    }
+    if obs.hand.len() != hand_counts[obs.player_id] {
+        return Err(ScoringInputError::ObserverHandLenMismatch {
+            player_id: obs.player_id,
+            hand_len: obs.hand.len(),
+            hand_count: hand_counts[obs.player_id],
+        });
+    }
+    let mut inputs = Vec::with_capacity(players.len());
+    for (seat, (player, &hand_len)) in players.iter().zip(hand_counts.iter()).enumerate() {
+        if player.id != seat {
+            return Err(ScoringInputError::SeatIdMismatch {
+                expected: seat,
+                actual: player.id,
+            });
+        }
+        inputs.push(ScoringInput::new(player, hand_len));
+    }
+    Ok(inputs)
+}
+
+/// Build a validated scoring input for the observing player in `obs` without
+/// allocating a table vector.
+pub fn scoring_input_for_observer(
+    obs: &Observation,
+) -> Result<ScoringInput<'_>, ScoringInputError> {
+    let players = &obs.public.players;
+    let hand_counts = &obs.hand_counts;
+    if players.len() != hand_counts.len() {
+        return Err(ScoringInputError::SeatCountMismatch {
+            players: players.len(),
+            hand_counts: hand_counts.len(),
+        });
+    }
+    let player = players
+        .get(obs.player_id)
+        .ok_or(ScoringInputError::ObserverSeatOutOfBounds {
+            player_id: obs.player_id,
+            players: players.len(),
+        })?;
+    if player.id != obs.player_id {
+        return Err(ScoringInputError::SeatIdMismatch {
+            expected: obs.player_id,
+            actual: player.id,
+        });
+    }
+    let hand_count = hand_counts[obs.player_id];
+    if obs.hand.len() != hand_count {
+        return Err(ScoringInputError::ObserverHandLenMismatch {
+            player_id: obs.player_id,
+            hand_len: obs.hand.len(),
+            hand_count,
+        });
+    }
+    Ok(ScoringInput::new(player, hand_count))
+}
+
 /// Full public score when a declared implemented card set is in use.
 /// The ordinary cardless score remains byte-for-byte compatible with M1-M4.
-pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score {
+pub fn score_with_cards(input: ScoringInput<'_>, cards: &crate::cards::CardSet) -> Score {
+    let player = input.player();
     let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, player);
     let mut result = if bonus_veg > 0 {
         let mut adjusted = player.clone();
@@ -288,33 +500,38 @@ pub fn score_with_cards(player: &Player, cards: &crate::cards::CardSet) -> Score
     } else {
         score(player)
     };
-    let extra = crate::cards::end_game_bonus(cards, player);
+    let extra = crate::cards::end_game_bonus(cards, input);
     result.categories.insert("card_bonus".to_owned(), extra);
     result.total += extra;
     result
 }
 
-pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -> Standings {
-    let reeve_rules = crate::cards::building_resources_threshold_rule_count(cards, players);
-    let (allocations, adjusted_players) = if reeve_rules > 0 {
-        let allocations = players
-            .iter()
-            .map(|p| a136_craft_allocation(p, cards, reeve_rules))
-            .collect::<Vec<_>>();
-        let adjusted = players
-            .iter()
-            .zip(&allocations)
-            .map(|(p, allocation)| {
-                let mut adjusted = p.clone();
-                adjusted.supply = allocation.remaining.clone();
-                adjusted
+pub fn standings_with_cards(
+    inputs: &[ScoringInput<'_>],
+    cards: &crate::cards::CardSet,
+) -> Result<Standings, ScoringInputError> {
+    for (seat, input) in inputs.iter().enumerate() {
+        if input.player().id != seat {
+            return Err(ScoringInputError::SeatIdMismatch {
+                expected: seat,
+                actual: input.player().id,
+            });
+        }
+    }
+    // Apply scoring-only resource choices to a single private copy per seat.
+    let mut farms: Vec<_> = inputs.iter().map(|input| input.player().clone()).collect();
+    let reeve_rules = crate::cards::building_resources_threshold_rule_count(cards, &farms);
+    let allocations = (reeve_rules > 0).then(|| {
+        farms
+            .iter_mut()
+            .map(|player| {
+                let allocation = a136_craft_allocation(player, cards, reeve_rules);
+                player.supply = allocation.remaining.clone();
+                allocation
             })
-            .collect::<Vec<_>>();
-        (Some(allocations), Some(adjusted))
-    } else {
-        (None, None)
-    };
-    let scoring_players = adjusted_players.as_deref().unwrap_or(players);
+            .collect::<Vec<_>>()
+    });
+    let scoring_players = farms.as_slice();
 
     // Cross-player rules that belong in `card_bonus` are computed before the
     // per-player scores: every CardEffect::AllPlayerEndGameBonus rule (C136's
@@ -330,7 +547,7 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         .zip(cross_player_bonuses)
         .enumerate()
         .map(|(seat, (p, cross_player_bonus))| {
-            let mut result = score_with_cards(p, cards);
+            let mut result = score_with_cards(ScoringInput::new(p, inputs[seat].hand_len()), cards);
             if let Some(allocations) = &allocations {
                 result.tiebreak_resources = allocations[seat].remaining.building_total();
                 let points = allocations[seat].points;
@@ -351,31 +568,25 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
     // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables).
     // Awards to E135 holders stay in `cross_player_card_bonus`; tied non-holders
     // are folded into the general `card_bonus` total below.
-    let adjusted_players: Vec<Player> = scoring_players
-        .iter()
-        .map(|p| {
-            let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, p);
-            if bonus_veg > 0 {
-                let mut adjusted = p.clone();
-                adjusted.supply.set(
-                    crate::model::Good::Vegetable,
-                    adjusted
-                        .supply
-                        .get(crate::model::Good::Vegetable)
-                        .saturating_add(bonus_veg),
-                );
-                adjusted
-            } else {
-                p.clone()
-            }
-        })
-        .collect();
+    for player in &mut farms {
+        let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, player);
+        if bonus_veg > 0 {
+            let vegetables = player.supply.get(Good::Vegetable).saturating_add(bonus_veg);
+            player.supply.set(Good::Vegetable, vegetables);
+        }
+    }
+    let adjusted_players = farms;
     let e135_non_holder_bonuses = crate::cards::compute_e135_non_holder_end_game_bonuses(
         &adjusted_players,
         &cards.definitions,
     );
+    let adjusted_inputs: Vec<_> = adjusted_players
+        .iter()
+        .zip(inputs)
+        .map(|(player, input)| ScoringInput::new(player, input.hand_len()))
+        .collect();
     let cross_bonuses =
-        crate::cards::compute_cross_player_end_game_bonuses(&adjusted_players, &cards.definitions);
+        crate::cards::compute_cross_player_end_game_bonuses(&adjusted_inputs, &cards.definitions);
     for (i, bonus) in cross_bonuses.into_iter().enumerate() {
         let holder_cross_bonus = bonus - e135_non_holder_bonuses[i];
         if holder_cross_bonus != 0 {
@@ -395,8 +606,8 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
         }
     }
 
-    let mut rank = vec![1; players.len()];
-    for i in 0..players.len() {
+    let mut rank = vec![1; inputs.len()];
+    for i in 0..inputs.len() {
         rank[i] = 1 + scores
             .iter()
             .filter(|other| {
@@ -406,7 +617,13 @@ pub fn standings_with_cards(players: &[Player], cards: &crate::cards::CardSet) -
             })
             .count();
     }
-    Standings { scores, rank }
+    Ok(Standings { scores, rank })
+}
+
+/// Compute validated standings for a [`Game`] using its authoritative hand lengths.
+pub fn standings_for_game(game: &Game) -> Result<Standings, ScoringInputError> {
+    let inputs = scoring_inputs_for_game(game)?;
+    standings_with_cards(&inputs, &game.card_set)
 }
 
 #[cfg(test)]
@@ -447,7 +664,9 @@ mod a136_tests {
             Improvement::Basketry,
         ]);
         let players = vec![owner, potter, rich_crafter];
-        let result = standings_with_cards(&players, &cards);
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.scores[1].categories["craft_bonus"], 0);
         assert_eq!(result.scores[1].categories["card_bonus"], 5);
         assert_eq!(result.scores[1].tiebreak_resources, 12);
@@ -457,7 +676,11 @@ mod a136_tests {
 
         let mut without_reeve = players.clone();
         without_reeve[0].played_cards.clear();
-        let result = standings_with_cards(&without_reeve, &cards);
+        let result = standings_with_cards(
+            &ScoringInput::with_uniform_hand_len(&without_reeve, 0),
+            &cards,
+        )
+        .unwrap();
         assert_eq!(result.scores[1].categories["craft_bonus"], 1);
         assert_eq!(result.scores[1].categories["card_bonus"], 0);
         assert_eq!(result.scores[1].tiebreak_resources, 12);
@@ -520,7 +743,9 @@ mod a136_tests {
 
         let plan = a136_craft_allocation(&players[1], &cards, 1);
         assert_eq!((plan.points, plan.remaining.wood), (2, 2));
-        let result = standings_with_cards(&players, &cards);
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         let score = &result.scores[1];
         assert_eq!(score.categories["craft_bonus"], 2);
         assert_eq!(score.categories["card_bonus"], -2);
@@ -529,11 +754,15 @@ mod a136_tests {
         assert_eq!(result.rank, vec![1, 3, 2]);
 
         players[2].supply.wood -= 1;
-        let result = standings_with_cards(&players, &cards);
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.rank, vec![1, 2, 2]);
 
         players[2].supply.wood -= 1;
-        let result = standings_with_cards(&players, &cards);
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.rank, vec![1, 2, 3]);
         assert_eq!(players[1].supply.wood, 7);
     }

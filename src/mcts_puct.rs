@@ -27,7 +27,7 @@ use crate::mcts::{
 };
 use crate::model::{Game, Observation, Space};
 use crate::policy::{weight, DetailPolicy, SimpleDetails, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::{standings_for_game, ScoringInputError};
 use rand_chacha::ChaCha8Rng;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -167,14 +167,14 @@ fn heuristic_credit(game: &Game, temperature: f64) -> Vec<f64> {
 }
 
 /// Terminal outcome credit: `1/k` for a tie of `k` first places, else 0.
-fn terminal_credit(game: &Game) -> Vec<f64> {
-    let ranks = standings_with_cards(&game.public.players, &game.card_set);
+fn terminal_credit(game: &Game) -> Result<Vec<f64>, ScoringInputError> {
+    let ranks = standings_for_game(game)?;
     let top_count = ranks.rank.iter().filter(|&&rank| rank == 1).count() as f64;
-    ranks
+    Ok(ranks
         .rank
         .iter()
         .map(|&rank| if rank == 1 { 1.0 / top_count } else { 0.0 })
-        .collect()
+        .collect())
 }
 
 /// Evaluation-based fallback that is always legal. Mirrors the baseline MCTS
@@ -191,13 +191,13 @@ fn fallback(obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<
 /// Compute tactical values for every move in `moves`, evaluating the state-only
 /// baseline terms once per observation instead of once per move.
 fn action_tactical_values(obs: &Observation, moves: &[Space]) -> Vec<Option<f64>> {
-    let Some(current) = obs.public.players.get(obs.player_id) else {
+    let Ok(input) = crate::score::scoring_input_for_observer(obs) else {
         return vec![None; moves.len()];
     };
     let variant = EvaluationVariant::Baseline;
-    let before = evaluate_player_with(current, obs.public.round, variant).total();
+    let before = evaluate_player_with(input.player(), obs.public.round, variant).total();
     let card_bonus_before =
-        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, current);
+        crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input);
     moves
         .iter()
         .map(|&space| {
@@ -482,7 +482,10 @@ impl PuctPolicy {
             let credit = match self.config.leaf_mode {
                 LeafMode::Heuristic => heuristic_credit(&game, self.config.value_temperature),
                 LeafMode::Terminal => match rollout(&mut game, rng, deadline) {
-                    Ok(true) => terminal_credit(&game),
+                    Ok(true) => match terminal_credit(&game) {
+                        Ok(credit) => credit,
+                        Err(_) => continue,
+                    },
                     Ok(false) => {
                         timed_out = true;
                         break;
@@ -616,7 +619,7 @@ mod tests {
     #[test]
     fn terminal_credit_sums_to_one() {
         let game = four_player_game();
-        let credit = terminal_credit(&game);
+        let credit = terminal_credit(&game).expect("terminal credit");
         let sum: f64 = credit.iter().sum();
         assert!((sum - 1.0).abs() < 1e-9);
     }
