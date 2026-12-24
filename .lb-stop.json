@@ -1,9 +1,9 @@
 {
   "stop_reason": "ops_issue",
-  "recommended_action": "close_duplicate_prs",
-  "canonical_card": "#3124 (D087建築士, implemented by merged PR #3192, commit a7b5617b4)",
+  "recommended_action": "complete_self",
+  "canonical_card": "",
   "duplicate_prs": [
-    {"repo": "cueikusuta/agricola-re-ai", "number": 3200}
+    { "repo": "cueikusuta/agricola-re-ai", "number": 3278 }
   ],
-  "summary": "Rebuild of PR #3200 (D087 建築士) on current main: unique intent already fully integrated. #3192 merged 2026-12-24; origin/main src/cards/per_card/d087.rs is byte-identical to PR #3200 head (diff 0), main docs/card-implementation-diff.json/.md already contain the D087 rows (#3233 audit, #3234 record also merged), D087.json review.status stays needs_resolution with BGA bug #77890 reference. Branch atelier/rebuild-pr-3200 reset to origin/main (52f20d08a): identical tree, zero new commits is the correct completion. #3200's own docs diff is a stale regeneration from base 1f6e5507 and must not be applied. Verification on this main tree: validate_card_catalog.py exit 0, validate_bga_card_specs.py exit 0, card_impl_diff regen touches no D087 line; prior run recorded cargo check exit 0 and cargo test --lib d087 = 6 passed. Audit comment posted on PR #3200 (issuecomment-8041922309); recommend closing #3200 as duplicate (not closed by me)."
+  "summary": "B074 深い森は完了条件をすでに満たしており、本Issue（#3280）は先行実装PR #3034（commit 9ed846bb3, 2026-12-24マージ済み）の重複として完結扱いにするべき。src/cards/per_card/b074.rs が1枚1ファイルで台帳のcard_text・前提条件（手元にレンガ5以上＝Clay5）・コスト（なし）と一致し、偶数ラウンド開始時に木材1を得て奇数ラウンドでは得ないことを示す5テストがローカルで合格（cargo test b074: 5 passed）。validate_card_catalog.py / validate_bga_card_specs.py / cargo check --quiet も合格。ブランチ atelier/issue-3280 はorigin/mainにコミット差分ゼロのため新規PRは空になり、開かない。再発行の原因は台帳CSVのimplementation_statusがnot_startedのまま（docs/card-implementation-diff.json の consistency.implemented_but_not_declared にB074が記載）で、同時刻発行の同タイトルIssue #3278 も重複。台帳・spec更新は本Issueの触る範囲外のため実施していない。"
 }
