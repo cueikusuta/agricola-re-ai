@@ -1230,27 +1230,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A043 堆肥 (Farmyard Manure): minor improvement, no cost and no
-        // printed points. Whenever the owner builds at least one stable during
-        // their own turn, place 1 food on each of the next 3 round spaces and
-        // collect it at the start of those rounds. Several stables built by
-        // one action still constitute one trigger. Card text/spec:
-        // data/bga-card-specs/A043.json.
-        CardDefinition {
-            use_limit: None,
-            id: "A043".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
-                    amount: 1,
-                    rounds: 3,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A044 池の小屋 (Pond Hut): minor improvement costing 1 wood, 1 printed
         // point, prerequisite 「ちょうど職業2」 (exactly 2 occupations). On play,
         // place 1 food on each of the next 3 round spaces and gain it when each
@@ -1660,32 +1639,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
-        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
-        // food on each of the next 2 round spaces and collect it at the start
-        // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
-        CardDefinition {
-            use_limit: None,
-            id: "A046".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::ExactPastureCount(1),
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::SheepMarket],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A138 もり打ち (Harpooner): after using Fishing, may pay 1 wood to
         // gain 1 food per person and 1 reed.
         CardDefinition {
@@ -1970,7 +1923,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // reachability their pre-migration presets-only definitions had — so the
     // band-A output — and with it the default registry deal pool — keeps its
     // composition (registering A036 reshuffled the seeded ch03 test deals and
-    // broke protected fixtures). Every other non-A
+    // broke protected fixtures). Since Issue #3113 (D056 屠畜場) the chain
+    // also drops D056 by exact id: band D chains that per-card file itself
+    // (protected tests/d056_slaughterhouse.rs builds its play-contract set
+    // from verified_band_d_cards()), so collecting it here would put the id
+    // in two registered arrays at once. Every other non-A
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1979,7 +1936,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
+            .filter(|card| {
+                !card.id.starts_with('C')
+                    && card.id != "D009"
+                    && card.id != "A036"
+                    && card.id != "D056"
+            }),
     )
     .collect()
 }
