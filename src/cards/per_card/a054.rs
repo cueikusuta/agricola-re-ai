@@ -9,11 +9,11 @@ use crate::model::Good;
 
 /// Returns the CardDefinition for A054 信用貸し (Credit).
 ///
-/// Minor improvement, no cost, 0 printed points, prerequisite: at most 3
-/// played occupations (ledger `data/bga-card-base-ledger.csv` row A054;
-/// printed body: 「このカードを出したとき、すぐに食料5を得る。収穫のない各
-/// ラウンドの終わりに、食料1を払うか物乞いマーカー1を受け取らなければなら
-/// ない。」).
+/// Minor improvement with no purchase cost and 0 printed points. It requires
+/// at most three played occupations, grants five food immediately, and
+/// settles one food (or a begging marker) after each round without a harvest.
+/// Source: ledger row A054 in `data/bga-card-base-ledger.csv` and the
+/// structured spec/test contract below.
 ///
 /// Spec: `data/bga-card-specs/A054.json`, test contract:
 /// `data/bga-card-tests/A054.json`.
@@ -96,9 +96,17 @@ mod tests {
 
     #[test]
     fn a054_is_collected_into_the_game_card_set() {
-        assert!(
-            all_per_card_definitions().iter().any(|c| c.id == CARD),
-            "A054 must be collected by build.rs into all_per_card_definitions()"
+        let collected = all_per_card_definitions();
+        assert_eq!(
+            collected.iter().filter(|c| c.id.as_str() == CARD).count(),
+            1,
+            "A054 must be collected exactly once by build.rs"
+        );
+        let band = crate::cards::verified_band_a_cards();
+        assert_eq!(
+            band.iter().filter(|c| c.id.as_str() == CARD).count(),
+            1,
+            "A054 must have exactly one band-A registration"
         );
 
         for players in 2..=4 {

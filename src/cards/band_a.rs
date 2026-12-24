@@ -10,9 +10,9 @@ use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
-/// #2774), A010 (Issue #2791), and A053 (Issue #2825) moved to per_card/ and
-/// rejoin this list through the build.rs-collected per-card definitions
-/// appended at the end.
+/// #2774), A010 (Issue #2791), A053 (Issue #2825), and A054 (Issue #3104)
+/// moved to per_card/ and rejoin this list through the build.rs-collected
+/// per-card definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -1543,25 +1543,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A054 Credit: the recurring debt is not a cost of playing the card.
-        CardDefinition {
-            use_limit: None,
-            id: "A054".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumOccupations(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Food,
-                    amount: 5,
-                },
-                CardEffect::NonHarvestRoundEndFoodDebt,
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
         // A055 物置 (Junk Room): cost 1 wood + 1 clay, 0 points.
         // Each time you play or build a major or minor improvement (including
         // A055 itself), gain 1 food. Kept out of verified_basic_card_set (#91).
@@ -2050,8 +2031,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
-    // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
-    // in their own files, and every band-A CardSet consumer (including the
+    // #2774), A010's (Issue #2791), A053's (Issue #2825), and A054's
+    // (Issue #3104) definitions live in their own files, and every band-A
+    // CardSet consumer (including the
     // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
