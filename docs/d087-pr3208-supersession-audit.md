@@ -4,7 +4,7 @@
 
 - 置換対象: [PR #3208](https://github.com/cueikusuta/agricola-re-ai/pull/3208)（#3200 の置換、Issue #3124）。
 - 比較対象の旧 HEAD: `3d4159093f46f2b66ddf23add69e752a2322299d`。
-- 確認した最新 main: `8c363fb726e0ddf3bcaa54b6d4163bbfd3872f81`。
+- 確認した最新 main: `9eee38646092819dce06049696f660949b7d3a30`。
 - 両者の merge base: `2bf64a29f2c24935f7ad6ff255306d1f3a24cf31`。
 - 作業ブランチ: `arena/f76b6bf9-agricola-re-ai`。旧 PR ブランチへの切替・push は行わない。
 
@@ -19,6 +19,8 @@ D087 の実装は [PR #3192](https://github.com/cueikusuta/agricola-re-ai/pull/3
 最新 main 上で `python scripts/card_impl_diff.py` を実行した。
 生成レポート2ファイルは実行前後でバイト単位に変更なし。
 置換 PR の変更は本監査文書だけとし、競合していた旧生成物を持ち込まない。
+初回 CI 後に main へ統合された D076（PR #3209）も同じ作業ブランチへ取り込み、
+上記の比較対象・件数を更新して、更新後 HEAD で検証し直した。
 
 ## 競合と既存コメントの照合
 
@@ -28,8 +30,8 @@ D087 の実装は [PR #3192](https://github.com/cueikusuta/agricola-re-ai/pull/3
 
 | パス | merge base | #3208 HEAD | 最新 main | 採用結果 |
 | --- | --- | --- | --- | --- |
-| `docs/card-implementation-diff.json` | CRLF 38,841行 | LF 38,841行 | LF 39,103行 | 最新 main の再生成結果を維持 |
-| `docs/card-implementation-diff.md` | CRLF 822行 | LF 822行 | LF 827行 | 最新 main の再生成結果を維持 |
+| `docs/card-implementation-diff.json` | CRLF 38,841行 | LF 38,841行 | LF 39,172行 | 最新 main の再生成結果を維持 |
+| `docs/card-implementation-diff.md` | CRLF 822行 | LF 822行 | LF 828行 | 最新 main の再生成結果を維持 |
 
 `git diff --ignore-space-at-eol <merge base> <旧 HEAD>` の出力は空。
 さらに両ファイルについて、merge base のバイト列の `\r\n` を `\n` に置換した結果が
@@ -37,11 +39,11 @@ D087 の実装は [PR #3192](https://github.com/cueikusuta/agricola-re-ai/pull/3
 
 | レポート内の件数 | #3208 HEAD | 最新 main |
 | --- | ---: | ---: |
-| `code_cards` | 659 | 663 |
-| `code_definitions` | 661 | 665 |
-| `default_registry_cards` | 648 | 651 |
+| `code_cards` | 659 | 664 |
+| `code_definitions` | 661 | 666 |
+| `default_registry_cards` | 648 | 652 |
 
-最新 main のレポートには旧 HEAD にない `A039` / `A060` / `D048` / `D060` の行がある。
+最新 main のレポートには旧 HEAD にない `A039` / `A060` / `D048` / `D060` / `D076` の行がある。
 旧生成物の採用はこれらを消すため行わない。D087 のレポート行自体は旧 HEAD と最新 main で同一で、
 `implemented: true`、`definitions: 1`、参照先 `src/cards/per_card/d087.rs` を確認した。
 これは登録・静的解析の記録であり、公式照合済みへの昇格を意味しない。
