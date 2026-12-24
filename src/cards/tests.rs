@@ -901,7 +901,7 @@ mod p1_2_repro_tests {
         // #2161 removes the 3+ C141 from this preset only (59 -> 58).
         assert_eq!(
             preset.content_hash(),
-            "45d2d032d31c384084dd09a0f6e8164d82f761690272a2dacecca5f961efc07a",
+            "8051de2a24e970ee988b8276d7c100035374a0b1fe17f032d2100a60c4979b8b",
             "2-player preset content hash"
         );
 
