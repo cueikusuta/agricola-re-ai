@@ -71,6 +71,7 @@ pub fn validate_search_public(
         }
     }
     available.extend(public.revealed.iter().copied().map(Space::from));
+    available.extend(public.card_action_spaces.registered_spaces());
     if additional {
         available.extend(Space::extra_for(players));
     }

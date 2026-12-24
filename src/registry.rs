@@ -681,7 +681,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_build_stable_cards(),
         // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
         crate::cards::verified_b_onplay_simple_cards(),
-        // A-deck after_worker_space cards (A015/A018/A021/A023/A024/A056).
+        // A-deck after_worker_space cards (A015/A018/A021/A023/A024; the
+        // migrated A056 arrives through verified_band_a_cards' per-card
+        // chain instead — src/cards/per_card/a056.rs).
         crate::cards::verified_after_worker_space_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),

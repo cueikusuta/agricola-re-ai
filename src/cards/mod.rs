@@ -3528,6 +3528,23 @@ pub enum CardEffect {
     /// printed 「〜できる」. Appended at the enum tail so existing variants'
     /// serialized representation is unaffected.
     AfterTurnRetrainingSwapOffer,
+    /// Declarative card-hosted action space shared by A039, B042 and D051.
+    ///
+    /// The engine registers this declaration when the card enters the played
+    /// area. Using the space is an ordinary worker action; this marker does
+    /// not grant a second on-play effect. Access, occupancy, non-owner toll
+    /// and fixed reward are shared by the card-action-space registry.
+    ///
+    /// Card-specific choice windows (such as B042's exchange) and D051's
+    /// just-before-return-home relocation are deliberately separate
+    /// mechanisms, not implied by this variant.
+    CardActionSpace {
+        space: Space,
+        access: crate::card_action_space_ops::SpaceAccess,
+        availability: crate::card_action_space_ops::SpaceAvailability,
+        non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
+        effect: crate::card_action_space_ops::CardSpaceEffect,
+    },
     /// B168 牧畜の達人 (Pasture Master): each time the owner renovates, gain
     /// 1 additional animal of the species currently kept in each of the
     /// owner's pastures that has a stable (printed 「改築するたびに、食料2を得る。
@@ -4278,6 +4295,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // Card-hosted spaces are registered by the live engine's post-play
+            // hook, not by this hand-less on-play reward projection.
+            CardEffect::CardActionSpace { .. } => {}
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth so
             // legacy on-play projections agree with the dispatcher handler;
             // the harvest route consumes it at the next harvest start.
