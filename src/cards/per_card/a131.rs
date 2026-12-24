@@ -9,9 +9,12 @@
 // Each time after you build Joinery, Pottery, or Basketmaker's Workshop, you
 // can play up to 2 occupations without paying an occupation cost.
 //
-// Cost: none (ledger play cost `none`, spec play.cost []), no prerequisite,
-// 0 printed points. Eligibility: 3+ players only (ledger eligible_2=no;
-// spec bga.eligibility 2=no / 3=yes / 4=yes), ban_status strong.
+// Cost: none (ledger play cost `none`, spec play.cost []), 0 printed points.
+// Eligibility: 3+ players only (ledger eligible_2=no; spec bga.eligibility
+// 2=no / 3=yes / 4=yes), ban_status strong. The 2p ineligibility is encoded
+// as the leading `Prerequisite { MinimumPlayers(3) }` effect (the A127
+// 間借り人 shape), so the registry review eligibility, the standard deal pool
+// and the game-entry projection all reject 2-player games.
 //
 // Mechanism: the major-improvement purchase dispatch
 // (`EventKind::ClayConstruction` with the bought improvement — the C115
@@ -33,7 +36,7 @@
 // Spec: data/bga-card-specs/A131.json. Test contract:
 // data/bga-card-tests/A131.json (A131-normal / A131-incomplete).
 
-use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
 use crate::model::Improvement;
 
 /// Returns the CardDefinition for A131 工芸指南 (Craft Teacher).
@@ -44,14 +47,19 @@ pub fn card_definition() -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::AfterCraftMajorImprovementPlayOccupations {
-            improvements: vec![
-                Improvement::Joinery,
-                Improvement::Pottery,
-                Improvement::Basketry,
-            ],
-            max_count: 2,
-        }],
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::AfterCraftMajorImprovementPlayOccupations {
+                improvements: vec![
+                    Improvement::Joinery,
+                    Improvement::Pottery,
+                    Improvement::Basketry,
+                ],
+                max_count: 2,
+            },
+        ],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -61,7 +69,8 @@ mod tests {
     use super::card_definition;
     use crate::card_events::dispatch_after_clay_construction_with_accumulations;
     use crate::cards::{
-        all_per_card_definitions, can_play_in_context, CardEffect, CardKind, CardSet, CardState,
+        all_per_card_definitions, can_play, can_play_in_context, card_set_for_game,
+        verified_band_a_cards, CardEffect, CardKind, CardRequirement, CardSet, CardState,
         PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
@@ -165,14 +174,19 @@ mod tests {
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         assert_eq!(
             definition.effects,
-            vec![CardEffect::AfterCraftMajorImprovementPlayOccupations {
-                improvements: vec![
-                    Improvement::Joinery,
-                    Improvement::Pottery,
-                    Improvement::Basketry,
-                ],
-                max_count: 2,
-            }]
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterCraftMajorImprovementPlayOccupations {
+                    improvements: vec![
+                        Improvement::Joinery,
+                        Improvement::Pottery,
+                        Improvement::Basketry,
+                    ],
+                    max_count: 2,
+                },
+            ]
         );
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("A131 spec JSON");
@@ -231,6 +245,41 @@ mod tests {
         assert!(all_per_card_definitions()
             .iter()
             .any(|card| card.id == "A131"));
+    }
+
+    /// The MinimumPlayers(3) prerequisite keeps A131 out of 2-player games
+    /// (ledger eligible_2=no, spec bga.eligibility "2": "no") while it stays
+    /// reachable and playable at 3/4 players (the A127 間借り人 shape).
+    #[test]
+    fn a131_is_reachable_only_at_three_plus_players() {
+        assert_eq!(
+            all_per_card_definitions()
+                .into_iter()
+                .find(|card| card.id == "A131")
+                .as_ref(),
+            Some(&card_definition())
+        );
+        assert!(verified_band_a_cards().iter().any(|card| card.id == "A131"));
+        assert!(card_set_for_game(2, true).definition("A131").is_none());
+        assert!(card_set_for_game(3, true).definition("A131").is_some());
+        assert!(card_set_for_game(4, true).definition("A131").is_some());
+
+        let raw = CardSet {
+            definitions: vec![card_definition()],
+        };
+        assert!(raw.projected_for_players(2).is_err());
+        assert_eq!(raw.projected_for_players(3).unwrap().definitions.len(), 1);
+        assert_eq!(raw.projected_for_players(4).unwrap().definitions.len(), 1);
+
+        let set3 = card_set_for_game(3, true);
+        let player = Player::new(0, 0);
+        assert!(can_play(
+            &set3,
+            set3.definition("A131").unwrap(),
+            &player,
+            1,
+            0
+        ));
     }
 
     /// `A131-normal`: a Joinery build pauses the post-work chain for the
@@ -356,19 +405,39 @@ mod tests {
             .is_ok());
     }
 
+    /// One neutral filler placement (the B028 fill_one shape): the first
+    /// vacant accumulation space, so the fillers never touch the improvement
+    /// market and each seat acts exactly once per round.
+    fn fill_one(game: &mut Game) {
+        let legal = game.legal_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::GrainSeeds,
+            Space::ClayPit,
+            Space::ReedBank,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("neutral filler space");
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("filler placement is legal");
+    }
+
     /// Production engine path (A074's proven fixture shape): the owner plays
     /// A131 through the Lessons action, builds the market's 家具製作所
     /// (Joinery) through the Major Improvement action, and the purchase
     /// pauses for the two free plays. Both accepted plays move hand
     /// occupations to the played area at fee 0 (no food leaves the supply),
     /// the second offer queues after the first, and a decline closes the
-    /// grant.
+    /// grant. The game is 3-player: the MinimumPlayers(3) prerequisite makes
+    /// A131 unreachable in a 2-player set.
     #[test]
     fn a131_production_joinery_build_pauses_for_two_free_plays() {
-        use crate::cards::verified_basic_card_set;
-
-        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-        set.definitions.push(card_definition());
+        let set = card_set_for_game(3, true);
         let mut hand0: Vec<String> = vec!["A131".to_owned()];
         for card in &set.definitions {
             if card.kind == CardKind::MinorImprovement && hand0.len() < 8 && card.id != "A131" {
@@ -394,15 +463,34 @@ mod tests {
                 hand1.push(card.id.clone());
             }
         }
+        let mut hand2: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation
+                && hand2.len() < 7
+                && !hand0.contains(&card.id)
+                && !hand1.contains(&card.id)
+            {
+                hand2.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand2.len() < 14
+                && !hand0.contains(&card.id)
+                && !hand1.contains(&card.id)
+            {
+                hand2.push(card.id.clone());
+            }
+        }
 
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
-                players: 2,
+                players: 3,
                 seed: 7,
                 additional_action_space_enabled: false,
             },
             set,
-            vec![hand0, hand1],
+            vec![hand0, hand1, hand2],
             0,
         )
         .expect("A131 scenario game setup");
@@ -424,13 +512,10 @@ mod tests {
             .iter()
             .any(|id| id == "A131"));
 
-        // Actions alternate: seat 1 takes a neutral day-laborer placement so
+        // Actions alternate: seats 1 and 2 take neutral filler placements so
         // the turn comes back to the owner for the Joinery build.
-        game.apply(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        })
-        .expect("seat 1 day laborer should succeed");
+        fill_one(&mut game);
+        fill_one(&mut game);
 
         let food_before = game.public.players[0].supply.food;
         let transition = game
@@ -523,10 +608,7 @@ mod tests {
     /// completes without a follow-up offer.
     #[test]
     fn a131_decline_closes_the_grant() {
-        use crate::cards::verified_basic_card_set;
-
-        let mut set = verified_basic_card_set(2).expect("verified 2-player set");
-        set.definitions.push(card_definition());
+        let set = card_set_for_game(3, true);
         let mut hand0: Vec<String> = vec!["A131".to_owned()];
         for card in &set.definitions {
             if card.kind == CardKind::MinorImprovement && hand0.len() < 8 && card.id != "A131" {
@@ -552,15 +634,34 @@ mod tests {
                 hand1.push(card.id.clone());
             }
         }
+        let mut hand2: Vec<String> = Vec::new();
+        for card in &set.definitions {
+            if card.kind == CardKind::Occupation
+                && hand2.len() < 7
+                && !hand0.contains(&card.id)
+                && !hand1.contains(&card.id)
+            {
+                hand2.push(card.id.clone());
+            }
+        }
+        for card in &set.definitions {
+            if card.kind == CardKind::MinorImprovement
+                && hand2.len() < 14
+                && !hand0.contains(&card.id)
+                && !hand1.contains(&card.id)
+            {
+                hand2.push(card.id.clone());
+            }
+        }
 
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
-                players: 2,
+                players: 3,
                 seed: 7,
                 additional_action_space_enabled: false,
             },
             set,
-            vec![hand0, hand1],
+            vec![hand0, hand1, hand2],
             0,
         )
         .expect("A131 decline game setup");
@@ -575,11 +676,8 @@ mod tests {
             },
         })
         .expect("playing A131 should succeed");
-        game.apply(Action {
-            space: Space::DayLaborer,
-            detail: Detail::None,
-        })
-        .expect("seat 1 day laborer should succeed");
+        fill_one(&mut game);
+        fill_one(&mut game);
 
         let played_before = game.public.players[0].played_cards.len();
         let hand_before = game.cards.hands[0].len();
