@@ -3328,13 +3328,19 @@ mod verified_band_d_tests {
         use crate::model::{Config, Game};
 
         let mut set = verified_basic_card_set(2).unwrap();
-        for cid in ["D057", "D108"] {
-            let def = verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == cid)
-                .unwrap();
-            set.definitions.push(def);
-        }
+        // D057 still comes from the band-D pool; D108 moved to
+        // src/cards/per_card/d108.rs (Issue #3218), so its definition is
+        // collected from the per-card pool instead.
+        let d057 = verified_band_d_cards()
+            .into_iter()
+            .find(|c| c.id == "D057")
+            .unwrap();
+        set.definitions.push(d057);
+        let d108 = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|c| c.id == "D108")
+            .unwrap();
+        set.definitions.push(d108);
         set.definitions
             .sort_by_key(|card| !matches!(card.id.as_str(), "D057" | "D108"));
         let mut hands = vec![Vec::new(); 2];
