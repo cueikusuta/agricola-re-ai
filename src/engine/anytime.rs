@@ -183,12 +183,25 @@ impl Game {
                             });
                         }
                     }
-                    AnytimeActionKind::BuildRoomWithoutPerson { .. } => {
-                        for site in room_build_candidates(p) {
+                    AnytimeActionKind::BuildRoomWithoutPerson {
+                        pay_if_smallest_family,
+                        ..
+                    } => {
+                        let mut options = (0..FARM_CELLS)
+                            .filter(|&site| room_build_site_available(p, site))
+                            .map(|site| vec![site])
+                            .collect::<Vec<_>>();
+                        if *pay_if_smallest_family {
+                            let sites = default_room_build_sites(p, 0, Some(self.public.round));
+                            if sites.len() > 1 {
+                                options.push(sites);
+                            }
+                        }
+                        for sites in options {
                             let action = FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
-                                payload: AnytimePayload::FarmCells(vec![site]),
+                                payload: AnytimePayload::FarmCells(sites),
                             };
                             if self.validate_free(player, &action).is_ok() {
                                 out.push(action);
@@ -981,20 +994,41 @@ impl Game {
                 let AnytimePayload::FarmCells(cells) = payload else {
                     return Err("expected room site".into());
                 };
-                let [site] = cells.as_slice() else {
-                    return Err("expected exactly one room".into());
-                };
-                let p = &mut self.public.players[id];
-                if p.rooms() < usize::from(*minimum_rooms)
-                    || (*stone_only && p.house != House::Stone)
-                    || !room_build_site_available(p, *site)
+                if cells.is_empty() || cells.len() > FARM_CELLS {
+                    return Err("invalid room count".into());
+                }
+                if *pay_if_smallest_family
+                    && !crate::action_timing_ops::all_other_players_have_more_family(
+                        &self.public.players,
+                        id,
+                    )
                 {
-                    return Err("room condition or site not satisfied".into());
+                    return Err("another family is no larger".into());
+                }
+                let p = &mut self.public.players[id];
+                let enough_rooms = p.rooms() >= usize::from(*minimum_rooms);
+                if !enough_rooms || (*stone_only && p.house != House::Stone) {
+                    return Err("room condition not satisfied".into());
                 }
                 if *pay_if_smallest_family {
-                    crate::action_timing_ops::apply_anytime_room_build(self, id, Some(*site))?;
+                    build_room_bundle(
+                        p,
+                        cells,
+                        &[],
+                        0,
+                        Some(&self.card_set),
+                        Some(self.public.round),
+                        true,
+                    )?;
                 } else {
+                    let [site] = cells.as_slice() else {
+                        return Err("expected one free room".into());
+                    };
+                    if !room_build_site_available(p, *site) {
+                        return Err("illegal room site".into());
+                    }
                     p.farm[*site].tile = Tile::Room;
+                    take_clay_from_cells(p, cells);
                 }
             }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {

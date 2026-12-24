@@ -1321,9 +1321,13 @@ fn prerequisites_met_in_context(
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
             // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any
             // one of the listed improvements satisfies the OR.
-            CardRequirement::HasImprovementAnyOf { improvements } => improvements
-                .iter()
-                .any(|imp| player.improvements.contains(imp)),
+            CardRequirement::HasImprovementAnyOf { improvements } => {
+                improvements.iter().any(|imp| {
+                    player.improvements.contains(imp)
+                        || (*imp == Improvement::LargePottery
+                            && player.played_cards.iter().any(|id| id == "D060"))
+                })
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }

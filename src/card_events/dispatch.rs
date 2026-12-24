@@ -108,6 +108,20 @@ pub fn building_resources_converted_to_food_by_card(
                     push_unique(*give);
                 }
             }
+            CardEffect::Anytime(crate::cards::AnytimeSpec {
+                action: crate::cards::AnytimeActionKind::Exchange { rates, .. },
+                ..
+            }) => {
+                for rate in rates {
+                    if rate.gain.iter().any(|&(g, n)| g == Good::Food && n > 0) {
+                        for &(good, amount) in &rate.cost {
+                            if amount > 0 {
+                                push_unique(good);
+                            }
+                        }
+                    }
+                }
+            }
             // D046 ペレット圧縮機: once per round, pay 1 reed to place food on
             // the next round spaces — the reed is converted into (delayed) food.
             CardEffect::Anytime(spec) => {

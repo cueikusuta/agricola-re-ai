@@ -7,7 +7,12 @@ fn setup(id: &str) -> Game {
         .into_iter()
         .find(|card| card.id == id)
         .unwrap();
-    assert!(default_registry().get_by_external(id).is_some(), "{id}");
+    let projected = default_registry()
+        .get_by_external(id)
+        .unwrap()
+        .to_card_definition_for_players(4);
+    assert_eq!(projected.points, card.points);
+    let card = projected;
     let mut definitions = vec![card.clone()];
     for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
         for i in 0..28 {
@@ -199,6 +204,15 @@ fn workerless_building_and_renovation_require_the_printed_conditions() {
             }
         }
         let action = first(&game);
+        if id == "E014" {
+            let mut two = game.clone();
+            two.public.players[0].supply.wood = 10;
+            two.public.players[0].supply.reed = 4;
+            let bundle = two.legal_anytime_actions(0).pop().unwrap();
+            two.apply_free(0, bundle).unwrap();
+            assert_eq!(two.public.players[0].rooms(), 4);
+            assert_eq!(two.public.players[0].supply.wood, 0);
+        }
         let mut forged = action.clone();
         if let FreeAction::CardAnytime { payload, .. } = &mut forged {
             *payload = AnytimePayload::Quantity(0);
@@ -248,4 +262,41 @@ fn on_play_purchases_allow_declining_or_paying_exactly_once() {
             assert_eq!((owner.supply.food, owner.supply.get(good)), expected);
         }
     }
+}
+
+#[test]
+fn large_pottery_is_dealt_as_a_minor_and_returns_the_physical_major() {
+    use crate::engine::{Action, Detail};
+    let mut game = setup("D060");
+    let set = card_set_for_game(4, true);
+    let card = set.definition("D060").unwrap();
+    assert_eq!(card.kind, CardKind::MinorImprovement);
+    assert_eq!(
+        crate::card_events::building_resources_converted_to_food_by_card(card),
+        vec![Good::Clay]
+    );
+    let p = &mut game.public.players[0];
+    p.played_cards.clear();
+    p.card_points = 0;
+    p.supply.clay = 1;
+    p.supply.stone = 1;
+    game.cards.hands[0].push("D060".into());
+    let play = Action {
+        space: Space::MeetingPlace,
+        detail: Detail::PlayMinor {
+            card_id: "D060".into(),
+        },
+    };
+    assert!(game.apply(play.clone()).is_err());
+    game.public
+        .improvement_market
+        .retain(|&major| major != Improvement::Pottery);
+    let owner = &mut game.public.players[0];
+    owner.improvements.push(Improvement::Pottery);
+    game.apply(play).unwrap();
+    let p = &game.public.players[0];
+    assert_eq!((p.supply.clay, p.supply.stone, p.card_points), (0, 0, 3));
+    assert!(p.improvements.is_empty());
+    let market = &game.public.improvement_market;
+    assert!(market.contains(&Improvement::Pottery));
 }
