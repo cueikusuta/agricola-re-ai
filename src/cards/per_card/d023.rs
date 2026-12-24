@@ -142,10 +142,23 @@ mod tests {
     /// idiom: the ids are pulled out of the deal first so the played-card
     /// partition stays duplicate-free).
     fn game_with_played_d023_and_extra_unzeroed(round: u8, extra: &[(usize, &str)]) -> Game {
-        let setup = d023_setup();
+        game_with_played_d023_and_extra_unzeroed_for(2, round, extra)
+    }
+
+    /// Player-count variant of [`game_with_played_d023_and_extra_unzeroed`].
+    /// Cards whose printed prerequisite needs more players (e.g. B145) only
+    /// exist in the larger pools, and a mid-round Bassinet share is only
+    /// observable while the round still has pending seats, so both review
+    /// fixtures run on the 3-player game.
+    fn game_with_played_d023_and_extra_unzeroed_for(
+        players: usize,
+        round: u8,
+        extra: &[(usize, &str)],
+    ) -> Game {
+        let setup = d023_setup_for(players);
         let mut game =
             Game::with_cards_and_hands_with_start_player(setup.config, setup.cards, setup.hands, 0)
-                .expect("two-player game with D023 in seat 0's hand");
+                .unwrap_or_else(|e| panic!("{players}-player game with D023 in hand: {e}"));
         for (_, id) in extra {
             game.cards.undealt.retain(|card| card != id);
             for hand in game.cards.hands.iter_mut() {
@@ -774,7 +787,12 @@ mod tests {
         // the preview's shared-space gate) while the apply path rejected every
         // detail with "Pioneering Spirit (D023) is not available", aborting
         // the game.
-        let mut game = game_with_played_d023_and_extra_unzeroed(4, &[(1, "A025")]);
+        // 3-player game: seat 2 keeps a pending placement so the positive
+        // control's Bassinet share below is observable mid-round — in a
+        // 2-player game the share always completes the round and the
+        // per-round reset wipes `bassinet_first_occupied_used` before any
+        // assertion can read it.
+        let mut game = game_with_played_d023_and_extra_unzeroed_for(3, 4, &[(1, "A025")]);
         assert_eq!(game.public.players[1].played_cards, vec!["A025"]);
         {
             // The unzeroed game keeps the starting supplies: fund the plain
@@ -817,14 +835,20 @@ mod tests {
 
         // Positive control: the Bassinet still shares the next ordinary
         // non-accumulating space another player uses alone. Seat 1 first
-        // fills their turn, then seat 0's second placement lands on the
-        // Day Laborer, which becomes the recorded first non-accumulating
-        // space and the Bassinet share target.
+        // fills their turn, seat 2 completes round 4, and seat 0's round-5
+        // placement lands on the Day Laborer, which becomes the recorded
+        // first non-accumulating space and the Bassinet share target. Seat 2
+        // still owes round 5's placement, so the share below stays mid-round.
         game.apply(Action {
             space: Space::Forest,
             detail: Detail::None,
         })
         .expect("seat 1 places normally");
+        game.apply(Action {
+            space: Space::Grove,
+            detail: Detail::None,
+        })
+        .expect("seat 2 completes round 4");
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
@@ -855,10 +879,12 @@ mod tests {
         // form — the shape the engine's PioneeringSpirit ConstructionPayment
         // arms already accept — instead of a bare Renovate the engine would
         // reject with "not enough resources for this renovation target or
-        // payment". B145's printed 3-player prerequisite is bypassed by the
-        // played-area fixture surgery; the tender payment itself is
-        // player-count agnostic.
-        let mut game = game_with_played_d023_and_extra_unzeroed(4, &[(0, "B145")]);
+        // payment". The game is 3-player because B145's printed
+        // MinimumPlayers(3) prerequisite keeps it out of the 2-player pool
+        // entirely (a played-area surgery cannot conjure a definition the
+        // set lacks); the surgery itself only moves the dealt B145 into the
+        // played area, and the tender payment is player-count agnostic.
+        let mut game = game_with_played_d023_and_extra_unzeroed_for(3, 4, &[(0, "B145")]);
         {
             let p = &mut game.public.players[0];
             set_room_count(p, 3);
