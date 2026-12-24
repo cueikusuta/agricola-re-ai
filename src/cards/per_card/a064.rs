@@ -157,7 +157,10 @@ mod tests {
         // amount = per(count(harvested_grain_field), 1).
         assert_eq!(step["params"]["amount"]["op"], "per");
         assert_eq!(step["params"]["amount"]["args"][0]["op"], "count");
-        assert_eq!(step["params"]["amount"]["args"][0]["args"][0], "harvested_grain_field");
+        assert_eq!(
+            step["params"]["amount"]["args"][0]["args"][0],
+            "harvested_grain_field"
+        );
         assert_eq!(step["params"]["amount"]["args"][1], 1);
 
         let contract: serde_json::Value =
