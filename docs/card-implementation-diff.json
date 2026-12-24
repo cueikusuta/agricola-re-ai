@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 685,
-    "default_registry_cards": 670,
-    "code_definitions": 687,
+    "code_cards": 688,
+    "default_registry_cards": 673,
+    "code_definitions": 690,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 654,
+    "cards_with_findings": 657,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 641,
+    "cards_with_informational_findings_only": 644,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 260,
+      "effect-hook-differs-from-spec": 261,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 13,
+      "effect-wired-outside-definition": 14,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 633,
+      "preliminary-says-unimplemented": 636,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -627,6 +627,7 @@
       "E085",
       "E086",
       "E089",
+      "E090",
       "E091",
       "E092",
       "E094",
@@ -37817,6 +37818,54 @@
       }
     },
     {
+      "card_id": "E090",
+      "name_ja": "肥料収集家",
+      "name_en": "Dung Collector",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "breeding"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e090"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e090.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E091",
       "name_ja": "畑作り",
       "name_en": "Plow Builder",
@@ -40511,6 +40560,7 @@
       "per_card_d156",
       "per_card_d166",
       "per_card_e085",
+      "per_card_e090",
       "per_card_e091",
       "per_card_e092",
       "per_card_e142",
