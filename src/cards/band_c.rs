@@ -1223,6 +1223,28 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C140 包装の達人 (Packaging Artist): 3-4p occupation, no cost, 0 points.
+        // On play, immediately gain 1 grain and register a persistent
+        // alternative-action rule: each time the owner gains a Minor Improvement
+        // action, they may take a Bake Bread action instead (optional; may
+        // decline).
+        CardDefinition {
+            use_limit: None,
+            id: "C140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.
         CardDefinition {
             use_limit: None,

@@ -842,6 +842,26 @@ impl Game {
                 // cards::play to reject plays when no set exists.
                 match detail {
                     Detail::None => {}
+                    // C140 包装の達人: Minor Improvement action -> Bake Bread
+                    // substitution. Only an owner with an active C140
+                    // alternative-action rule may substitute; resolved as a
+                    // normal Bake Bread action.
+                    Detail::SubstituteBakeBread => {
+                        let has_rule = p.alternative_action_rules.iter().any(|r| {
+                            r.card_id == "C140"
+                                && r.trigger
+                                    == crate::alt_action_access::ActionSourceKind::MinorImprovement
+                                && r.replacement
+                                    == crate::alt_action_access::ActionSourceKind::BakeBread
+                        });
+                        if !has_rule {
+                            return Err(
+                                "substitute bake bread requires an active C140 alternative action rule"
+                                    .into(),
+                            );
+                        }
+                        crate::engine::bake_bread_max(p)?;
+                    }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
                     {

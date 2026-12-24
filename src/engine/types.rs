@@ -206,6 +206,11 @@ pub enum Detail {
         cells: [usize; 2],
         plantings: Vec<Plant>,
     },
+    /// C140 包装の達人 (Packaging Artist): take a Bake Bread action instead of
+    /// the Minor Improvement action granted on this space, per an active
+    /// `AlternativeActionRule` (MinorImprovement -> BakeBread). Resolved as a
+    /// normal Bake Bread action (`bake_bread_max`).
+    SubstituteBakeBread,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
