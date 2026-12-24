@@ -1071,6 +1071,18 @@ impl PendingDecision {
                 payload: serde_json::json!({ "action": "decline" }),
             });
         }
+        if crate::returning_home::is_returning_home_choice_offer(self) {
+            // D107 釣鐘鋳造師 family: the printed
+            // discard-all-clay choice is DECLINED on the one-shot headless
+            // path, so simulations never discard the clay without a
+            // decision (the A029 precedent above). The decline travels as
+            // a real `pending_resolution` event, so replay stays exact.
+            // Interactive callers still receive the food/points/decline
+            // choice.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "action": "decline" }),
+            });
+        }
         // E144 is mandatory. CPU/headless play can pick a real offered
         // resource; interactive callers still get the original decision.
         if let Some(options) = self.wares_salesman_options() {
