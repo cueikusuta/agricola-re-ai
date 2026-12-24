@@ -2,27 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-<<<<<<< HEAD
-    "code_cards": 647,
-    "default_registry_cards": 636,
-    "code_definitions": 649,
+    "code_cards": 649,
+    "default_registry_cards": 638,
+    "code_definitions": 651,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 616,
+    "cards_with_findings": 618,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 603,
-=======
-    "code_cards": 648,
-    "default_registry_cards": 637,
-    "code_definitions": 650,
-    "ledger_rows": 840,
-    "preliminary_rows": 840,
-    "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 617,
-    "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 604,
->>>>>>> origin/main
+    "cards_with_informational_findings_only": 605,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -37,11 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-<<<<<<< HEAD
-      "preliminary-says-unimplemented": 595,
-=======
-      "preliminary-says-unimplemented": 596,
->>>>>>> origin/main
+      "preliminary-says-unimplemented": 597,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
