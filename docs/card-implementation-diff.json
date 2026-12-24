@@ -26500,6 +26500,7 @@
       "points_code": 1,
       "points_spec": 1,
       "hooks_code": [
+        "other",
         "prerequisite"
       ],
       "effects_state": [
