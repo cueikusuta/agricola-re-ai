@@ -850,7 +850,8 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
 
 /// Collect the card-declared optional payments scheduled at the `RoundEnd`
 /// stage (A029 ビールベンチ, `CardEffect::ReturningHomeOptionalPayment`;
-/// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`).
+/// D010 コウノトリの巣, `CardEffect::ReturningHomeOptionalFamilyGrowth`;
+/// D107 釣鐘鋳造師, `CardEffect::ReturningHomeDiscardAllClayChoice`).
 /// Only played owners' effects are collected; the once-per-round cap
 /// (`max_per_round: Some(1)`) encodes the printed frequency, and affordability
 /// is judged at execution time so an owner without the grain never pauses the
@@ -902,6 +903,45 @@ pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffec
                             workerless_space: None,
                         }
                     }
+                    // D107 釣鐘鋳造師: the printed 「レンガ全てを破棄して」
+                    // discard-all is frozen into the choice costs from the
+                    // owner's supply clay count at scheduling time. The
+                    // queue executes immediately after scheduling, no
+                    // RoundEnd sibling spends or grants clay, and the
+                    // pending decision blocks further supply changes, so
+                    // the frozen amount is the amount the resolution pays.
+                    // An owner without clay never pauses (spec case
+                    // `D107-no-brick`).
+                    CardEffect::ReturningHomeDiscardAllClayChoice {
+                        food_amount,
+                        bonus_points,
+                    } => {
+                        let clay = player.supply.get(Good::Clay);
+                        if clay == 0 {
+                            continue;
+                        }
+                        ReturningHomeOp::Choice {
+                            options: vec![
+                                ReturningHomeChoiceOption {
+                                    label: "discard_all_clay_for_food".to_owned(),
+                                    cost: BTreeMap::from([(Good::Clay, clay)]),
+                                    gain_goods: BTreeMap::from([(Good::Food, *food_amount)]),
+                                    gain_points: 0,
+                                    extra_action: None,
+                                    workerless_space: None,
+                                },
+                                ReturningHomeChoiceOption {
+                                    label: "discard_all_clay_for_points".to_owned(),
+                                    cost: BTreeMap::from([(Good::Clay, clay)]),
+                                    gain_goods: BTreeMap::new(),
+                                    gain_points: *bonus_points,
+                                    extra_action: None,
+                                    workerless_space: None,
+                                },
+                            ],
+                            allow_decline: true,
+                        }
+                    }
                     _ => continue,
                 };
                 effects.push(ScheduledHomeEffect {
@@ -938,6 +978,36 @@ pub(crate) fn is_returning_home_optional_payment_offer(pending: &PendingDecision
             .unwrap_or(serde_json::Value::Null),
     )
     .map(|effect| matches!(effect.op, ReturningHomeOp::OptionalPayment { .. }))
+    .unwrap_or(false)
+}
+
+/// Whether `pending` is a declinable returning-home choice offer
+/// (`ReturningHomeOp::Choice` with `allow_decline`, D107 釣鐘鋳造師). The
+/// one-shot headless path declines it — the printed 「may」 discard-all is
+/// never spent without a decision (the A029 precedent).
+pub(crate) fn is_returning_home_choice_offer(pending: &PendingDecision) -> bool {
+    if !matches!(&pending.kind, PendingKind::Custom { .. })
+        || pending.context["type"] != RETURNING_HOME_DECISION_TYPE
+        || !matches!(pending.continuation, Continuation::ReturningHome(_))
+    {
+        return false;
+    }
+    serde_json::from_value::<ScheduledHomeEffect>(
+        pending
+            .context
+            .get("effect")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    )
+    .map(|effect| {
+        matches!(
+            effect.op,
+            ReturningHomeOp::Choice {
+                allow_decline: true,
+                ..
+            }
+        )
+    })
     .unwrap_or(false)
 }
 
