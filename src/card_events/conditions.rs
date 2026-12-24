@@ -691,7 +691,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterCardPlayGainFromCard { .. }
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. }
-        | CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+        | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+        | CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
@@ -1774,6 +1775,16 @@ fn farm_and_other_condition_holds(
         | CardEffect::AfterBakeBreadGainIfAnimal { .. } => false,
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+        }
+        // A131 工芸指南: the offer opens only on the printed 家具製作所
+        // (Joinery) / 製陶所 (Pottery) / カゴ製作所 (Basketmaker's Workshop)
+        // builds; every other major improvement (fireplaces, ovens, the
+        // well) never triggers it.
+        CardEffect::AfterCraftMajorImprovementPlayOccupations { improvements, .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .improvement
+                    .is_some_and(|built| improvements.contains(&built))
         }
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()

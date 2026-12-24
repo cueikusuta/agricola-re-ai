@@ -430,6 +430,12 @@ pub fn apply_on_play_effects_legacy(
             // card. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A131 工芸指南: the up-to-2 free occupation plays belong to the
+            // major-improvement purchase dispatch
+            // (`PendingKind::AfterCraftImprovementPlayOccupation`); playing
+            // the card never grants them. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

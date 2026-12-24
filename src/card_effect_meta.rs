@@ -232,6 +232,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_major_improvement_place_on_round_spaces",
         ),
+        // A131 工芸指南: the free-play offer rides the major-improvement
+        // purchase dispatch (the C115 種まき人 clay-construction family).
+        CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_craft_major_improvement_play_occupations",
+        ),
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
