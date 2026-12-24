@@ -1923,9 +1923,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-C output here: C069 区画整理 lives in its own file since
-    // Issue #2777. Only band-C ids are chained so per-card files of other
-    // bands keep their own pools (the registry rejects a duplicated external
-    // id across the independent card arrays).
+    // Issue #2777, and C016 畑の柵 since Issue #3329. Only band-C ids are
+    // chained so per-card files of other bands keep their own pools (the
+    // registry rejects a duplicated external id across the independent
+    // card arrays).
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()

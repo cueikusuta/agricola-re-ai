@@ -5245,10 +5245,12 @@ pub fn after_clay_construction(
 /// Includes ONLY cards whose effects are actually implemented. The official
 /// 7+7 hands require 14 cards of each kind at two players.
 /// The 14 cards of the tile-token / fence-edge-geometry / history-tracking
-/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
+/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C035,
 /// C117, C132, E016, E033, E036, E096 — plus D036 品種登録, which moved to
 /// src/cards/per_card/D036.rs (Issue #2799) and reaches the default registry
-/// through the build.rs-collected per-card chain in verified_band_a_cards.
+/// through the build.rs-collected per-card chain in verified_band_a_cards,
+/// and C016 畑の柵, which moved to src/cards/per_card/c016.rs (Issue #3329)
+/// and reaches the default registry through the verified_band_c_cards chain.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
 /// Generalized player-count eligibility table (`D-9` in
@@ -5309,12 +5311,8 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             }],
         ),
         ("B149", vec![CardEffect::OpenAirFarmer]),
-        (
-            "C016",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FreeFieldFencesOnce,
-            }],
-        ),
+        // C016 畑の柵 used to be defined here; it lives in
+        // src/cards/per_card/c016.rs since Issue #3329.
         (
             "C035",
             vec![CardEffect::EndGameBonus {
@@ -5371,7 +5369,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C035" | "C117" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
@@ -5381,7 +5379,6 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             "A040" => (vec![(Good::Wood, 1), (Good::Reed, 1)], 0),
             "B030" => (vec![(Good::Food, 1)], 0),
             "B038" => (vec![], 3),
-            "C016" => (vec![(Good::Food, 2)], 0),
             "C035" => (vec![(Good::Wood, 1)], 7),
             "C117" => (vec![], 0),
             "E033" => (vec![], 1),
