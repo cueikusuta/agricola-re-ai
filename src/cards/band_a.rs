@@ -11,7 +11,7 @@ use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
 /// #2774), A010 (Issue #2791), A053 (Issue #2825), A054 (Issue #3104),
-/// and A064 (Issue #3107)
+/// A064 (Issue #3107), and A091 (Issue #3116)
 /// moved to per_card/ and rejoin this list through the build.rs-collected
 /// per-card definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
@@ -52,30 +52,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
-        // A091 焼畑農家 (Shifting Cultivator): occupation, no cost, 0 points.
-        // Each use of a wood accumulation space (Forest/Copse, plus Grove
-        // in 3-4 player games where that space exists) may pay 3 food to
-        // plow 1 additional field, via the shared `PlowField` mechanism
-        // (same family as B090/B091/C020); the food is charged only when
-        // the player accepts the plow decision. Spec:
-        // data/bga-card-specs/A091.json; BGA wiki agricola.cloudfree.jp ?p=3334.
-        CardDefinition {
-            use_limit: None,
-            id: "A091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
-                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-                },
-                amount: 1,
-                optional: true,
-                once_per_game: false,
-                cost: Some((Good::Food, 3)),
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A091 焼畑農家 (Shifting Cultivator) moved to
+        // src/cards/per_card/a091.rs (Issue #3116): a second `id: "A091"`
+        // literal here would be a duplicate definition site. The per-card
+        // definition rejoins this list through the build.rs-collected
+        // per-card definitions appended at the end, with the same
+        // PlowField paid-plow effect (3 food for 1 field on Forest / Copse
+        // / Grove).
         // A020 畝立て鋤 (Double-Turn Plow): experimental pool only.
         CardDefinition {
             use_limit: None,
@@ -1974,9 +1957,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
-    // #2774), A010's (Issue #2791), A053's (Issue #2825), A054's
-    // (Issue #3104), and A064's (Issue #3107) definitions live in their own
-    // files, and every band-A CardSet consumer (including the
+    // #2774), A010's (Issue #2791), A053's (Issue #2825), A054's (Issue
+    // #3104), A064's (Issue #3107), and A091's (Issue #3116) definitions
+    // live in their own files, and every band-A CardSet consumer (including the
     // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
