@@ -3557,6 +3557,31 @@ pub enum CardEffect {
     HarvestFeedingEndGainIfNoFood {
         gains: Vec<(Good, u32)>,
     },
+    /// A131 工芸指南 (Craft Teacher): each time the owner builds one of
+    /// `improvements` (printed: 大きい進歩の 家具製作所 (Joinery) / 製陶所
+    /// (Pottery) / カゴ製作所 (Basketmaker's Workshop); ledger
+    /// `data/bga-card-base-ledger.csv` row A131 「大きい進歩の「家具製作所」か
+    /// 「製陶所」か「カゴ製作所」を建設するたびに、職業を2枚まで職業コストなしで
+    /// 出せる。」), the owner MAY play up to `max_count` (2) occupations from
+    /// hand without paying the occupation cost (spec
+    /// `data/bga-card-specs/A131.json`: `grant_action play_occupation`,
+    /// `free: true`, `max_count: 2`, `optional: true`, frequency
+    /// `every_use`). The trigger is the major-improvement purchase dispatch
+    /// (`EventKind::ClayConstruction` with the bought improvement — the C115
+    /// 種まき人 trigger family), and the offer runs through
+    /// `PendingKind::AfterCraftImprovementPlayOccupation`: the owner answers
+    /// with an occupation-play `Detail` or declines (the printed
+    /// 「〜出せる」 may), a confirmed play queues the follow-up offer while
+    /// plays remain, and the accepted plays go through the canonical
+    /// occupation-play helper at fee 0 (B028 林学教育's free-play shape).
+    /// Kept after the main-side tail variant so existing variants' serialized
+    /// representation is unaffected.
+    AfterCraftMajorImprovementPlayOccupations {
+        /// The major improvements whose build opens the free-play offer.
+        improvements: Vec<Improvement>,
+        /// Free occupation plays granted per qualifying build (printed: 2).
+        max_count: u32,
+    },
 }
 
 impl CardEffect {
@@ -4051,6 +4076,11 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: the permission is read live from the played
+                // card definitions by the Meeting Place arm; nothing is
+                // installed on the player here (the `AllowMajorViaMinor`
+                // treatment).
+                PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
