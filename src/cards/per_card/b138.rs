@@ -783,7 +783,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn b138_owner_taking_own_five_plus_wood_pays_no_tax_and_needs_no_food() {
         let mut game = game_with_b138_already_played(3, 0, 3165);
         game.public.active_player = 0;
@@ -808,10 +807,14 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn b138_save_load_and_replay_preserve_tax_state_and_hash() {
-        // Full live 3-round game: R1 seat 0 plays B138 on Lessons -> R2 passes ->
-        // R3 Forest reaches 6 wood -> seat 1 pays 1 food to seat 0 before taking it.
+        // Full live 3-round game. A 3p round closes only after six placements
+        // (2 workers per seat), so every round below drives all six, and the
+        // Starting Player space is never taken so seat 0 starts each round.
+        // R1 seat 0 plays B138 on Lessons (2 wood); R1 seat 1 takes Forest's
+        // starting 3 wood below the tax threshold; R3 Forest is back to 6 wood
+        // (3 from R2 + 3 at the R3 start), so seat 1 pays 1 food to seat 0
+        // before taking it.
         let set = card_set_for_game(3, true);
         let hands = make_hands(&set, 3, &[(0, CARD_ID)]);
         let config = Config {
@@ -828,7 +831,7 @@ mod tests {
         .expect("setup replay game");
         game.record_events = true;
 
-        // Round 1 (Forest starts at 3 wood from round-1 start).
+        // Round 1 (Forest starts at 3 wood from round-1 start, below 5).
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -847,8 +850,25 @@ mod tests {
             detail: Detail::None,
         })
         .expect("R1 seat 2 DayLaborer");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("R1 seat 0 ClayPit");
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("R1 seat 1 takes 3 wood with no tax due");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("R1 seat 2 Fishing");
 
-        // Round 2 (non-harvest): let Forest and Grove accumulate again.
+        // Round 2 (non-harvest): six more placements; Forest and Grove
+        // accumulate back up, and seat 2 plows its first field (cells 0 and 5
+        // are the starting rooms, so cell 1 is empty and needs no neighbor).
         assert_eq!(game.public.round, 2);
         game.apply(Action {
             space: Space::ClayPit,
@@ -864,9 +884,24 @@ mod tests {
             space: Space::Farmland,
             detail: Detail::Plow { cell: 1 },
         })
-        .expect("R2 seat 2 Farmland");
+        .expect("R2 seat 2 Farmland plows cell 1");
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("R2 seat 0 ReedBank");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("R2 seat 1 DayLaborer");
+        game.apply(Action {
+            space: Space::Grove,
+            detail: Detail::None,
+        })
+        .expect("R2 seat 2 Grove stays below the tax threshold");
 
-        // Round 3: Forest has 9 wood (3 in R1 + 3 in R2 + 3 in R3 >= 5).
+        // Round 3: Forest has 6 wood (3 in R2 + 3 in R3 >= 5).
         assert_eq!(game.public.round, 3);
         let forest_wood = game
             .public
@@ -909,6 +944,23 @@ mod tests {
             game.public.players[1].supply.get(Good::Wood),
             taker_wood_before + forest_wood
         );
+
+        // Round 3's second placements close the round.
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 0 ReedBank");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 1 Fishing");
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 2 ClayPit");
         game.validate()
             .expect("valid game after full 3-round B138 tax sequence");
 
@@ -932,15 +984,18 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn b138_multiple_owners_and_atomic_zero_food_rejection() {
+        // B138 is dealt once, so a legal game ever has a single owner: the
+        // live path below pins the single-owner zero-food rejection. The
+        // two-owner payment is impossible in a legal game, so it is asserted
+        // through the shared collect_tax_before_taking routine the engine
+        // wires in, against a hand-built two-owner public state.
         let mut game = game_with_b138_already_played(4, 0, 3167);
-        game.public.players[2].played_cards.push(CARD_ID.to_owned());
         game.public.active_player = 1;
         game.public.accumulations.insert(Space::Forest, 5);
 
-        // 1 food cannot pay both owners (seat 0 and seat 2): rejected atomically.
-        game.public.players[1].supply.set(Good::Food, 1);
+        // 0 food cannot pay the single owner (seat 0): rejected atomically.
+        game.public.players[1].supply.set(Good::Food, 0);
         game.public.players[0].supply.set(Good::Food, 0);
         game.public.players[2].supply.set(Good::Food, 0);
         let snapshot = game.public.clone();
@@ -965,28 +1020,52 @@ mod tests {
         );
         assert_eq!(game.public, snapshot);
 
-        // 2 food pays 1 food to each owner and succeeds.
-        game.public.players[1].supply.set(Good::Food, 2);
-        assert!(can_use_space(
+        // Two owners: seat 2 holding a second B138 cannot arise in a legal
+        // game, so build the state directly and drive the shared routine.
+        let mut two_owners = game.public.clone();
+        two_owners.players[2].played_cards.push(CARD_ID.to_owned());
+
+        // 1 food cannot pay both owners (seat 0 and seat 2): rejected
+        // atomically, with zero state mutation.
+        two_owners.players[1].supply.set(Good::Food, 1);
+        let before = two_owners.clone();
+        assert!(!can_use_space(
             &game.card_set,
-            &game.public,
+            &two_owners,
             4,
             1,
             Space::Forest
         ));
-        assert!(game.available_spaces().contains(&Space::Forest));
-        game.apply(Action {
-            space: Space::Forest,
-            detail: Detail::None,
-        })
-        .expect("2 food pays both B138 owners");
-        assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
-        assert_eq!(game.public.players[2].supply.get(Good::Food), 1);
+        assert!(
+            collect_tax_before_taking(&game.card_set, &mut two_owners, 4, 1, Space::Forest)
+                .is_err()
+        );
+        assert_eq!(two_owners, before);
+
+        // 2 food pays 1 food to each owner atomically, before any wood moves.
+        two_owners.players[1].supply.set(Good::Food, 2);
+        assert!(can_use_space(
+            &game.card_set,
+            &two_owners,
+            4,
+            1,
+            Space::Forest
+        ));
+        assert!(
+            collect_tax_before_taking(&game.card_set, &mut two_owners, 4, 1, Space::Forest)
+                .expect("2 food pays both B138 owners")
+        );
+        assert_eq!(two_owners.players[1].supply.get(Good::Food), 0);
+        assert_eq!(two_owners.players[0].supply.get(Good::Food), 1);
+        assert_eq!(two_owners.players[2].supply.get(Good::Food), 1);
+        assert_eq!(
+            two_owners.accumulations.get(&Space::Forest).copied(),
+            Some(5),
+            "tax must run before the accumulated wood is taken"
+        );
     }
 
     #[test]
-    #[ignore]
     fn b138_undeployed_person_and_nightworker_respect_tax() {
         // 1. C003 undeployed person deployment onto Forest with 5 wood.
         let mut c003_set = card_set_for_game(3, true);
@@ -1026,9 +1105,11 @@ mod tests {
             .expect("deploy_undeployed_person returns Ok(SpaceNotAvailable)");
         assert_eq!(blocked, DeployUndeployedPersonResult::SpaceNotAvailable);
 
-        // 1 food -> deploys, pays 1 food to seat 0, gains 5 wood.
+        // 1 food -> deploys, pays 1 food to seat 0, gains 5 wood. Seat 0's
+        // starting food is not 0, so the payment is asserted as a delta.
         game.public.players[1].supply.set(Good::Food, 1);
         let wood_before = game.public.players[1].supply.get(Good::Wood);
+        let owner_food_before = game.public.players[0].supply.get(Good::Food);
         let deployed = deploy_undeployed_person(&mut game, 1, Space::Forest, Detail::None)
             .expect("deploy_undeployed_person succeeds");
         assert_eq!(
@@ -1038,7 +1119,10 @@ mod tests {
             }
         );
         assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            owner_food_before + 1
+        );
         assert_eq!(
             game.public.players[1].supply.get(Good::Wood),
             wood_before + 5
@@ -1103,16 +1187,33 @@ mod tests {
         assert_eq!(night.public, before_pending);
 
         // With 1 food -> resolves, pays 1 food to seat 0, and gains 5 wood.
+        // The pending decision pins the state hash, so re-create it after the
+        // food mutation that makes the payment possible; seat 0's starting
+        // food is not 0, so its payment is asserted as a delta.
         night.public.players[1].supply.set(Good::Food, 1);
-        night.public.players[0].supply.set(Good::Food, 0);
+        let owner_food_before_night = night.public.players[0].supply.get(Good::Food);
         let wood_before_night = night.public.players[1].supply.get(Good::Wood);
+        let hash_after_food = night.state_hash();
+        night.pending = Some(PendingDecision::new(
+            0,
+            1,
+            PendingKind::BeforeWorkPhaseWorkerPlacement {
+                source_card: "C125".to_string(),
+                options: vec![Space::Forest],
+            },
+            hash_after_food,
+            serde_json::json!({ "type": "before_work_phase_placement", "owner": 1 }),
+        ));
         night
             .resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {
                 space: Some(Space::Forest),
             })
             .expect("1-food C125 resolution pays B138 tax and takes 5 wood");
         assert_eq!(night.public.players[1].supply.get(Good::Food), 0);
-        assert_eq!(night.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(
+            night.public.players[0].supply.get(Good::Food),
+            owner_food_before_night + 1
+        );
         assert_eq!(
             night.public.players[1].supply.get(Good::Wood),
             wood_before_night + 5
