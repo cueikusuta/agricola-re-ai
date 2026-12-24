@@ -177,6 +177,12 @@ pub enum Space {
     TravelingPlayers,
     ForestClayGap,
     HardworkingMan,
+    /// A039 Chapel: a card-hosted action space shared by all players.
+    Chapel,
+    /// B042 Forest Inn: a card-hosted action space shared by all players.
+    ForestInn,
+    /// D051 Archway: a card-hosted action space shared by all players.
+    Archway,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -247,6 +253,38 @@ impl Space {
     }
     pub fn additional_for(self, players: usize) -> bool {
         Self::extra_for(players).contains(&self)
+    }
+
+    /// Stable card ID for the finite card-hosted space variants.
+    ///
+    /// These are unit variants deliberately: `Space` is a `Copy` key in the
+    /// occupancy maps and is serialized as a JSON map key. A payload-bearing
+    /// `String` variant would break both contracts. The card ID, owner, access
+    /// and payment live in the card definition/registry instead.
+    pub fn card_action_space_id(self) -> Option<&'static str> {
+        match self {
+            Self::Chapel => Some("A039"),
+            Self::ForestInn => Some("B042"),
+            Self::Archway => Some("D051"),
+            _ => None,
+        }
+    }
+
+    /// Whether this is one of the shared card-hosted space identifiers.
+    /// Legacy registry-only spaces (A162/D116/E161) are intentionally not
+    /// included; their existing action protocol remains unchanged.
+    pub fn is_card_action_space(self) -> bool {
+        self.card_action_space_id().is_some()
+    }
+
+    /// Resolve the typed identifier for a declarative card-space effect.
+    pub fn from_card_action_space_id(card_id: &str) -> Option<Self> {
+        match card_id {
+            "A039" => Some(Self::Chapel),
+            "B042" => Some(Self::ForestInn),
+            "D051" => Some(Self::Archway),
+            _ => None,
+        }
     }
 
     pub fn accumulation_for(self, players: usize) -> Option<(Good, u32)> {
