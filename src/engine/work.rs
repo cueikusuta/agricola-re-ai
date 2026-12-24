@@ -172,7 +172,8 @@ impl Game {
                         (RoundSpaceGrantedAction::Fence, Space::Fencing)
                     }
                     Detail::PlayMinor { card_id }
-                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                        if delivery.card_id != "E152"
+                            && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
                         self.pay_for_card_play(
                             player,
@@ -219,6 +220,7 @@ impl Game {
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
+                    | Detail::PlayMinorRoundSpaceOrder { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithPlow { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. }

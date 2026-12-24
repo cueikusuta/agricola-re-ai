@@ -35,6 +35,12 @@ pub(crate) mod tests {
     use crate::pending::{PendingResolution, Transition};
 
     pub(crate) fn opening(seat: usize, food: u32) -> Game {
+        let mut game = setup(seat, food);
+        game.start_round().unwrap();
+        game
+    }
+
+    fn setup(seat: usize, food: u32) -> Game {
         let set = card_set_for_game(4, true);
         assert!(set.definition("E152").is_some());
         let mut game = Game::with_cards(
@@ -59,8 +65,39 @@ pub(crate) mod tests {
         owner.supply.wood = 1;
         game.public.start_player = 0;
         game.public.accumulations.insert(SPACE, 3);
-        game.start_round().unwrap();
         game
+    }
+
+    #[test]
+    fn e152_rejects_unpaid_alternative_and_resumes_before_nightworker() {
+        let mut game = setup(1, 3);
+        game.cards.undealt.retain(|id| id != "A004" && id != "C125");
+        game.cards.hands[1].push("A004".into());
+        game.public.players[2].played_cards.push("C125".into());
+        game.start_round().unwrap();
+        let play = |detail| PendingResolution::RoundSpace {
+            entry: 0,
+            detail: Some(detail),
+        };
+        let unpaid = Detail::PlayMinor {
+            card_id: "A004".into(),
+        };
+        assert!(game.resolve_pending_and_resume(play(unpaid)).is_err());
+        assert_eq!(game.public.accumulations[&SPACE], 4);
+        assert_eq!(game.public.players[1].supply.food, 3);
+        let paid = Detail::PlayMinorChoice {
+            card_id: "A004".into(),
+            option: 0,
+        };
+        game.resolve_pending_and_resume(play(paid)).unwrap();
+        assert_eq!(game.public.players[1].supply.food, 0);
+        assert_eq!(game.public.accumulations[&SPACE], 5);
+        let next = game.pending().unwrap();
+        assert_eq!(next.player, 2);
+        assert!(matches!(
+            next.kind,
+            crate::pending::PendingKind::BeforeWorkPhaseWorkerPlacement { .. }
+        ));
     }
 
     fn accept() -> PendingResolution {

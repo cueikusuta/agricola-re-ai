@@ -747,7 +747,17 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
         if card.kind != CardKind::MinorImprovement {
             continue;
         }
+        let order = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                Some([*first, *second])
+            }
+            _ => None,
+        });
         let count = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => Some(2),
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                Some(if *max_exchanges >= 2 { 13 } else { 4 })
+            }
             CardEffect::OnPlayChoiceGain { options } => Some(options.len()),
             CardEffect::OnPlayPayAlternativeCost { options } => Some(options.len()),
             CardEffect::OnPlayBuyAnimalWithFood { options } => Some(options.len() + 1),
@@ -758,7 +768,22 @@ fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
             _ => None,
         });
         for option in 0..count.unwrap_or(1) {
-            let (label, detail) = if count.is_some() {
+            let (label, detail) = if let Some(payloads) = order {
+                (
+                    format!(
+                        "{id}（先に{}）",
+                        match payloads[option] {
+                            crate::model::RoundSpacePayload::Good { .. } => "資材",
+                            crate::model::RoundSpacePayload::Animal { .. } => "家畜",
+                            _ => "その他",
+                        }
+                    ),
+                    Detail::PlayMinorRoundSpaceOrder {
+                        card_id: id.clone(),
+                        first_payload: payloads[option],
+                    },
+                )
+            } else if count.is_some() {
                 (
                     format!("{id}（選択肢{}）", option + 1),
                     Detail::PlayMinorChoice {
