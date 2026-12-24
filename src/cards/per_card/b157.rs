@@ -88,7 +88,7 @@ mod tests {
         CardSet, CommitBoundary, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Pasture, RoundSpacePayload};
+    use crate::model::{Animal, Config, Game, Good, Pasture, RoundSpacePayload, Tile};
 
     const CARD: &str = "B157";
     const SPEC: &str = include_str!(concat!(
@@ -318,9 +318,11 @@ mod tests {
         }
         game.public.active_player = 0;
         game.public.players[0].supply.food = 0;
+        game.public.players[0].farm[14].tile = Tile::Pasture { id: 0 };
+        game.public.players[0].fences.extend(crate::model::cell_edges(14));
         game.public.players[0].pastures.push(Pasture {
             id: 0,
-            cells: vec![1],
+            cells: vec![14],
             animal: Some(Animal::Boar),
             quantity: 2,
         });
