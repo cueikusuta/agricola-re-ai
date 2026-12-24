@@ -15,6 +15,10 @@
 use crate::model::Space;
 use serde::{Deserialize, Serialize};
 
+/// D028 書き机 charges this fixed food amount as the occupation cost for one
+/// additional occupation after each use of a Lessons space.
+pub const D028_OCCUPATION_FOOD_COST: u32 = 2;
+
 /// Additional action options offered by B087 (Cottager / 日雇い農夫) on `DayLaborer`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum B087CottagerAction {
@@ -174,13 +178,13 @@ pub fn evaluate_d028_writing_desk(
             trigger_played_occ_on_current_space: false,
         });
     }
-    if current_food < 2 {
+    if current_food < D028_OCCUPATION_FOOD_COST {
         return Err("D028 requires 2 food");
     }
     Ok(ExtraOccupationResolution {
         triggered: true,
-        food_spent: 2,
-        remaining_food: current_food - 2,
+        food_spent: D028_OCCUPATION_FOOD_COST,
+        remaining_food: current_food - D028_OCCUPATION_FOOD_COST,
         extra_occupation_granted: true,
         trigger_played_occ_on_current_space: false,
     })
