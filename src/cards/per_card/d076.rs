@@ -259,9 +259,9 @@ mod tests {
 
         for players in 2..=4 {
             let set = card_set_for_game(players, true);
-            let card = set
-                .definition(ID)
-                .unwrap_or_else(|| panic!("D076 must be dealt at {players} players"));
+            let Some(card) = set.definition(ID) else {
+                panic!("D076 must be dealt at {players} players");
+            };
             assert_eq!(card, card_definition());
         }
 
@@ -346,7 +346,7 @@ mod tests {
             0,
         )
         .expect("2nd occ after D076 must remain legal");
-        assert!(p0.played_cards.contains(&"A002".to_owned()));
+        assert!(p0.played_cards.iter().any(|c| c == "A002"));
 
         // 1 occupation + 1 reed -> legal, pays 1 reed.
         let mut p1 = Player::new(0, 0);
@@ -855,9 +855,9 @@ mod tests {
                 };
             }
         }
+        let round = game.public.round;
         panic!(
-            "expected a zero-food/wood/clay space to remain legal for seat 0 in round {}",
-            game.public.round
+            "expected a zero-food/wood/clay space to remain legal for seat 0 in round {round}"
         );
     }
 
@@ -885,7 +885,8 @@ mod tests {
                 };
             }
         }
-        panic!("expected a legal space for seat 1 in round {}", game.public.round);
+        let round = game.public.round;
+        panic!("expected a legal space for seat 1 in round {round}");
     }
 
     #[test]
