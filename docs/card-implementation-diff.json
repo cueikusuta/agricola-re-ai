@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 670,
-    "default_registry_cards": 658,
-    "code_definitions": 672,
+    "code_cards": 671,
+    "default_registry_cards": 659,
+    "code_definitions": 673,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 639,
+    "cards_with_findings": 640,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 626,
+    "cards_with_informational_findings_only": 627,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 618,
+      "preliminary-says-unimplemented": 619,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -518,6 +518,7 @@
       "D110",
       "D111",
       "D112",
+      "D113",
       "D116",
       "D117",
       "D120",
@@ -31206,6 +31207,58 @@
       }
     },
     {
+      "card_id": "D113",
+      "name_ja": "食料商人",
+      "name_en": "Food Merchant",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_field_phase"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d113"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d113.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D116",
       "name_ja": "樹木検査人",
       "name_en": "Tree Inspector",
@@ -39519,6 +39572,7 @@
       "per_card_d087",
       "per_card_d107",
       "per_card_d108",
+      "per_card_d113",
       "per_card_d147",
       "per_card_d155",
       "per_card_d166",
