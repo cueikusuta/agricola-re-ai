@@ -4620,27 +4620,9 @@ mod b043_chophouse_payment_tests {
         })
     }
 
-    /// DIAGNOSTIC (temporary): nextest replays captured stdout for failing
-    /// tests only, so a panic-time marker surfaces the test id as a check
-    /// annotation while the Actions log body is unreadable from here.
-    macro_rules! fail_marker {
-        ($name:expr) => {
-            struct FailMarker;
-            impl Drop for FailMarker {
-                fn drop(&mut self) {
-                    if std::thread::panicking() {
-                        println!("::error title=band-b-unit-fail::{}", $name);
-                    }
-                }
-            }
-            let _marker = FailMarker;
-        };
-    }
-
     /// 1 raw wood + B075's 1 credited wood pays the 2-wood branch.
     #[test]
     fn b043_two_wood_branch_pays_from_b075_pre_cost_income() {
-        fail_marker!("b043_two_wood_branch_pays_from_b075_pre_cost_income");
         let mut game = b043_game();
         game.public.players[0].played_cards.push("B075".to_owned());
         game.public.players[0].supply.wood = 1;
@@ -4660,7 +4642,6 @@ mod b043_chophouse_payment_tests {
     /// 1 wood cannot pay the 2-wood branch, and nothing is charged.
     #[test]
     fn b043_two_wood_branch_without_income_still_fails_closed() {
-        fail_marker!("b043_two_wood_branch_without_income_still_fails_closed");
         let mut game = b043_game();
         game.public.players[0].supply.wood = 1;
 
