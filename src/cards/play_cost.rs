@@ -1302,6 +1302,10 @@ fn prerequisites_met_in_context(
     player: &Player,
     context: CardPlayContext<'_>,
 ) -> bool {
+    // D048 has a minimum-room prerequisite; ExactRoomCount would reject 4+ rooms.
+    if card.id == "D048" && !crate::d_round_and_cooking_ops::civic_facade_can_play(player) {
+        return false;
+    }
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
