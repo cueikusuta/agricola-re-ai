@@ -52,7 +52,7 @@
   },
   "effects": [
     {
-      "trigger": "harvest_start",
+      "trigger": "harvest_feeding",
       "conditions": [],
       "steps": [
         {
