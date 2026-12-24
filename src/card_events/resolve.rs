@@ -3098,6 +3098,8 @@ fn resolve_misc_effects(
             EffectResult::Resolved
         }
         CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
+        // A142 is collected once across all seats by the worker dispatcher.
+        // Resolving it here too would duplicate the owner's own Reed Bank take.
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {
