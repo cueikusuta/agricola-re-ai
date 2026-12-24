@@ -1509,7 +1509,7 @@ mod verified_band_b_tests {
         // D060 大製陶所 is represented in the Improvement vocabulary so the
         // B031 OR prerequisite can name it. Its printed cost is "return Pottery
         // + 1 clay + 1 stone" (the return part is not expressible in
-        // `Improvement::cost` and is handled in the zone move), and it is
+        // `Improvement::cost` and is handled in the play dispatcher), and it is
         // worth 3 printed victory points.
         assert_eq!(Improvement::LargePottery.id(), "LargePottery");
         assert_eq!(Improvement::LargePottery.points(), 3);

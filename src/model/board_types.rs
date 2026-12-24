@@ -62,7 +62,7 @@ impl Improvement {
             // D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
             // stone". The goods portion is expressed here; the required return
             // of Pottery is not representable in `Vec<(Good, u32)>` and is
-            // handled by the zone move in play_from_hand_in_round.
+            // handled after the play dispatcher confirms the prerequisite.
             Self::LargePottery => vec![(Good::Clay, 1), (Good::Stone, 1)],
         }
     }
