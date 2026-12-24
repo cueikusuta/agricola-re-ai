@@ -1970,9 +1970,9 @@ def main(argv: list[str] | None = None) -> int:
                 stale_reports = True
     else:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(text, encoding="utf-8")
+        args.json.write_text(text, encoding="utf-8", newline="\n")
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
-        args.markdown.write_text(render_markdown(report), encoding="utf-8")
+        args.markdown.write_text(render_markdown(report), encoding="utf-8", newline="\n")
     if args.check and not report["consistency"]["ok"]:
         print("ledger and code disagree:", file=sys.stderr)
         print(
