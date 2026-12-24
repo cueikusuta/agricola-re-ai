@@ -992,7 +992,7 @@ impl Game {
                                 }
                                 if card_index >= prev_len {
                                     if let Some(mut dec) =
-                                        crate::on_play_real_actions::shelter_pending_offer(
+                                        crate::on_play_real_actions::post_play_offer(
                                             card,
                                             &players[player],
                                             completion.action.space,

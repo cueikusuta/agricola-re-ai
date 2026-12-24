@@ -64,7 +64,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 現在ラウンド+4/+7（14超は無視）への野菜予約配置と、該当ラウンド開始時の任意購入（食料1支払いで予約野菜を獲得）が語彙・エンジンに未定義"
+      "effects: 語彙・基盤不足 — ラウンド開始時の有償購入（食料1を支払って予約野菜を獲得、辞退可）に対応する `RoundSpaceAction::BuyPayload { cost }` が未定義（docs/vocab-design/future-round-deliveries.md F8、P1-7 の別基盤PR）。影響: 購入が成立するまで D069 は配布プールから除外（registry の未配線扱い）。配置（+4/+7、14超破棄）と費用・点数・職業1 は実装済み。"
     ],
     "test_case_ids": [
       "D069-cost-prereq"
@@ -72,6 +72,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: プレイ時、現在ラウンド+4と+7のラウンドスペース（14超は無視）に野菜1ずつ置く。該当ラウンド開始時に食料1を支払ってその野菜を購入できる（食料1と野菜を同時獲得ではない）。残課題は予約購入操作の基盤不足のみ。 post_play.destination corrected from left_neighbor_hand to played_area (Issue #715, 2026-12-13): the pass-left move belongs only to the per-deck cards 001-009, so this card stays in front of its owner."
+    "notes": "解釈確定（Compendium v4.1、台帳 card_text 一致）: プレイ時、現在ラウンド+4と+7のラウンドスペース（14超は無視）に野菜1ずつ置く。該当ラウンド開始時に食料1を支払ってその野菜を購入できる（食料1と野菜を同時獲得ではない）。Issue #3150 で per_card 定義を追加（台帳 implementation_status は未変更のため not_started のまま。台帳同期は別作業）: src/cards/per_card/D069.rs（費用 木2・職業1・1点、OnPlayPlaceOnRoundSpaces Offsets[4,7] 野菜1、自動回収なし）。registry の has_unwired_gameplay_effect（external_id D069）で配布プールから除外。残課題は有償購入の語彙（BuyPayload）のみ。購入算術は src/d_round_and_cooking_ops.rs の apply_small_greenhouse_purchase に既存。post_play.destination は played_area（Issue #715）。"
   }
 }
