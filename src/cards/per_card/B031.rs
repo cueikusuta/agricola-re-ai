@@ -131,6 +131,12 @@ mod tests {
             !can_play(&set, card, &p, 1, 0),
             "without any relevant improvement the prerequisite fails"
         );
+        p.played_cards.push("D060".into());
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "a played D060 Large Pottery satisfies the printed OR prerequisite"
+        );
+        p.played_cards.clear();
         p.improvements.push(Improvement::LargePottery);
         assert!(
             can_play(&set, card, &p, 1, 0),
