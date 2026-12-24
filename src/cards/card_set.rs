@@ -491,6 +491,7 @@ impl CardSet {
                         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
                             *amount
                         }
+                        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => 1,
                         CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
