@@ -413,6 +413,13 @@ pub enum AnytimeActionKind {
         cost_per_stable: Vec<(Good, u32)>,
         max_stables_per_use: u8,
     },
+    /// C087 左官屋 (Mason): build the stone room stored on this card without
+    /// placing a person or paying building resources. The stored room may be
+    /// built only after the owner already has at least `minimum_rooms` rooms;
+    /// when `stone_only` is set, the existing house must be stone. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
     /// C050 厩の庭 (Stable Yard): a farm-referencing exchange. The printed
     /// reward is one cattle paid by one sheep plus one boar from the owner's
     /// farm, so the reward list is validated in both registry entry points.

@@ -3392,6 +3392,9 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     if !spaces.contains(&space) {
         return Ok(EffectResult::Resolved);
     }
+    if card_id == "D028" {
+        return handle_d028_writing_desk_after_worker(ctx, space);
+    }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
     // playable at fee 0 (E115's `can_perform` gate, applied to the fee-0
@@ -3447,6 +3450,58 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         kind,
         String::new(),
         serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// D028 書き机 (Writing Desk): after the owner uses either Lessons space,
+// optionally pay 2 food as the occupation cost and play one additional
+// occupation. The decision shape is shared with B028's after-worker occupation
+// offer, but this handler deliberately checks D028's food payment and fee
+// instead of B028's wood return and free play. Resolution is card-specific in
+// `model::pending_resume`; B028's existing branch is unchanged.
+fn handle_d028_writing_desk_after_worker(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+) -> Result<EffectResult, String> {
+    let food_cost = crate::space_use_extra_action_ops::D028_OCCUPATION_FOOD_COST;
+
+    // Use the same replacement-cost validation as resolution: the selected
+    // occupation's printed and special costs are replaced by food 2, while
+    // prerequisites, occupation restrictions, and play executability remain
+    // checked. Resolution repeats this check against the live state.
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let player: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
+    let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                crate::cards::can_play_replacement_food_in_context(
+                    card_set,
+                    card,
+                    player,
+                    play_context,
+                    food_cost,
+                )
+            })
+        })
+    });
+    if !can_play || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card: "D028".to_owned(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "D028", "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }

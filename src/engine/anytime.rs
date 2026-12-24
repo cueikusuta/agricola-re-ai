@@ -164,6 +164,24 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    crate::cards::AnytimeActionKind::BuildRoomWithoutPerson {
+                        minimum_rooms,
+                        stone_only,
+                    } => {
+                        if p.rooms() >= usize::from(*minimum_rooms)
+                            && (!*stone_only || p.house == House::Stone)
+                        {
+                            for site in 0..FARM_CELLS {
+                                if room_build_site_available(p, site) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FarmCells(vec![site]),
+                                    });
+                                }
+                            }
+                        }
+                    }
                     AnytimeActionKind::FarmExchange(exchange) => {
                         let choices = match exchange {
                             AnytimeExchange::StableYard { receive_animals } => {
@@ -937,6 +955,28 @@ impl Game {
         }
 
         match &spec.action {
+            crate::cards::AnytimeActionKind::BuildRoomWithoutPerson {
+                minimum_rooms,
+                stone_only,
+            } => {
+                let AnytimePayload::FarmCells(cells) = payload else {
+                    return Err("expected room site".into());
+                };
+                let [site] = cells.as_slice() else {
+                    return Err("expected one free room".into());
+                };
+                let p = &mut self.public.players[id];
+                if p.rooms() < usize::from(*minimum_rooms)
+                    || (*stone_only && p.house != House::Stone)
+                {
+                    return Err("room condition not satisfied".into());
+                }
+                if !room_build_site_available(p, *site) {
+                    return Err("illegal room site".into());
+                }
+                p.farm[*site].tile = Tile::Room;
+                take_clay_from_cells(p, cells);
+            }
             AnytimeActionKind::FarmExchange(exchange) => {
                 let p = &mut self.public.players[id];
                 match (exchange, payload) {
