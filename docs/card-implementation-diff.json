@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 660,
-    "default_registry_cards": 649,
-    "code_definitions": 662,
+    "code_cards": 661,
+    "default_registry_cards": 650,
+    "code_definitions": 663,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 629,
+    "cards_with_findings": 630,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 616,
+    "cards_with_informational_findings_only": 617,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,8 +25,8 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 608,
-      "spec-cost-not-comparable": 15,
+      "preliminary-says-unimplemented": 609,
+      "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
@@ -4001,14 +4001,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_after_worker_space_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_after_worker_space_cards"
+        "per_card_a056"
       ],
       "implemented": true,
       "files": [
-        "src/cards/after_worker_space.rs"
+        "src/cards/per_card/a056.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38853,6 +38853,7 @@
       "per_card_a046",
       "per_card_a053",
       "per_card_a054",
+      "per_card_a056",
       "per_card_a058",
       "per_card_a059",
       "per_card_a060",
