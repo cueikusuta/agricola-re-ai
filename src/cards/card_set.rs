@@ -141,6 +141,8 @@ impl CardSet {
                         // the neutral unit (same as A095/A115 above).
                         CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         CardEffect::OnPlayGain { amount, .. }
+                        // D097 無心する学生: begging markers taken on play.
+                        | CardEffect::OnPlayGainBegging { amount }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
@@ -588,6 +590,10 @@ impl CardSet {
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
                         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                        // D097 無心する学生: one free occupation play per
+                        // harvest — the returning-home resolver validates the
+                        // hand choice, so the per-effect ceiling is the unit.
+                        | CardEffect::HarvestStartFreeOccupation
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
