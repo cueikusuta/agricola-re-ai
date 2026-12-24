@@ -168,8 +168,8 @@ fn grant_build_room_requires_affordable_room_cost() {
 fn grant_build_room_requires_available_room_site() {
     let mut s = setup_scenario_with_card();
     // Fill all farm cells with rooms to block room building
-    for i in 0..15 {
-        s.game.public.players[0].farm[i].tile = Tile::Room;
+    for cell in &mut s.game.public.players[0].farm {
+        cell.tile = Tile::Room;
     }
 
     let legal = s.game.legal_anytime_actions(0);
