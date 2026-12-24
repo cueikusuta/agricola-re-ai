@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 259 |
+| `effect-hook-differs-from-spec` | 情報提供 | 260 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 13 |
@@ -357,7 +357,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B072 | 農業愛 | Love for Agriculture | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | （なし）/on_play | 未記録/2, 3, 4 | empty | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-unresolved-in-code` |
 | B073 | 贈り物かご | Gift Basket | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 1/1 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B074 | 深い森 | Thick Forest | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | b074.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
-| B075 | 木工作業場 | Wood Workshop | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | passive, prerequisite/before_play_improvement | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| B075 | 木工作業場 | Wood Workshop | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | passive, prerequisite/before_play_improvement | 未記録/2, 3, 4 | resolved | b075.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B076 | 天井 | Ceilings | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | after_renovation, on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | b076.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B077 | 粘土層の窪地 | Loam Pit | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 1/1 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_minor_worker_cards | — |
 | B078 | 葦の群生帯 | Reed Belt | minor_improvement/minor_improvement/minor_improvement | food2/food2 | 0/0 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | B078.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -547,6 +547,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C148 | 泥だらけの入居者 | Mud Wallower | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, other/after_worker_space, card_clay_reaches | 未記録/4 | resolved | counter_cards.rs; pool=verified_band_c_counter_cards | `effect-hook-differs-from-spec` |
 | C149 | 資材再生業者 | Resource Recycler | occupation/occupation/occupation | 0/0 | 0/0 | other/after_renovation | 未記録/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C151 | 種まきの指導者 | Sowing Director | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| C152 | 人形使い | Puppeteer | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/4 | resolved | c152.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C156 | 装蹄師 | Hoof Caregiver | occupation/occupation/occupation | 0/0 | 0/0 | on_play, prerequisite/未記録 | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C158 | 森林活動家 | Forest Campaigner | occupation/occupation/occupation | 0/0 | 0/0 | before_worker_space, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C160 | 先行騎手 | Outrider | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/before_worker_space | 4/4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |

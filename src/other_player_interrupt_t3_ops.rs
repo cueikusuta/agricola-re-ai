@@ -28,6 +28,13 @@ pub enum OtherPlayerInterruptCardKind {
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
+    /// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
+    /// the owner may pay that player 1 food to immediately play an occupation
+    /// without paying its occupation cost. The atomic food transfer is
+    /// `apply_puppeteer_interrupt` in `other_player_interrupt_ops`; the
+    /// interrupt-window decision (accept/decline plus the occupation choice)
+    /// is resolved through the engine's pending-decision machinery.
+    C152Puppeteer,
     /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may
     /// buy exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food.
     C167CattleBuyer,
