@@ -351,6 +351,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
         | CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
@@ -2299,6 +2300,7 @@ fn resolve_harvest_and_sow(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.

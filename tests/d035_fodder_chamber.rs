@@ -42,35 +42,35 @@ fn owner(sheep: u32, boar: u32, cattle: u32) -> Player {
 fn d035_two_player_14_livestock_is_2_points() {
     // Spec case D035-two-player: 2p, 14 livestock -> floor(14 / 7) = 2.
     let set = d035_set(2);
-    assert_eq!(end_game_bonus(&set, &owner(14, 0, 0)), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(14, 0, 0), 0)), 2);
     // Boundaries around the 7-animal threshold.
-    assert_eq!(end_game_bonus(&set, &owner(13, 0, 0)), 1);
-    assert_eq!(end_game_bonus(&set, &owner(7, 0, 0)), 1);
-    assert_eq!(end_game_bonus(&set, &owner(6, 0, 0)), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(13, 0, 0), 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(7, 0, 0), 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(6, 0, 0), 0)), 0);
     // All species count toward the total.
-    assert_eq!(end_game_bonus(&set, &owner(5, 5, 4)), 2);
-    assert_eq!(end_game_bonus(&set, &owner(0, 0, 0)), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(5, 5, 4), 0)), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(0, 0, 0), 0)), 0);
 }
 
 #[test]
 fn d035_three_player_threshold_is_five() {
     let set = d035_set(3);
-    assert_eq!(end_game_bonus(&set, &owner(10, 0, 0)), 2);
-    assert_eq!(end_game_bonus(&set, &owner(9, 0, 0)), 1);
-    assert_eq!(end_game_bonus(&set, &owner(5, 0, 0)), 1);
-    assert_eq!(end_game_bonus(&set, &owner(4, 0, 0)), 0);
-    assert_eq!(end_game_bonus(&set, &owner(3, 4, 8)), 3);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0), 0)), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(9, 0, 0), 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(5, 0, 0), 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0), 0)), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(3, 4, 8), 0)), 3);
 }
 
 #[test]
 fn d035_four_player_10_livestock_is_2_points() {
     // Spec case D035-four-player: 4p, 10 livestock -> floor(10 / 4) = 2.
     let set = d035_set(4);
-    assert_eq!(end_game_bonus(&set, &owner(10, 0, 0)), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(10, 0, 0), 0)), 2);
     // Boundaries around the 4-animal threshold.
-    assert_eq!(end_game_bonus(&set, &owner(11, 0, 0)), 2);
-    assert_eq!(end_game_bonus(&set, &owner(12, 0, 0)), 3);
-    assert_eq!(end_game_bonus(&set, &owner(4, 0, 0)), 1);
-    assert_eq!(end_game_bonus(&set, &owner(3, 0, 0)), 0);
-    assert_eq!(end_game_bonus(&set, &owner(0, 7, 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(11, 0, 0), 0)), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(12, 0, 0), 0)), 3);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(4, 0, 0), 0)), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(3, 0, 0), 0)), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&owner(0, 7, 0), 0)), 1);
 }

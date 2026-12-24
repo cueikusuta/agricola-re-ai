@@ -661,14 +661,17 @@ pub fn optimal_empty_field_food_placement(
 /// `table`, and computes `score_with_cards` without mutating the original
 /// player state.
 pub fn preview_score_with_empty_field_food(
-    player: &Player,
+    input: crate::score::ScoringInput<'_>,
     cards: &CardSet,
     placement: &EmptyFieldFoodPlacement,
     table: &PerFieldThresholdTable,
 ) -> Result<Score, String> {
-    let mut cloned = player.clone();
+    let mut cloned = input.player().clone();
     apply_empty_field_food_placement(&mut cloned, placement, table)?;
-    Ok(score_with_cards(&cloned, cards))
+    Ok(score_with_cards(
+        crate::score::ScoringInput::new(&cloned, input.hand_len()),
+        cards,
+    ))
 }
 
 #[cfg(test)]
@@ -927,9 +930,15 @@ mod tests {
         good.placements.insert(2, 7);
 
         let game = Game::new(Config::default());
-        let base_score = score_with_cards(&player, &game.card_set);
-        let preview =
-            preview_score_with_empty_field_food(&player, &game.card_set, &good, &table).unwrap();
+        let base_score =
+            score_with_cards(crate::score::ScoringInput::new(&player, 0), &game.card_set);
+        let preview = preview_score_with_empty_field_food(
+            crate::score::ScoringInput::new(&player, 0),
+            &game.card_set,
+            &good,
+            &table,
+        )
+        .unwrap();
         assert_eq!(preview.total, base_score.total + 5);
         assert_eq!(preview.categories.get("bonus_points"), Some(&5));
         // Original player untouched by preview.

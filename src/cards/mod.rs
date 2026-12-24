@@ -2773,9 +2773,11 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/B096/E090): explicitly
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
+    /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
+    /// rejoins the default pool through the band-A per-card chain.
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3544,6 +3546,16 @@ pub enum CardEffect {
         availability: crate::card_action_space_ops::SpaceAvailability,
         non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
         effect: crate::card_action_space_ops::CardSpaceEffect,
+    },
+    /// D076 生活保護 (Social Benefits): immediately after each harvest's
+    /// feeding phase (before breeding), if the owner has no food
+    /// (`supply.food == 0`), gain `gains` (printed: 1 wood and 1 clay).
+    /// A harvest skipped by C108 居候 has no feeding phase for its owner
+    /// and never triggers this effect. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    HarvestFeedingEndGainIfNoFood {
+        gains: Vec<(Good, u32)>,
     },
 }
 
@@ -4493,6 +4505,9 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // D076 生活保護: fires immediately after each harvest's feeding
+            // phase when the owner has no food (`src/harvest.rs`), never on play.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -8,7 +8,9 @@
 //! - `B085` 作手 (Farm Hand)
 //! - `B093` 腹心の友 (Confidant)
 //! - `B096` 養樹園の指物師 (Tree Farm Joiner)
-//! - `B119` 杣人 (Lumberjack)
+//! - `B119` 杣人 (Lumberjack; canonical definition now lives in
+//!   `src/cards/per_card/b119.rs`, the legacy `on_play` arm and helper
+//!   functions remain for serde/replay compatibility)
 //! - `E028` しおり (Bookmark)
 //! - `E090` 肥料収集家 (Dung Collector)
 
@@ -353,17 +355,13 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "B119".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B119Lumberjack,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B119 杣人 (Lumberjack) moved to src/cards/per_card/b119.rs
+        // (Issue #3194): a literal here would be a duplicate definition site
+        // that scripts/audit_card_reachability.py --check rejects. The
+        // per-card file rejoins the band-A output through the build.rs
+        // chain, so the default registry keeps registering the card exactly
+        // once. The legacy `on_play` arm and helpers stay for
+        // serde/replay compatibility.
         CardDefinition {
             use_limit: None,
             id: "E090".to_owned(),
