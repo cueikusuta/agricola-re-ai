@@ -1904,6 +1904,7 @@ mod verified_band_a_tests {
                 births: Vec::new(),
                 before_birth: None,
                 e090_plows: 0,
+                d115_sows: Vec::new(),
             };
             4
         ];
@@ -1960,6 +1961,7 @@ mod verified_band_a_tests {
                 births: Vec::new(),
                 before_birth: None,
                 e090_plows: 0,
+                d115_sows: Vec::new(),
             };
             4
         ];
@@ -1984,6 +1986,7 @@ mod verified_band_a_tests {
                         births: Vec::new(),
                         before_birth: None,
                         e090_plows: 0,
+                        d115_sows: Vec::new(),
                     };
                     4
                 ],
@@ -2017,6 +2020,7 @@ mod verified_band_a_tests {
                         births: Vec::new(),
                         before_birth: None,
                         e090_plows: 0,
+                        d115_sows: Vec::new(),
                     };
                     4
                 ]
@@ -2055,6 +2059,7 @@ mod verified_band_a_tests {
                 births: Vec::new(),
                 before_birth: None,
                 e090_plows: 0,
+                d115_sows: Vec::new(),
             };
             4
         ]
