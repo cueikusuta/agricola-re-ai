@@ -776,6 +776,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartGainIfFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_gain_if_fields")
         }
+        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => EffectMeta::new(
+            TriggerPhase::After,
+            "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index",
+        ),
         CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => EffectMeta::new(
             TriggerPhase::After,
             "harvest_start_take_unbuilt_fences_and_build",
@@ -888,6 +892,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::OnPlayFurrows => EffectMeta::new(TriggerPhase::After, "on_play_furrows"),
         CardEffect::OnPlayGain { .. } => EffectMeta::new(TriggerPhase::Before, "on_play_gain"),
+        CardEffect::OnPlayGainBegging { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_gain_begging")
+        }
         CardEffect::OnPlayGainAmountEqualRound { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_gain_amount_equal_round")
         }
@@ -1178,6 +1185,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_play_occupation_if_lessons_empty",
         ),
+        CardEffect::HarvestStartFreeOccupation => {
+            EffectMeta::new(TriggerPhase::After, "harvest_start_free_occupation")
+        }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
         }
