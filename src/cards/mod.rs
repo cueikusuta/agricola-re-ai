@@ -3582,6 +3582,20 @@ pub enum CardEffect {
         /// Free occupation plays granted per qualifying build (printed: 2).
         max_count: u32,
     },
+    /// A048 削り馬 (Shaving Horse): whenever the owner deposits 1 or more
+    /// wood into their supply, inspect their post-deposit wood stock:
+    ///
+    /// - 5..=6 wood: owner MAY exchange 1 wood for 3 food (opens an optional
+    ///   `PendingKind::AfterWoodDepositThresholdExchange` when pausing is
+    ///   allowed; declined on the headless one-shot path).
+    /// - 7+ wood: owner MUST exchange 1 wood for 3 food (applied immediately
+    ///   through `threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit`).
+    ///
+    /// Rides the after-worker snapshot diff (`EventKind::WorkerPlaced` with
+    /// `previous_player`). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterWoodDepositThresholdExchange,
     /// D097 無心する学生 (Begging Student): when this card is played, the
     /// owner immediately takes `amount` begging marker(s) (printed: 1;
     /// -3 points each at end-of-game scoring, Official Rules p.11 — a food
@@ -4577,6 +4591,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A048 削り馬: fires after a wood deposit on the owner's work turn
+            // via the after-worker snapshot diff, never on play.
+            CardEffect::AfterWoodDepositThresholdExchange => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
