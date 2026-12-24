@@ -132,11 +132,6 @@ impl RegisteredCard {
         if self.kind == crate::cards::CardKind::MultiType {
             return true;
         }
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
-            return true;
-        }
         // D069 小温室 places its vegetables on the round spaces, but the
         // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
         // / docs/vocab-design/future-round-deliveries.md F8) is not in the
