@@ -1527,50 +1527,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B043 料理店 (Chophouse): minor improvement, 1 printed point, no
-        // prerequisites. The printed play cost is the OR-choice "2 木/2 レンガ"
-        // (spec `alternative_cost_notes`): `cost` stays empty and the choice
-        // rides `OnPlayPayAlternativeCost` (A004 幅木 pattern — the engine
-        // validates and pays exactly one branch). Whenever the OWNER uses the
-        // 小麦の種 (Grain Seeds) action space, place 1 food on each of the
-        // next 3 round spaces; whenever the owner uses the 野菜の種
-        // (Vegetable Seeds) action space, place 1 food on each of the next 2
-        // round spaces; each marked food is collected at the start of that
-        // round (`StartRoundCollectOwnRoundSpace`).
-        // Spec: data/bga-card-specs/B043.json (effects 3/2 resolved per
-        // Unofficial Compendium v4.1 + Lookout Appendix p.4 slash notation,
-        // recorded in docs/rule-decisions.md). Test contract:
-        // data/bga-card-tests/B043.json (B043-normal / B043-not-triggered).
-        CardDefinition {
-            use_limit: None,
-            id: "B043".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Wood, 2)], vec![(Good::Clay, 2)]],
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::GrainSeeds],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::VegetableSeeds],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // B082 資産価値 (Asset Value), minor improvement, cost none, 0 points
         // (data/bga-card-specs/B082.json): after each harvest, the owner may
         // buy exactly one building resource (1 food -> 1 wood, 1 food ->

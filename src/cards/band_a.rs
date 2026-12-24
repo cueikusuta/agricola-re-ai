@@ -10,9 +10,9 @@ use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
-/// #2774), A010 (Issue #2791), and A053 (Issue #2825) moved to per_card/ and
-/// rejoin this list through the build.rs-collected per-card definitions
-/// appended at the end.
+/// #2774), A010 (Issue #2791), A053 (Issue #2825), and A064 (Issue #3107)
+/// moved to per_card/ and rejoin this list through the build.rs-collected
+/// per-card definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -854,39 +854,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
-        // 2 occupations (ledger condition column 「職業2」; spec
-        // data/bga-card-specs/A034.json — `play.prerequisites` corrected to
-        // `occupation_count: 2` after the 2026-11-30 human decision, following
-        // the A008 precedent). Effect: after each fence-building action the
-        // owner may exchange 1 wood and 1 stock fence for 2 food and 1 point
-        // (spec trigger `after_fence_build`, `optional: true`,
-        // `frequency: every_use`). The paid "柵" is a fence MATERIAL still in
-        // the unbuilt stock, booked on the shared `Player::fences_paid`
-        // ledger, so one payment lowers the usable 15-segment budget to 14 —
-        // the common fence-payment mechanism E074's card-stored fences are
-        // designed against. Built fences can never be demolished (2016
-        // Lookout), and the engine's `fences` set must exactly match the
-        // pasture borders, so the payment can only ever come from the stock.
-        CardDefinition {
-            use_limit: None,
-            id: "A034".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(2),
-                },
-                CardEffect::AfterFenceBuildExchange {
-                    wood_amount: 1,
-                    fence_amount: 1,
-                    food_amount: 2,
-                    points: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).
@@ -923,38 +890,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A064 大麦製粉機 (Barley Mill): minor improvement, 1 printed point, no
-        // prerequisites. The printed cost line 「1 木,4 レンガ/2 石」
-        // (agricola.cloudfree.jp ?p=3361) follows the same comma/slash
-        // convention as the verified A055 ("1 木,1 レンガ" -> wood 1 + clay 1)
-        // and C044 ("2 木/2 レンガ,1 葦" -> 1 reed plus a choice of 2 wood or
-        // 2 clay) transcriptions: 1 wood is always paid and 4 clay OR 2 stone
-        // is chosen when playing, so the base wood sits in `cost` and the
-        // choice rides OnPlayPayAlternativeCost (the C044 shape). Each
-        // harvest's field phase grants 1 food per harvested grain field; the
-        // dispatcher runs before crops are removed and each growing grain
-        // field yields exactly one grain this field phase, so the shared
-        // GrainFieldsGrowing count equals the fields harvested this phase
-        // (the A112 equivalence; data/bga-card-specs/A064.json
-        // `harvested_grain_field`).
-        CardDefinition {
-            use_limit: None,
-            id: "A064".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Clay, 4)], vec![(Good::Stone, 2)]],
-                },
-                CardEffect::HarvestFieldGain {
-                    rule: HarvestFieldRule::GrainFieldsGrowing,
-                    good: Good::Food,
-                    amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A064 大麦製粉機 (Barley Mill) moved to src/cards/per_card/a064.rs
+        // (Issue #3107): a second `id: "A064"` literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // definition rejoins the band-A output through the build.rs-collected
+        // chain appended below, so the default registry keeps registering
+        // the card exactly once.
         // A134 満載畜産家 (Full Farmer): on play gain 1 wood and 1 clay; at the
         // end of the game score 1 point per pasture filled to capacity. Only
         // printed for 3/4 players (spec eligibility "2": "no"), so the
@@ -2050,9 +1992,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
-    // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
-    // in their own files, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // #2774), A010's (Issue #2791), A053's (Issue #2825), and A064's (Issue
+    // #3107) definitions live in their own files, and every band-A CardSet
+    // consumer (including the tests/a069_large_greenhouse.rs fixtures) must
+    // keep seeing them. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
     // this list and the registry registers it exactly once. Since Issue

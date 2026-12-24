@@ -3,7 +3,7 @@
 
 Usage:
   python3 scripts/ci_adaptive_shards.py plan-build
-  python3 scripts/ci_adaptive_shards.py integration-targets
+  python3 scripts/ci_adaptive_shards.py integration-targets [--shard 1/2] [--with-tested-bins]
   python3 scripts/ci_adaptive_shards.py plan
   python3 scripts/ci_adaptive_shards.py timings [path/to/cargo-timing.html]
 
@@ -43,14 +43,16 @@ def choose_build_mode(
     *,
     max_concurrent: int = DEFAULT_MAX_CONCURRENT_JOBS,
     allow_split: bool = True,
+    allow_split3: bool = True,
 ) -> tuple[str, str]:
-    """Choose between `split` (2 parallel runners: `--lib` vs `--tests --bins`)
-    and `single` (1 combined runner) before Rust compilation starts.
+    """Choose adaptive test topology before Rust compilation starts:
 
-    Splitting `--lib` from `--tests --bins` eliminates 4-vCPU contention
-    between `agricola_re_ai "lib"` and `agricola_re_ai "lib" (test)` (the sole
-    build critical path in `--timings`) at the cost of +1 runner slot. Under
-    congestion (`queued > 0` or `free_slots < 5`), degrade to `single`.
+      - `single` (1 test runner): when `allow_split=False`, `queued > 0`,
+        or `free_slots < 5`.
+      - `split` (2 test runners: `--lib` + 1 integration runner): when
+        `queued == 0` and `5 <= free_slots < 9` (or `allow_split3=False`).
+      - `split3` (3 test runners: `--lib` + 2 balanced integration shards):
+        when `queued == 0` and `free_slots >= 9`.
     """
     if not allow_split:
         return "single", "allow_split=false -> single"
@@ -61,6 +63,8 @@ def choose_build_mode(
     free_slots = max(0, max_concurrent - effective_other_active)
     if free_slots < 5:
         mode = "single"
+    elif allow_split3 and free_slots >= 9:
+        mode = "split3"
     else:
         mode = "split"
     reason = (
@@ -197,6 +201,7 @@ def cmd_plan_build() -> int:
     api_base = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
     max_concurrent = int(os.environ.get("CI_MAX_CONCURRENT_JOBS", str(DEFAULT_MAX_CONCURRENT_JOBS)))
     allow_split = os.environ.get("CI_ALLOW_SPLIT_BUILD", "true").strip().lower() not in ("0", "false", "no")
+    allow_split3 = os.environ.get("CI_ALLOW_SPLIT3_BUILD", "true").strip().lower() not in ("0", "false", "no")
 
     if not allow_split:
         build_mode, reason = "single", "CI_ALLOW_SPLIT_BUILD=false -> single"
@@ -210,14 +215,19 @@ def cmd_plan_build() -> int:
                 queued,
                 max_concurrent=max_concurrent,
                 allow_split=allow_split,
+                allow_split3=allow_split3,
             )
         except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError) as exc:
             build_mode = "single"
             reason = f"api_error({type(exc).__name__}: {exc}) -> single"
 
+    shard_total = 2 if build_mode == "split3" else 1
+    integration_shards = json.dumps(list(range(1, shard_total + 1)))
     _write_github_outputs(
         {
             "build_mode": build_mode,
+            "integration_shards": integration_shards,
+            "integration_shard_total": str(shard_total),
             "reason": reason,
         }
     )
@@ -345,37 +355,149 @@ def cmd_timings(path_arg: str | None) -> int:
 
 
 
-def integration_test_flags_from_metadata(metadata: dict[str, Any], package_name: str = "agricola-re-ai") -> list[str]:
-    """Return `--test <name>` flags for every integration test target in `package_name`.
+# Pinned 2-shard assignment balancing measured CPU (~118s vs ~121s at opt-1)
+# and build cost (2 bundles per shard), with slowest standalone tests front-loaded.
+_SHARD2_PINNED_SHARD: dict[str, int] = {
+    "m1_final_acceptance": 1,
+    "tests_bundle_0": 1,
+    "tests_bundle_2": 1,
+    "card_scenarios": 2,
+    "integration_acceptance": 1,
+    "eval_harness_smoke": 2,
+    "tests_bundle_1": 2,
+    "tests_bundle_3": 2,
+}
+
+
+def _bin_target_has_unit_tests(src_path: str) -> bool:
+    if not src_path:
+        return False
+    p = Path(src_path)
+    if not p.is_file():
+        return False
+    try:
+        text = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return True
+    return bool(re.search(r"#\[(?:test|cfg\(\s*test\s*\))\]", text))
+
+
+def integration_test_flags_from_metadata(
+    metadata: dict[str, Any],
+    package_name: str = "agricola-re-ai",
+    *,
+    shard_index: int = 1,
+    shard_total: int = 1,
+    include_tested_bins: bool = False,
+) -> list[str]:
+    """Return `--test <name>` (and optionally `--bin <name>` for bins with
+    `#[test]`) flags for `package_name`, optionally partitioned into
+    `shard_index/shard_total` (1-based).
 
     Cargo's `--tests` includes `--lib` (which compiles the huge `lib (test)` unit),
     so split-build integration jobs must enumerate explicit `--test <name>` flags
     derived dynamically from `cargo metadata` so newly added `[[test]]` targets
-    are never missed.
+    are never missed. When `shard_total > 1`, every target is assigned to
+    exactly one shard (disjoint union == full set).
     """
-    names: list[str] = []
+    if shard_total < 1 or shard_index < 1 or shard_index > shard_total:
+        raise ValueError(f"invalid shard {shard_index}/{shard_total}")
+
+    test_names: list[str] = []
+    bin_targets: list[tuple[str, str]] = []
     for pkg in metadata.get("packages", []):
         if pkg.get("name") != package_name:
             continue
         for target in pkg.get("targets", []):
             kinds = target.get("kind", [])
+            name = str(target.get("name", "")).strip()
+            if not name:
+                continue
             if "test" in kinds:
-                name = str(target.get("name", "")).strip()
-                if name:
-                    names.append(name)
+                test_names.append(name)
+            elif include_tested_bins and "bin" in kinds:
+                bin_targets.append((name, str(target.get("src_path", ""))))
+
+    sorted_tests = sorted(set(test_names))
+    tested_bins = sorted(
+        {
+            name
+            for name, src_path in bin_targets
+            if _bin_target_has_unit_tests(src_path)
+        }
+    )
+
+    if shard_total == 1:
+        selected_tests = sorted_tests
+        selected_bins = tested_bins
+    else:
+        selected_tests = []
+        unpinned_idx = 0
+        for name in sorted_tests:
+            if shard_total == 2 and name in _SHARD2_PINNED_SHARD:
+                assigned = _SHARD2_PINNED_SHARD[name]
+            else:
+                assigned = (unpinned_idx % shard_total) + 1
+                unpinned_idx += 1
+            if assigned == shard_index:
+                selected_tests.append(name)
+        selected_bins = [
+            name
+            for idx, name in enumerate(tested_bins)
+            if (idx % shard_total) + 1 == shard_index
+        ]
+
     flags: list[str] = []
-    for name in sorted(set(names)):
+    for name in selected_tests:
         flags.extend(["--test", name])
+    for name in selected_bins:
+        flags.extend(["--bin", name])
     return flags
 
 
-def cmd_integration_targets() -> int:
+def _parse_shard_arg(raw: str) -> tuple[int, int]:
+    parts = raw.strip().split("/")
+    if len(parts) != 2:
+        raise ValueError(f"invalid --shard value {raw!r}; expected K/N")
+    idx, total = int(parts[0]), int(parts[1])
+    if total < 1 or idx < 1 or idx > total:
+        raise ValueError(f"invalid --shard range {raw!r}")
+    return idx, total
+
+
+def cmd_integration_targets(extra_args: list[str]) -> int:
+    shard_index, shard_total = 1, 1
+    include_tested_bins = False
+    i = 0
+    while i < len(extra_args):
+        arg = extra_args[i]
+        if arg == "--shard":
+            if i + 1 >= len(extra_args):
+                print("error: --shard requires K/N", file=sys.stderr)
+                return 2
+            try:
+                shard_index, shard_total = _parse_shard_arg(extra_args[i + 1])
+            except ValueError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            i += 2
+        elif arg == "--with-tested-bins":
+            include_tested_bins = True
+            i += 1
+        else:
+            print(f"error: unknown argument {arg!r}", file=sys.stderr)
+            return 2
     raw = subprocess.check_output(
         ["cargo", "metadata", "--no-deps", "--format-version", "1"],
         text=True,
         encoding="utf-8",
     )
-    flags = integration_test_flags_from_metadata(json.loads(raw))
+    flags = integration_test_flags_from_metadata(
+        json.loads(raw),
+        shard_index=shard_index,
+        shard_total=shard_total,
+        include_tested_bins=include_tested_bins,
+    )
     if not flags:
         print("error: no [[test]] targets found in cargo metadata", file=sys.stderr)
         return 1
@@ -386,14 +508,14 @@ def cmd_integration_targets() -> int:
 def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[1] not in ("plan-build", "integration-targets", "plan", "timings"):
         print(
-            "usage: ci_adaptive_shards.py {plan-build|integration-targets|plan|timings [cargo-timing.html]}",
+            "usage: ci_adaptive_shards.py {plan-build|integration-targets [--shard K/N] [--with-tested-bins]|plan|timings [cargo-timing.html]}",
             file=sys.stderr,
         )
         return 2
     if argv[1] == "plan-build":
         return cmd_plan_build()
     if argv[1] == "integration-targets":
-        return cmd_integration_targets()
+        return cmd_integration_targets(argv[2:])
     if argv[1] == "plan":
         return cmd_plan()
     return cmd_timings(argv[2] if len(argv) > 2 else None)
