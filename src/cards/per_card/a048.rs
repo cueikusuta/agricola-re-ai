@@ -404,15 +404,17 @@ mod tests {
         let other = 1 - owner;
         game.public.players[other].supply.wood = 5;
         game.public.accumulations.insert(Space::Forest, 2);
-        let owner_food_before = game.public.players[owner].supply.food;
         let other_food_before = game.public.players[other].supply.food;
 
-        // Owner passes turn on Day Laborer (no wood deposit).
+        // Owner passes turn on Day Laborer (no wood deposit; the day-laborer
+        // food grant lands on the owner, so the baseline below is captured
+        // after this turn and only guards the other player's Forest action).
         game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
         })
         .unwrap();
+        let owner_food_before = game.public.players[owner].supply.food;
 
         // Other player takes Forest (5 -> 7 wood): A048 belongs to `owner`.
         let transition = game
