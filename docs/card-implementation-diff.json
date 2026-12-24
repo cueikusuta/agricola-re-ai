@@ -5913,11 +5913,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a091"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a091.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38279,6 +38279,7 @@
       "per_card_a073",
       "per_card_a074",
       "per_card_a082",
+      "per_card_a091",
       "per_card_a099",
       "per_card_a127",
       "per_card_b014",
