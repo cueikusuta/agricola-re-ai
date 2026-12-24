@@ -197,8 +197,16 @@ mod tests {
         assert!(!can_play(&set, &card, &player, 1, 0));
         let before = player.clone();
         let mut hand = vec!["D024".to_owned()];
-        assert!(play(&set, &mut hand, &mut player, "D024", CardKind::MinorImprovement, 1, 0)
-            .is_err());
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut player,
+            "D024",
+            CardKind::MinorImprovement,
+            1,
+            0
+        )
+        .is_err());
         assert_eq!(hand, vec!["D024".to_owned()], "the card stays in hand");
         assert_eq!(player, before, "a refused play changes nothing");
     }
@@ -250,7 +258,10 @@ mod tests {
             food_after_first + (food_after_first - food_before),
             "each person uses the space"
         );
-        assert_eq!(game.public.active_player, 1, "the turn passes after the pair");
+        assert_eq!(
+            game.public.active_player, 1,
+            "the turn passes after the pair"
+        );
         assert_eq!(stage(&game, 0), 0, "the pair stage is closed");
         game.validate().expect("valid state after the pair");
     }
@@ -273,7 +284,10 @@ mod tests {
             Some(1)
         );
         assert_eq!(
-            game.public.space_occupants.get(&Space::MeetingPlace).copied(),
+            game.public
+                .space_occupants
+                .get(&Space::MeetingPlace)
+                .copied(),
             Some(1)
         );
         assert_eq!(game.public.active_player, 1);
@@ -346,7 +360,10 @@ mod tests {
         }
 
         let four = offer_game(4, 4, true);
-        assert!(four.can_declare_d024(0), "exactly 4 with 2 remaining offers");
+        assert!(
+            four.can_declare_d024(0),
+            "exactly 4 with 2 remaining offers"
+        );
         assert!(four.legal_anytime_actions(0).contains(&declare_action()));
 
         let three = offer_game(3, 3, true);
