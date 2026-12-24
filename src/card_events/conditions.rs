@@ -368,6 +368,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterRenovationGain { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
+        | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
@@ -1573,6 +1574,19 @@ fn farm_and_other_condition_holds(
         }
         CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
             renovation_qualifies(player, trigger)
+        }
+        // B076 天井: the cancellation fires only on the owner's next
+        // renovation and only while this card still has deliveries standing
+        // on future round spaces; once they are gone (collected or already
+        // removed) the effect stays dormant instead of joining every later
+        // renovation's trigger scan.
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
+            renovation_qualifies(player, trigger)
+                && player
+                    .round_space_deliveries
+                    .values()
+                    .flat_map(|entries| entries.iter())
+                    .any(|delivery| delivery.card_id == card_id)
         }
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
             min_round,
