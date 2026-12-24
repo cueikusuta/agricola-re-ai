@@ -232,6 +232,9 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: read live from the played card definitions by
+                // the Meeting Place arm; the legacy projection writes nothing.
+                crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 crate::cards::PassiveRule::StoneRoomDiscount(n) => {
                     player.stone_room_cost_discount += n;
                 }
@@ -418,6 +421,21 @@ pub fn apply_on_play_effects_legacy(
             // explicitly so the legacy coverage guard sees the variant's
             // disposition.
             CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
+            // Registration belongs to the live engine post-play hook; the
+            // legacy on-play projection has no public occupancy state to update.
+            CardEffect::CardActionSpace { .. } => {}
+            // D076 生活保護 (Social Benefits): this post-feeding relief gain
+            // fires immediately after each harvest's feeding phase when the
+            // owner has no food (`src/harvest.rs`), never while playing the
+            // card. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A131 工芸指南: the up-to-2 free occupation plays belong to the
+            // major-improvement purchase dispatch
+            // (`PendingKind::AfterCraftImprovementPlayOccupation`); playing
+            // the card never grants them. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
             _ => {}
         }
     }

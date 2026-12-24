@@ -273,6 +273,9 @@ impl CardRegistryBuilder {
                 // B027 工具箱: the post-turn workshop build offer follows the
                 // worker placement that built the room/stable/fence.
                 crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => EventKind::WorkerPlaced,
+                // D027 再教育: the post-renovation-turn swap offer follows the
+                // worker placement that renovated the house.
+                crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => EventKind::WorkerPlaced,
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -330,6 +333,11 @@ impl CardRegistryBuilder {
                 }
                 crate::cards::CardEffect::AfterClayConstructionGain { .. }
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
+                    EventKind::ClayConstruction
+                }
+                // A131 工芸指南: the free-play offer fires from the same
+                // major-improvement purchase dispatch as C115 種まき人.
+                crate::cards::CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {
                     EventKind::ClayConstruction
                 }
                 // D081 / B016 renovation follow-ups fire from the same clay
@@ -634,6 +642,7 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
                 | crate::cards::CardEffect::HarvestFeedingGain { .. }
                 | crate::cards::CardEffect::HarvestFeedingGainIfHouse { .. }
+                | crate::cards::CardEffect::HarvestFeedingEndGainIfNoFood { .. }
                 | crate::cards::CardEffect::HarvestFeedingOptionalExchange { .. }
                 // E085 皮なめし職人 (Master Tanner): convert animal to food runs
                 // at the engine's cooking-conversion sites
@@ -743,7 +752,8 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => {
                     EventKind::CardPlayed
                 }
-                crate::cards::CardEffect::HardCluster2Card { .. } => EventKind::CardPlayed,
+                crate::cards::CardEffect::HardCluster2Card { .. }
+                | crate::cards::CardEffect::CardActionSpace { .. } => EventKind::CardPlayed,
                 crate::cards::CardEffect::OnPlayGainPerRemainingRound { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1496,6 +1506,14 @@ impl CardRegistryBuilder {
                             stone_amount,
                             ..
                         } => (*clay_amount).max(*stone_amount),
+                        // D076 生活保護: post-feeding relief bundle
+                        crate::cards::CardEffect::HarvestFeedingEndGainIfNoFood { gains } => {
+                            if gains.is_empty() || gains.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                0
+                            } else {
+                                gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                            }
+                        }
                         // E085 皮なめし職人 (Master Tanner): 1 food per conversion
                         crate::cards::CardEffect::ConvertAnimalToFoodBoar => 1,
                         crate::cards::CardEffect::ConvertAnimalToFoodCattle => 1,
@@ -1566,6 +1584,11 @@ impl CardRegistryBuilder {
                         // by the canonical purchase), so the neutral unit
                         // applies.
                         | crate::cards::CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        // D027 再教育: the post-renovation-turn swap grants no
+                        // good by itself (it exchanges an owned major
+                        // improvement against the market copy), so the
+                        // neutral unit applies.
+                        | crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => 1,
 
                         // B028 林学教育: the printed return is exactly 2 wood.
                         crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
@@ -1648,6 +1671,12 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        // A131 工芸指南: the granted free occupation plays
+                        // move no resource; the neutral unit bounds the
+                        // sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::AfterCraftMajorImprovementPlayOccupations {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
@@ -1684,7 +1713,8 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::StableFertilizerExtraHarvest => 1,
                         crate::cards::CardEffect::SowYieldDelta { delta } => delta.unsigned_abs(),
                         crate::cards::CardEffect::OtherPlayerInterruptCard { .. } => 1,
-                        crate::cards::CardEffect::HardCluster2Card { .. } => 1,
+                        crate::cards::CardEffect::HardCluster2Card { .. }
+                        | crate::cards::CardEffect::CardActionSpace { .. } => 1,
                         crate::cards::CardEffect::OnPlayBuildFences => 1,
                         crate::cards::CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => 1,
                         crate::cards::CardEffect::OnPlayGainPerRemainingRound {

@@ -118,6 +118,11 @@ impl Game {
             _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
+        if delivery.card_id == "E152" {
+            // Pending resolution is transactional: a rejected minor also
+            // rolls back the deposit and leaves the reservation available.
+            crate::cards::per_card_generated::e152::deposit(self, player)?;
+        }
         match (&action, detail) {
             (RoundSpaceAction::BuildStable, Detail::Build { rooms, stables })
                 if rooms.is_empty() && stables.len() == 1 =>
@@ -167,7 +172,8 @@ impl Game {
                         (RoundSpaceGrantedAction::Fence, Space::Fencing)
                     }
                     Detail::PlayMinor { card_id }
-                        if options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
+                        if delivery.card_id != "E152"
+                            && options.contains(&RoundSpaceGrantedAction::MinorImprovement) =>
                     {
                         self.pay_for_card_play(
                             player,
@@ -214,6 +220,7 @@ impl Game {
                         return Ok(());
                     }
                     Detail::PlayMinor { .. }
+                    | Detail::PlayMinorRoundSpaceOrder { .. }
                     | Detail::PlayMinorChoice { .. }
                     | Detail::PlayMinorWithPlow { .. }
                     | Detail::PlayMinorWithRoundSpaces { .. }
@@ -865,18 +872,46 @@ impl Game {
         let mut bonus_points: Vec<i32> =
             self.public.players.iter().map(|p| p.bonus_points).collect();
 
-        // Use the card action space. The registry records occupancy and tolls
-        // internally; the outcome details need no further engine bookkeeping.
-        self.public
+        let typed_space = self
+            .public
             .card_action_spaces
-            .use_space(
+            .space_for_card(card_id)
+            .filter(|space| space.is_card_action_space());
+        if let Some(space) = typed_space {
+            if self.public.used.contains(&space)
+                || self
+                    .public
+                    .space_occupants
+                    .get(&space)
+                    .copied()
+                    .unwrap_or(0)
+                    > 0
+            {
+                return Err("card action space is already occupied".into());
+            }
+        }
+
+        // Typed spaces resolve payment/reward now and mark occupancy at the
+        // ordinary worker commit. Legacy registry-only spaces keep use_space's
+        // original immediate-occupancy behavior.
+        let outcome = if typed_space.is_some() {
+            self.public.card_action_spaces.resolve_space(
                 card_id,
                 actor_seat,
                 &mut supplies,
                 &mut bonus_points,
                 &board,
             )
-            .map_err(|e| format!("{e:?}"))?;
+        } else {
+            self.public.card_action_spaces.use_space(
+                card_id,
+                actor_seat,
+                &mut supplies,
+                &mut bonus_points,
+                &board,
+            )
+        };
+        outcome.map_err(|e| format!("{e:?}"))?;
 
         for (player, supply) in self.public.players.iter_mut().zip(supplies) {
             player.supply = supply;
@@ -1117,8 +1152,31 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
-        // Handle card action spaces (A039, A162, D116, E161) before space-specific logic.
+        // Handle card action spaces before space-specific logic. A typed space
+        // never falls through to an unrelated board-space implementation.
         if let Detail::UseCardActionSpace { card_id } = detail {
+            if let Some(registered) = self
+                .public
+                .card_action_spaces
+                .space_for_card(card_id)
+                .filter(|space| space.is_card_action_space())
+            {
+                if space != Space::MeetingPlace && space != registered {
+                    return Err(format!(
+                        "card action space {card_id} requires {registered:?}, not {space:?}"
+                    ));
+                }
+                return self.execute_card_action_space(id, card_id);
+            }
+            return self.execute_card_action_space(id, card_id);
+        }
+        if space.is_card_action_space() {
+            let card_id = match detail {
+                Detail::None => space
+                    .card_action_space_id()
+                    .expect("typed card space has a card ID"),
+                _ => return Err("card action spaces require Detail::None".into()),
+            };
             return self.execute_card_action_space(id, card_id);
         }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
@@ -1319,6 +1377,9 @@ impl Game {
         }
         let p = &mut self.public.players[id];
         match space {
+            Space::Chapel | Space::ForestInn | Space::Archway => {
+                unreachable!("typed card spaces returned before board-space execution")
+            }
             Space::ForestClayGap => {
                 require_none(detail)?;
                 for (good, amount) in crate::card_action_space_ops::A162_REWARD {
@@ -1359,6 +1420,31 @@ impl Game {
                             id,
                             crate::card_special_ops::ImprovementActionTier::MinorOnly,
                         )?;
+                    }
+                    Detail::FamilyGrowthInsteadOfMinor => {
+                        // D021 男児希望 (Recruitment): the owner takes a Family
+                        // Growth action in place of the Minor Improvement.
+                        // The permission is derived live from the owner's
+                        // played cards (the D026/E024 `AllowMajorViaMinor`
+                        // treatment): a copy that is only in hand never
+                        // enables it, and no `Player` field is stored. The
+                        // printed 「家に空き部屋があるなら」 clause is the
+                        // family-growth gate's own empty-room test, which
+                        // rejects a full house before any state changes; the
+                        // Meeting Place keeps granting the start-player token
+                        // below, as it does for a played improvement.
+                        let played = self.public.players[id].played_cards.clone();
+                        if !crate::cards::minor_action_family_growth_substitute(
+                            &self.card_set,
+                            &played,
+                        ) {
+                            return Err(
+                                "Meeting Place family growth requires a played D021-style permission"
+                                    .into(),
+                            );
+                        }
+                        let round = self.public.round;
+                        grow(&mut self.public.players[id], true, round)?;
                     }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>

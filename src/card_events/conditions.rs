@@ -582,6 +582,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
@@ -689,7 +690,8 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterCardPlayGainFromCard { .. }
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. }
-        | CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
+        | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+        | CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
@@ -727,6 +729,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterTurnBuildWorkshopGrant => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        | CardEffect::AfterTurnRetrainingSwapOffer => {
+            farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets
@@ -748,6 +753,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::CardActionSpace { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
         | CardEffect::HardCluster2Card { .. } => {
@@ -1508,6 +1514,7 @@ fn harvest_condition_holds(
         CardEffect::HarvestBreedingOptionalBuy { .. } => false,
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         CardEffect::SpecialBreed { .. }
@@ -1768,6 +1775,16 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
+        // A131 工芸指南: the offer opens only on the printed 家具製作所
+        // (Joinery) / 製陶所 (Pottery) / カゴ製作所 (Basketmaker's Workshop)
+        // builds; every other major improvement (fireplaces, ovens, the
+        // well) never triggers it.
+        CardEffect::AfterCraftMajorImprovementPlayOccupations { improvements, .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .improvement
+                    .is_some_and(|built| improvements.contains(&built))
+        }
         CardEffect::MajorImprovementFreeFromCard { .. } => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
@@ -1929,6 +1946,19 @@ fn farm_and_other_condition_holds(
                             || player.fences.len() > prev.fences.len())
                 })
         }
+        // D027 再教育: the offer opens only on the owner's OWN work turn
+        // whose after-worker snapshot shows a house-material change (the
+        // printed 「改築した手番の終わりに」 — one turn is one worker
+        // placement, so one renovation turn opens a single offer; a
+        // RenovateAndPlayMinor that plays D027 itself does not qualify
+        // because the pre-action snapshot does not yet carry the card).
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id) && player.house != prev.house
+                })
+        }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
             min_stables,
             amount,
@@ -1969,6 +1999,7 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
+        CardEffect::CardActionSpace { .. } => false,
         CardEffect::HardCluster2Card { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,

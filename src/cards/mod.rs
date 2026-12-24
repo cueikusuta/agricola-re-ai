@@ -2773,9 +2773,11 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/B096/E090): explicitly
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
+    /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
+    /// rejoins the default pool through the band-A per-card chain.
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3511,6 +3513,75 @@ pub enum CardEffect {
         food_amount: u32,
         bonus_points: i32,
     },
+    /// D027 再教育 (Retraining): at the end of the owner's own work-phase
+    /// turn in which their house material changed (printed
+    /// 「改築した手番の終わりに、あなたの家具製作所を製陶所に、もしくは製陶所をカゴ製作所に
+    /// 交換できる」, ledger `data/bga-card-base-ledger.csv` row D027), the
+    /// owner MAY exchange their 家具製作所 (Joinery) for the market's 製陶所
+    /// (Pottery), or their 製陶所 (Pottery) for the market's カゴ製作所
+    /// (Basketmaker's Workshop) — a pure exchange (no cost, no build;
+    /// `docs/rule-decisions.md` 2026-12-22 D080 record: the D027 swap is
+    /// 「建設」ではなく交換, so purchase/build hooks never fire). The trigger
+    /// is the after-worker snapshot diff (the house material changed against
+    /// the pre-action player snapshot — the A074 厩の木 / B027 trigger
+    /// family). The offer lists the exchanges whose source improvement the
+    /// owner holds and whose target still stands in the improvement market
+    /// through `PendingKind::AfterTurnRetrainingSwapOffer`; declining is the
+    /// printed 「〜できる」. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    AfterTurnRetrainingSwapOffer,
+    /// Declarative card-hosted action space shared by A039, B042 and D051.
+    ///
+    /// The engine registers this declaration when the card enters the played
+    /// area. Using the space is an ordinary worker action; this marker does
+    /// not grant a second on-play effect. Access, occupancy, non-owner toll
+    /// and fixed reward are shared by the card-action-space registry.
+    ///
+    /// Card-specific choice windows (such as B042's exchange) and D051's
+    /// just-before-return-home relocation are deliberately separate
+    /// mechanisms, not implied by this variant.
+    CardActionSpace {
+        space: Space,
+        access: crate::card_action_space_ops::SpaceAccess,
+        availability: crate::card_action_space_ops::SpaceAvailability,
+        non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
+        effect: crate::card_action_space_ops::CardSpaceEffect,
+    },
+    /// D076 生活保護 (Social Benefits): immediately after each harvest's
+    /// feeding phase (before breeding), if the owner has no food
+    /// (`supply.food == 0`), gain `gains` (printed: 1 wood and 1 clay).
+    /// A harvest skipped by C108 居候 has no feeding phase for its owner
+    /// and never triggers this effect. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    HarvestFeedingEndGainIfNoFood {
+        gains: Vec<(Good, u32)>,
+    },
+    /// A131 工芸指南 (Craft Teacher): each time the owner builds one of
+    /// `improvements` (printed: 大きい進歩の 家具製作所 (Joinery) / 製陶所
+    /// (Pottery) / カゴ製作所 (Basketmaker's Workshop); ledger
+    /// `data/bga-card-base-ledger.csv` row A131 「大きい進歩の「家具製作所」か
+    /// 「製陶所」か「カゴ製作所」を建設するたびに、職業を2枚まで職業コストなしで
+    /// 出せる。」), the owner MAY play up to `max_count` (2) occupations from
+    /// hand without paying the occupation cost (spec
+    /// `data/bga-card-specs/A131.json`: `grant_action play_occupation`,
+    /// `free: true`, `max_count: 2`, `optional: true`, frequency
+    /// `every_use`). The trigger is the major-improvement purchase dispatch
+    /// (`EventKind::ClayConstruction` with the bought improvement — the C115
+    /// 種まき人 trigger family), and the offer runs through
+    /// `PendingKind::AfterCraftImprovementPlayOccupation`: the owner answers
+    /// with an occupation-play `Detail` or declines (the printed
+    /// 「〜出せる」 may), a confirmed play queues the follow-up offer while
+    /// plays remain, and the accepted plays go through the canonical
+    /// occupation-play helper at fee 0 (B028 林学教育's free-play shape).
+    /// Kept after the main-side tail variant so existing variants' serialized
+    /// representation is unaffected.
+    AfterCraftMajorImprovementPlayOccupations {
+        /// The major improvements whose build opens the free-play offer.
+        improvements: Vec<Improvement>,
+        /// Free occupation plays granted per qualifying build (printed: 2).
+        max_count: u32,
+    },
 }
 
 impl CardEffect {
@@ -4005,6 +4076,11 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: the permission is read live from the played
+                // card definitions by the Meeting Place arm; nothing is
+                // installed on the player here (the `AllowMajorViaMinor`
+                // treatment).
+                PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,
@@ -4244,6 +4320,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // Card-hosted spaces are registered by the live engine's post-play
+            // hook, not by this hand-less on-play reward projection.
+            CardEffect::CardActionSpace { .. } => {}
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth so
             // legacy on-play projections agree with the dispatcher handler;
             // the harvest route consumes it at the next harvest start.
@@ -4399,6 +4478,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterTurnBuildWorkshop`), so the on-play
             // projection intentionally does nothing here.
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // D027 再教育: the post-renovation-turn swap offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnRetrainingSwapOffer`), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterTurnRetrainingSwapOffer => {}
             // B028 林学教育: the wood return and the granted free
             // occupation play are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`), so the
@@ -4451,6 +4535,9 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // D076 生活保護: fires immediately after each harvest's feeding
+            // phase when the owner has no food (`src/harvest.rs`), never on play.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

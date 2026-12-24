@@ -632,6 +632,9 @@ pub enum RoundSpaceTargets {
     Absolute(Vec<u8>),
     /// The current round plus the owner's wood, clay, reed and stone in stock.
     ConstructionMaterialsInStock,
+    /// A022 電報: the current round plus the owner's fences remaining in
+    /// supply (`15 - player.fences.len()`).
+    FencesInSupply,
     /// The player may choose a subset of these positive offsets.
     ChooseOffsets {
         offsets: Vec<u8>,
@@ -721,6 +724,19 @@ impl RoundSpaceTargets {
                 } else {
                     None
                 }]
+            }
+            Self::FencesInSupply => {
+                let fences_in_supply = 15usize.saturating_sub(player.fences.len());
+                if fences_in_supply == 0 {
+                    vec![None]
+                } else {
+                    let target = u64::from(current) + fences_in_supply as u64;
+                    vec![if target <= 14 {
+                        Some(target as u8)
+                    } else {
+                        None
+                    }]
+                }
             }
             Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 1)
@@ -1267,6 +1283,18 @@ pub enum PassiveRule {
     /// C129; nothing is stored on the player. Appended at the enum tail
     /// so existing serde variants and saved-game bytes are unchanged.
     ForbidActionSpacesRevealedInRounds(RoundFilter),
+    /// D021 男児希望 (Recruitment): the printed permission 「家に空き部屋があるなら、
+    /// 「小さい進歩」アクションを得るたび、代わりに「家族を増やす」アクションを
+    /// 行える」. While the owner has an empty room, the Meeting Place (the
+    /// board's Minor Improvement action) also accepts
+    /// [`crate::engine::Detail::FamilyGrowthInsteadOfMinor`] in place of an
+    /// improvement. Like `AllowMajorViaMinor`, the permission is derived live
+    /// from the owner's played card definitions
+    /// (`minor_action_family_growth_substitute`) and stores nothing on
+    /// `Player`, so save/replay re-derives it. The empty-room test itself stays
+    /// in the family-growth gate. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    MinorActionFamilyGrowthSubstitute,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1386,6 +1414,36 @@ pub fn major_via_minor_allowed(
     improvement: Improvement,
 ) -> bool {
     major_via_minor_allowed_for_defs(&card_set.definitions, played_cards, improvement)
+}
+
+/// D021 男児希望 (Recruitment): whether `played_cards` already carries the
+/// printed 「小さい進歩」アクション→「家族を増やす」アクション substitution
+/// (`PassiveRule::MinorActionFamilyGrowthSubstitute`). Derived live from the
+/// card definitions so the permission never becomes `Player` state, the same
+/// treatment `AllowMajorViaMinor` gets. A card that is only in hand never
+/// qualifies.
+pub fn minor_action_family_growth_substitute_for_defs(
+    defs: &[CardDefinition],
+    played_cards: &[String],
+) -> bool {
+    played_cards.iter().any(|card_id| {
+        defs.iter().any(|card| {
+            card.id == *card_id
+                && card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::Passive {
+                            rule: PassiveRule::MinorActionFamilyGrowthSubstitute
+                        }
+                    )
+                })
+        })
+    })
+}
+
+/// Convenience wrapper for `CardSet` callers.
+pub fn minor_action_family_growth_substitute(card_set: &CardSet, played_cards: &[String]) -> bool {
+    minor_action_family_growth_substitute_for_defs(&card_set.definitions, played_cards)
 }
 
 /// Resolved cost override entry: `(cost_pairs, mode)`.
@@ -1696,6 +1754,15 @@ pub enum CardRequirement {
     HasImprovementAnyOf {
         improvements: Vec<Improvement>,
     },
+    /// D021 男児希望 (Recruitment): the ledger `prerequisite` column
+    /// 「家に人物がいない」 — a room without a person, i.e. the owner's built
+    /// rooms strictly exceed the family size at play time (the same empty-room
+    /// reading the effect's 「家に空き部屋があるなら」 clause uses, and the
+    /// English card's "provided you have room in your house"). Judged before
+    /// the printed cost is paid, in both the boardless play validator and the
+    /// dispatcher's Replace-phase `handle_prerequisite`. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    HasEmptyRoom,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

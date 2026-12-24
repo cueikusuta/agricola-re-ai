@@ -847,10 +847,6 @@ pub struct Player {
     /// empty of animals until game end.
     #[serde(default, skip_serializing_if = "u32_is_zero")]
     pub must_have_empty_pasture: u32,
-    /// C035 ランタンの家 (Lantern House): cards left in hand at scoring
-    /// (-1 point each). Maintained by the card-zone move helpers.
-    #[serde(default, skip_serializing_if = "u32_is_zero")]
-    pub hand_size: u32,
     /// C035 ランタンの家 (Lantern House): active flag — while this card is in play,
     /// the player cannot discard unplayed cards from hand.
     #[serde(default, skip_serializing_if = "bool_is_false")]
@@ -1380,6 +1376,20 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-seat temporary round-only worker grants (Issue #3083: Wave 1b
+    /// shared mechanism for A022/B022/D022). Each entry is `(source_card_id,
+    /// return_policy)`. Cleared at round boundary during returning home and
+    /// excluded from `work_quota`, feeding, and family-size scoring.
+    /// Excluded from `PublicStateHashMaterialV5` so pre-existing v5 hashes
+    /// remain invariant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub temporary_workers: BTreeMap<
+        usize,
+        Vec<(
+            String,
+            crate::worker_placement_ops::TemporaryWorkerReturnPolicy,
+        )>,
+    >,
     /// Per-seat B024 offer, declaration and pair progress (engine/work.rs).
     /// Missing entries are inactive. Cleared at each round
     /// boundary. Skipped when empty so pre-existing saves, the
@@ -1699,6 +1709,7 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
         if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
@@ -2007,6 +2018,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
@@ -3241,6 +3253,7 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.temporary_workers.clear();
         self.public.consecutive_bonus_remaining = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
@@ -3403,6 +3416,10 @@ impl Game {
     }
 
     pub(super) fn finish_round_opening(&mut self) -> Result<Transition, String> {
+        // E152 must finish before work-phase income and before C125.
+        if let Transition::Paused(pending) = self.queue_due_round_space(true)? {
+            return Ok(Transition::Paused(pending));
+        }
         // The work phase opens here. Its own start-of-phase gains (A076) count
         // for A053; the start-of-round deliveries before this point do not.
         self.public.count_work_phase_building_gains(true);
@@ -3457,7 +3474,7 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        if let Transition::Paused(pending) = self.queue_due_round_space()? {
+        if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
         // C125 夜間労働者 (Nightworker): at the start of each work phase the
@@ -3506,18 +3523,24 @@ impl Game {
                 dec.id = self.next_decision_id;
                 self.next_decision_id = dec.id.checked_add(1).ok_or("decision ID overflow")?;
                 dec.state_hash_before = self.state_hash();
+                if pending.context["before_work_phase"] == true {
+                    dec.context["before_work_phase"] = true.into();
+                }
                 dec.continuation = crate::pending::Continuation::RoundSpace;
                 self.pending = Some(dec.clone());
                 return Ok(Transition::Paused(Box::new(dec)));
             }
         }
-        self.queue_due_round_space()
+        if pending.context["before_work_phase"] == true {
+            return self.finish_round_opening();
+        }
+        self.queue_due_round_space(false)
     }
 
     /// Offer the first player's due reservations in starting-player order.
     /// That player chooses their own resolution order. Ordinary work does not
     /// resume until every due reservation has been consumed.
-    fn queue_due_round_space(&mut self) -> Result<Transition, String> {
+    fn queue_due_round_space(&mut self, before_work_phase: bool) -> Result<Transition, String> {
         if self.pending.is_some() {
             return Err("cannot queue a reservation while a decision is pending".into());
         }
@@ -3529,7 +3552,9 @@ impl Game {
                 .get(&round)
                 .into_iter()
                 .flatten()
-                .filter(|entry| entry.action.is_some())
+                .filter(|entry| {
+                    entry.action.is_some() && (entry.card_id == "E152") == before_work_phase
+                })
                 .cloned()
                 .collect();
             if entries.is_empty() {
@@ -3537,7 +3562,11 @@ impl Game {
             }
             let id = self.next_decision_id;
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-            let context = Self::free_plow_context(&self.public.players[player], &entries);
+            let context = if before_work_phase {
+                serde_json::json!({"before_work_phase": true})
+            } else {
+                Self::free_plow_context(&self.public.players[player], &entries)
+            };
             let pending = PendingDecision {
                 id,
                 player,
@@ -3551,7 +3580,9 @@ impl Game {
             self.public.count_work_phase_building_gains(false);
             return Ok(Transition::Paused(Box::new(pending)));
         }
-        self.public.count_work_phase_building_gains(true);
+        if !before_work_phase {
+            self.public.count_work_phase_building_gains(true);
+        }
         Ok(Transition::Completed)
     }
 

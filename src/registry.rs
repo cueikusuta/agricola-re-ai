@@ -129,12 +129,7 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType {
-            return true;
-        }
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
+        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
             return true;
         }
         // D069 小温室 places its vegetables on the round spaces, but the
@@ -188,6 +183,16 @@ impl RegisteredCard {
         }
     }
 
+    // D060 has a minor card back. Keep its catalog identity separate
+    // from the hand slot it occupies (rule-decisions, multi_type_counting).
+    fn deal_kind(&self) -> CardKind {
+        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+            CardKind::MinorImprovement
+        } else {
+            self.kind
+        }
+    }
+
     /// Convert to CardDefinition with effects filtered for the given player count.
     /// Only includes effects whose prerequisite guards are satisfied for `players`.
     pub fn to_card_definition_for_players(&self, players: usize) -> CardDefinition {
@@ -195,7 +200,7 @@ impl RegisteredCard {
         CardDefinition {
             use_limit: self.use_limit,
             id: self.external_id.clone(),
-            kind: self.kind,
+            kind: self.deal_kind(),
             cost: self.cost.clone(),
             points: self.points,
             effects: filtered_effects,
@@ -496,7 +501,7 @@ impl CardPool {
         self.eligible()
             .iter()
             .copied()
-            .filter(|id| registry.get(*id).map(|c| c.kind == kind).unwrap_or(false))
+            .filter(|id| registry.get(*id).is_some_and(|c| c.deal_kind() == kind))
             .collect()
     }
 
@@ -670,7 +675,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_build_stable_cards(),
         // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
         crate::cards::verified_b_onplay_simple_cards(),
-        // A-deck after_worker_space cards (A015/A018/A021/A023/A024/A056).
+        // A-deck after_worker_space cards (A015/A018/A021/A023/A024; the
+        // migrated A056 arrives through verified_band_a_cards' per-card
+        // chain instead — src/cards/per_card/a056.rs).
         crate::cards::verified_after_worker_space_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),

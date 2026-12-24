@@ -232,6 +232,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "after_major_improvement_place_on_round_spaces",
         ),
+        // A131 工芸指南: the free-play offer rides the major-improvement
+        // purchase dispatch (the C115 種まき人 clay-construction family).
+        CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_craft_major_improvement_play_occupations",
+        ),
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
@@ -538,6 +544,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         // after-worker snapshot diff.
         CardEffect::AfterTurnBuildWorkshopGrant => {
             EffectMeta::new(TriggerPhase::After, "after_turn_build_workshop_grant")
+        }
+        // D027 再教育: the post-renovation-turn swap offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            EffectMeta::new(TriggerPhase::After, "after_turn_retraining_swap_offer")
         }
         CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => EffectMeta::new(
             TriggerPhase::After,
@@ -1267,6 +1278,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_unstarted_rounds_wood_and_fence",
         ),
+        CardEffect::CardActionSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "card_action_space")
+        }
         CardEffect::HardCluster2Card { .. } => {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }
@@ -1298,6 +1312,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         // E142 密輸業者 (Smuggler): harvest feeding exchange
         CardEffect::HarvestFeedingExchange => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_exchange")
+        }
+        // D076 生活保護 (Social Benefits): immediate post-feeding relief
+        CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {
+            EffectMeta::new(TriggerPhase::After, "harvest_feeding_end_gain_if_no_food")
         }
     }
 }

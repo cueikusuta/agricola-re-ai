@@ -328,17 +328,22 @@ impl Game {
             ..
         } = &pending.continuation
         {
-            let space = completion.action.space;
+            let space = self
+                .canonical_typed_action(&completion.action)?
+                .map_or(completion.action.space, |action| action.space);
             let available = self.available_spaces_for_resume();
+            let space_available = if space.is_card_action_space() {
+                self.card_space_enterable_for_resume(space, *player)
+            } else {
+                available.contains(&space)
+            };
             if resume.space_applied {
                 if !self.public.used.contains(&space) {
                     return Err(format!(
                         "resume claims space {space:?} already applied, but it is not marked used"
                     ));
                 }
-            } else if !available.contains(&space)
-                && !self.passive_shared_space_allowed(*player, space)
-            {
+            } else if !space_available && !self.passive_shared_space_allowed(*player, space) {
                 // A025/A026 shared entry: the target space is already in
                 // `used` (another player occupies it), so the availability
                 // filter cannot see it; the same passive gate the original
@@ -351,7 +356,9 @@ impl Game {
             player, completion, ..
         } = &pending.continuation
         {
-            let space = completion.action.space;
+            let space = self
+                .canonical_typed_action(&completion.action)?
+                .map_or(completion.action.space, |action| action.space);
             let available = self.available_spaces_for_resume();
             if !available.contains(&space) && !self.passive_shared_space_allowed(*player, space) {
                 return Err(format!(
@@ -546,6 +553,9 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // A131: the next free-occupation-play offer of the
+                        // same build's up-to-2 grant suspends it too.
+                        || decision.is_a131_craft_offer()
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -761,10 +771,13 @@ impl Game {
         &mut self,
         player: usize,
         resume: crate::pending::PostWorkResume,
-        completion: crate::pending::WorkCompletion,
+        mut completion: crate::pending::WorkCompletion,
         stop_before_harvest: Option<Space>,
         keep_fencing_actor: bool,
     ) -> Result<Transition, String> {
+        if let Some(action) = self.canonical_typed_action(&completion.action)? {
+            completion.action = action;
+        }
         // The paused space must still be legal at resume time: a stale save (or
         // a tampered one) must not smuggle a space that is no longer revealed /
         // available into `used`. `available_spaces()` re-applies the same
@@ -777,13 +790,18 @@ impl Game {
         // stale save resume onto another player's used space.
         let space = completion.action.space;
         let available = self.available_spaces();
+        let space_available = if space.is_card_action_space() {
+            self.card_space_enterable_for_resume(space, player)
+        } else {
+            available.contains(&space)
+        };
         if resume.space_applied {
             if !self.public.used.contains(&space) {
                 return Err(format!(
                     "resume claims space {space:?} already applied, but it is not marked used"
                 ));
             }
-        } else if !available.contains(&space) && !self.passive_shared_space_allowed(player, space) {
+        } else if !space_available && !self.passive_shared_space_allowed(player, space) {
             // A025/A026 shared entry: same passive-gate exception as the
             // pre-resume re-check in `resolve_pending_and_resume` — the
             // target space is in `used` by definition when it is shared.
@@ -800,17 +818,31 @@ impl Game {
         // (`space_applied == true`) must find it already in place — enforced
         // by the guard above — and must not re-apply it (Round 2 P0-2).
         if !resume.space_applied {
-            // Same shared bookkeeping as the one-shot apply path (A025
-            // chronological-first record, occupant counts, used set) so a
-            // paused-then-resumed placement cannot skip the Bassinet
-            // consumption or the space occupancy tracking.
-            next.consume_bassinet_share(player, completion.action.space);
-            next.commit_work_action(player, &completion.action)?;
-            next.record_work_phase_commit(
+            // Use the same typed commit as the one-shot path. In particular,
+            // payment/reward may already have resolved before this pause, but
+            // registry occupancy and ordinary worker history commit here once.
+            let typed_commit = next.commit_typed_card_action(
                 player,
-                completion.action.space,
+                &completion.action,
                 &completion.previous_player,
-            );
+            )?;
+            if !typed_commit {
+                if let crate::engine::Detail::UseCardActionSpace { card_id } =
+                    &completion.action.detail
+                {
+                    next.commit_card_action_space_placement(player, card_id);
+                } else {
+                    // Same shared bookkeeping as the one-shot apply path (A025
+                    // chronological-first record, occupant counts, used set).
+                    next.consume_bassinet_share(player, completion.action.space);
+                    next.commit_work_action(player, &completion.action)?;
+                    next.record_work_phase_commit(
+                        player,
+                        completion.action.space,
+                        &completion.previous_player,
+                    );
+                }
+            }
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -2183,6 +2215,65 @@ impl Game {
         Ok(())
     }
 
+    /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
+    /// offer of one build's up-to-2 grant. The offer only re-opens while a
+    /// hand occupation is actually playable at fee 0 (the same gate the
+    /// original offer used; the used-spaces snapshot is the round-global
+    /// `public.used` set, which is still the dispatcher's pre-commit
+    /// snapshot while the work step is suspended); with nothing playable
+    /// the remaining plays lapse. Mirrors the E167 queue: the child keeps
+    /// the parent's continuation, so the work step resumes after the grant
+    /// is exhausted.
+    fn a131_craft_follow_up(
+        &mut self,
+        player_idx: usize,
+        source_card: &str,
+        plays_remaining: u32,
+    ) -> Option<PendingDecision> {
+        let owner = self.public.players.get(player_idx)?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return None;
+        }
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            Some(&self.public.used),
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player_idx));
+        let has_playable = self.cards.hands.get(player_idx).is_some_and(|hand| {
+            hand.iter().any(|held| {
+                self.card_set.definition(held).is_some_and(|card| {
+                    card.kind == crate::cards::CardKind::Occupation
+                        && crate::cards::can_play_in_context(
+                            &self.card_set,
+                            card,
+                            owner,
+                            context,
+                            0,
+                        )
+                })
+            })
+        });
+        if !has_playable {
+            return None;
+        }
+        let child = PendingDecision::new(
+            self.next_decision_id,
+            player_idx,
+            PendingKind::AfterCraftImprovementPlayOccupation {
+                source_card: source_card.to_owned(),
+                plays_remaining,
+            },
+            String::new(),
+            serde_json::json!({ "card": source_card, "follow_up": true }),
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")
+            .ok()?;
+        Some(child)
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -2233,9 +2324,12 @@ impl Game {
                     .round_space_deliveries
                     .get_mut(round)
                     .ok_or("reservation missing")?;
+                let before_work_phase = pending.context["before_work_phase"] == true;
                 let actual: Vec<_> = scheduled
                     .iter()
-                    .filter(|item| item.action.is_some())
+                    .filter(|item| {
+                        item.action.is_some() && (item.card_id == "E152") == before_work_phase
+                    })
                     .cloned()
                     .collect();
                 if actual != *entries {
@@ -3782,6 +3876,30 @@ impl Game {
                 );
                 Ok(())
             }
+            // D027 再教育: `None` declines the printed 「〜できる」; a chosen
+            // position runs the pure exchange through
+            // `apply_retraining_major_swap` — the owned source returns to the
+            // market and the target leaves it, with no cost and no build
+            // hooks (`docs/rule-decisions.md` 2026-12-22 D080: the swap is
+            // 「建設」ではなく交換).
+            (
+                PendingKind::AfterTurnRetrainingSwapOffer { options, .. },
+                PendingResolution::AfterTurnRetrainingSwapOffer { option },
+            ) => {
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let swap = options
+                    .get(*position)
+                    .ok_or("invalid retraining swap index")?;
+                let player = &mut self.public.players[pending.player];
+                crate::anytime_free_action_ops::apply_retraining_major_swap(
+                    &mut player.improvements,
+                    &mut self.public.improvement_market,
+                    *swap,
+                )?;
+                Ok(())
+            }
             (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },
@@ -4581,6 +4699,89 @@ impl Game {
                 if result.is_err() {
                     *self = original;
                     return result;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::AfterCraftImprovementPlayOccupation {
+                    source_card,
+                    plays_remaining,
+                },
+                PendingResolution::AfterCraftImprovementPlayOccupation { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the printed 「〜出せる」 changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("A131 decision names an invalid player")?;
+                // Tamper/stale re-check: the owner's own card must still be
+                // in play.
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("A131 craft-teacher owner no longer holds the card".into());
+                }
+                // Split the accepted answer into the canonical occupation
+                // inputs (`validate_resolution` already refused anything
+                // else).
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("A131 resolution must be an occupation-play detail".into()),
+                };
+                // The printed 「職業コストなし」: the chosen occupation goes
+                // through the canonical occupation-play helper at fee 0.
+                // Every step executes against a snapshot and commits only
+                // when all steps succeeded, so a rejected play never keeps a
+                // half-applied grant (the B028 precedent).
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        0,
+                        None,
+                        None,
+                    )?;
+                    // Night-School Student precedent: a nested decision the
+                    // played occupation raised (e.g. a B109 offer) is not
+                    // supported here; the caller's snapshot rollback makes
+                    // the refusal atomic.
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the A131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                // Queue the next free play while this build still owes one
+                // and a playable hand occupation remains (the E167 queue
+                // pattern: the child carries the parent's continuation, so
+                // the owner's work step stays suspended until the grant is
+                // exhausted or declined). The offer only re-opens while the
+                // plays are actually usable; with nothing playable the
+                // remaining plays lapse (the printed 「〜出せる」 caps the
+                // plays, it never mandates them).
+                if *plays_remaining > 1 {
+                    if let Some(mut child) = self.a131_craft_follow_up(
+                        player_idx,
+                        source_card,
+                        plays_remaining.saturating_sub(1),
+                    ) {
+                        child.continuation = pending.continuation.clone();
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child);
+                    }
                 }
                 Ok(())
             }

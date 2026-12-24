@@ -25,7 +25,7 @@ use crate::policy::{
     fallback_detail, resolve_decision_with_clock, CardChoiceDetails, DetailPolicy, SimpleDetails,
     SpacePolicy,
 };
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use serde_json::{json, Value};
@@ -724,6 +724,92 @@ impl HarvestWork {
 }
 
 type StockProtectorOrder<'a> = (&'a [(String, usize, String)], u64);
+
+fn e152_entry(pending: &PendingDecision) -> Option<usize> {
+    let PendingKind::RoundSpace { entries, .. } = &pending.kind else {
+        return None;
+    };
+    if pending.player != 0 {
+        return None;
+    }
+    entries.iter().position(|entry| entry.card_id == "E152")
+}
+
+// Dry-run the actual reservation, including its deposit, before displaying
+// hand choices. The request carries only an index into this owner's offer.
+fn e152_options(game: &Game, entry: usize) -> Vec<(String, Detail)> {
+    use crate::cards::{CardEffect, CardKind};
+    let mut options = Vec::new();
+    for id in &game.cards.hands[0] {
+        let Some(card) = game.card_set.definition(id) else {
+            continue;
+        };
+        if card.kind != CardKind::MinorImprovement {
+            continue;
+        }
+        let order = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { first, second, .. } => {
+                Some([*first, *second])
+            }
+            _ => None,
+        });
+        let count = card.effects.iter().find_map(|effect| match effect {
+            CardEffect::OnPlayPlaceAlternatingPayloads { .. } => Some(2),
+            CardEffect::OnPlayBarterBuildingResourcesForAnimals { max_exchanges } => {
+                Some(if *max_exchanges >= 2 { 13 } else { 4 })
+            }
+            CardEffect::OnPlayChoiceGain { options } => Some(options.len()),
+            CardEffect::OnPlayPayAlternativeCost { options } => Some(options.len()),
+            CardEffect::OnPlayBuyAnimalWithFood { options } => Some(options.len() + 1),
+            CardEffect::OnPlayExchangeUpTo { max_amount, .. } => Some(*max_amount as usize + 1),
+            CardEffect::OnPlayReturnStablesForGood { max_stables, .. } => {
+                Some(*max_stables as usize + 1)
+            }
+            _ => None,
+        });
+        for option in 0..count.unwrap_or(1) {
+            let (label, detail) = if let Some(payloads) = order {
+                (
+                    format!(
+                        "{id}（先に{}）",
+                        match payloads[option] {
+                            crate::model::RoundSpacePayload::Good { .. } => "資材",
+                            crate::model::RoundSpacePayload::Animal { .. } => "家畜",
+                            _ => "その他",
+                        }
+                    ),
+                    Detail::PlayMinorRoundSpaceOrder {
+                        card_id: id.clone(),
+                        first_payload: payloads[option],
+                    },
+                )
+            } else if count.is_some() {
+                (
+                    format!("{id}（選択肢{}）", option + 1),
+                    Detail::PlayMinorChoice {
+                        card_id: id.clone(),
+                        option,
+                    },
+                )
+            } else {
+                (
+                    id.clone(),
+                    Detail::PlayMinor {
+                        card_id: id.clone(),
+                    },
+                )
+            };
+            let answer = PendingResolution::RoundSpace {
+                entry,
+                detail: Some(detail.clone()),
+            };
+            if game.clone().resolve_pending_and_resume(answer).is_ok() {
+                options.push((label, detail));
+            }
+        }
+    }
+    options
+}
 
 // Canonical committed order decisions can be saved and restored without
 // a separate frontend staging record.
@@ -1502,7 +1588,14 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
                         )
                         .ok()?;
                         Some((
-                            crate::score::score_with_cards(&scored, &game.card_set).total,
+                            crate::score::score_with_cards(
+                                crate::score::ScoringInput::new(
+                                    &scored,
+                                    game.cards.hands[pending.player].len(),
+                                ),
+                                &game.card_set,
+                            )
+                            .total,
                             std::cmp::Reverse(count),
                         ))
                     })
@@ -2254,6 +2347,14 @@ impl Session {
                 "food_cost": cost.map(|(_, c)| c).unwrap_or(0),
             })),
             _ => self.game.pending().map(|pending| match &pending.kind {
+                PendingKind::RoundSpace { .. } if e152_entry(pending).is_some() => {
+                    let entry = e152_entry(pending).unwrap();
+                    let options: Vec<_> = e152_options(&self.game, entry)
+                        .into_iter()
+                        .map(|(label, _)| label)
+                        .collect();
+                    json!({"type":"e152_minor","decision_id":pending.id,"options":options})
+                },
                 PendingKind::RoundSpace { .. } if free_plow_offer(&self.game).is_some() => {
                     // B020 鎖状農具 shares A019's typed form; `source_card`
                     // tells the two apart.
@@ -2632,7 +2733,10 @@ impl Session {
                 ),
                 "feeding_hints": feeding_hints,
                 "breeding_hints": breeding_hints,
-                "standings": standings_with_cards(&self.game.public.players, &self.game.card_set),
+                "standings": match standings_for_game(&self.game) {
+                    Ok(standings) => json!(standings),
+                    Err(error) => json!({ "error": error.to_string() }),
+                },
                 "last_actions": self.game.log.events.iter().rev().take(5).map(|e| json!({
                     "player": e.player,
                     "kind": &e.kind,
@@ -4380,6 +4484,33 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if let Some(value) = input.get("e152_minor") {
+            let entry = self
+                .game
+                .pending()
+                .filter(|p| input["decision_id"].as_u64() == Some(p.id))
+                .and_then(e152_entry)
+                .ok_or("現在のバーゲンハンターの選択ではありません。")?;
+            let detail = if value.is_null() {
+                None
+            } else {
+                let index = value
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or("小進歩を指定してください。")?;
+                let (_, detail) = e152_options(&self.game, entry)
+                    .into_iter()
+                    .nth(index)
+                    .ok_or("この小進歩は出せません。")?;
+                Some(detail)
+            };
+            let mut next = self.clone();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::RoundSpace { entry, detail })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
         if let Some(value) = input.get("d091_stable_entry") {
             let pending = self
                 .game
@@ -5511,6 +5642,25 @@ pub fn serve_on(config: Config, port: u16) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::evaluation::EvaluationPolicy;
+
+    #[test]
+    fn e152_web_accepts_only_the_current_owners_offer() {
+        let game = crate::cards::per_card_generated::e152::tests::opening(0, 1);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        let offer = &session.view()["decision"];
+        assert_eq!(offer["type"], "e152_minor");
+        assert_eq!(offer["options"], json!(["D067", "A014"]));
+        let id = offer["decision_id"].as_u64().unwrap();
+        assert!(session
+            .resolve_decision(&json!({"decision_id":id + 1, "e152_minor":1}))
+            .is_err());
+        session
+            .resolve_decision(&json!({"decision_id":id, "e152_minor":1}))
+            .unwrap();
+        assert_eq!(session.game.cards.hands[0], ["D067"]);
+        assert_eq!(session.game.public.players[0].supply.food, 0);
+    }
 
     #[test]
     fn e144_web_retains_human_choice_after_cpu_e122_with_and_without_harvest() {
@@ -8314,7 +8464,10 @@ mod tests {
             assert_eq!(owner.supply.grain, before.supply.grain - count);
             assert_eq!(owner.supply.vegetable, before.supply.vegetable - count);
             assert_eq!(owner.bonus_points, before.bonus_points + count as i32 * 2);
-            let score = crate::score::score_with_cards(owner, &branch.game.card_set);
+            let score = crate::score::score_with_cards(
+                crate::score::scoring_input_for_game_player(&branch.game, owner.id).unwrap(),
+                &branch.game.card_set,
+            );
             let mut paid = before.clone();
             paid.supply.grain -= count;
             paid.supply.vegetable -= count;
@@ -8797,10 +8950,7 @@ mod tests {
             assert_eq!(owner.supply.grain, midway.supply.grain - 2);
             assert_eq!(owner.supply.vegetable, midway.supply.vegetable - 2);
             assert_eq!(owner.bonus_points, midway.bonus_points + 4);
-            let final_score = crate::score::standings_with_cards(
-                &branch.game.public.players,
-                &branch.game.card_set,
-            );
+            let final_score = standings_for_game(&branch.game).unwrap();
             let saved = branch.export_save().unwrap();
             branch.import_save(&saved).unwrap();
             let replay = Game::replay_with_setup_and_start_player(
@@ -8812,10 +8962,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(replay.public, branch.game.public);
-            assert_eq!(
-                crate::score::standings_with_cards(&replay.public.players, &replay.card_set),
-                final_score
-            );
+            assert_eq!(standings_for_game(&replay).unwrap(), final_score);
         }
     }
 

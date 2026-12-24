@@ -351,6 +351,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
         | CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
@@ -439,6 +440,7 @@ pub(super) fn resolve_effect(
         | CardEffect::MoveAllCardCounterToSupply { .. }
         | CardEffect::ExchangeCardCounterForBoarOnCard { .. }
         | CardEffect::AfterMajorImprovementPlaceOnCard { .. }
+        | CardEffect::AfterCraftMajorImprovementPlayOccupations { .. }
         | CardEffect::AfterRoomBuildPlaceOnCard { .. }
         | CardEffect::AfterImprovementGainAnimalIfMajor { .. }
         | CardEffect::AfterBakeBreadGainIfAnimal { .. }
@@ -510,6 +512,8 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::AfterTurnRetrainingSwapOffer
+        | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -2297,6 +2301,7 @@ fn resolve_harvest_and_sow(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
@@ -2649,6 +2654,17 @@ fn resolve_build_and_card_hooks(
                 trigger_data,
             )?
         }
+        CardEffect::AfterCraftMajorImprovementPlayOccupations {
+            improvements,
+            max_count,
+        } => handle_after_craft_major_improvement_play_occupations(
+            ctx,
+            player,
+            card_id,
+            improvements,
+            *max_count,
+            trigger_data,
+        )?,
         CardEffect::AfterRoomBuildPlaceOnCard { good, amount } => {
             handle_after_room_build_place_on_card(
                 ctx,
@@ -2761,6 +2777,84 @@ fn resolve_build_and_card_hooks(
         ))
         }
     })
+}
+
+/// A131 工芸指南 (Craft Teacher): after the owner builds one of the printed
+/// 家具製作所 (Joinery) / 製陶所 (Pottery) / カゴ製作所 (Basketmaker's
+/// Workshop) major improvements, offer up to `max_count` (2) cost-free
+/// occupation plays through
+/// `PendingKind::AfterCraftImprovementPlayOccupation`. The printed
+/// 「〜出せる」 is optional, so the offer only opens when the dispatch can
+/// represent a pause and at least one hand occupation is actually playable
+/// at fee 0 (the B028 offer gate: E115's `can_perform` check applied to the
+/// fee-0 occupation play — an occupation whose printed prerequisites are
+/// unmet cannot be played even for free, so opening the offer for it would
+/// only surface a rejected resolution). When the dispatch cannot represent
+/// a pause (one-shot headless apply) the optional effect resolves without a
+/// decision instead of forcing the auto-decline round-trip through the
+/// post-work pause machinery; a decline is a no-op either way, and
+/// interactive callers (pause permitted) still pause for the owner's
+/// accept/decline. The headless default in
+/// `PendingKind::default_resolution` declines, so both paths agree.
+#[allow(clippy::too_many_arguments)]
+fn handle_after_craft_major_improvement_play_occupations(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    card_id: &str,
+    improvements: &[crate::model::Improvement],
+    max_count: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger_data.site != EventKind::ClayConstruction || max_count == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(built) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !improvements.contains(&built) {
+        return Ok(EffectResult::Resolved);
+    }
+    // The context mirrors the canonical payment path
+    // (`pay_for_card_play_with_cost_option`): the dispatch round, the
+    // dispatcher's used-spaces snapshot and the owner's card counters, at
+    // extra food 0 (the printed occupation-cost waiver).
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let player_ref: &crate::model::Player = ctx.player;
+    let card_set: &CardSet = ctx.card_set;
+    let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play_in_context(
+                        card_set,
+                        card,
+                        player_ref,
+                        play_context,
+                        0,
+                    )
+            })
+        })
+    });
+    if !can_play || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = PendingKind::AfterCraftImprovementPlayOccupation {
+        source_card: card_id.to_owned(),
+        plays_remaining: max_count,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "improvement": built.id(),
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3023,6 +3117,11 @@ fn resolve_misc_effects(
         CardEffect::AfterTurnBuildWorkshopGrant => {
             handle_after_turn_build_workshop_grant(ctx, card_id, trigger_data)?
         }
+        // D027 再教育 (Retraining): the post-renovation-turn swap offer
+        // opens as an optional decision (the B027 decision-creation shape).
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            handle_after_turn_retraining_swap_offer(ctx, card_id, trigger_data)?
+        }
         CardEffect::AfterStableBuiltGainFood {
             amount,
             last_stable_amount,
@@ -3075,6 +3174,11 @@ fn resolve_misc_effects(
                     }
                 }
             }
+            EffectResult::Resolved
+        }
+        CardEffect::CardActionSpace { .. } => {
+            // Registration is an engine post-play hook with access to the
+            // owner and public occupancy state. It is not an on-play reward.
             EffectResult::Resolved
         }
         CardEffect::HardCluster2Card { kind } => {

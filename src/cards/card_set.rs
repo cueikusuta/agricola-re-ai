@@ -180,6 +180,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
                         | CardEffect::AfterWorkerScheduleFood { .. }
@@ -692,6 +693,11 @@ impl CardSet {
                         // paid by the canonical purchase), so the neutral
                         // unit applies.
                         | CardEffect::AfterTurnBuildWorkshopGrant => 1,
+                        // D027 再教育: the post-renovation-turn swap grants no
+                        // good by itself (it exchanges an owned major
+                        // improvement against the market copy), so the
+                        // neutral unit applies.
+                        | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
@@ -706,7 +712,11 @@ impl CardSet {
                         }
                         // A115 森林官: the granted sow grants no good either;
                         // the same neutral unit applies.
-                        | CardEffect::AfterWorkerSpaceSowOneField { .. } => 1,
+                        | CardEffect::AfterWorkerSpaceSowOneField { .. }
+                        // A131 工芸指南: the granted free occupation plays
+                        // move no resource either; the same neutral unit
+                        // applies.
+                        | CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => 1,
                         // A072 石灰肥料: the printed unit is one crop per
                         // planted field per Quarry use, so the dynamic total
                         // is state-dependent and the per-unit 1 bounds the
@@ -718,6 +728,12 @@ impl CardSet {
                             *amount
                         }
                         CardEffect::HarvestFeedingGainIfHouse { clay_amount, stone_amount, .. } => (*clay_amount).max(*stone_amount),
+                        CardEffect::HarvestFeedingEndGainIfNoFood { gains } => {
+                            if gains.is_empty() || gains.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                return true;
+                            }
+                            gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

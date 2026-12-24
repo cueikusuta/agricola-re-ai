@@ -618,6 +618,22 @@ pub enum PendingKind {
         /// creation, in the printed closed-list order.
         options: Vec<crate::model::Improvement>,
     },
+    /// D027 再教育 (Retraining): at the end of the owner's work-phase turn in
+    /// which their house material changed, the owner MAY exchange their
+    /// 家具製作所 (Joinery) for the market's 製陶所 (Pottery), or their
+    /// 製陶所 (Pottery) for the market's カゴ製作所 (Basketmaker's Workshop)
+    /// (`CardEffect::AfterTurnRetrainingSwapOffer`). The decision carries the
+    /// printed swaps whose source the owner held and whose target stood in
+    /// the improvement market when the offer opened (each is a single copy);
+    /// the owner answers with one position or declines. Appended at the enum
+    /// tail so pre-D027 saves keep loading.
+    AfterTurnRetrainingSwapOffer {
+        /// Source card ID (always `\"D027\"`).
+        source_card: String,
+        /// Offered exchanges at decision creation, in the printed order
+        /// (Joinery→Pottery before Pottery→Basketry).
+        options: Vec<crate::anytime_free_action_ops::RetrainingSwap>,
+    },
     /// B028 林学教育 (Forestry Studies): after the owner uses the printed
     /// Forest accumulation space, the owner may return 2 wood from supply
     /// onto that space and play 1 occupation from hand without paying its
@@ -633,6 +649,26 @@ pub enum PendingKind {
         /// The Forest accumulation space whose use triggered the decision;
         /// the returned wood is placed onto this space.
         trigger_space: crate::model::Space,
+    },
+    /// A131 工芸指南 (Craft Teacher): each time the owner builds one of the
+    /// printed 家具製作所 (Joinery) / 製陶所 (Pottery) / カゴ製作所
+    /// (Basketmaker's Workshop) major improvements, the owner MAY play up to
+    /// 2 occupations from hand without paying the occupation cost
+    /// (`CardEffect::AfterCraftMajorImprovementPlayOccupations`). The
+    /// handler only opens this decision when a hand occupation is playable
+    /// at fee 0; the owner answers with an occupation-play `Detail` or
+    /// declines (`detail: None` — the printed 「〜出せる」 may).
+    /// `plays_remaining` counts the plays this build still owes INCLUDING
+    /// the play this decision offers (2 on the first offer of one build): a
+    /// confirmed play queues the follow-up offer while plays remain and a
+    /// playable hand occupation exists (E167 酪農家 queue pattern). Appended
+    /// at the enum tail so pre-A131 saves keep loading.
+    AfterCraftImprovementPlayOccupation {
+        /// Source card ID that opened this decision (always `"A131"`).
+        source_card: String,
+        /// Free occupation plays this build still owes, including the play
+        /// this decision offers.
+        plays_remaining: u32,
     },
 }
 
@@ -921,12 +957,29 @@ pub enum PendingResolution {
         /// `None` declines; `Some(i)` addresses the offered options.
         option: Option<usize>,
     },
+    /// Resolution for [`PendingKind::AfterTurnRetrainingSwapOffer`]: the
+    /// chosen position exchanges the offered source improvement for its
+    /// printed target against the market; `None` declines the printed
+    /// 「〜できる」.
+    AfterTurnRetrainingSwapOffer {
+        /// `None` declines; `Some(i)` addresses the offered swaps.
+        option: Option<usize>,
+    },
     /// Resolution for [`PendingKind::AfterWorkerPlaceWoodPlayOccupation`]:
     /// `None` declines the optional effect (nothing is returned or played);
     /// `Some(detail)` returns 2 wood onto the trigger space and plays the
     /// chosen occupation through the canonical occupation-play helper at
     /// fee 0.
     AfterWorkerPlaceWoodPlayOccupation {
+        /// `None` declines; a `Detail::PlayOccupation` /
+        /// `Detail::PlayOccupationChoice` plays the chosen occupation.
+        detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterCraftImprovementPlayOccupation`]
+    /// (A131 工芸指南): `None` declines the optional effect (nothing is
+    /// played); `Some(detail)` plays the chosen occupation through the
+    /// canonical occupation-play helper at fee 0.
+    AfterCraftImprovementPlayOccupation {
         /// `None` declines; a `Detail::PlayOccupation` /
         /// `Detail::PlayOccupationChoice` plays the chosen occupation.
         detail: Option<crate::engine::Detail>,
@@ -1035,6 +1088,18 @@ impl PendingDecision {
         matches!(&self.kind, PendingKind::Custom { source_card, .. } if source_card == "E167")
             && self.context.get("type").and_then(serde_json::Value::as_str)
                 == Some("e167_dairy_crier")
+    }
+
+    /// A131 工芸指南 (Craft Teacher): one free-occupation-play offer of a
+    /// build's up-to-2 grant. A confirmed play queues the follow-up offer
+    /// (plays remaining), which suspends the owner's work step the same way
+    /// the E167 queue does.
+    pub(crate) fn is_a131_craft_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::AfterCraftImprovementPlayOccupation { source_card, .. }
+                if source_card == "A131"
+        )
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
@@ -1368,6 +1433,14 @@ impl PendingKind {
             Self::AfterWorkerPlaceWoodPlayOccupation { .. } => {
                 Some(PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail: None })
             }
+            // A131 工芸指南: the printed 「〜出せる」 is DECLINED on the
+            // one-shot headless path (E115/B016/E015/B028 precedent), so
+            // simulations never play an occupation without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterCraftImprovementPlayOccupation { .. } => {
+                Some(PendingResolution::AfterCraftImprovementPlayOccupation { detail: None })
+            }
             // C125 夜間労働者: the optional (printed "may") night placement is
             // DECLINED on the one-shot headless path, matching the B016
             // convention: an AI that wants the placement resolves the offer
@@ -1391,6 +1464,14 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterTurnBuildWorkshop { .. } => {
                 Some(PendingResolution::AfterTurnBuildWorkshop { option: None })
+            }
+            // D027 再教育: the printed 「〜できる」 is DECLINED on the
+            // one-shot headless path (E115/E015/B026/B027 precedent), so
+            // simulations never move an improvement without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterTurnRetrainingSwapOffer { .. } => {
+                Some(PendingResolution::AfterTurnRetrainingSwapOffer { option: None })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -2132,6 +2213,18 @@ impl PendingDecision {
                     Some(_) => Err("invalid workshop index".into()),
                 }
             }
+            // D027 再教育: a chosen position must be one the decision
+            // offered; the engine re-checks ownership/market membership at
+            // resolution time through `apply_retraining_major_swap`.
+            // Declining is always legal: the printed 「〜できる」 is optional.
+            (
+                PendingKind::AfterTurnRetrainingSwapOffer { options, .. },
+                PendingResolution::AfterTurnRetrainingSwapOffer { option },
+            ) => match option {
+                None => Ok(()),
+                Some(i) if *i < options.len() => Ok(()),
+                Some(_) => Err("invalid retraining swap index".into()),
+            },
             (
                 PendingKind::AfterWorkerBuildFencesReplacement { .. },
                 PendingResolution::AfterWorkerBuildFencesReplacement { detail },
@@ -2182,6 +2275,27 @@ impl PendingDecision {
                     // occupation-play helper at resolution time.
                     Some(detail) if is_occupation_play(detail) => Ok(()),
                     Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
+                }
+            }
+            (
+                PendingKind::AfterCraftImprovementPlayOccupation { .. },
+                PendingResolution::AfterCraftImprovementPlayOccupation { detail },
+            ) => {
+                fn is_craft_occupation_play(detail: &crate::engine::Detail) -> bool {
+                    matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    )
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be an occupation play; the
+                    // exact hand membership is re-checked by the canonical
+                    // occupation-play helper at resolution time.
+                    Some(detail) if is_craft_occupation_play(detail) => Ok(()),
+                    Some(_) => Err("A131 resolution must be an occupation-play detail".into()),
                 }
             }
             (
