@@ -751,7 +751,7 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
     remove_farm_animal_at(player, animal, None)
 }
 
-fn remove_farm_animal_at(
+pub(crate) fn remove_farm_animal_at(
     player: &mut Player,
     animal: Animal,
     source: Option<&AnimalLocation>,
