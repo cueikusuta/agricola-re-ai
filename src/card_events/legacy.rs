@@ -418,6 +418,12 @@ pub fn apply_on_play_effects_legacy(
             // explicitly so the legacy coverage guard sees the variant's
             // disposition.
             CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
+            // D076 生活保護 (Social Benefits): this post-feeding relief gain
+            // fires immediately after each harvest's feeding phase when the
+            // owner has no food (`src/harvest.rs`), never while playing the
+            // card. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             _ => {}
         }
     }

@@ -711,6 +711,12 @@ impl CardSet {
                             *amount
                         }
                         CardEffect::HarvestFeedingGainIfHouse { clay_amount, stone_amount, .. } => (*clay_amount).max(*stone_amount),
+                        CardEffect::HarvestFeedingEndGainIfNoFood { gains } => {
+                            if gains.is_empty() || gains.iter().any(|(_, n)| *n == 0 || *n > 30) {
+                                return true;
+                            }
+                            gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         CardEffect::HarvestFeedingOptionalExchange { options, .. } => options
                             .iter()
                             .map(|option| {

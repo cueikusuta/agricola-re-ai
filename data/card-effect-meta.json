@@ -917,6 +917,11 @@
       "tag": "harvest_feeding_gain_if_house"
     },
     {
+      "variant": "HarvestFeedingEndGainIfNoFood",
+      "phase": "after",
+      "tag": "harvest_feeding_end_gain_if_no_food"
+    },
+    {
       "variant": "HarvestFeedingOptionalExchange",
       "phase": "after",
       "tag": "harvest_feeding_optional_exchange"

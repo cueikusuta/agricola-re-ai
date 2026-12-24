@@ -1295,6 +1295,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFeedingExchange => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_exchange")
         }
+        // D076 生活保護 (Social Benefits): immediate post-feeding relief
+        CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {
+            EffectMeta::new(TriggerPhase::After, "harvest_feeding_end_gain_if_no_food")
+        }
     }
 }
 
