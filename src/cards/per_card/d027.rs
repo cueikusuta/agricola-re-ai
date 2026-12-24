@@ -197,15 +197,17 @@ mod tests {
             .get_by_external(CARD)
             .is_some());
         assert!(registry_card_definition(CARD).is_some());
-        // D027 is kept catalogued (eligible, points 1, MinimumOccupations(1)
-        // prerequisite) but out of new standard deals until the post-renovation
-        // swap is admitted to the regular pool
-        // (tests/unified_deal_pool.rs `d027_remains_catalogued...`).
+        // D027 joins the standard deal pools now that the post-renovation-turn
+        // swap is wired (tests/unified_deal_pool.rs
+        // `d027_is_catalogued_with_its_prerequisite_and_dealt_once_the_exchange_is_wired`).
         for players in 2..=4usize {
-            assert!(
-                card_set_for_game(players, true).definition(CARD).is_none(),
-                "D027 must stay out of the {players}-player pool until wired"
-            );
+            let set = card_set_for_game(players, true);
+            let card = set
+                .definition(CARD)
+                .unwrap_or_else(|| panic!("D027 must join the {players}-player pool"));
+            assert_eq!(card.kind, CardKind::MinorImprovement);
+            assert_eq!(card.cost, vec![(Good::Food, 1)]);
+            assert_eq!(card.points, 1);
         }
         let preset = crate::cards::verified_basic_card_set(2).expect("two-player preset");
         assert!(preset.definition(CARD).is_none());
@@ -217,11 +219,10 @@ mod tests {
     /// pattern). Every behaviour test below plays through the production
     /// dispatcher, pause and resume path.
     fn d027_game() -> Game {
-        // D027 is catalogued but not dealt into new standard deals
-        // (tests/unified_deal_pool.rs), so re-add it to the 2p deal set for
-        // the swap-mechanism fixture.
-        let mut cards = card_set_for_game(2, true);
-        cards.definitions.push(card_definition());
+        // D027 is dealt into the standard 2p deal set (the pool admission is
+        // the surviving intent of the superseded PR), so the fixture uses the
+        // dealt set directly.
+        let cards = card_set_for_game(2, true);
         assert!(cards.definition(CARD).is_some());
         let mut occupations: Vec<String> = cards
             .definitions
