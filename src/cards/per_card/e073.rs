@@ -200,13 +200,34 @@ mod tests {
     // ---------------- harvest field phase ----------------
 
     /// Two-player game with E073 in seat 0's hand, dealt from the default
-    /// registry pool.
+    /// registry pool. `CardState::from_hands` requires exactly seven
+    /// occupations and seven minor improvements per seat, so both hands are
+    /// filled from the same deal pool (seat 0 keeps E073).
     fn e073_game() -> Game {
         let set = card_set_for_game(2, true);
         assert!(
             set.definition(ID).is_some(),
             "E073 must be registered in the default deal pool"
         );
+        let mut hands: Vec<Vec<String>> = vec![vec![ID.to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut available = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && card.id != ID);
+            for hand in &mut hands {
+                let count = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
+                hand.extend(
+                    available
+                        .by_ref()
+                        .take(7 - count)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
@@ -214,7 +235,7 @@ mod tests {
                 additional_action_space_enabled: false,
             },
             set,
-            vec![vec![ID.to_owned()], Vec::new()],
+            hands,
             0,
         )
         .expect("E073 scenario game setup")
