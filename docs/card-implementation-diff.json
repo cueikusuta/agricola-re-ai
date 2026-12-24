@@ -14656,14 +14656,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_b_afterworker_simple_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_b_afterworker_simple_cards"
+        "per_card_b091"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/b091.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38300,6 +38300,7 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b091",
       "per_card_b101",
       "per_card_b157",
       "per_card_c010",
