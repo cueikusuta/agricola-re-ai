@@ -1,7 +1,0 @@
-{
-  "stop_reason": "ops_issue",
-  "recommended_action": "archive_self",
-  "canonical_card": "#3124 (D087建築士, closed; implemented by merged PR #3192, commit a7b5617b4)",
-  "duplicate_prs": [],
-  "summary": "Issue #3122 (D087建築士 1枚1ファイル実装) is an exact textual duplicate of closed issue #3124, whose implementation was already merged to origin/main via PR #3192 (commit a7b5617b4): src/cards/per_card/d087.rs (AnytimeActionKind::BuildRoomWithoutPerson, minimum_rooms 5, OncePerGame, not-a-Build-Rooms-action per BGA #77890, auto-collected registration + 2-4p deal-pool membership tests). The dispatched worktree branch atelier/issue-3122 points at origin/main b9a7733cd, so the merged implementation is the checked-out tree; nothing to commit, push or PR. Verified locally on this tree: python scripts/validate_card_catalog.py errors=[]; python scripts/validate_bga_card_specs.py errors=[]; cargo check --quiet exit 0; cargo test --lib d087 -> 6 passed / 0 failed. Execution-side cleanup done: closed duplicate issue #3122 as not planned with evidence comment referencing PR #3192. Do not re-dispatch this issue; no code change was required."
-}
