@@ -3559,11 +3559,13 @@ pub enum CardEffect {
     },
     /// A048 削り馬 (Shaving Horse): whenever the owner deposits 1 or more
     /// wood into their supply, inspect their post-deposit wood stock:
+    ///
     /// - 5..=6 wood: owner MAY exchange 1 wood for 3 food (opens an optional
     ///   `PendingKind::AfterWoodDepositThresholdExchange` when pausing is
     ///   allowed; declined on the headless one-shot path).
     /// - 7+ wood: owner MUST exchange 1 wood for 3 food (applied immediately
     ///   through `threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit`).
+    ///
     /// Rides the after-worker snapshot diff (`EventKind::WorkerPlaced` with
     /// `previous_player`). Appended at the enum tail so existing serde
     /// variants, saved-game bytes and `CardSet::content_hash` stay

@@ -3820,6 +3820,7 @@ pub(super) fn handle_after_turn_retraining_swap_offer(
 /// A048 削り馬 (Shaving Horse): resolves the printed wood-deposit threshold
 /// exchange whenever the owner's work turn increases wood stock against the
 /// pre-action snapshot:
+///
 /// - `wood_after < 5`: does nothing.
 /// - `5 <= wood_after <= 6`: opens an optional
 ///   `PendingKind::AfterWoodDepositThresholdExchange` decision when pausing is
