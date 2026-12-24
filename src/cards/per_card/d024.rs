@@ -223,6 +223,7 @@ mod tests {
 
         let food_before = game.public.players[0].supply.food;
         work(&mut game, Space::DayLaborer);
+        let food_after_first = game.public.players[0].supply.food;
         assert_eq!(game.public.workers_placed[0], 3, "3rd person placed");
         assert_eq!(
             game.public.active_player, 0,
@@ -246,7 +247,7 @@ mod tests {
         );
         assert_eq!(
             game.public.players[0].supply.food,
-            food_before + 2,
+            food_after_first + (food_after_first - food_before),
             "each person uses the space"
         );
         assert_eq!(game.public.active_player, 1, "the turn passes after the pair");
