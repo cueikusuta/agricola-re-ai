@@ -498,4 +498,65 @@ mod card_choice_tests {
         assert!(decisions > 0);
         assert!(max_ns > 0, "whole-decision timing must be recorded");
     }
+
+    /// D021 男児希望 regression (PR #3142, "M1/M2/M7 seeded performance"):
+    /// the engine resolves a family growth BEFORE paying and playing the
+    /// follow-up minor, so a minor whose playability depends on the
+    /// post-growth state must be judged against the grown family here too.
+    /// With exactly one empty room the growth fills the last room, and
+    /// offering D021 (prerequisite `HasEmptyRoom`) as the follow-up minor
+    /// made the whole action fail in the engine with "cannot pay card costs
+    /// or prerequisites are unmet". The large static priority of a
+    /// permission passive (`Passive => horizon * 5`) is what puts D021 above
+    /// the offer threshold, so the filter cannot rely on the priority alone.
+    #[test]
+    fn family_growth_follow_up_minor_is_judged_after_the_growth() {
+        let build_game = |rooms: &[usize]| {
+            let set = crate::cards::card_set_for_game(2, true);
+            assert!(
+                set.definition("D021").is_some(),
+                "D021 must be registered in the default pool for this fixture"
+            );
+            let mut game = Game::with_cards(Config::default(), set).unwrap();
+            game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+            game.public.round = 1;
+            let seat = game.public.active_player;
+            game.cards.hands[seat] = vec!["D021".into()];
+            game.cards.undealt.retain(|id| id != "D021");
+            for &cell in rooms {
+                game.public.players[seat].farm[cell].tile = Tile::Room;
+            }
+            game.public.players[seat].supply.food = 5;
+            game
+        };
+
+        // One built room over the two starting rooms: the growth consumes
+        // the last empty room, so D021 must not be offered as the follow-up
+        // minor and whatever the policy offers must be legal.
+        let mut game = build_game(&[1]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        assert!(
+            !matches!(action.detail, Detail::GrowWithMinor { ref card_id } if card_id == "D021"),
+            "a house that the growth fills must not offer D021 as the follow-up minor, got {:?}",
+            action.detail
+        );
+        game.apply(action)
+            .expect("the offered action must be legal for the engine");
+
+        // Two built rooms: D021 stays playable after the growth (4 rooms /
+        // 3 family), so the policy may offer it and the offer must resolve.
+        let mut game = build_game(&[1, 6]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        game.apply(action)
+            .expect("a follow-up minor with a spare room after the growth is legal");
+        assert_eq!(game.public.players[seat].family, 3, "the family grew");
+    }
 }

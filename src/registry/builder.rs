@@ -335,6 +335,11 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterRoomBuildGain { .. } => {
                     EventKind::ClayConstruction
                 }
+                // A131 工芸指南: the free-play offer fires from the same
+                // major-improvement purchase dispatch as C115 種まき人.
+                crate::cards::CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {
+                    EventKind::ClayConstruction
+                }
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
@@ -1666,6 +1671,12 @@ impl CardRegistryBuilder {
                             amount, ..
                         }
                         | crate::cards::CardEffect::AfterFenceBuildStable { amount, .. } => *amount,
+                        // A131 工芸指南: the granted free occupation plays
+                        // move no resource; the neutral unit bounds the
+                        // sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::AfterCraftMajorImprovementPlayOccupations {
+                            ..
+                        } => 1,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
