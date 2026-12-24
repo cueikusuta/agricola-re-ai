@@ -1201,13 +1201,8 @@ fn replacement_food_supply(
     if !on_play_plows_executable(player, card) {
         return Err("card's on-play plow is not executable".into());
     }
-    let payer = payer_before_card_cost(
-        &set.definitions,
-        card,
-        player,
-        context.card_counters,
-    )
-    .map_err(String::from)?;
+    let payer = payer_before_card_cost(&set.definitions, card, player, context.card_counters)
+        .map_err(String::from)?;
     let mut supply = payer.supply.clone();
     supply.pay(Good::Food, food_cost)?;
     Ok(supply)
