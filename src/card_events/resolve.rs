@@ -3013,51 +3013,13 @@ fn resolve_misc_effects(
                 trigger_data,
             )?
         }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
-            if trigger_data.site == EventKind::WorkerPlaced
-                && trigger_data
-                    .previous_player
-                    .as_ref()
-                    .is_some_and(|previous| {
-                        previous.played_cards.iter().any(|id| id == card_id)
-                            && ctx.player.occupied_stables() > previous.occupied_stables()
-                    })
-            {
-                for offset in 1..=*rounds {
-                    let target_round = ctx.round + offset;
-                    if target_round > 14 {
-                        break;
-                    }
-                    ctx.player.schedule_round_space_delivery(
-                        target_round,
-                        card_id,
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: *amount,
-                        },
-                    );
-                }
-            }
-            EffectResult::Resolved
-        }
-        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-        } => {
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             if let (EventKind::WorkerPlaced, Some(previous)) =
                 (trigger_data.site, trigger_data.previous_player.as_ref())
             {
-                ctx.player.award_stable_build_round_good(
-                    previous,
-                    ctx.round,
-                    card_id,
-                    crate::model::RoundSpacePayload::Good {
-                        good: *good,
-                        amount: *amount,
-                    },
-                    *rounds,
-                );
+                ctx.player
+                    .award_stable_build_round_good(previous, ctx.round, card_id, effect);
             }
             EffectResult::Resolved
         }
