@@ -1,0 +1,9 @@
+{
+  "stop_reason": "ops_issue",
+  "recommended_action": "complete_self",
+  "canonical_card": "",
+  "duplicate_prs": [
+    {"repo": "cueikusuta/agricola-re-ai", "number": 3210}
+  ],
+  "summary": "B091 deliverable is already on origin/main: PR #3210 'B091 鋤手助手の1枚1ファイル実装（Issue #3120）' merged 2026-12-24T12:00:32Z as commit 55ce81f25 (ancestor of origin/main). Worktree atelier/issue-3120 is clean and identical to origin/main, so there is no new work to commit or push. Completion conditions re-verified locally on the merged tree: src/cards/per_card/b091.rs implements the ledger card_text exactly (optional 1 extra plow after every Day Laborer use, CardEffect::PlowField + PlowFieldTrigger::AfterWorkerSpaces [Space::DayLaborer], amount 1, optional); band_b.rs retains only the move note, no second definition site; auto-collection registration is asserted by the b091_is_collected_by_the_generated_per_card_registration test. Local checks: python scripts/validate_card_catalog.py OK (errors: []), python scripts/validate_bga_card_specs.py OK (errors: []), cargo check --quiet OK (exit 0), cargo test --lib b091 => 5 passed / 0 failed. GitHub Issue #3120 is still open because PR #3210's body has no '#3120' close reference; recommend closing Issue #3120 citing PR #3210, and completing/archiving this redundant card."
+}
