@@ -5,7 +5,7 @@ use agricola_re_ai::action_timing_ops::{apply_granted_action, GrantedTimingActio
 use agricola_re_ai::cards::{card_set_for_game, verified_basic_card_set, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Good, RoundCard, Space};
-use agricola_re_ai::score::standings_with_cards;
+use agricola_re_ai::score::standings_for_game;
 use agricola_re_ai::{Config, Game};
 use harness::Scenario;
 
@@ -342,7 +342,7 @@ fn scoring_compares_nonholders_and_does_not_replace_other_bonuses() {
             if extra > 0 {
                 s.place_played_card(1, "E135");
             }
-            let result = standings_with_cards(&s.game.public.players, &s.game.card_set);
+            let result = standings_for_game(&s.game).unwrap();
             let cross = |i: usize| {
                 result.scores[i]
                     .categories
