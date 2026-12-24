@@ -38274,14 +38274,14 @@
       "players_spec": null,
       "requirements": [],
       "registered_pools": [
-        "verified_band_e_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_e_cards"
+        "per_card_e152"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_e.rs"
+        "src/cards/per_card/E152.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38868,6 +38868,7 @@
       "per_card_e091",
       "per_card_e092",
       "per_card_e142",
+      "per_card_e152",
       "per_card_e167",
       "scoring",
       "verified_after_worker_space_cards",
