@@ -85,6 +85,10 @@ name = "ch07_animal_holding_contracts"
 path = "tests/ch07_animal_holding_contracts.rs"
 
 [[test]]
+name = "eval_harness_smoke"
+path = "tests/eval_harness_smoke.rs"
+
+[[test]]
 name = "farm_buildings"
 path = "tests/farm_buildings.rs"
 
@@ -99,6 +103,10 @@ path = "tests/integration_acceptance.rs"
 [[test]]
 name = "legal_invariants"
 path = "tests/legal_invariants.rs"
+
+[[test]]
+name = "m1_final_acceptance"
+path = "tests/m1_final_acceptance.rs"
 
 [[test]]
 name = "m8_eval_reproducibility"

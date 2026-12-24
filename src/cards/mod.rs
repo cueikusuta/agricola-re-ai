@@ -3968,6 +3968,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::IgnoreOccupationStoneAndBuildingResource
                 | PassiveRule::ConstructionReedForWood
                 | PassiveRule::CarpentersHammer
+                | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
