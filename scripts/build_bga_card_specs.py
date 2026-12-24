@@ -192,6 +192,7 @@ def case(cid, setup, act, expected, scope="effect_only", notes=None):
 
 # --- prerequisite structures --------------------------------------------
 PREREQ = {
+    "D004": [cond("occupation_count", n=3)],
     "C010": [cond("major_improvement_count", n=2)],
     "A008": [cond("occupation_count", n=2), cond("improvement_count", n=2)],
     "A009": [cond("animal_count_at_least", animal="sheep", n=1)],
@@ -2217,8 +2218,8 @@ CARDS = {
         "effects": [effect("on_play", [gain("wood", per(count("stone_in_supply"), 1))])],
         "notes": "Gain 1 wood per stone in supply; pass left.",
         "tests": [
-            case("D004-normal", {"stone": 3}, {"play": "D004"}, {"wood_delta": 3}),
-            case("D004-zero", {"stone": 0}, {"play": "D004"}, {"wood_delta": 0}),
+            case("D004-normal", {"stone": 3, "occupations": 3}, {"play": "D004"}, {"wood_delta": 3}),
+            case("D004-zero", {"stone": 0, "occupations": 3}, {"play": "D004"}, {"wood_delta": 0}),
         ],
     },
     "D005": {
