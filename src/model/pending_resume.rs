@@ -3556,7 +3556,7 @@ impl Game {
                     return Err("site not empty for stable".into());
                 }
                 crate::engine::build_free_stable(player, site, *wood_cost)?;
-                // A015 can build the stable after the WorkerPlaced scan
+                // A015 and D089 can build a stable after the WorkerPlaced scan
                 // passed A043 or A074. The continuation resumes strictly after
                 // its cursor, so settle the newly earned delivery here;
                 // the same ledger guard prevents a repeat if either follows.
@@ -3566,7 +3566,7 @@ impl Game {
                     ..
                 } = &pending.continuation
                 {
-                    if source_card == "A015" && *actor == pending.player {
+                    if *actor == pending.player {
                         for card_id in &completion.previous_player.played_cards {
                             let Some(card) = self.card_set.definition(card_id) else {
                                 continue;

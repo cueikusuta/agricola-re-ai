@@ -530,7 +530,7 @@ impl Player {
             });
     }
 
-    // A stable may be built by the placement itself or by an A015 answer
+    // A stable may be built by the placement itself or by an A015/D089 answer
     // inside its continuation. Both paths compare with the same pre-placement
     // ledger, so resuming a scan cannot grant a second copy for that move.
     pub(crate) fn award_stable_build_round_good(
