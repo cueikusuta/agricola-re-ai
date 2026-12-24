@@ -107,6 +107,11 @@
       "tag": "after_clay_space_place_clay_to_plow"
     },
     {
+      "variant": "AfterCraftMajorImprovementPlayOccupations",
+      "phase": "after",
+      "tag": "after_craft_major_improvement_play_occupations"
+    },
+    {
       "variant": "AfterFenceBuildExchange",
       "phase": "after",
       "tag": "after_fence_build_exchange"
@@ -1077,6 +1082,11 @@
       "tag": "harvest_start_buy_animal_per_pasture"
     },
     {
+      "variant": "HarvestStartFreeOccupation",
+      "phase": "after",
+      "tag": "harvest_start_free_occupation"
+    },
+    {
       "variant": "HarvestStartGain",
       "phase": "after",
       "tag": "harvest_start_gain"
@@ -1275,6 +1285,11 @@
       "variant": "OnPlayGainAnimal",
       "phase": "before",
       "tag": "on_play_gain_animal"
+    },
+    {
+      "variant": "OnPlayGainBegging",
+      "phase": "before",
+      "tag": "on_play_gain_begging"
     },
     {
       "variant": "OnPlayGainByAnimalTiers",

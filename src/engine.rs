@@ -687,7 +687,11 @@ impl Game {
             }
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
-                    && self.a162_bassinet_share_allowed(self.public.active_player)))
+                    && self.a162_bassinet_share_allowed(self.public.active_player))
+                // D024: while the 4th person of a declared simultaneous
+                // pair is pending, the 3rd person's space stays available
+                // to its owner even though it is already used.
+                || self.d024_second_placement_space(self.public.active_player) == Some(s))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
         });
         list
@@ -864,12 +868,17 @@ impl Game {
             // B151 小百姓: any used space except the Meeting Place.
             let little_peasant_allows = little_peasant_open && s != Space::MeetingPlace;
             let occ_ignore_allows = self.occupancy_ignore_allowed(self.public.active_player, s);
+            // D024: the 3rd person's own space re-opens for the 4th person
+            // of a declared simultaneous pair.
+            let d024_allows =
+                self.d024_second_placement_space(self.public.active_player) == Some(s);
             if (self.public.used.contains(&s)
                 && !bassinet_allows
                 && !sleeping_corner_allows
                 && !c129_allows
                 && !little_peasant_allows
-                && !occ_ignore_allows)
+                && !occ_ignore_allows
+                && !d024_allows)
                 || s.additional_for(players) && group_occupied(&self.public.used, players)
             {
                 return false;
@@ -1241,6 +1250,7 @@ impl Game {
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
         self.record_lasso_first(player, (!space.is_card_action_space()).then_some(space));
+        self.record_d024_first(player);
         if self.public.first_non_accum_space_used.is_none()
             && !space.is_card_action_space()
             && space.accumulation_for(self.config.players).is_none()
@@ -1320,6 +1330,7 @@ impl Game {
     /// Commit a legacy registry-only card action space placement.
     pub(crate) fn commit_card_action_space_placement(&mut self, player: usize, _card_id: &str) {
         self.record_lasso_first(player, None);
+        self.record_d024_first(player);
         self.public.workers_placed[player] += 1;
         // Legacy card action spaces have their own occupancy tracking and do
         // not participate in RoundPlacementHistory.
@@ -1500,12 +1511,16 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 is offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
+        // harvest-start free occupation are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        if !four_player_offer && crate::returning_home::paid_farmland_effects(self).is_empty() {
+        if !four_player_offer
+            && crate::returning_home::paid_farmland_effects(self).is_empty()
+            && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+        {
             return Ok(None);
         }
         if !self
@@ -1694,6 +1709,7 @@ impl Game {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
+                effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
@@ -1920,6 +1936,13 @@ impl Game {
         }
         if space == Space::ForestClayGap {
             return self.a162_bassinet_share_allowed(player);
+        }
+        // D024: the 4th person of a declared simultaneous pair may re-enter
+        // the space the owner's own 3rd person was just placed on (the B024
+        // livestock-market restriction above still applies when both cards
+        // are held and B024 was declared for the same pair).
+        if self.d024_second_placement_space(player) == Some(space) {
+            return true;
         }
         // B151 小百姓 (Little Peasant): every action space EXCEPT the Meeting
         // Place counts as unoccupied for the owner while they live in a
