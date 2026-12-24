@@ -1,0 +1,6 @@
+{
+  "kind": "structural_conflict",
+  "reason": "origin/main を atelier/pr-3137 にマージすると、保護パス（.github/workflows/ci.yml, Cargo.toml, tests/*.rs）が origin/main 側の変更で書き換わるため、保護パス変更を伴うマージとなります。競合自体は docs/card-implementation-diff.{json,md} の2ファイルのみ（自動生成レポートのカウント不一致）で構造的・解消不能ではありませんが、保護パス変更を伴う点で中止条件に抵触します。",
+  "action": "abort_merge",
+  "request": "fresh_branch"
+}
