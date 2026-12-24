@@ -921,6 +921,10 @@ fn card_priority(
                                 // valued like the granted improvement
                                 // actions above (no stone requirement).
                                 CardEffect::AfterTurnBuildWorkshopGrant => horizon * 5,
+                                // D027 再教育: an optional facility exchange
+                                // (Joinery→Pottery or Pottery→Basketry) —
+                                // valued like a granted workshop action.
+                                CardEffect::AfterTurnRetrainingSwapOffer => horizon * 5,
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
