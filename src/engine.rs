@@ -7450,6 +7450,7 @@ impl Game {
             crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
                 match condition {
                     crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        let p = &mut self.public.players[id];
                         let own_family = p.family;
                         let others_more = self
                             .public

@@ -2,6 +2,12 @@
 //!
 //! Tests the engine's V10 free action handling for
 //! `AnytimeActionKind::GrantBuildRoomWithoutPerson` (E014 Wood Saw).
+//!
+//! The card's window is `OwnTurnBeforeWork`, so player 0 must remain the active
+//! player with no worker placed yet when the action is checked/applied. The test
+//! card is placed directly into player 0's played area (simulating it having been
+//! played earlier) instead of being played via a worker action, which would close
+//! the window.
 
 #[path = "card_scenarios/harness.rs"]
 mod harness;
@@ -10,8 +16,8 @@ use agricola_re_ai::cards::{
     card_set_for_game, AnytimeActionKind, AnytimeFrequency, AnytimeWindowKind, CardEffect,
     CardKind, CommitBoundary, GrantBuildRoomCondition,
 };
-use agricola_re_ai::engine::{AnytimePayload, Detail, FreeAction};
-use agricola_re_ai::model::{Good, Space, Tile};
+use agricola_re_ai::engine::{AnytimePayload, FreeAction};
+use agricola_re_ai::model::{Good, Tile};
 use harness::Scenario;
 
 fn grant_build_room_action() -> FreeAction {
@@ -43,21 +49,22 @@ fn setup_scenario_with_card() -> Scenario {
         kind: CardKind::MinorImprovement,
         cost: vec![],
         points: 0,
-        effects: vec![CardEffect::Anytime(
-            agricola_re_ai::cards::AnytimeSpec {
-                allowed_windows: vec![AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: AnytimeFrequency::Unlimited,
-                commit_boundary: CommitBoundary::HardCommitImmediate,
-                triggers_downstream: false,
-                action: AnytimeActionKind::GrantBuildRoomWithoutPerson {
-                    condition: GrantBuildRoomCondition::AllOtherPlayersMoreFamily,
-                },
+        effects: vec![CardEffect::Anytime(agricola_re_ai::cards::AnytimeSpec {
+            allowed_windows: vec![AnytimeWindowKind::OwnTurnBeforeWork],
+            frequency: AnytimeFrequency::Unlimited,
+            commit_boundary: CommitBoundary::HardCommitImmediate,
+            triggers_downstream: false,
+            action: AnytimeActionKind::GrantBuildRoomWithoutPerson {
+                condition: GrantBuildRoomCondition::AllOtherPlayersMoreFamily,
             },
-        )],
+        })],
         post_play: agricola_re_ai::cards::PostPlayDestination::PlayedArea,
     });
-    s.game.card_set = set;
-    s.give_hand_card(0, "TEST_GRANT_ROOM");
+    s.game.card_set = std::sync::Arc::new(set);
+    // The card is already in play for player 0; player 0 stays active (OwnTurnBeforeWork).
+    s.game.public.players[0]
+        .played_cards
+        .push("TEST_GRANT_ROOM".into());
     s
 }
 
@@ -97,9 +104,6 @@ fn grant_build_room_definition_matches_variant() {
 #[test]
 fn grant_build_room_requires_all_other_players_more_family() {
     let mut s = setup_scenario_with_card();
-    s.play_minor("TEST_GRANT_ROOM").expect("play test card");
-    s.apply(Space::Forest, Detail::None)
-        .expect("opponent work action");
 
     // Player 0 has family 2, players 1 and 2 have family 3 -> condition met
     let legal = s.game.legal_anytime_actions(0);
@@ -114,20 +118,30 @@ fn grant_build_room_requires_all_other_players_more_family() {
 #[test]
 fn grant_build_room_builds_room_without_person() {
     let mut s = setup_scenario_with_card();
-    s.play_minor("TEST_GRANT_ROOM").expect("play test card");
-    s.apply(Space::Forest, Detail::None)
-        .expect("opponent work action");
 
     // Condition met: player 0 family 2, others family 3
     let workers_before = s.game.public.workers_placed[0];
     let active_before = s.game.public.active_player;
+    let rooms_before = s.game.public.players[0]
+        .farm
+        .iter()
+        .filter(|c| matches!(c.tile, Tile::Room))
+        .count();
 
     s.game.apply_free(0, grant_build_room_action()).unwrap();
 
     let p = &s.game.public.players[0];
-    // A room was built (check that a field cell became a room)
-    let rooms_built = p.farm.iter().filter(|c| matches!(c.tile, Tile::Room)).count();
-    assert_eq!(rooms_built, 1, "exactly one room should be built");
+    // Exactly one additional room was built
+    let rooms_after = p
+        .farm
+        .iter()
+        .filter(|c| matches!(c.tile, Tile::Room))
+        .count();
+    assert_eq!(
+        rooms_after,
+        rooms_before + 1,
+        "exactly one room should be built"
+    );
 
     // No worker was placed
     assert_eq!(s.game.public.workers_placed[0], workers_before);
@@ -141,9 +155,6 @@ fn grant_build_room_builds_room_without_person() {
 #[test]
 fn grant_build_room_requires_affordable_room_cost() {
     let mut s = setup_scenario_with_card();
-    s.play_minor("TEST_GRANT_ROOM").expect("play test card");
-    s.apply(Space::Forest, Detail::None)
-        .expect("opponent work action");
 
     // Remove resources so player can't afford room
     s.game.public.players[0].supply.set(Good::Wood, 0);
@@ -160,9 +171,6 @@ fn grant_build_room_requires_available_room_site() {
     for i in 0..15 {
         s.game.public.players[0].farm[i].tile = Tile::Room;
     }
-    s.play_minor("TEST_GRANT_ROOM").expect("play test card");
-    s.apply(Space::Forest, Detail::None)
-        .expect("opponent work action");
 
     let legal = s.game.legal_anytime_actions(0);
     assert!(!legal.contains(&grant_build_room_action()));
