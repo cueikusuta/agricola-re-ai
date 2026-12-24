@@ -80,6 +80,14 @@ pub fn validate_search_public(
     if cards_enabled && crate::card_action_space_ops::a162_is_in_play(public) {
         available.insert(Space::ForestClayGap);
     }
+    if cards_enabled
+        && crate::d023_pioneering_spirit_ops::structural_space_available(
+            &public.players,
+            public.round,
+        )
+    {
+        available.insert(Space::PioneeringSpirit);
+    }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
     }

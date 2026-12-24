@@ -787,6 +787,7 @@ fn card_priority(
                                 CardEffect::HarvestStartGain { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => horizon * 3,
                                 CardEffect::HarvestStartGainAnimalByFencedStables => horizon * 3,
                                 CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
                                     good,
