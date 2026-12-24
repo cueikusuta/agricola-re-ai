@@ -67,7 +67,27 @@ mod tests {
 
     fn d076_set() -> CardSet {
         CardSet {
-            definitions: vec![card_definition()],
+            definitions: vec![
+                card_definition(),
+                crate::cards::CardDefinition {
+                    use_limit: None,
+                    id: "X1".to_owned(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 1,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                },
+                crate::cards::CardDefinition {
+                    use_limit: None,
+                    id: "X2".to_owned(),
+                    kind: CardKind::Occupation,
+                    cost: vec![],
+                    points: 1,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                },
+            ],
         }
     }
 
@@ -244,7 +264,14 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract_ids, spec_ids);
-        assert!(contract_ids.contains(&"D076-cost-prereq"));
+        assert_eq!(
+            contract_ids,
+            vec![
+                "D076-no-food-gain-wood-clay",
+                "D076-has-food-no-gain",
+                "D076-multiple-harvests",
+            ]
+        );
     }
 
     #[test]
@@ -308,50 +335,12 @@ mod tests {
         assert!(hand.is_empty());
 
         // Prerequisite is play-time only: playing occupations after D076 stays legal.
-        let occ_set = CardSet {
-            definitions: vec![
-                crate::cards::CardDefinition {
-                    use_limit: None,
-                    id: "A001".to_owned(),
-                    kind: CardKind::Occupation,
-                    cost: vec![],
-                    points: 1,
-                    effects: vec![],
-                    post_play: PostPlayDestination::PlayedArea,
-                },
-                crate::cards::CardDefinition {
-                    use_limit: None,
-                    id: "A002".to_owned(),
-                    kind: CardKind::Occupation,
-                    cost: vec![],
-                    points: 1,
-                    effects: vec![],
-                    post_play: PostPlayDestination::PlayedArea,
-                },
-            ],
-        };
-        let mut occ_hand = vec!["A001".to_owned(), "A002".to_owned()];
-        play(
-            &occ_set,
-            &mut occ_hand,
-            &mut p0,
-            "A001",
-            CardKind::Occupation,
-            2,
-            0,
-        )
-        .expect("1st occ after D076");
-        play(
-            &occ_set,
-            &mut occ_hand,
-            &mut p0,
-            "A002",
-            CardKind::Occupation,
-            3,
-            0,
-        )
-        .expect("2nd occ after D076 must remain legal");
-        assert!(p0.played_cards.iter().any(|c| c == "A002"));
+        let mut occ_hand = vec!["X1".to_owned(), "X2".to_owned()];
+        play(&set, &mut occ_hand, &mut p0, "X1", CardKind::Occupation, 2, 0)
+            .expect("1st occ after D076");
+        play(&set, &mut occ_hand, &mut p0, "X2", CardKind::Occupation, 3, 0)
+            .expect("2nd occ after D076 must remain legal");
+        assert!(p0.played_cards.iter().any(|c| c == "X2"));
 
         // 1 occupation + 1 reed -> legal, pays 1 reed.
         let mut p1 = Player::new(0, 0);
