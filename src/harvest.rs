@@ -44,6 +44,13 @@ fn is_zero_u32(v: &u32) -> bool {
     *v == 0
 }
 
+/// Serde skip helper: a declined (`Skip`) `FeedingPlan::e039_paintbrush`
+/// stays out of the save JSON so pending decisions stamped before the field
+/// existed keep byte-identical serialization (the A061 `a061_bake` pattern).
+fn is_paintbrush_skip(v: &crate::threshold_and_cache_ops::PaintbrushChoice) -> bool {
+    *v == crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+}
+
 /// A decision artifact from the policy: which resources to use first and
 /// whether to defer eating livestock breeding pairs until other resources
 /// have been considered. The rule engine validates and executes the plan.
@@ -157,6 +164,21 @@ pub struct FeedingPlan {
     /// payment) when the owner cannot cover the 1 stone.
     #[serde(default)]
     pub e153_stone_exchange: bool,
+    /// E039 絵筆 (Paintbrush): during the feeding phase of each harvest the
+    /// owner may turn exactly 1 clay into 2 food (`Clay1ForFood2`) or into
+    /// 1 bonus point (`Clay1ForBonus1`). `Skip` declines. The printed effect
+    /// is a single unit (「ちょうどレンガ1」), so the plan carries one choice:
+    /// at most one such exchange resolves per harvest, and the exchange is
+    /// skipped (no partial payment) when the owner cannot cover the 1 clay.
+    /// Executed by `execute_harvest_feeding_exchanges` through
+    /// `threshold_and_cache_ops::apply_e039_paintbrush_harvest`, before the
+    /// meal payment so the gained food can feed the family (the E153
+    /// feeding-phase reading of the same printed 「各収穫時に」 wording).
+    /// Skipped while `Skip` so saves and pending decisions keep
+    /// byte-identical JSON and their stamped `integrity_hash` still verifies
+    /// (the A061 pattern). Default `Skip`.
+    #[serde(default, skip_serializing_if = "is_paintbrush_skip")]
+    pub e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice,
     /// C109 シュナップス蒸留者 (Schnapps Distiller): during the feeding
     /// phase of each harvest the owner may cook 1 vegetable into 5 food.
     #[serde(default)]
@@ -264,6 +286,7 @@ impl Default for FeedingPlan {
             e149_midnight_fence_building: false,
             e142_exchanges: 0,
             e153_stone_exchange: false,
+            e039_paintbrush: crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
             c109_cook: false,
             d108_exchange: false,
             c034_reed_exchange: false,
@@ -2744,6 +2767,29 @@ fn execute_harvest_feeding_exchanges(
                 .ok_or("bonus points overflow")?;
         }
 
+        // E039 絵筆 (Paintbrush): turn exactly 1 clay into 2 food or 1
+        // bonus point, at most once per harvest and only when the owner
+        // actually holds the clay (best-effort: an unaffordable or declined
+        // request resolves to nothing, never a partial payment). The
+        // conversion itself lives in
+        // `threshold_and_cache_ops::apply_e039_paintbrush_harvest`; a bonus
+        // point lands on `bonus_points` like the sibling E153 exchange. Runs
+        // in the feeding phase before the meal payment, so the food branch
+        // can feed the family.
+        if plan.e039_paintbrush != crate::threshold_and_cache_ops::PaintbrushChoice::Skip
+            && owns("E039", &player.played_cards)
+            && player.supply.clay >= 1
+        {
+            let outcome = crate::threshold_and_cache_ops::apply_e039_paintbrush_harvest(
+                plan.e039_paintbrush,
+                &mut player.supply,
+            )?;
+            player.bonus_points = player
+                .bonus_points
+                .checked_add(outcome.bonus_points_gained)
+                .ok_or("bonus points overflow")?;
+        }
+
         // C109 シュナップス蒸留者 (Schnapps Distiller): cook 1 vegetable
         // into 5 food.
         if plan.c109_cook && owns("C109", &player.played_cards) && player.supply.vegetable >= 1 {
@@ -4538,6 +4584,10 @@ mod feeding_plan_save_compat_tests {
             !object.contains_key("a059_exchange"),
             "a declined A059 exchange must not appear in save JSON"
         );
+        assert!(
+            !object.contains_key("e039_paintbrush"),
+            "a declined E039 paintbrush choice must not appear in save JSON"
+        );
     }
 
     #[test]
@@ -4545,6 +4595,11 @@ mod feeding_plan_save_compat_tests {
         let plan: FeedingPlan = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
         assert!(!plan.a061_bake);
         assert!(!plan.a059_exchange);
+        assert_eq!(
+            plan.e039_paintbrush,
+            crate::threshold_and_cache_ops::PaintbrushChoice::Skip,
+            "a plan stamped before E039 existed declines by default"
+        );
         let resaved = serde_json::to_value(&plan).unwrap();
         let original: serde_json::Value = serde_json::from_str(PRE_A061_PLAN_JSON).unwrap();
         assert_eq!(

@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 686,
-    "default_registry_cards": 671,
-    "code_definitions": 688,
+    "code_cards": 690,
+    "default_registry_cards": 675,
+    "code_definitions": 692,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 655,
+    "cards_with_findings": 659,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 642,
+    "cards_with_informational_findings_only": 646,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 260,
+      "effect-hook-differs-from-spec": 262,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 634,
+      "preliminary-says-unimplemented": 638,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -600,6 +600,7 @@
       "E035",
       "E036",
       "E037",
+      "E039",
       "E041",
       "E042",
       "E043",
@@ -36071,6 +36072,67 @@
       }
     },
     {
+      "card_id": "E039",
+      "name_ja": "絵筆",
+      "name_en": "Paintbrush",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_feeding",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_feeding"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MinimumAnimals"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e039"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e039.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E041",
       "name_ja": "泥水",
       "name_en": "Muddy Waters",
@@ -40637,6 +40699,7 @@
       "per_card_d155",
       "per_card_d156",
       "per_card_d166",
+      "per_card_e039",
       "per_card_e075",
       "per_card_e085",
       "per_card_e091",

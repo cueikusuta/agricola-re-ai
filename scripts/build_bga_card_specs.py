@@ -3186,7 +3186,7 @@ CARDS = {
     "E039": {
         "post": "played_area",
         "effects": [
-            effect("harvest_start",
+            effect("harvest_feeding",
                    [choice(options=[{"kind": "exchange",
                                      "give": [{"good": "clay", "amount": 1}],
                                      "receive": [{"good": "food", "amount": 2}]},
@@ -3195,7 +3195,7 @@ CARDS = {
                    optional=True, freq="every_harvest", dur="permanent",
                    decision="owner"),
         ],
-        "notes": "Each harvest: may turn 1 clay into 2 food or 1 bonus point.",
+        "notes": "解釈確定（台帳card_textとBGA wikiカードページ https://agricola.cloudfree.jp/?p=2714（非公式ファンwiki、2024-10-10最終更新）を照合）: 各収穫の食料供給フェイズに、レンガちょうど1を食料2かボーナス1点のどちらか一方に換えることができる（任意）。回数は収穫ごとに1回で、食料2／ボーナス1点／見送りの単一選択とし、同一収穫内での繰り返しは不可。レンガが無い場合は交換不成立（部分交換なし）。サブフェイズは印刷文「各収穫時に」が無指定のため、同一文言のE153石の彫刻家で確定した食料供給フェイズ解釈（得た食料を同一収穫の食料供給に使える）を踏襲し、triggerを harvest_feeding とする。実装は既存のFeedingExchangeOption（2つの選択肢）とFeedingPlan::e039_paintbrushで表現し、新規語彙は追加しない。実行は threshold_and_cache_ops::apply_e039_paintbrush_harvest を harvest::execute_harvest_feeding_exchanges から呼ぶ。定義は src/cards/per_card/e039.rs。",
         "tests": [
             case("E039-food", {"clay": 1}, {"run_harvest": True, "choose": "food"},
                  {"clay_delta": -1, "food_delta": 2}),
