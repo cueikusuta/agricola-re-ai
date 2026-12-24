@@ -113,7 +113,7 @@ fn d127_is_dealt_only_with_three_or_more_players() {
 }
 
 #[test]
-fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
+fn d027_is_catalogued_with_its_prerequisite_and_dealt_once_the_exchange_is_wired() {
     use agricola_re_ai::card_pool::Eligibility;
     use agricola_re_ai::cards::{CardEffect, CardRequirement};
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
@@ -127,9 +127,14 @@ fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
     )));
     for players in 2..=4 {
         assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
-        assert!(card_set_for_game(players, true)
-            .definition("D027")
-            .is_none());
+        // The post-renovation-turn swap (`AfterTurnRetrainingSwapOffer`) is
+        // wired through live dispatch, so D027 is admitted to the standard
+        // deal pools (src/registry.rs `has_unwired_gameplay_effect`).
+        let set = card_set_for_game(players, true);
+        assert!(
+            set.definition("D027").is_some(),
+            "D027 must be dealt at {players}p once the exchange is wired"
+        );
     }
 }
 
