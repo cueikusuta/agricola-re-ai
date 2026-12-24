@@ -337,6 +337,7 @@
       "C044",
       "C045",
       "C047",
+      "C050",
       "C052",
       "C055",
       "C056",
@@ -14660,14 +14661,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_b_afterworker_simple_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_b_afterworker_simple_cards"
+        "per_card_b091"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/b091.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -20276,6 +20277,66 @@
       "implemented": true,
       "files": [
         "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C050",
+      "name_ja": "厩の庭",
+      "name_en": "Stable Yard",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumStables",
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c050"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c050.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38538,9 +38599,11 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b091",
       "per_card_b101",
       "per_card_b157",
       "per_card_c010",
+      "per_card_c050",
       "per_card_c069",
       "per_card_c087",
       "per_card_c101",
