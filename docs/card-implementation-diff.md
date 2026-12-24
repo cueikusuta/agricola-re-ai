@@ -395,6 +395,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B117 | 情報屋 | Informant | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/end_work_phase, on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B118 | 小作人 | Small-scale Farmer | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_and_harvest_cards | — |
 | B119 | 杣人 | Lumberjack | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, round_start | 未記録/2, 3, 4 | resolved | b119.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+| B120 | 掃除屋 | Sweep | occupation/occupation/occupation | 0/0 | 0/0 | passive/on_action_space_use | 未記録/2, 3, 4 | resolved | b120.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B121 | 地質学者 | Geologist | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/after_worker_space | 未記録/2, 3, 4 | unresolved | presets.rs; pool=verified_minor_worker_cards | `effect-hook-not-modelled-in-parser` |
 | B122 | 鉱物学者 | Mineralogist | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B123 | 屋根付け | Roof Ballaster | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
