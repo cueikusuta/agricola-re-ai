@@ -401,6 +401,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
@@ -2456,6 +2457,11 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // B076 天井: the owner's next renovation removes this card's
+        // remaining round-space deliveries.
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
+            handle_after_renovation_cancel_own_round_space_deliveries(ctx, card_id, trigger_data)?
+        }
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
             amount,
@@ -3098,6 +3104,8 @@ fn resolve_misc_effects(
             EffectResult::Resolved
         }
         CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
+        // A142 is collected once across all seats by the worker dispatcher.
+        // Resolving it here too would duplicate the owner's own Reed Bank take.
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {

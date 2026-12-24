@@ -1196,6 +1196,62 @@ pub(crate) fn can_play_in_context(
         && on_play_sows_executable(player, card)
 }
 
+/// D028 replaces the selected occupation's printed and special costs with a
+/// fixed food occupation cost. Keep the ordinary prerequisite, occupation
+/// restriction, pre-cost income/credit, and on-play plow checks, but do not
+/// resolve any of the occupation's own cost expressions.
+fn replacement_food_supply(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> Result<crate::model::Supply, String> {
+    if !prerequisites_met_in_context(set, card, player, context) {
+        return Err("cannot pay card costs or prerequisites are unmet".into());
+    }
+    if !on_play_plows_executable(player, card) {
+        return Err("card's on-play plow is not executable".into());
+    }
+    let payer = payer_before_card_cost(&set.definitions, card, player, context.card_counters)
+        .map_err(String::from)?;
+    let mut supply = payer.supply.clone();
+    supply.pay(Good::Food, food_cost)?;
+    Ok(supply)
+}
+
+/// Affordability predicate for the D028 replacement-cost offer. The caller
+/// has already selected an occupation from the owner's hand.
+pub(crate) fn can_play_replacement_food_in_context(
+    set: &CardSet,
+    card: &CardDefinition,
+    player: &Player,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> bool {
+    card.kind == CardKind::Occupation
+        && replacement_food_supply(set, card, player, context, food_cost).is_ok()
+}
+
+/// Validate and pay D028's replacement occupation cost without changing the
+/// card definition used by the subsequent canonical zone move and dispatch.
+pub(crate) fn pay_replacement_food_cost(
+    set: &CardSet,
+    hand: &mut [String],
+    player: &mut Player,
+    id: &str,
+    context: CardPlayContext<'_>,
+    food_cost: u32,
+) -> Result<(), String> {
+    let card = set.definition(id).ok_or("unknown card")?;
+    if card.kind != CardKind::Occupation || !hand.iter().any(|held| held == id) {
+        return Err("card is not in the player's hand or is the wrong kind".into());
+    }
+    let supply = replacement_food_supply(set, card, player, context, food_cost)?;
+    player.supply = supply;
+    Ok(())
+}
+
 /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) / C017
 /// 新しい畑 (Newly-Plowed Field): `OnPlayPlowField` resolves through
 /// [`crate::engine::auto_plow_fields`], which aborts the whole play with
