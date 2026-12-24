@@ -3489,6 +3489,23 @@ pub enum CardEffect {
     /// variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterRenovationCancelOwnRoundSpaceDeliveries,
+    /// D027 再教育 (Retraining): at the end of the owner's own work-phase
+    /// turn in which their house material changed (printed
+    /// 「改築した手番の終わりに、あなたの家具製作所を製陶所に、もしくは製陶所をカゴ製作所に
+    /// 交換できる」, ledger `data/bga-card-base-ledger.csv` row D027), the
+    /// owner MAY exchange their 家具製作所 (Joinery) for the market's 製陶所
+    /// (Pottery), or their 製陶所 (Pottery) for the market's カゴ製作所
+    /// (Basketmaker's Workshop) — a pure exchange (no cost, no build;
+    /// `docs/rule-decisions.md` 2026-12-22 D080 record: the D027 swap is
+    /// 「建設」ではなく交換, so purchase/build hooks never fire). The trigger
+    /// is the after-worker snapshot diff (the house material changed against
+    /// the pre-action player snapshot — the A074 厩の木 / B027 trigger
+    /// family). The offer lists the exchanges whose source improvement the
+    /// owner holds and whose target still stands in the improvement market
+    /// through `PendingKind::AfterTurnRetrainingSwapOffer`; declining is the
+    /// printed 「〜できる」. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    AfterTurnRetrainingSwapOffer,
 }
 
 impl CardEffect {
@@ -4375,6 +4392,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterTurnBuildWorkshop`), so the on-play
             // projection intentionally does nothing here.
             CardEffect::AfterTurnBuildWorkshopGrant => {}
+            // D027 再教育: the post-renovation-turn swap offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnRetrainingSwapOffer`), so the on-play
+            // projection intentionally does nothing here.
+            CardEffect::AfterTurnRetrainingSwapOffer => {}
             // B028 林学教育: the wood return and the granted free
             // occupation play are after-worker decisions
             // (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`), so the
