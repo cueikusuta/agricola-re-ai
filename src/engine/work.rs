@@ -1250,12 +1250,16 @@ impl Game {
                         (detail.as_ref(), wood_sites.as_slice(), false, None)
                     }
                     (
-                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Space::HouseRedevelopment
+                        | Space::FarmRedevelopment
+                        | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::Renovation,
                     ) => (detail.as_ref(), &[][..], true, None),
                     (
-                        Space::HouseRedevelopment | Space::FarmRedevelopment,
+                        Space::HouseRedevelopment
+                        | Space::FarmRedevelopment
+                        | Space::PioneeringSpirit,
                         Detail::Renovate { .. } | Detail::RenovateDetailed { .. },
                         ConstructionPayment::RenovationTo { target, with_wood },
                     ) => (detail.as_ref(), &[][..], *with_wood, Some(*target)),
@@ -1487,10 +1491,50 @@ impl Game {
         if space == Space::HardworkingMan && !self.can_use_hardworking_man(id) {
             return Err("Hardworking Man (D127) condition not met".into());
         }
+        if space == Space::PioneeringSpirit && !self.can_use_pioneering_spirit(id) {
+            return Err("Pioneering Spirit (D023) is not available".into());
+        }
         let p = &mut self.public.players[id];
         match space {
             Space::Chapel | Space::ForestInn | Space::Archway => {
                 unreachable!("typed card spaces returned before board-space execution")
+            }
+            Space::PioneeringSpirit => {
+                use crate::d023_pioneering_spirit_ops::PioneeringSpiritEffect;
+                let construction = (wood_renovation
+                    || renovation_target.is_some()
+                    || matches!(
+                        detail,
+                        Detail::Renovate { .. } | Detail::RenovateDetailed { .. }
+                    ))
+                .then_some((wood_renovation, renovation_target));
+                let effect = crate::d023_pioneering_spirit_ops::resolve_effect(
+                    self.public.round,
+                    detail,
+                    construction,
+                )?;
+                match effect {
+                    PioneeringSpiritEffect::Renovate {
+                        with_wood,
+                        requested,
+                    } => {
+                        // Shared Renovation path: normal material cost, card
+                        // discounts, and downstream renovation triggers all
+                        // apply identically to the House Redevelopment action.
+                        renovate_for_action(p, &self.card_set, with_wood, requested)?;
+                    }
+                    gain @ (PioneeringSpiritEffect::Vegetable
+                    | PioneeringSpiritEffect::Animal(_)) => {
+                        let gained_animal = matches!(gain, PioneeringSpiritEffect::Animal(_));
+                        crate::d023_pioneering_spirit_ops::apply_gain(p, &self.card_set, gain)?;
+                        if gained_animal {
+                            crate::card_events::award_animal_acquisition_bonuses(
+                                &self.card_set,
+                                p,
+                            )?;
+                        }
+                    }
+                }
             }
             Space::ForestClayGap => {
                 require_none(detail)?;

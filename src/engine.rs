@@ -487,6 +487,14 @@ impl Game {
             .all(|(i, other)| i == player || other.rooms() > me.rooms())
     }
 
+    fn can_use_pioneering_spirit(&self, player: usize) -> bool {
+        self.card_set.enabled()
+            && self.public.players.get(player).is_some_and(|p| {
+                crate::d023_pioneering_spirit_ops::usable_by_owner(p, self.public.round)
+            })
+            && !self.public.used.contains(&Space::PioneeringSpirit)
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -510,6 +518,9 @@ impl Game {
             ) || self.a162_bassinet_share_allowed(self.public.active_player))
         {
             list.push(Space::ForestClayGap);
+        }
+        if self.can_use_pioneering_spirit(self.public.active_player) {
+            list.push(Space::PioneeringSpirit);
         }
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
@@ -1005,7 +1016,10 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
-        if first.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never share targets: their printed
+        // access stays owner-gated even when one other player occupies them.
+        if first.is_virtual_action_space() {
             return None;
         }
         if first == Space::ForestClayGap
@@ -1265,10 +1279,14 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
-        self.record_lasso_first(player, (!space.is_card_action_space()).then_some(space));
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) never enter the A025 "first non-accumulating
+        // space used" record or the B024 lasso first-placement record: their
+        // printed access is not a shared/occupancy exception candidate.
+        self.record_lasso_first(player, (!space.is_virtual_action_space()).then_some(space));
         self.record_d024_first(player);
         if self.public.first_non_accum_space_used.is_none()
-            && !space.is_card_action_space()
+            && !space.is_virtual_action_space()
             && space.accumulation_for(self.config.players).is_none()
         {
             self.public.first_non_accum_space_used = Some(space);
@@ -1380,7 +1398,10 @@ impl Game {
 
     pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
         use crate::cards::PassiveRule;
-        if space == Space::ForestClayGap || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are not occupancy-exception targets either:
+        // their printed access is defined by the card, not by this rule set.
+        if space == Space::ForestClayGap || space.is_virtual_action_space() {
             return false;
         }
         let ledger = &self.public.space_occupancy_ledger;
@@ -1527,12 +1548,16 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 is offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
+        // harvest-start free occupation are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        if !four_player_offer && crate::returning_home::paid_farmland_effects(self).is_empty() {
+        if !four_player_offer
+            && crate::returning_home::paid_farmland_effects(self).is_empty()
+            && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+        {
             return Ok(None);
         }
         if !self
@@ -1721,6 +1746,7 @@ impl Game {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
+                effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
@@ -1945,7 +1971,11 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
-        if !self.lasso_allows(player, Some(space)) || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never shared: their printed access stays
+        // owner-gated, so B151/A025-style re-entries stay out of every entry
+        // point (`legal_spaces`, the apply gate and `preview_harvest`).
+        if !self.lasso_allows(player, Some(space)) || space.is_virtual_action_space() {
             return false;
         }
         // D050 対外援助: sharing never reopens a forbidden round space.
