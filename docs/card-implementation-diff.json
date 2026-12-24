@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 242,
+      "effect-hook-differs-from-spec": 243,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -338,6 +338,7 @@
       "C044",
       "C045",
       "C047",
+      "C050",
       "C052",
       "C055",
       "C056",
@@ -498,6 +499,7 @@
       "D100",
       "D101",
       "D105",
+      "D107",
       "D108",
       "D109",
       "D110",
@@ -14711,14 +14713,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_b_afterworker_simple_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_b_afterworker_simple_cards"
+        "per_card_b091"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/b091.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -20327,6 +20329,66 @@
       "implemented": true,
       "files": [
         "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C050",
+      "name_ja": "厩の庭",
+      "name_en": "Stable Yard",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumStables",
+        "PastureCount"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c050"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c050.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -29993,6 +30055,60 @@
       }
     },
     {
+      "card_id": "D107",
+      "name_ja": "釣鐘鋳造師",
+      "name_en": "Bellfounder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d107"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d107.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D108",
       "name_ja": "石工",
       "name_en": "Stone Carver",
@@ -38473,9 +38589,11 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b091",
       "per_card_b101",
       "per_card_b157",
       "per_card_c010",
+      "per_card_c050",
       "per_card_c069",
       "per_card_c087",
       "per_card_c101",
@@ -38494,6 +38612,7 @@
       "per_card_d050",
       "per_card_d067",
       "per_card_d083",
+      "per_card_d107",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
