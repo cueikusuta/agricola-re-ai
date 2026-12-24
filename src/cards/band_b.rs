@@ -79,36 +79,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::PlayedArea,
         },
-        // B103 畑の取引人 (Field Merchant): occupation, no cost, 0 points.
-        // On play gain 1 wood and 1 reed (OnPlayGain x2, existing vocabulary).
-        // The decline half (declining a Minor/Major improvement action gives
-        // 1 food / 1 vegetable) is NOT an effect here: it is the owner-side
-        // `DeclineImprovementGrantRule::field_merchant_b103` registered on play
-        // (`register_played_card_special_ops`) and applied by the engine when
-        // the owner declines the Major Improvement / Meeting Place action.
-        // The engine gates that grant on the hash-visible `played_cards` fact
-        // (`engine::work::b103_owner`), because `special_ops` is excluded from
-        // the LOG_VERSION=5 state hash and cannot gate a supply gain without
-        // breaking replay determinism (#2691/#2715).
-        // Spec: data/bga-card-specs/B103.json; ledger row B103.
-        CardDefinition {
-            use_limit: None,
-            id: "B103".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayGain {
-                    good: Good::Wood,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-            ],
-            post_play: PostPlayDestination::PlayedArea,
-        },
+
         // B092 靴下編み (Little Stick Knitter): occupation, no cost, 0 points.
         // From round 5 on, each own use of the Sheep Market also grows the
         // family by one, if there is room. A021's
