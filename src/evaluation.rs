@@ -135,6 +135,28 @@ fn next_harvest_food_capacity(p: &Player) -> u32 {
 pub enum EvaluationVariant {
     #[default]
     Baseline,
+    #[test]
+    fn lantern_house_projection_counts_only_remaining_cards() {
+        let mut obs = observed(|p| p.supply.wood = 1);
+        obs.card_definitions = crate::cards::new_mechanism_card_definitions(2);
+        obs.hand = vec!["C035".into(), "C016".into()];
+        obs.hand_counts[obs.player_id] = obs.hand.len();
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C035".into(),
+            },
+        };
+        let after = project_action(&obs, &action).unwrap();
+        let input = crate::score::ScoringInput::new(&after.player, after.hand_len);
+        assert_eq!(input.hand_len(), 1);
+        assert_eq!(
+            crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input),
+            -1
+        );
+        assert_eq!(obs.hand.len(), 2);
+    }
+
     /// #106 candidate: the scoring table values grain and vegetables identically
     /// (both give 0..4 points for 0..4 units, and a missing category is -1), and
     /// vegetables can be eaten without baking. The baseline nevertheless prices
@@ -869,6 +891,28 @@ mod projection_tests {
         let mut obs = game.observation(game.public.active_player).unwrap();
         update(&mut obs.public.players[obs.player_id]);
         obs
+    }
+
+    #[test]
+    fn lantern_house_projection_counts_only_remaining_cards() {
+        let mut obs = observed(|p| p.supply.wood = 1);
+        obs.card_definitions = crate::cards::new_mechanism_card_definitions(2);
+        obs.hand = vec!["C035".into(), "C016".into()];
+        obs.hand_counts[obs.player_id] = obs.hand.len();
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "C035".into(),
+            },
+        };
+        let after = project_action(&obs, &action).unwrap();
+        let input = crate::score::ScoringInput::new(&after.player, after.hand_len);
+        assert_eq!(input.hand_len(), 1);
+        assert_eq!(
+            crate::cards::end_game_bonus_for_definitions(&obs.card_definitions, input),
+            -1
+        );
+        assert_eq!(obs.hand.len(), 2);
     }
 
     /// #106 candidate: the variant must actually change the seed choice, and the

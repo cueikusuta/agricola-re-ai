@@ -295,10 +295,10 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         interactive.public.players[0].unused_space_food_exemptions,
         0
     );
-    let declined_score =
-        crate::score::standings_for_game(&interactive).unwrap()
-            .scores[0]
-            .clone();
+    let declined_score = crate::score::standings_for_game(&interactive)
+        .unwrap()
+        .scores[0]
+        .clone();
     // 13 unused spaces: 15 cells minus the two starting rooms, and the
     // decline pays nothing.
     assert_eq!(declined_score.categories["unused"], -13);
@@ -328,9 +328,7 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         interactive.state_hash(),
         "the interactive decline and the headless default agree"
     );
-    let headless_score =
-        crate::score::standings_for_game(&headless).unwrap().scores[0]
-            .clone();
+    let headless_score = crate::score::standings_for_game(&headless).unwrap().scores[0].clone();
     assert_eq!(headless_score, declined_score);
 }
 

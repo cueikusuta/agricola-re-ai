@@ -3,6 +3,7 @@
 //! input validation, AI projection hand-length updates, privacy invariance, and
 //! legacy `hand_size` JSON load compatibility.
 
+use agricola_re_ai::card_zones::{hand_to_hand, move_card, CardMoveCtx, CardZone};
 use agricola_re_ai::cards::{
     new_mechanism_card_definitions, play as play_card, CardDefinition, CardKind, CardSet,
     PostPlayDestination,
@@ -220,12 +221,39 @@ fn c035_scores_from_authoritative_hands_across_play_paths_and_legacy_json() {
     assert_eq!(st, st2);
     assert_eq!(game.state_hash(), hash_before);
 
+    hand_to_hand(&mut game.cards.hands, 0, 1, "DUMMY_OCC_01").unwrap();
+    let st = standings_for_game(&game).unwrap();
+    assert_eq!(st.scores[0].categories["card_bonus"], -2);
+    assert_eq!(st.scores[1].categories["card_bonus"], 0);
+    move_card(
+        &mut CardMoveCtx {
+            cards: &mut game.cards,
+            players: &mut game.public.players,
+            improvement_market: &mut game.public.improvement_market,
+        },
+        "DUMMY_OCC_02",
+        CardZone::Hand { player: 0 },
+        CardZone::Played { player: 0 },
+    )
+    .unwrap();
+    let mut legacy = serde_json::to_value(game.observation(0).unwrap()).unwrap();
+    legacy["public"]["players"][0]["hand_size"] = serde_json::json!(9);
+    let obs = serde_json::from_value(legacy).unwrap();
+    let inputs = scoring_inputs_for_observation(&obs).unwrap();
+    assert_eq!(inputs[0].hand_len(), 1);
+    assert_eq!(inputs[1].hand_len(), 3);
+    let st = standings_with_cards(&inputs, &game.card_set).unwrap();
+    assert_eq!(st.scores[0].categories["card_bonus"], -1);
+    assert_eq!(st, standings_for_game(&game).unwrap());
+    assert!(!serde_json::to_string(&obs).unwrap().contains("\"hand_size\""));
+
     // Verify legacy save JSON containing a stale `hand_size` field still loads cleanly,
     // ignores the stale value in favor of `cards.hands`, and drops `hand_size` on re-save.
     let save_game = game_with_c035(2);
     let save_hash = save_game.state_hash();
-    let expected_st = standings_for_game(&save_game).unwrap();
     let saved = save_game.save_json().unwrap();
+    let expected_st = standings_for_game(&save_game).unwrap();
+    assert_eq!(saved, save_game.save_json().unwrap());
     assert!(
         !saved.contains("\"hand_size\""),
         "new save JSON must not emit removed hand_size field"

@@ -133,13 +133,19 @@ fn a135_free_play_keeps_other_goods_and_scores_only_at_end_game() {
         );
     }
     assert_eq!(player.card_points, 0, "on-play timing must not award score");
-    assert_eq!(end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)), 0);
+    assert_eq!(
+        end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)),
+        0
+    );
 
     // Scoring uses the animal counts present when end scoring is evaluated.
     player.pastures[0].quantity = 3;
     player.pastures[1].quantity = 3;
     player.pastures[2].quantity = 3;
-    assert_eq!(end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)), 3);
+    assert_eq!(
+        end_game_bonus(&a135_set(), crate::score::ScoringInput::new(&player, 0)),
+        3
+    );
     assert_eq!(
         player.card_points, 0,
         "the end-game bonus remains a scoring result"

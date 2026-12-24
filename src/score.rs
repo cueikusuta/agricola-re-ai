@@ -503,28 +503,20 @@ pub fn standings_with_cards(
             });
         }
     }
-    let farms: Vec<_> = inputs.iter().map(|input| input.player().clone()).collect();
-    let players = farms.as_slice();
-    let reeve_rules = crate::cards::building_resources_threshold_rule_count(cards, players);
-    let (allocations, adjusted_players) = if reeve_rules > 0 {
-        let allocations = players
-            .iter()
-            .map(|p| a136_craft_allocation(p, cards, reeve_rules))
-            .collect::<Vec<_>>();
-        let adjusted = players
-            .iter()
-            .zip(&allocations)
-            .map(|(p, allocation)| {
-                let mut adjusted = p.clone();
-                adjusted.supply = allocation.remaining.clone();
-                adjusted
+    // Apply scoring-only resource choices to a single private copy per seat.
+    let mut farms: Vec<_> = inputs.iter().map(|input| input.player().clone()).collect();
+    let reeve_rules = crate::cards::building_resources_threshold_rule_count(cards, &farms);
+    let allocations = (reeve_rules > 0).then(|| {
+        farms
+            .iter_mut()
+            .map(|player| {
+                let allocation = a136_craft_allocation(player, cards, reeve_rules);
+                player.supply = allocation.remaining;
+                allocation.points
             })
-            .collect::<Vec<_>>();
-        (Some(allocations), Some(adjusted))
-    } else {
-        (None, None)
-    };
-    let scoring_players = adjusted_players.as_deref().unwrap_or(players);
+            .collect::<Vec<_>>()
+    });
+    let scoring_players = farms.as_slice();
 
     // Cross-player rules that belong in `card_bonus` are computed before the
     // per-player scores: every CardEffect::AllPlayerEndGameBonus rule (C136's
@@ -542,7 +534,7 @@ pub fn standings_with_cards(
         .map(|(seat, (p, cross_player_bonus))| {
             let mut result = score_with_cards(ScoringInput::new(p, inputs[seat].hand_len()), cards);
             if let Some(allocations) = &allocations {
-                let points = allocations[seat].points;
+                let points = allocations[seat];
                 if let Some(previous) = result.categories.insert("craft_bonus".to_owned(), points) {
                     result.total += points - previous;
                 }
@@ -560,25 +552,14 @@ pub fn standings_with_cards(
     // Compute and apply cross-player end-game bonuses (e.g., E135 MostTotalVegetables).
     // Awards to E135 holders stay in `cross_player_card_bonus`; tied non-holders
     // are folded into the general `card_bonus` total below.
-    let adjusted_players: Vec<Player> = scoring_players
-        .iter()
-        .map(|p| {
-            let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, p);
-            if bonus_veg > 0 {
-                let mut adjusted = p.clone();
-                adjusted.supply.set(
-                    crate::model::Good::Vegetable,
-                    adjusted
-                        .supply
-                        .get(crate::model::Good::Vegetable)
-                        .saturating_add(bonus_veg),
-                );
-                adjusted
-            } else {
-                p.clone()
-            }
-        })
-        .collect();
+    for player in &mut farms {
+        let bonus_veg = crate::cards::end_scoring_bonus_vegetables(cards, player);
+        if bonus_veg > 0 {
+            let vegetables = player.supply.get(Good::Vegetable).saturating_add(bonus_veg);
+            player.supply.set(Good::Vegetable, vegetables);
+        }
+    }
+    let adjusted_players = farms;
     let e135_non_holder_bonuses = crate::cards::compute_e135_non_holder_end_game_bonuses(
         &adjusted_players,
         &cards.definitions,
@@ -609,8 +590,8 @@ pub fn standings_with_cards(
         }
     }
 
-    let mut rank = vec![1; players.len()];
-    for i in 0..players.len() {
+    let mut rank = vec![1; inputs.len()];
+    for i in 0..inputs.len() {
         rank[i] = 1 + scores
             .iter()
             .filter(|other| {
@@ -667,7 +648,9 @@ mod a136_tests {
             Improvement::Basketry,
         ]);
         let players = vec![owner, potter, rich_crafter];
-        let result = standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards).unwrap();
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.scores[1].categories["craft_bonus"], 0);
         assert_eq!(result.scores[1].categories["card_bonus"], 5);
         assert_eq!(result.scores[1].tiebreak_resources, 12);
@@ -677,7 +660,11 @@ mod a136_tests {
 
         let mut without_reeve = players.clone();
         without_reeve[0].played_cards.clear();
-        let result = standings_with_cards(&ScoringInput::with_uniform_hand_len(&without_reeve, 0), &cards).unwrap();
+        let result = standings_with_cards(
+            &ScoringInput::with_uniform_hand_len(&without_reeve, 0),
+            &cards,
+        )
+        .unwrap();
         assert_eq!(result.scores[1].categories["craft_bonus"], 1);
         assert_eq!(result.scores[1].categories["card_bonus"], 0);
         assert_eq!(result.scores[1].tiebreak_resources, 12);
@@ -740,7 +727,9 @@ mod a136_tests {
 
         let plan = a136_craft_allocation(&players[1], &cards, 1);
         assert_eq!((plan.points, plan.remaining.wood), (2, 2));
-        let result = standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards).unwrap();
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         let score = &result.scores[1];
         assert_eq!(score.categories["craft_bonus"], 2);
         assert_eq!(score.categories["card_bonus"], -2);
@@ -749,11 +738,15 @@ mod a136_tests {
         assert_eq!(result.rank, vec![1, 3, 2]);
 
         players[2].supply.wood -= 1;
-        let result = standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards).unwrap();
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.rank, vec![1, 2, 2]);
 
         players[2].supply.wood -= 1;
-        let result = standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards).unwrap();
+        let result =
+            standings_with_cards(&ScoringInput::with_uniform_hand_len(&players, 0), &cards)
+                .unwrap();
         assert_eq!(result.rank, vec![1, 2, 3]);
         assert_eq!(players[1].supply.wood, 7);
     }

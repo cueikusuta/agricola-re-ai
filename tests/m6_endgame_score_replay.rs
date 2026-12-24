@@ -64,9 +64,10 @@ fn played_conditional_score_matches_full_match_and_replay() {
     game.validate().unwrap();
 
     let player = &game.public.players[first];
-    let actual = score_with_cards(agricola_re_ai::score::ScoringInput::new(player, 0), &set);
+    let input = agricola_re_ai::score::scoring_input_for_game_player(&game, first).unwrap();
+    let actual = score_with_cards(input, &set);
     let printed_only = score(player);
-    let bonus = agricola_re_ai::cards::end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(player, 0));
+    let bonus = agricola_re_ai::cards::end_game_bonus(&set, input);
     assert_eq!(actual.categories["card_bonus"], bonus);
     assert_eq!(actual.total - printed_only.total, bonus);
 

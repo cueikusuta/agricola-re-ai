@@ -1502,7 +1502,14 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
                         )
                         .ok()?;
                         Some((
-                            crate::score::score_with_cards(crate::score::ScoringInput::new(&scored, game.cards.hands[pending.player].len()), &game.card_set).total,
+                            crate::score::score_with_cards(
+                                crate::score::ScoringInput::new(
+                                    &scored,
+                                    game.cards.hands[pending.player].len(),
+                                ),
+                                &game.card_set,
+                            )
+                            .total,
                             std::cmp::Reverse(count),
                         ))
                     })
@@ -8317,7 +8324,10 @@ mod tests {
             assert_eq!(owner.supply.grain, before.supply.grain - count);
             assert_eq!(owner.supply.vegetable, before.supply.vegetable - count);
             assert_eq!(owner.bonus_points, before.bonus_points + count as i32 * 2);
-            let score = crate::score::score_with_cards(crate::score::scoring_input_for_game_player(&branch.game, owner.id).unwrap(), &branch.game.card_set);
+            let score = crate::score::score_with_cards(
+                crate::score::scoring_input_for_game_player(&branch.game, owner.id).unwrap(),
+                &branch.game.card_set,
+            );
             let mut paid = before.clone();
             paid.supply.grain -= count;
             paid.supply.vegetable -= count;
@@ -8812,10 +8822,7 @@ mod tests {
             )
             .unwrap();
             assert_eq!(replay.public, branch.game.public);
-            assert_eq!(
-                standings_for_game(&replay).unwrap(),
-                final_score
-            );
+            assert_eq!(standings_for_game(&replay).unwrap(), final_score);
         }
     }
 

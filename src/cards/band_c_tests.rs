@@ -250,8 +250,14 @@ mod verified_band_c_tests {
         let mut constable = zero_negative_player(1);
         constable.played_cards.push("C135".to_owned());
         let third = zero_negative_player(2);
-        let standings =
-            crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&[village_peasant, constable, third], 0), &set).unwrap();
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(
+                &[village_peasant, constable, third],
+                0,
+            ),
+            &set,
+        )
+        .unwrap();
 
         assert_eq!(standings.scores[0].categories["vegetables"], 1);
         assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
@@ -1558,7 +1564,10 @@ mod verified_band_c_tests {
         let set = set();
         let mut p = Player::new(0, 0);
         p.supply.vegetable = 6;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
 
         // Planted vegetables do not score without the card either.
         p.supply.vegetable = 0;
@@ -1566,7 +1575,10 @@ mod verified_band_c_tests {
             cell.tile = field(Some(Crop::Vegetable), 2);
         }
         assert_eq!(p.total_crop(Crop::Vegetable), 6);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     /// C059 definition: minor improvement, 2 stone + 1 vegetable, 2 printed
@@ -1676,7 +1688,10 @@ mod verified_band_c_tests {
         assert_eq!(without_set.categories["card_bonus"], 0);
 
         p.supply.vegetable = 2;
-        assert_eq!(score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["card_bonus"], 0);
+        assert_eq!(
+            score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["card_bonus"],
+            0
+        );
 
         // One major completes the set: 2 supply + 2 field + 1 from B133 = 5.
         p.improvements.push(Improvement::Fireplace2);
@@ -4782,7 +4797,11 @@ mod verified_band_c_tests {
             p.played_cards.push("C133".into());
             p.supply.stone = stone;
             p.supply.wood = wood;
-            (end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), p.supply.stone, p.supply.wood)
+            (
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+                p.supply.stone,
+                p.supply.wood,
+            )
         };
         // 3 stone + 2 wood = 2 pairs = 2 points (spec case
         // C133-scoring-with-pairs); the leftover stone stays in the stock.
@@ -4796,7 +4815,10 @@ mod verified_band_c_tests {
         let mut unowned = Player::new(0, 0);
         unowned.supply.stone = 2;
         unowned.supply.wood = 2;
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&unowned, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&unowned, 0)),
+            0
+        );
     }
 
     /// The shared scoring pool: C133 spends min(stone, wood) pairs from it,
@@ -4839,7 +4861,10 @@ mod verified_band_c_tests {
             all_player_end_game_bonuses(&set, &[holder.clone()]),
             vec![0]
         );
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&holder, 0)), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&holder, 0)),
+            2
+        );
     }
 
     /// With A136 and C133 both in play, the scoring-time craft reserve is
@@ -4856,7 +4881,11 @@ mod verified_band_c_tests {
         p.supply.stone = 2;
         p.supply.clay = 2;
         p.supply.reed = 2;
-        let standings = crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&[p], 0), &set).unwrap();
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p], 0),
+            &set,
+        )
+        .unwrap();
         let score = &standings.scores[0];
         // Optimal play under the pair-exclusive rule: keeping the 3 wood and
         // 2 stone scores 2 soldier pairs (2 points) and leaves nothing in the
@@ -4884,7 +4913,10 @@ mod verified_band_c_tests {
         p.supply.wood = 1;
         // 1 pair scores +1 for C133; the same stone and wood stay in the
         // stock, so E124 still deducts -2 for them.
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), -1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            -1
+        );
     }
 
     /// Production-path game for the C072 tests: the band-C production

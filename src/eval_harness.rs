@@ -869,7 +869,7 @@ pub fn run_mass_replay(
             true
         };
 
-        let standings = standings_for_game(&game).expect("valid game scoring inputs");
+        let standings = standings_for_game(&game).map_err(|error| error.to_string())?;
         let scores = standings
             .scores
             .iter()
@@ -1337,7 +1337,7 @@ pub fn run_seat_rotated_eval_match(
                 replay_matches += 1;
             }
 
-            let standings = standings_for_game(&game).expect("valid game scoring inputs");
+            let standings = standings_for_game(&game).map_err(|error| error.to_string())?;
             let focus_score = standings.scores[focus_seat].total;
             let opp_sum: i64 = standings
                 .scores

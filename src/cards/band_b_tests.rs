@@ -739,7 +739,11 @@ mod verified_band_b_tests {
             Improvement::StoneOven,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 4, "doubled total 11 -> +4");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4,
+            "doubled total 11 -> +4"
+        );
     }
 
     /// A tied lowest score is doubled exactly once (BGA plays it that way:
@@ -756,7 +760,11 @@ mod verified_band_b_tests {
             Improvement::ClayOven,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 3, "4+4+2 = 10 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3,
+            "4+4+2 = 10 -> +3"
+        );
         // Two tied lowest scores: ClayOven 2 + Basketry 2 tie, StoneOven 3;
         // only one of the tied 2s doubles, so 4+2+3 = 9 -> +3. Doubling
         // both tied scores would give 4+4+3 = 11 -> +4, which BGA does not
@@ -768,14 +776,22 @@ mod verified_band_b_tests {
             Improvement::Basketry,
             Improvement::StoneOven,
         ]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 3, "4+2+3 = 9 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            3,
+            "4+2+3 = 9 -> +3"
+        );
         // A lone 1-point major doubles to 2: Well 4 + Fireplace2 -> 4+2 = 6,
         // which clears only the 5 threshold (6 < 7).
         let mut r = Player::new(0, 0);
         r.played_cards.push("B153".into());
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&r, 0)), 1, "4+2 = 6 -> +1");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&r, 0)),
+            1,
+            "4+2 = 6 -> +1"
+        );
     }
 
     #[test]
@@ -1535,7 +1551,10 @@ mod verified_band_b_tests {
         );
         // Without the card in play the bonus cannot fire.
         let q = Player::new(0, 0);
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            0
+        );
     }
 
     #[test]
@@ -1577,7 +1596,11 @@ mod verified_band_b_tests {
                 remaining: 0,
             };
         }
-        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2, "the adjacent pair scores");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2,
+            "the adjacent pair scores"
+        );
         // A stable on one half of the pair makes that space used, so no two
         // unused spaces remain adjacent.
         p.farm[6].stable = true;
@@ -2780,7 +2803,10 @@ mod verified_b_afterworker_simple_tests {
         let mut p = Player::new(0, 2);
         p.played_cards.push("B133".into());
         // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
-        assert_eq!(score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["vegetables"], -1);
+        assert_eq!(
+            score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["vegetables"],
+            -1
+        );
 
         // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
         p.improvements.push(Improvement::Fireplace2);
@@ -4783,7 +4809,11 @@ mod b136_house_steward_tests {
             vec![3, 3, 0],
             "both most-rooms leaders score even when only one owns B136"
         );
-        let standings = crate::score::standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&players, 0), &set).unwrap();
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         for score in &standings.scores[..2] {
             assert_eq!(score.categories.get("card_bonus"), Some(&3));
         }
