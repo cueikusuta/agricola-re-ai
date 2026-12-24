@@ -160,17 +160,19 @@ pub fn a142_on_reed_bank_taken(
     if space != Space::ReedBank || reed_taken < 2 {
         return Err("A142 triggers only when 2+ Reed is taken from ReedBank".to_string());
     }
-    match choice {
-        A142Choice::GainGrain => {
-            let grain = owner.supply.get(Good::Grain);
-            owner.supply.set(Good::Grain, grain.saturating_add(1));
-        }
-        A142Choice::BuyVegetableForTwoFood => {
-            owner.supply.pay(Good::Food, 2)?;
-            let veg = owner.supply.get(Good::Vegetable);
-            owner.supply.set(Good::Vegetable, veg.saturating_add(1));
-        }
+    let good = match choice {
+        A142Choice::GainGrain => Good::Grain,
+        A142Choice::BuyVegetableForTwoFood => Good::Vegetable,
+    };
+    let amount = owner
+        .supply
+        .get(good)
+        .checked_add(1)
+        .ok_or("resource overflow")?;
+    if choice == A142Choice::BuyVegetableForTwoFood {
+        owner.supply.pay(Good::Food, 2)?;
     }
+    owner.supply.set(good, amount);
     Ok(())
 }
 

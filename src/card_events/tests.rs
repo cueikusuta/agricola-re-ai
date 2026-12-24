@@ -7670,6 +7670,118 @@ fn dispatch_a142_for_test(
 }
 
 #[test]
+fn a142_owner_chooses_after_any_reed_bank_take_and_worker_resumes_once() {
+    use crate::cards::card_set_for_game;
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game};
+    use crate::pending::{GainOption, PendingKind, PendingResolution};
+
+    for count in 2..=4 {
+        let set = card_set_for_game(count, true);
+        assert_eq!(set.definition("A142").is_some(), count >= 3);
+    }
+    for (worker, food, good) in [
+        (0, 2, Good::Vegetable),
+        (1, 2, Good::Grain),
+        (1, 2, Good::Vegetable),
+        (1, 1, Good::Grain),
+    ] {
+        let set = card_set_for_game(3, true);
+        let mut hands = vec![Vec::new(); 3];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids: Vec<_> = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind)
+                .map(|card| card.id.clone())
+                .collect();
+            if kind == CardKind::Occupation {
+                let index = ids.iter().position(|id| id == "A142").unwrap();
+                ids.swap(index, 0);
+            }
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[7 * seat..7 * (seat + 1)]);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 142,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "A142".into(),
+            },
+        })
+        .unwrap();
+        if worker == 0 {
+            for space in [Space::Forest, Space::GrainSeeds] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            }
+        }
+        let actor = game.public.active_player;
+        assert_eq!(actor, worker);
+        game.public.players[0].supply.set(Good::Food, food);
+        game.public.accumulations.insert(Space::ReedBank, 2);
+        let before = game.public.players[0].supply.clone();
+        for (space, pile) in [(Space::ReedBank, 1), (Space::ClayPit, 3)] {
+            let mut trial = game.clone();
+            trial.public.accumulations.insert(space, pile);
+            let result = trial
+                .apply_with_decisions(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
+            assert!(matches!(result, Transition::Completed));
+            assert_eq!(trial.public.players[0].supply.get(Good::Food), food);
+        }
+        let transition = game
+            .apply_with_decisions(Action {
+                space: Space::ReedBank,
+                detail: Detail::None,
+            })
+            .unwrap();
+        let Transition::Paused(offer) = transition else {
+            panic!("missing Cord Maker decision");
+        };
+        assert_eq!(offer.player, 0);
+        let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &offer.kind
+        else {
+            panic!("expected a gain choice");
+        };
+        assert_eq!(source_card, "A142");
+        assert_eq!(options.len(), if food >= 2 { 2 } else { 1 });
+        assert_eq!(game.public.players[0].supply.get(Good::Food), food);
+        let chosen = GainOption { good, amount: 1 };
+        assert!(options.contains(&chosen));
+        game.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen })
+            .unwrap();
+        assert!(!game.has_pending());
+        let supply = &game.public.players[0].supply;
+        assert_eq!(supply.get(good), before.get(good) + 1);
+        let cost = if good == Good::Vegetable { 2 } else { 0 };
+        assert_eq!(supply.get(Good::Food), food - cost);
+        assert_eq!(game.public.players[actor].supply.get(Good::Reed), 2);
+        assert_eq!(game.public.active_player, actor + 1);
+    }
+}
+
+#[test]
 fn a142_definition_matches_printed_occupation_cost_and_points() {
     let card = verified_band_a_cards()
         .into_iter()

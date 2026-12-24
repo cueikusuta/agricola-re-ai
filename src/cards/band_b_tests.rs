@@ -4910,10 +4910,14 @@ mod b043_chophouse_payment_tests {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
         for id in ["B043", "B075"] {
             if set.definition(id).is_none() {
+                // B043 moved to src/cards/per_card/B043.rs (Issue #3109), so
+                // the per-card collector is searched as well; B075 still comes
+                // from the band B pool.
                 let card = verified_band_b_cards()
                     .into_iter()
+                    .chain(crate::cards::all_per_card_definitions())
                     .find(|card| card.id == id)
-                    .unwrap_or_else(|| panic!("{id} must be defined in verified_band_b_cards"));
+                    .unwrap_or_else(|| panic!("{id} must be in the band B or per-card pool"));
                 set.definitions.push(card);
             }
         }
