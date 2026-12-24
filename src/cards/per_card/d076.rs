@@ -184,7 +184,10 @@ mod tests {
         );
 
         let gain_effect = &definition.effects[1];
-        assert_eq!(gain_effect.public_tag(), "harvest_feeding_end_gain_if_no_food");
+        assert_eq!(
+            gain_effect.public_tag(),
+            "harvest_feeding_end_gain_if_no_food"
+        );
         let gain_meta = effect_meta(gain_effect);
         assert_eq!(gain_meta.phase, TriggerPhase::After);
         assert_eq!(gain_meta.tag, "harvest_feeding_end_gain_if_no_food");
@@ -213,7 +216,10 @@ mod tests {
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D076 spec JSON");
         assert_eq!(spec["card_id"], ID);
         assert_eq!(spec["identity"]["kind"], "minor_improvement");
-        assert_eq!(spec["play"]["cost"], serde_json::json!([{ "good": "reed", "amount": 1 }]));
+        assert_eq!(
+            spec["play"]["cost"],
+            serde_json::json!([{ "good": "reed", "amount": 1 }])
+        );
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(
             spec["play"]["prerequisites"],
@@ -224,8 +230,7 @@ mod tests {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }
 
-        let tests: serde_json::Value =
-            serde_json::from_str(CONTRACT).expect("D076 contract JSON");
+        let tests: serde_json::Value = serde_json::from_str(CONTRACT).expect("D076 contract JSON");
         let contract_ids: Vec<&str> = tests["cases"]
             .as_array()
             .expect("contract cases")
@@ -262,7 +267,7 @@ mod tests {
             let Some(card) = set.definition(ID) else {
                 panic!("D076 must be dealt at {players} players");
             };
-            assert_eq!(card, card_definition());
+            assert_eq!(*card, card_definition());
         }
 
         // The built-in A/B 2-player preset deliberately excludes D-deck cards.
@@ -305,7 +310,7 @@ mod tests {
         // Prerequisite is play-time only: playing occupations after D076 stays legal.
         let occ_set = CardSet {
             definitions: vec![
-                CardDefinition {
+                crate::cards::CardDefinition {
                     use_limit: None,
                     id: "A001".to_owned(),
                     kind: CardKind::Occupation,
@@ -314,7 +319,7 @@ mod tests {
                     effects: vec![],
                     post_play: PostPlayDestination::PlayedArea,
                 },
-                CardDefinition {
+                crate::cards::CardDefinition {
                     use_limit: None,
                     id: "A002".to_owned(),
                     kind: CardKind::Occupation,
@@ -616,7 +621,8 @@ mod tests {
         game.public.players[0].farm[3].tile = Tile::Pasture { id: 0 };
         game.public.players[0].fences = pasture_border(&cells);
         game.public.players[1].supply.food = 4;
-        game.validate().expect("pre-harvest pasture fixture must validate");
+        game.validate()
+            .expect("pre-harvest pasture fixture must validate");
 
         let plans = vec![FeedingPlan::default(); 2];
         let breeding: Vec<_> = game
@@ -637,8 +643,7 @@ mod tests {
         // Ordering proof: even when the breeding plan fails after feeding,
         // D076 has already executed before breeding (`plan.apply`).
         let mut bad_breeding = breeding;
-        bad_breeding[0].births[0].destination =
-            crate::breeding::BirthDestination::Pasture(99);
+        bad_breeding[0].births[0].destination = crate::breeding::BirthDestination::Pasture(99);
         let mut before_birth_err = game.clone();
         assert!(before_birth_err.harvest(&plans, &bad_breeding).is_err());
         assert_eq!(
@@ -856,9 +861,7 @@ mod tests {
             }
         }
         let round = game.public.round;
-        panic!(
-            "expected a zero-food/wood/clay space to remain legal for seat 0 in round {round}"
-        );
+        panic!("expected a zero-food/wood/clay space to remain legal for seat 0 in round {round}");
     }
 
     fn drive_seat_one_action(game: &Game, legal: &[Space]) -> Action {
@@ -946,7 +949,10 @@ mod tests {
         assert_eq!(game.public.round, 5, "round-4 harvest must have completed");
         let p0 = &game.public.players[0];
         assert!(p0.played_cards.iter().any(|c| c == ID));
-        assert_eq!(p0.supply.food, 0, "exact 4 food paid during round-4 feeding");
+        assert_eq!(
+            p0.supply.food, 0,
+            "exact 4 food paid during round-4 feeding"
+        );
         assert_eq!(p0.begging, 0);
         assert_eq!(p0.supply.wood, 1, "D076 granted exactly 1 wood in round 4");
         assert_eq!(p0.supply.clay, 1, "D076 granted exactly 1 clay in round 4");
