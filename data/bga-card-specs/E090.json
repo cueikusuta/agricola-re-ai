@@ -76,9 +76,9 @@
       "E090-single-offspring",
       "E090-multiple-breeding"
     ],
-    "checked_by": "AI source comparison",
+    "checked_by": "AI source comparison; E090 implementation (Issue #3360)",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
-    "notes": "Each time 2+ offspring from breeding, may pay 1 food to plow 1 field. Stays in played area."
+    "implementation_status": "implemented",
+    "notes": "Effect: each time the breeding phase yields 2+ newborns, the owner may pay 1 food to plow 1 field. Stays in played area. Implementation: src/cards/per_card/e090.rs (effects: [], the effect is carried by BreedingPlan::e090_plows in src/breeding.rs, the D-5 plan field). Rulings used (U-6 resolved): (1) one breeding phase per harvest; a species yields at most one newborn per phase, so the 2-newborn condition is judged on the whole phase, and the payment is at most once per harvest (cap = E090_MAX_PLOWS_PER_HARVEST = 1). Sources: secondary, unofficial only; the 2016 Lookout rulebook was not re-fetched in this task. (a) https://www.reddit.com/r/boardgames/comments/1bvcs7/playing_agricola_for_the_first_time_tonight_what/ (community rules Q&A, 2013; states that 2 or more animals of the same type produce one offspring per harvest). (b) https://en.namu.wiki/w/%EC%95%84%EA%B7%B8%EB%A6%AC%EC%BD%9C%EB%9D%BC(%EB%B3%B4%EB%93%9C%EA%B2%8C%EC%9E%84)/%EA%B5%AC%ED%8C%90 (wiki page on the older edition; states one newborn per type in the breeding phase regardless of head count). Adjacency (U-7 resolved): the printed text does not say the field may be detached (unlike C017), so the Farmland adjacency rule applies (plow_at(..., true)). Remaining limitation (not a rule ambiguity): the player's choice of field site is not a decision in the plan; the engine plows the lowest-index legal empty cell adjacent to an existing field. The food and field counts match the card in all cases. Eligibility for 2/3/4 players remains unknown in the ledger (not verified in this task); the default pool allows it."
   }
 }
