@@ -2,9 +2,7 @@
 // Plain line comments only: this file is pulled in via `include!` inside a
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
-use crate::cards::{
-    CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundSpaceTargets,
-};
+use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundSpaceTargets};
 use crate::model::{Good, RoundSpacePayload};
 
 /// Returns the CardDefinition for A022 電報 (Telegram).
@@ -79,12 +77,9 @@ mod tests {
         );
 
         // 10 fences built => 5 in supply => round 1 + 5 = 6.
-        for i in 0..10 {
-            player.fences.insert(crate::model::FenceEdge {
-                r: i / 5,
-                c: i % 5,
-                horizontal: true,
-            });
+        // Fences are (row, column) edge-coordinate tuples (Player::fences).
+        for i in 0..10u8 {
+            player.fences.insert((i / 5, i % 5));
         }
         assert_eq!(
             RoundSpaceTargets::FencesInSupply.resolve(1, player),
@@ -92,12 +87,8 @@ mod tests {
         );
 
         // All 15 fences built => 0 in supply => None.
-        for i in 10..15 {
-            player.fences.insert(crate::model::FenceEdge {
-                r: i / 5,
-                c: i % 5,
-                horizontal: true,
-            });
+        for i in 10..15u8 {
+            player.fences.insert((i / 5, i % 5));
         }
         assert_eq!(
             RoundSpaceTargets::FencesInSupply.resolve(1, player),

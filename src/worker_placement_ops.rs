@@ -475,10 +475,7 @@ pub fn grant_temporary_worker_to_seat(
 }
 
 /// Number of unplaced temporary workers currently granted to `seat` this round.
-pub fn seat_temporary_workers_remaining(
-    public: &crate::model::PublicState,
-    seat: usize,
-) -> usize {
+pub fn seat_temporary_workers_remaining(public: &crate::model::PublicState, seat: usize) -> usize {
     public
         .temporary_workers
         .get(&seat)
@@ -527,11 +524,7 @@ pub fn take_next_seat_worker_kind(
 /// Family headcount for harvest feeding and end-game scoring — strictly
 /// excludes temporary workers.
 pub fn seat_family_count_for_feeding(public: &crate::model::PublicState, seat: usize) -> u8 {
-    public
-        .players
-        .get(seat)
-        .map(|p| p.family)
-        .unwrap_or(0)
+    public.players.get(seat).map(|p| p.family).unwrap_or(0)
 }
 
 /// Clear all temporary round-only workers at round end, partitioning them into
@@ -546,14 +539,10 @@ pub fn return_round_temporary_workers(
         for (source_card_id, return_policy) in grants {
             match return_policy {
                 TemporaryWorkerReturnPolicy::ReturnToSupply => {
-                    summary
-                        .temp_returned_to_supply
-                        .push((seat, source_card_id));
+                    summary.temp_returned_to_supply.push((seat, source_card_id));
                 }
                 TemporaryWorkerReturnPolicy::RemoveFromGame => {
-                    summary
-                        .temp_removed_from_game
-                        .push((seat, source_card_id));
+                    summary.temp_removed_from_game.push((seat, source_card_id));
                 }
             }
         }

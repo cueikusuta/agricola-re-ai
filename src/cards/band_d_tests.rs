@@ -99,6 +99,73 @@ mod verified_band_d_tests {
         p
     }
 
+    /// D008 シダの胞子: the mandatory immediate grain sow cannot target a B068
+    /// マメ畑 vegetable-only field. The automatic first-empty-field sow skips
+    /// the restricted field when a real empty field exists, and the play is
+    /// rejected up-front when the vegetable-only field is the only empty one
+    /// (the m7 seeded-performance wave's "policy action MajorImprovement
+    /// failed: grain on a vegetable-only field").
+    #[test]
+    fn d008_immediate_sow_skips_vegetable_only_field() {
+        use crate::cards::{can_play_in_context, CardPlayContext};
+        use crate::model::{Crop, Tile};
+
+        let mut p = Player::new(0, 0);
+        // A B068-style vegetable-only field: plowed, unplanted, grain-restricted.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.vegetable_only_fields.insert(0);
+        // A second, unrestricted empty field.
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.supply.grain = 1;
+
+        crate::cards::sow_first_empty_field(&mut p, Crop::Grain, 1).unwrap();
+        assert!(
+            matches!(
+                p.farm[1].tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    ..
+                }
+            ),
+            "the unrestricted empty field receives the grain"
+        );
+        assert!(
+            matches!(p.farm[0].tile, Tile::Field { crop: None, .. }),
+            "the vegetable-only field must not receive grain"
+        );
+        assert_eq!(p.supply.grain, 0, "exactly the sown grain is paid");
+
+        // With the vegetable-only field as the ONLY empty field, the mandatory
+        // sow has no legal target: the card is not playable in this context
+        // (mirroring the on-play plow executability gate).
+        p.farm[1].tile = Tile::Empty;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        let set = crate::cards::CardSet {
+            definitions: vec![crate::cards::card_definition("D008").unwrap()],
+        };
+        let card = set.definition("D008").unwrap();
+        assert!(!can_play_in_context(
+            &set,
+            card,
+            &p,
+            CardPlayContext::without_board(1),
+            0,
+        ));
+    }
+
     /// Verify the printed prerequisite, gain, and cost against the JSON.
     /// The separately tracked pass-left divergence remains unchanged.
     #[test]
