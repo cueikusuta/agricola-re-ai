@@ -205,6 +205,11 @@ ENGINE_WIRED_EFFECTS = {
         "src/model.rs PublicState::consecutive_bonus_remaining; "
         "src/cards/band_b_tests.rs b024_lasso_tests)"
     ),
+    "B120": (
+        "placement_income previews and grants 2 clay before using the BGA "
+        "neighbor of the latest round card (src/engine.rs; "
+        "src/cards/per_card/b120.rs)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
