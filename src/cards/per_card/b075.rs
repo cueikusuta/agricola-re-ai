@@ -74,8 +74,8 @@ mod tests {
         all_per_card_definitions, card_set_for_game, verified_band_a_cards, verified_band_b_cards,
         CardDefinition, CardEffect, CardKind, CardRequirement, PassiveRule, PostPlayDestination,
     };
-    use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Space};
+    use crate::engine::{Action, Detail, PurchaseMode};
+    use crate::model::{Config, Game, Good, Improvement, RoundCard, Space};
     use crate::registry::build_default_registry;
 
     use super::card_definition;
@@ -197,6 +197,9 @@ mod tests {
         assert_eq!(card.to_card_definition(), card_definition());
     }
 
+    /// Two-player game with the requested cards pinned in seat 0's hand,
+    /// mirroring the proven `tests/b075_wood_workshop.rs` scenario setup
+    /// (7 occupations + 7 minor improvements per seat, seat 0 active).
     fn b075_game(extra_hand0: &[&str]) -> Game {
         let set = card_set_for_game(2, true);
         let mut hand0: Vec<String> = extra_hand0.iter().map(|id| (*id).to_owned()).collect();
@@ -208,17 +211,18 @@ mod tests {
                 .filter(|card| card.kind == kind)
                 .map(|card| card.id.clone())
                 .collect();
-            let already_in_hand0 = extra_hand0
+            rest.retain(|id| !extra_hand0.contains(&id.as_str()));
+            let pinned = extra_hand0
                 .iter()
                 .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                 .count();
-            hand0.extend(rest.drain(..).take(7 - already_in_hand0));
+            hand0.extend(rest.drain(..).take(7 - pinned));
             hand1.extend(rest.into_iter().take(7));
         }
         Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
-                seed: 7,
+                seed: 2,
                 additional_action_space_enabled: false,
             },
             set,
@@ -250,6 +254,64 @@ mod tests {
         Action {
             space,
             detail: Detail::None,
+        }
+    }
+
+    /// Place B075 directly in `seat`'s played area while preserving the
+    /// one-zone-per-card invariant (B075 has 0 points and no passive state
+    /// mutation, so pushing the id is equivalent to the scenario helper).
+    fn place_b075(game: &mut Game, seat: usize) {
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id.as_str() != ID);
+        }
+        game.cards.undealt.retain(|id| id.as_str() != ID);
+        game.public.players[seat].played_cards.push(ID.to_owned());
+    }
+
+    fn major_game(credit_owner: Option<usize>) -> Game {
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            card_set_for_game(2, true),
+        )
+        .expect("B075 major scenario setup");
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        while game.public.revealed.len() < 4 {
+            let next = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(next);
+        }
+        game.public.round = 4;
+        // Mirror the scenario harness: swap the Major Improvement round card
+        // into the revealed slot without duplicating it in the hidden deck.
+        if let Some(pos) = game
+            .hidden_round_deck
+            .iter()
+            .position(|&card| card == RoundCard::MajorImprovement)
+        {
+            let swapped = game.public.revealed[0];
+            game.public.revealed[0] = RoundCard::MajorImprovement;
+            game.hidden_round_deck[pos] = swapped;
+        }
+        game.public.players[0].supply.set(Good::Wood, 0);
+        game.public.players[0].supply.set(Good::Stone, 3);
+        if let Some(seat) = credit_owner {
+            place_b075(&mut game, seat);
+        }
+        game
+    }
+
+    fn buy_well() -> Action {
+        Action {
+            space: Space::MajorImprovement,
+            detail: Detail::BuyWithMode {
+                improvement: Improvement::Well,
+                instant_baking: vec![],
+                mode: PurchaseMode::Pay,
+            },
         }
     }
 
@@ -321,5 +383,47 @@ mod tests {
             "1 wood is still required without B075"
         );
         assert_eq!(control.save_json().unwrap(), before);
+    }
+
+    /// `B075-build-major`: building a major improvement also credits 1 wood
+    /// beforehand. Well costs 1 wood + 3 stone; with the credit, 0 wood and
+    /// 3 stone suffice, and the credit is paid exactly once (1 raw wood +
+    /// 1 credited wood leaves 1 wood, not 2). Without B075 or with B075 owned
+    /// by the opponent, the purchase is refused.
+    #[test]
+    fn b075_build_major_credits_wood_before_paying_the_cost() {
+        let mut game = major_game(Some(0));
+        let hash_before = game.state_hash();
+        game.apply(buy_well())
+            .expect("B075's credited wood must fund the Well");
+        assert!(game.public.players[0].improvements.contains(&Improvement::Well));
+        assert_eq!(game.public.players[0].supply.wood, 0);
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.players[1].supply.wood, 0);
+        assert_ne!(game.state_hash(), hash_before);
+        let saved = game.save_json().unwrap();
+        assert_eq!(Game::load_json(&saved).unwrap().save_json().unwrap(), saved);
+
+        // Two raw wood + one credit pays 1 wood, leaving exactly 1 wood: the
+        // credit is granted once per build, not once per played Workshop.
+        let mut twice = major_game(Some(0));
+        twice.public.players[0].supply.set(Good::Wood, 1);
+        twice.apply(buy_well()).expect("Well is affordable");
+        assert_eq!(
+            twice.public.players[0].supply.wood, 1,
+            "the single wood credit is applied exactly once"
+        );
+
+        // No Workshop for the buyer: 0 wood + 3 stone cannot pay 1 wood.
+        let mut without = major_game(None);
+        let before = without.save_json().unwrap();
+        assert!(without.apply(buy_well()).is_err());
+        assert_eq!(without.save_json().unwrap(), before);
+
+        // Opponent's Workshop does not credit the buyer.
+        let mut opponent = major_game(Some(1));
+        let before = opponent.save_json().unwrap();
+        assert!(opponent.apply(buy_well()).is_err());
+        assert_eq!(opponent.save_json().unwrap(), before);
     }
 }
