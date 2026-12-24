@@ -88,6 +88,7 @@ const STANDALONE_TESTS: &[&str] = &[
     "ch02_b_onplay_simple",
     "ch03_onplay_per_count",
     "ch07_animal_holding_contracts",
+    "e144_wares_salesman_choice",
     "eval_harness_smoke",
     "farm_buildings",
     "harvest_feeding",
