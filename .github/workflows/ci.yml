@@ -144,12 +144,6 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    # Single-runner fallback only. The `gate` job requires this job to be
-    # `skipped` whenever the planner chose a sharded topology (`split` or
-    # `split3`), so compare against the one mode that owns this job instead of
-    # excluding `split` (a `!= 'split'` test let `split3` run BOTH the
-    # full-suite job and the unit + 2 integration shards, and then the gate
-    # failed on `TEST == skipped`).
     if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
@@ -270,7 +264,7 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-fast-deps-v1
+          shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'false'
           cache-on-failure: 'true'
@@ -297,15 +291,15 @@ jobs:
           tool: nextest@0.9.151
       # Enumerate this shard's [[test]] targets plus test-bearing [[bin]]
       # targets from cargo metadata (Cargo still auto-builds all binaries
-      # needed for CARGO_BIN_EXE_*). Uses ci-test-unit (opt-level=0, deps=3)
-      # to share the fast deps cache and slash build time on 4-vCPU runners.
-      - name: Build Rust integration & bin test binaries (nextest ci-test-unit)
+      # needed for CARGO_BIN_EXE_*). Integration tests stay on ci-test
+      # (opt-level=1): opt-level=0 slowed PUCT/replay integration tests 5-9x.
+      - name: Build Rust integration & bin test binaries (nextest ci-test)
         shell: bash
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard "${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }}" --with-tested-bins)"
           echo "INTEGRATION_TEST_FLAGS=${test_flags[*]}" >> "$GITHUB_ENV"
-          cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked "${test_flags[@]}"
+          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run integration & bin tests
@@ -313,7 +307,7 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
-          cargo nextest run --cargo-profile ci-test-unit --locked "${test_flags[@]}"
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
       - name: Check inline browser JavaScript syntax
         if: ${{ matrix.shard == 1 }}
         run: |

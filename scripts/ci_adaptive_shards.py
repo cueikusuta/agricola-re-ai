@@ -361,7 +361,7 @@ _SHARD2_PINNED_SHARD: dict[str, int] = {
     "m1_final_acceptance": 1,
     "tests_bundle_0": 1,
     "tests_bundle_2": 1,
-    "card_scenarios": 1,
+    "card_scenarios": 2,
     "integration_acceptance": 1,
     "eval_harness_smoke": 2,
     "tests_bundle_1": 2,

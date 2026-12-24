@@ -36,9 +36,9 @@ codegen-units = 32
 opt-level = 3
 
 [profile.ci-test-unit]
-# Fast compile profile for split CI test shards: keep external deps fully
-# optimized (cached once) while compiling workspace targets at opt-level=0
-# with high codegen-units to slash compile wall-clock on 4-vCPU runners.
+# Fast compile profile for split --lib unit tests: keep external deps fully
+# optimized (cached once) while compiling workspace lib(test) at opt-level=0
+# with high codegen-units so the ~135s lib(test) compile drops dramatically.
 inherits = "ci-test"
 opt-level = 0
 codegen-units = 64
