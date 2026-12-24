@@ -728,6 +728,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterTurnBuildWorkshopGrant => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        | CardEffect::AfterTurnRetrainingSwapOffer => {
+            farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
+        }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
         | CardEffect::HarvestFieldBonusExchange { .. }
         | CardEffect::EndScoringGainVegetablesByCardSets
@@ -1929,6 +1932,19 @@ fn farm_and_other_condition_holds(
                             || player.stables_committed() > prev.stables_committed()
                             || prev.special_ops.free_action_stables_this_turn > 0
                             || player.fences.len() > prev.fences.len())
+                })
+        }
+        // D027 再教育: the offer opens only on the owner's OWN work turn
+        // whose after-worker snapshot shows a house-material change (the
+        // printed 「改築した手番の終わりに」 — one turn is one worker
+        // placement, so one renovation turn opens a single offer; a
+        // RenovateAndPlayMinor that plays D027 itself does not qualify
+        // because the pre-action snapshot does not yet carry the card).
+        CardEffect::AfterTurnRetrainingSwapOffer => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id) && player.house != prev.house
                 })
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {
