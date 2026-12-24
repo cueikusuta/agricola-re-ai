@@ -78,6 +78,6 @@
     "checked_by": "AI source comparison vs BGA wiki",
     "checked_on": "2026-11-14",
     "implementation_status": "not_started",
-    "notes": "Verified against BGA wiki card page. Each use of action space above most recent round space card: gain 2 clay before. Works through round 12-13."
+    "notes": "Verified against BGA wiki card page. Each use of action space above most recent round space card: gain 2 clay before. Use BgaAbove per docs/rule-decisions.md (2026-12-04), BGA wiki p=3137 and BGA forum t=46225. Slots 2-13 target the preceding slot, including 8 targeting 7 unlike printed PhysicalLeft. Slots 1 and 14 have no target."
   }
 }

@@ -334,7 +334,13 @@ pub(crate) fn placement_income(
     player: &Player,
     public: &PublicState,
     space: Option<Space>,
-) -> [(&'static str, Good, u32); 5] {
+) -> [(&'static str, Good, u32); 6] {
+    use crate::action_timing_ops::{adjacent_round_space, AdjacentRoundSpaceLayout};
+
+    let sweep = space.is_some()
+        && player.played_cards.iter().any(|id| id == "B120")
+        && defs.iter().any(|card| card.id == "B120")
+        && adjacent_round_space(&public.revealed, AdjacentRoundSpaceLayout::BgaAbove) == space;
     let (workman_good, workman_amount) = space
         .and_then(|space| workman_placement_gain(defs, player, public, space))
         .unwrap_or((Good::Wood, 0));
@@ -356,6 +362,7 @@ pub(crate) fn placement_income(
             space.map_or(0, |space| stock_protector_income(defs, player, space)),
         ),
         ("A126", workman_good, workman_amount),
+        ("B120", Good::Clay, if sweep { 2 } else { 0 }),
     ]
 }
 
