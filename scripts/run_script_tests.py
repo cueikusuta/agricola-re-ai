@@ -39,11 +39,6 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     result = unittest.TextTestRunner(verbosity=2 if args.verbose else 1).run(suite)
-    if not result.wasSuccessful():
-        # TEMPORARY diagnostic: the step log is not reachable from the agent
-        # sandbox, so surface the failing tests as a check-run annotation.
-        names = [str(test) for test, _ in result.failures + result.errors]
-        print("::error title=script-test-failures::" + " | ".join(names)[:900])
     return 0 if result.wasSuccessful() else 1
 
 
