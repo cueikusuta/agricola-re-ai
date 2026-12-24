@@ -13,6 +13,85 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// Buffered streaming adapter that feeds `serde_json::to_writer` output into
+/// a `Sha256` hasher without materializing a full serialized state `Vec<u8>`
+/// or calling `Sha256::update` on single-byte JSON punctuation tokens.
+struct Sha256Writer {
+    hasher: Sha256,
+    buf: [u8; 8192],
+    pos: usize,
+}
+
+impl Sha256Writer {
+    fn new() -> Self {
+        Self {
+            hasher: Sha256::new(),
+            buf: [0u8; 8192],
+            pos: 0,
+        }
+    }
+
+    fn write_raw(&mut self, bytes: &[u8]) {
+        if bytes.len() <= self.buf.len() - self.pos {
+            self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+            self.pos += bytes.len();
+            return;
+        }
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+            self.pos = 0;
+        }
+        if bytes.len() >= self.buf.len() {
+            self.hasher.update(bytes);
+        } else {
+            self.buf[..bytes.len()].copy_from_slice(bytes);
+            self.pos = bytes.len();
+        }
+    }
+
+    fn finalize_hex(mut self) -> String {
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+        }
+        format!("{:x}", self.hasher.finalize())
+    }
+}
+
+impl std::io::Write for Sha256Writer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.write_raw(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+            self.pos = 0;
+        }
+        Ok(())
+    }
+}
+
+std::thread_local! {
+    static CACHED_CARD_SET_JSON: std::cell::RefCell<Option<(std::sync::Weak<CardSet>, Vec<u8>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn with_cached_card_set_json<F: FnOnce(&[u8])>(card_set: &Arc<CardSet>, f: F) {
+    CACHED_CARD_SET_JSON.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if let Some((weak, bytes)) = guard.as_ref() {
+            if weak.strong_count() > 0 && std::ptr::eq(weak.as_ptr(), Arc::as_ptr(card_set)) {
+                f(bytes);
+                return;
+            }
+        }
+        let bytes = serde_json::to_vec(&**card_set).expect("card_set serialization");
+        f(&bytes);
+        *guard = Some((Arc::downgrade(card_set), bytes));
+    });
+}
+
 mod board_types;
 mod pending_resume;
 mod player_methods;
@@ -1848,26 +1927,32 @@ impl Game {
         // decisions are excluded from the hash; their integrity is enforced by
         // PendingDecision::state_hash_before checks in the resume path, and the
         // aggregated fields by `integrity_hash` below.
-        let data = serde_json::to_vec(&(
-            &self.config,
-            &self.public.hash_material_v5(),
-            &self.hidden_round_deck,
-            &self.rng,
-            &self.delayed_well,
-            &*self.card_set,
-            &self.cards,
-        ))
-        .expect("state serialization");
+        let mut hasher = Sha256Writer::new();
+        hasher.write_raw(b"[");
+        serde_json::to_writer(&mut hasher, &self.config).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.public.hash_material_v5())
+            .expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.hidden_round_deck).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.rng).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.delayed_well).expect("state serialization");
+        hasher.write_raw(b",");
+        with_cached_card_set_json(&self.card_set, |bytes| hasher.write_raw(bytes));
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.cards).expect("state serialization");
+        hasher.write_raw(b"]");
         // Replay compares state_hash at event boundaries. Every integrity_hash
         // tuple starts with it, so saves cover the same windows exactly once.
         // Empty windows add no bytes to the original v5 input.
-        let mut hash = Sha256::new();
-        hash.update(data);
         if !self.turn_flow.is_empty() {
-            hash.update(b"\0turn_flow\0");
-            hash.update(self.turn_flow.canonical_digest_json().expect("turn flow"));
+            hasher.write_raw(b"\0turn_flow\0");
+            let tf = self.turn_flow.canonical_digest_json().expect("turn flow");
+            hasher.write_raw(tf.as_bytes());
         }
-        format!("{:x}", hash.finalize())
+        hasher.finalize_hex()
     }
 
     /// Full integrity hash covering the whole `Game`, including the Step 3
@@ -1892,6 +1977,11 @@ impl Game {
     /// (once-per-game counters, PR #392) is always covered: it is public state
     /// whose integrity cannot be enforced by the v5-pinned `state_hash`.
     pub fn integrity_hash(&self) -> String {
+        let state_hash = self.state_hash();
+        self.integrity_hash_with_state_hash(&state_hash)
+    }
+
+    pub(crate) fn integrity_hash_with_state_hash(&self, state_hash: &str) -> String {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
@@ -1908,7 +1998,7 @@ impl Game {
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
             (true, false, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1920,7 +2010,7 @@ impl Game {
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
             (true, true, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1932,7 +2022,7 @@ impl Game {
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
             (false, false, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1944,7 +2034,7 @@ impl Game {
             )),
             // card_stacks only: new tuple with card_stacks.
             (true, false, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1956,7 +2046,7 @@ impl Game {
             )),
             // space_extra_goods only: new tuple with space_extra_goods.
             (true, false, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1968,7 +2058,7 @@ impl Game {
             )),
             // Both accumulations and stacks (no deliveries, no space_extra_goods): both ledgers.
             (false, false, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1981,7 +2071,7 @@ impl Game {
             )),
             // Accumulations and space_extra_goods (no deliveries, no stacks).
             (false, false, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1994,7 +2084,7 @@ impl Game {
             )),
             // Stacks and space_extra_goods (no accumulations, no deliveries).
             (true, false, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2007,7 +2097,7 @@ impl Game {
             )),
             // Deliveries and stacks (no accumulations, no space_extra_goods).
             (true, true, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2020,7 +2110,7 @@ impl Game {
             )),
             // Accumulations and deliveries (no stacks, no space_extra_goods).
             (false, true, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2033,7 +2123,7 @@ impl Game {
             )),
             // Deliveries and space_extra_goods (no accumulations, no stacks).
             (true, true, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2046,7 +2136,7 @@ impl Game {
             )),
             // All three ledgers (accumulations, deliveries, stacks) but no space_extra_goods.
             (false, true, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2060,7 +2150,7 @@ impl Game {
             )),
             // Accumulations, deliveries, space_extra_goods (no stacks).
             (false, true, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2074,7 +2164,7 @@ impl Game {
             )),
             // Accumulations, stacks, space_extra_goods (no deliveries).
             (false, false, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2088,7 +2178,7 @@ impl Game {
             )),
             // Deliveries, stacks, space_extra_goods (no accumulations).
             (true, true, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2102,7 +2192,7 @@ impl Game {
             )),
             // All four ledgers in use: accumulations, deliveries, stacks, space_extra_goods.
             (false, true, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2440,15 +2530,15 @@ impl Game {
         }
         // Check the complete event chain, rather than trusting only the
         // last event hash; otherwise earlier tampering could go unnoticed.
-        let replayed = Game::replay_with_setup_and_start_player_inner(
-            result.config.clone(),
-            (*result.card_set).clone(),
-            result.log.initial_hands.clone(),
-            result.log.initial_start_player_override,
-            &result.log.events,
-            result.pending.is_some(),
-        )?;
-        if replayed.state_hash() != result.state_hash() {
+        // Reuse the already-constructed & validated `initial` game instead of
+        // re-projecting, re-validating, and re-dealing the full card set.
+        let mut replayed = initial;
+        let expect_pause_at_end = result.pending.is_some();
+        for index in 0..result.log.events.len() {
+            replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+        }
+        let result_state_hash = result.state_hash();
+        if replayed.state_hash() != result_state_hash {
             return Err("saved game differs from logged action replay".into());
         }
         // A152 uses data outside the legacy V5 hash. The saved data must
@@ -2831,7 +2921,7 @@ impl Game {
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
         if let Some(expected) = result.log.integrity_hash.clone() {
-            let actual = result.integrity_hash();
+            let actual = result.integrity_hash_with_state_hash(&result_state_hash);
             if actual != expected {
                 return Err("saved game bookkeeping integrity mismatch".into());
             }
