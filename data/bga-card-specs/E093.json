@@ -61,7 +61,7 @@
       "snapshot": "after_event",
       "order": 0,
       "decision_owner": "owner",
-      "notes": "On first turn of each round, if no unused farm spaces, may place 1 person from supply."
+      "notes": "On first turn of each round, if no unused farm spaces, may place 1 person from supply. The person returns to supply in the returning home phase and does not join the family (docs/rule-decisions.md)."
     }
   ],
   "post_play": {
