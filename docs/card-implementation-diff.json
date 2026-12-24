@@ -32836,7 +32836,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "harvest_start"
+        "harvest_start",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -32844,11 +32845,15 @@
       "hooks_spec": [
         "harvest_start"
       ],
-      "players_code": null,
+      "players_code": [
+        4
+      ],
       "players_spec": [
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_d_three_plus_player_cards"
       ],

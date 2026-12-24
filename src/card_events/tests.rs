@@ -8488,8 +8488,10 @@ fn d077_two_owners_both_gain_on_stone_renovation() {
 
 #[test]
 fn d153_harvest_scoring() {
+    // D153 lives in the player-count-restricted D deck (ledger
+    // eligible_2=no, eligible_3=no, eligible_4=yes), not the base band.
     let set = CardSet {
-        definitions: crate::cards::verified_band_d_cards(),
+        definitions: crate::cards::verified_band_d_three_plus_player_cards(),
     };
     let mut c = Ctx::new();
     c.players[0].played_cards = vec!["D153".into()];
