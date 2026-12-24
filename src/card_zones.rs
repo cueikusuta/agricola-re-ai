@@ -417,14 +417,17 @@ pub fn play_from_hand_in_round(
     }
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
-    if crate::cards::card_definition(id).is_some_and(|card| {
-        card.effects.iter().any(|effect| {
-            matches!(
-                effect,
-                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
-            )
+    if crate::cards::default_registry()
+        .get_by_external(id)
+        .is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+                )
+            })
         })
-    }) {
+    {
         crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
     }
     Ok(())

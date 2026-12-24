@@ -193,8 +193,8 @@ fn place_newborn_in_destination(
             Err("extra breed requires housing capacity; discard is not allowed".into())
         }
         BirthDestination::Card(card_id) => {
-            let definitions = crate::cards::card_set_full_catalog().definitions;
-            crate::card_animal_hold::place(player, card_id, species, &definitions)
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            crate::card_animal_hold::place(player, card_id, species, definitions)
                 .map_err(|e| format!("cannot place extra breed newborn on card {card_id}: {e}"))
         }
     }

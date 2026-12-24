@@ -13,6 +13,274 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+/// Buffered streaming adapter that feeds `serde_json::to_writer` output into
+/// a `Sha256` hasher without materializing a full serialized state `Vec<u8>`
+/// or calling `Sha256::update` on single-byte JSON punctuation tokens.
+struct Sha256Writer {
+    hasher: Sha256,
+    buf: [u8; 8192],
+    pos: usize,
+}
+
+impl Sha256Writer {
+    fn new() -> Self {
+        Self {
+            hasher: Sha256::new(),
+            buf: [0u8; 8192],
+            pos: 0,
+        }
+    }
+
+    fn write_raw(&mut self, bytes: &[u8]) {
+        if bytes.len() <= self.buf.len() - self.pos {
+            self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+            self.pos += bytes.len();
+            return;
+        }
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+            self.pos = 0;
+        }
+        if bytes.len() >= self.buf.len() {
+            self.hasher.update(bytes);
+        } else {
+            self.buf[..bytes.len()].copy_from_slice(bytes);
+            self.pos = bytes.len();
+        }
+    }
+
+    fn finalize_hex(mut self) -> String {
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+        }
+        format!("{:x}", self.hasher.finalize())
+    }
+}
+
+impl std::io::Write for Sha256Writer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.write_raw(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if self.pos > 0 {
+            self.hasher.update(&self.buf[..self.pos]);
+            self.pos = 0;
+        }
+        Ok(())
+    }
+}
+
+std::thread_local! {
+    static CACHED_CARD_SET_JSON: std::cell::RefCell<Option<(std::sync::Weak<CardSet>, Vec<u8>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn with_cached_card_set_json<F: FnOnce(&[u8])>(card_set: &Arc<CardSet>, f: F) {
+    CACHED_CARD_SET_JSON.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if let Some((weak, bytes)) = guard.as_ref() {
+            if weak.strong_count() > 0 && std::ptr::eq(weak.as_ptr(), Arc::as_ptr(card_set)) {
+                f(bytes);
+                return;
+            }
+        }
+        let bytes = serde_json::to_vec(&**card_set).expect("card_set serialization");
+        f(&bytes);
+        *guard = Some((Arc::downgrade(card_set), bytes));
+    });
+}
+
+std::thread_local! {
+    static TRACKING_PUBLIC_HOME_LEDGER: std::cell::Cell<Option<bool>> =
+        const { std::cell::Cell::new(None) };
+}
+
+struct PublicHomeLedgerTracker(Option<bool>);
+
+impl PublicHomeLedgerTracker {
+    fn start() -> Self {
+        let prev = TRACKING_PUBLIC_HOME_LEDGER.with(|slot| slot.replace(Some(false)));
+        Self(prev)
+    }
+
+    fn seen() -> bool {
+        TRACKING_PUBLIC_HOME_LEDGER.with(|slot| slot.get() == Some(true))
+    }
+}
+
+impl Drop for PublicHomeLedgerTracker {
+    fn drop(&mut self) {
+        TRACKING_PUBLIC_HOME_LEDGER.with(|slot| slot.set(self.0));
+    }
+}
+
+fn deserialize_returning_home<'de, D>(
+    deserializer: D,
+) -> Result<crate::returning_home::ReturningHomeRoundLedger, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    TRACKING_PUBLIC_HOME_LEDGER.with(|slot| {
+        if slot.get().is_some() {
+            slot.set(Some(true));
+        }
+    });
+    crate::returning_home::ReturningHomeRoundLedger::deserialize(deserializer)
+}
+
+/// Thin streaming wrapper over `serde_json::Deserializer` that avoids
+/// materializing an intermediate `serde_json::Value` DOM for `Game::load_json`.
+/// It intercepts only legacy top-level `well_food_schedule` / `card_uses` keys
+/// and tracks whether `public.returning_home` was explicitly present in JSON,
+/// forwarding all other fields directly to `Game::deserialize`.
+struct LoadJsonDeserializer<'a, R> {
+    inner: &'a mut serde_json::Deserializer<R>,
+    legacy_well_schedule: &'a mut Option<serde_json::Value>,
+    legacy_card_uses: &'a mut Option<serde_json::Value>,
+    public_has_returning_home: &'a mut bool,
+}
+
+impl<'de, R> Deserializer<'de> for LoadJsonDeserializer<'_, R>
+where
+    R: serde_json::de::Read<'de>,
+{
+    type Error = serde_json::Error;
+
+    fn deserialize_any<V>(self, visitor: V) -> Result<V::Value, Self::Error>
+    where
+        V: serde::de::Visitor<'de>,
+    {
+        self.inner.deserialize_any(visitor)
+    }
+
+    fn deserialize_struct<V>(
+        self,
+        _name: &'static str,
+        _fields: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error>
+    where
+        V: serde::de::Visitor<'de>,
+    {
+        self.inner.deserialize_map(LoadJsonTopVisitor {
+            visitor,
+            legacy_well_schedule: self.legacy_well_schedule,
+            legacy_card_uses: self.legacy_card_uses,
+            public_has_returning_home: self.public_has_returning_home,
+        })
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf option unit unit_struct newtype_struct seq tuple
+        tuple_struct map enum identifier ignored_any
+    }
+}
+
+struct LoadJsonTopVisitor<'a, V> {
+    visitor: V,
+    legacy_well_schedule: &'a mut Option<serde_json::Value>,
+    legacy_card_uses: &'a mut Option<serde_json::Value>,
+    public_has_returning_home: &'a mut bool,
+}
+
+impl<'de, V> serde::de::Visitor<'de> for LoadJsonTopVisitor<'_, V>
+where
+    V: serde::de::Visitor<'de>,
+{
+    type Value = V::Value;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.visitor.expecting(formatter)
+    }
+
+    fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+    where
+        A: serde::de::MapAccess<'de>,
+    {
+        self.visitor.visit_map(LoadJsonTopMapAccess {
+            map,
+            legacy_well_schedule: self.legacy_well_schedule,
+            legacy_card_uses: self.legacy_card_uses,
+            public_has_returning_home: self.public_has_returning_home,
+            next_value_is_public: false,
+        })
+    }
+
+    fn visit_seq<A>(self, seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: serde::de::SeqAccess<'de>,
+    {
+        self.visitor.visit_seq(seq)
+    }
+}
+
+struct LoadJsonTopMapAccess<'a, A> {
+    map: A,
+    legacy_well_schedule: &'a mut Option<serde_json::Value>,
+    legacy_card_uses: &'a mut Option<serde_json::Value>,
+    public_has_returning_home: &'a mut bool,
+    next_value_is_public: bool,
+}
+
+impl<'de, A> serde::de::MapAccess<'de> for LoadJsonTopMapAccess<'_, A>
+where
+    A: serde::de::MapAccess<'de>,
+{
+    type Error = A::Error;
+
+    fn next_key_seed<K>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error>
+    where
+        K: serde::de::DeserializeSeed<'de>,
+    {
+        loop {
+            let Some(key) = self.map.next_key::<std::borrow::Cow<'de, str>>()? else {
+                return Ok(None);
+            };
+            match key.as_ref() {
+                "well_food_schedule" => {
+                    *self.legacy_well_schedule = Some(self.map.next_value()?);
+                }
+                "card_uses" => {
+                    *self.legacy_card_uses = Some(self.map.next_value()?);
+                }
+                _ => {
+                    self.next_value_is_public = key.as_ref() == "public";
+                    return match key {
+                        std::borrow::Cow::Borrowed(s) => seed
+                            .deserialize(
+                                serde::de::value::BorrowedStrDeserializer::<Self::Error>::new(s),
+                            )
+                            .map(Some),
+                        std::borrow::Cow::Owned(s) => seed
+                            .deserialize(serde::de::value::StringDeserializer::<Self::Error>::new(
+                                s,
+                            ))
+                            .map(Some),
+                    };
+                }
+            }
+        }
+    }
+
+    fn next_value_seed<V>(&mut self, seed: V) -> Result<V::Value, Self::Error>
+    where
+        V: serde::de::DeserializeSeed<'de>,
+    {
+        if self.next_value_is_public {
+            self.next_value_is_public = false;
+            let _tracker = PublicHomeLedgerTracker::start();
+            let value = self.map.next_value_seed(seed)?;
+            *self.public_has_returning_home = PublicHomeLedgerTracker::seen();
+            Ok(value)
+        } else {
+            self.map.next_value_seed(seed)
+        }
+    }
+}
+
 mod board_types;
 mod pending_resume;
 mod player_methods;
@@ -1152,7 +1420,8 @@ pub struct PublicState {
     /// stays byte-identical while saves and `Observation` carry full fidelity.
     #[serde(
         default,
-        skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty"
+        skip_serializing_if = "crate::returning_home::ReturningHomeRoundLedger::is_empty",
+        deserialize_with = "deserialize_returning_home"
     )]
     pub returning_home: crate::returning_home::ReturningHomeRoundLedger,
     /// V07 typed card-local storage (unordered bag, irretrievable bank, ordered
@@ -1848,26 +2117,32 @@ impl Game {
         // decisions are excluded from the hash; their integrity is enforced by
         // PendingDecision::state_hash_before checks in the resume path, and the
         // aggregated fields by `integrity_hash` below.
-        let data = serde_json::to_vec(&(
-            &self.config,
-            &self.public.hash_material_v5(),
-            &self.hidden_round_deck,
-            &self.rng,
-            &self.delayed_well,
-            &*self.card_set,
-            &self.cards,
-        ))
-        .expect("state serialization");
+        let mut hasher = Sha256Writer::new();
+        hasher.write_raw(b"[");
+        serde_json::to_writer(&mut hasher, &self.config).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.public.hash_material_v5())
+            .expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.hidden_round_deck).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.rng).expect("state serialization");
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.delayed_well).expect("state serialization");
+        hasher.write_raw(b",");
+        with_cached_card_set_json(&self.card_set, |bytes| hasher.write_raw(bytes));
+        hasher.write_raw(b",");
+        serde_json::to_writer(&mut hasher, &self.cards).expect("state serialization");
+        hasher.write_raw(b"]");
         // Replay compares state_hash at event boundaries. Every integrity_hash
         // tuple starts with it, so saves cover the same windows exactly once.
         // Empty windows add no bytes to the original v5 input.
-        let mut hash = Sha256::new();
-        hash.update(data);
         if !self.turn_flow.is_empty() {
-            hash.update(b"\0turn_flow\0");
-            hash.update(self.turn_flow.canonical_digest_json().expect("turn flow"));
+            hasher.write_raw(b"\0turn_flow\0");
+            let tf = self.turn_flow.canonical_digest_json().expect("turn flow");
+            hasher.write_raw(tf.as_bytes());
         }
-        format!("{:x}", hash.finalize())
+        hasher.finalize_hex()
     }
 
     /// Full integrity hash covering the whole `Game`, including the Step 3
@@ -1892,6 +2167,11 @@ impl Game {
     /// (once-per-game counters, PR #392) is always covered: it is public state
     /// whose integrity cannot be enforced by the v5-pinned `state_hash`.
     pub fn integrity_hash(&self) -> String {
+        let state_hash = self.state_hash();
+        self.integrity_hash_with_state_hash(&state_hash)
+    }
+
+    pub(crate) fn integrity_hash_with_state_hash(&self, state_hash: &str) -> String {
         // Backward compatibility: when card_accumulations is empty, compute hash
         // from the shorter tuple. All v5 fixtures stamp `integrity_hash: null`,
         // so the check is skipped for them and they keep loading unchanged.
@@ -1908,7 +2188,7 @@ impl Game {
         ) {
             // Nothing scheduled anywhere: the historical 8-element tuple.
             (true, false, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1920,7 +2200,7 @@ impl Game {
             // Round-space deliveries only: the ledger gains the per-seat
             // schedule material.
             (true, true, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1932,7 +2212,7 @@ impl Game {
             )),
             // card_accumulations only: the PR #371 tuple, unchanged.
             (false, false, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1944,7 +2224,7 @@ impl Game {
             )),
             // card_stacks only: new tuple with card_stacks.
             (true, false, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1956,7 +2236,7 @@ impl Game {
             )),
             // space_extra_goods only: new tuple with space_extra_goods.
             (true, false, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1968,7 +2248,7 @@ impl Game {
             )),
             // Both accumulations and stacks (no deliveries, no space_extra_goods): both ledgers.
             (false, false, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1981,7 +2261,7 @@ impl Game {
             )),
             // Accumulations and space_extra_goods (no deliveries, no stacks).
             (false, false, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -1994,7 +2274,7 @@ impl Game {
             )),
             // Stacks and space_extra_goods (no accumulations, no deliveries).
             (true, false, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2007,7 +2287,7 @@ impl Game {
             )),
             // Deliveries and stacks (no accumulations, no space_extra_goods).
             (true, true, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2020,7 +2300,7 @@ impl Game {
             )),
             // Accumulations and deliveries (no stacks, no space_extra_goods).
             (false, true, true, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2033,7 +2313,7 @@ impl Game {
             )),
             // Deliveries and space_extra_goods (no accumulations, no stacks).
             (true, true, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2046,7 +2326,7 @@ impl Game {
             )),
             // All three ledgers (accumulations, deliveries, stacks) but no space_extra_goods.
             (false, true, false, true) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2060,7 +2340,7 @@ impl Game {
             )),
             // Accumulations, deliveries, space_extra_goods (no stacks).
             (false, true, true, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2074,7 +2354,7 @@ impl Game {
             )),
             // Accumulations, stacks, space_extra_goods (no deliveries).
             (false, false, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2088,7 +2368,7 @@ impl Game {
             )),
             // Deliveries, stacks, space_extra_goods (no accumulations).
             (true, true, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2102,7 +2382,7 @@ impl Game {
             )),
             // All four ledgers in use: accumulations, deliveries, stacks, space_extra_goods.
             (false, true, false, false) => serde_json::to_vec(&(
-                self.state_hash(),
+                state_hash,
                 &self.public.well_food_schedule,
                 &self.pending,
                 self.event_budget,
@@ -2370,32 +2650,36 @@ impl Game {
         serde_json::to_string_pretty(&stamped).map_err(|e| e.to_string())
     }
     pub fn load_json(text: &str) -> Result<Self, String> {
-        // Two-step deserialization to handle old format (top-level well_food_schedule/card_uses)
-        // and new format (inside public).
-        let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        // Direct streaming deserialization without an intermediate `serde_json::Value` DOM.
+        // Legacy top-level `well_food_schedule` / `card_uses` keys and presence of
+        // `public.returning_home` are captured on the fly.
+        let mut de = serde_json::Deserializer::from_str(text);
+        let mut legacy_well_schedule: Option<serde_json::Value> = None;
+        let mut legacy_card_uses: Option<serde_json::Value> = None;
+        let mut public_has_returning_home = false;
+        let mut result: Self = Self::deserialize(LoadJsonDeserializer {
+            inner: &mut de,
+            legacy_well_schedule: &mut legacy_well_schedule,
+            legacy_card_uses: &mut legacy_card_uses,
+            public_has_returning_home: &mut public_has_returning_home,
+        })
+        .map_err(|e| e.to_string())?;
+        de.end().map_err(|e| e.to_string())?;
 
-        // Migrate old top-level fields to public if they exist
-        if let Some(well_schedule) = value.get("well_food_schedule").cloned() {
-            if value["public"]["well_food_schedule"]
-                .as_object()
-                .is_none_or(|o| o.is_empty())
-            {
-                value["public"]["well_food_schedule"] = well_schedule;
+        if let Some(well_schedule) = legacy_well_schedule {
+            if result.public.well_food_schedule.is_empty() {
+                result.public.well_food_schedule =
+                    serde_json::from_value(well_schedule).map_err(|e| e.to_string())?;
             }
-            value.as_object_mut().unwrap().remove("well_food_schedule");
         }
-        if let Some(card_uses) = value.get("card_uses").cloned() {
-            if value["public"]["card_uses"]
-                .as_object()
-                .is_none_or(|o| o.is_empty())
-            {
-                value["public"]["card_uses"] = card_uses;
+        if let Some(card_uses) = legacy_card_uses {
+            if result.public.card_uses.is_empty() {
+                result.public.card_uses =
+                    serde_json::from_value(card_uses).map_err(|e| e.to_string())?;
             }
-            value.as_object_mut().unwrap().remove("card_uses");
         }
 
-        let omitted_home_ledger = value["public"].get("returning_home").is_none();
-        let mut result: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
+        let omitted_home_ledger = !public_has_returning_home;
         result.validate()?;
         if result.log.log_version != LOG_VERSION
             || result.log.rules_version != RULES_VERSION
@@ -2405,22 +2689,58 @@ impl Game {
         {
             return Err("saved game metadata/version mismatch".into());
         }
+        // Deduplicate `card_set` between `result` and `result.log`, and reuse
+        // the same `Arc<CardSet>` for `initial`/`replayed`. Because
+        // `result.validate()` already validated `result.card_set` for
+        // `result.config.players`, `projected_for_players` is guaranteed to be
+        // the identity transform, and sharing the `Arc` avoids deep-cloning the
+        // card set while keeping `with_cached_card_set_json` pointer-hits across
+        // `initial`, `replayed`, and `result`.
+        result.log.card_set = Arc::clone(&result.card_set);
         let initial = match (
             result.log.initial_hands.clone(),
             result.log.initial_start_player_override,
         ) {
-            (Some(hands), Some(starter)) => Game::with_cards_and_hands_with_start_player(
-                result.config.clone(),
-                (*result.card_set).clone(),
-                hands,
-                starter,
-            )?,
-            (Some(hands), None) => Game::with_cards_and_hands(
-                result.config.clone(),
-                (*result.card_set).clone(),
-                hands,
-            )?,
-            (None, None) => Game::with_cards(result.config.clone(), (*result.card_set).clone())?,
+            (Some(hands), Some(starter)) => {
+                if starter >= result.config.players {
+                    return Err("invalid drafted start player or player count".into());
+                }
+                if hands.len() != result.config.players {
+                    return Err("explicit hands must match the player count".into());
+                }
+                let cards = CardState::from_hands(&result.card_set, &hands)?;
+                Game::from_card_state(
+                    result.config.clone(),
+                    Arc::clone(&result.card_set),
+                    cards,
+                    Some(hands),
+                    Some(starter),
+                )?
+            }
+            (Some(hands), None) => {
+                if hands.len() != result.config.players {
+                    return Err("explicit hands must match the player count".into());
+                }
+                let cards = CardState::from_hands(&result.card_set, &hands)?;
+                Game::from_card_state(
+                    result.config.clone(),
+                    Arc::clone(&result.card_set),
+                    cards,
+                    Some(hands),
+                    None,
+                )?
+            }
+            (None, None) => {
+                let cards =
+                    CardState::deal(&result.card_set, result.config.seed, result.config.players);
+                Game::from_card_state(
+                    result.config.clone(),
+                    Arc::clone(&result.card_set),
+                    cards,
+                    None,
+                    None,
+                )?
+            }
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
         };
         if result.log.start_player != initial.public.start_player
@@ -2440,15 +2760,15 @@ impl Game {
         }
         // Check the complete event chain, rather than trusting only the
         // last event hash; otherwise earlier tampering could go unnoticed.
-        let replayed = Game::replay_with_setup_and_start_player_inner(
-            result.config.clone(),
-            (*result.card_set).clone(),
-            result.log.initial_hands.clone(),
-            result.log.initial_start_player_override,
-            &result.log.events,
-            result.pending.is_some(),
-        )?;
-        if replayed.state_hash() != result.state_hash() {
+        // Reuse the already-constructed & validated `initial` game instead of
+        // re-projecting, re-validating, and re-dealing the full card set.
+        let mut replayed = initial;
+        let expect_pause_at_end = result.pending.is_some();
+        for index in 0..result.log.events.len() {
+            replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+        }
+        let result_state_hash = result.state_hash();
+        if replayed.state_hash() != result_state_hash {
             return Err("saved game differs from logged action replay".into());
         }
         // A152 uses data outside the legacy V5 hash. The saved data must
@@ -2831,7 +3151,7 @@ impl Game {
         // tuple fixed), so verify it against the hash stamped at save time.
         // Absent for pre-Step3 saves, which therefore keep loading unchanged.
         if let Some(expected) = result.log.integrity_hash.clone() {
-            let actual = result.integrity_hash();
+            let actual = result.integrity_hash_with_state_hash(&result_state_hash);
             if actual != expected {
                 return Err("saved game bookkeeping integrity mismatch".into());
             }
@@ -3485,5 +3805,67 @@ mod fence_reserve_replay_tests {
         assert!(fence_reserves_match(&paid, &paid));
         assert!(!fence_reserves_match(&empty, &paid));
         assert!(!fence_reserves_match(&wrong_seat, &paid));
+    }
+}
+
+#[cfg(test)]
+mod load_json_fast_path_tests {
+    use super::{Config, Game};
+    use std::sync::Arc;
+
+    #[test]
+    fn load_json_shares_card_set_arc_and_preserves_hashes() {
+        let game = Game::with_cards(
+            Config {
+                seed: 42,
+                additional_action_space_enabled: false,
+                players: 2,
+            },
+            crate::cards::card_set_for_game(2, true),
+        )
+        .expect("2p game with default cards");
+        let saved = game.save_json().expect("save_json");
+        let loaded = Game::load_json(&saved).expect("load_json");
+
+        assert!(Arc::ptr_eq(&loaded.card_set, &loaded.log.card_set));
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+    }
+
+    #[test]
+    fn load_json_rejects_trailing_non_whitespace_tokens() {
+        let game = Game::new(Config {
+            seed: 7,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
+        let mut saved = game.save_json().expect("save_json");
+        saved.push_str(" trailing");
+        assert!(Game::load_json(&saved).is_err());
+    }
+
+    #[test]
+    fn load_json_migrates_legacy_top_level_well_and_card_uses_only_when_public_is_empty() {
+        let game = Game::new(Config {
+            seed: 11,
+            additional_action_space_enabled: false,
+            players: 2,
+        });
+        let saved = game.save_json().expect("save_json");
+        let mut value: serde_json::Value = serde_json::from_str(&saved).expect("parse value");
+        value["well_food_schedule"] = serde_json::json!({ "3": [0] });
+        value["card_uses"] = serde_json::json!({ "A001": 1 });
+        // Clear public copies so legacy migration kicks in.
+        value["public"]["well_food_schedule"] = serde_json::json!({});
+        value["public"]["card_uses"] = serde_json::json!({});
+        let mutated = serde_json::to_string(&value).expect("serialize");
+        // Tampered schedule/uses diverge from replay state_hash -> must still fail cleanly,
+        // proving the legacy top-level fields were actually migrated into `public` before
+        // validation/replay comparison rather than silently dropped.
+        let err = Game::load_json(&mutated).expect_err("migrated state differs from replay");
+        assert!(
+            err.contains("replay") || err.contains("integrity"),
+            "unexpected error: {err}"
+        );
     }
 }

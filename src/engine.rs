@@ -540,6 +540,9 @@ impl Game {
         let players = self.config.players;
         let mut list = self.space_pool();
         list.retain(|&s| self.lasso_allows(self.public.active_player, Some(s)));
+        // D050 対外援助 (Foreign Aid): the owner cannot use the action
+        // spaces revealed in rounds 12-14.
+        list.retain(|&s| !self.round_action_space_forbidden(self.public.active_player, s));
         list.retain(|&s| {
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
@@ -700,6 +703,11 @@ impl Game {
         }
         list.retain(|&s| {
             if !self.lasso_allows(self.public.active_player, Some(s)) {
+                return false;
+            }
+            // D050 対外援助: the share/ignore re-adds above must not reopen
+            // the round 12-14 spaces to their owner.
+            if self.round_action_space_forbidden(self.public.active_player, s) {
                 return false;
             }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
@@ -969,6 +977,39 @@ impl Game {
                     matches!(
                         e,
                         crate::cards::CardEffect::Passive { rule: r } if *r == rule
+                    )
+                })
+            })
+        })
+    }
+
+    /// D050 対外援助 (Foreign Aid): whether `player`'s played D050-style
+    /// passive forbids `space` because the space's round card was revealed
+    /// in a forbidden round (12-14). `revealed` gains one card per round
+    /// starting at round 1, so its index + 1 is the reveal round; base
+    /// spaces and card-provided spaces never appear there and stay usable.
+    fn round_action_space_forbidden(&self, player: usize, space: Space) -> bool {
+        let Some(index) = self
+            .public
+            .revealed
+            .iter()
+            .position(|card| Space::from(*card) == space)
+        else {
+            return false;
+        };
+        let Ok(reveal_round) = u8::try_from(index + 1) else {
+            return false;
+        };
+        self.public.players[player].played_cards.iter().any(|id| {
+            self.card_set.definition(id).is_some_and(|c| {
+                c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        crate::cards::CardEffect::Passive {
+                            rule: crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(
+                                filter,
+                            ),
+                        } if filter.matches(reveal_round)
                     )
                 })
             })
@@ -1258,17 +1299,21 @@ impl Game {
 
     pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
         use crate::returning_home::ReturningHomeStage;
-        if self.config.players != 4
-            || self.pending.is_some()
+        if self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || (crate::returning_home::copy_offers(self).is_empty()
-                && !(0..self.public.players.len())
-                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()))
             || self
                 .public
                 .returning_home
                 .is_stage_completed(ReturningHomeStage::AfterReturningHome)
         {
+            return Ok(None);
+        }
+        // A151/A152 are four-player cards; D018 蒸気鋤 is offered at every count.
+        let four_player_offer = self.config.players == 4
+            && (!crate::returning_home::copy_offers(self).is_empty()
+                || (0..self.public.players.len())
+                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
+        if !four_player_offer && crate::returning_home::paid_farmland_effects(self).is_empty() {
             return Ok(None);
         }
         if !self
@@ -1368,9 +1413,8 @@ impl Game {
             )?,
             Transition::Completed
         ) {
-            return Err(
-                "Night-School Student declined before the returning-home queue finished".into(),
-            );
+            // Another owner decision follows; the last one carries the plans.
+            return Ok(crate::returning_home::night_school_decline());
         }
         if crate::returning_home::is_copy_offer(pending)
             && projected.pause_at_night_school()?.is_some()
@@ -1448,18 +1492,21 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let mut effects = if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
-                crate::returning_home::night_school_effects(self)
-            } else {
-                crate::returning_home::scheduled_gains(self, stage)
-            };
-            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+            let mut effects = crate::returning_home::scheduled_gains(self, stage);
+            let four_players = self.config.players == 4;
+            if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
+            }
+            if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
+                if four_players {
+                    effects.extend(crate::returning_home::night_school_effects(self));
+                }
+                effects.extend(crate::returning_home::paid_farmland_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
                 if allow_offers
-                    && (crate::returning_home::is_night_school_offer(&pending)
+                    && (crate::returning_home::is_pre_harvest_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending))
                 {
                     return Ok(());
@@ -1673,6 +1720,10 @@ impl Game {
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
         if !self.lasso_allows(player, Some(space)) {
+            return false;
+        }
+        // D050 対外援助: sharing never reopens a forbidden round space.
+        if self.round_action_space_forbidden(player, space) {
             return false;
         }
         if space == Space::ForestClayGap {
@@ -2786,7 +2837,7 @@ impl Game {
             {
                 return Ok(step);
             }
-            let default = if (crate::returning_home::is_night_school_offer(pending)
+            let default = if (crate::returning_home::is_pre_harvest_offer(pending)
                 || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
