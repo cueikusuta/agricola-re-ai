@@ -143,6 +143,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d024(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D024".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -298,7 +305,10 @@ impl Game {
                             .flatten()
                             .any(|r| r <= 14);
                         let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
-                        if has_target && can_pay {
+                        // D106 (Whisky Distiller): the printed payment stays
+                        // due even when current+2 is past round 14; the
+                        // placement is then discarded (D106-round-boundary-14).
+                        if (has_target || card_id == "D106") && can_pay {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
@@ -1005,6 +1015,9 @@ impl Game {
         if card_id == "B024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_lasso(id);
         }
+        if card_id == "D024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d024(id);
+        }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
             return Err("anytime free action window is closed for this player".into());
@@ -1409,7 +1422,9 @@ impl Game {
                     .flatten()
                     .filter(|&r| r <= 14)
                     .collect();
-                if rounds.is_empty() {
+                // D106 discards placements past round 14 (never clamps),
+                // so an empty target list still pays the printed cost.
+                if rounds.is_empty() && card_id != "D106" {
                     return Err("no remaining future round spaces to place on".into());
                 }
                 let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();
