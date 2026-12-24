@@ -378,7 +378,7 @@ mod tests {
             .collect();
         assert_eq!(
             case_ids,
-            vec![
+            [
                 "B138-on-play",
                 "B138-tax",
                 "B138-below-threshold",
@@ -452,9 +452,6 @@ mod tests {
         assert!(single.validate(2).is_err());
         assert!(single.projected_for_players(3).is_ok());
         assert!(single.projected_for_players(4).is_ok());
-
-        let set3 = card_set_for_game(3, true);
-        let set4 = card_set_for_game(4, true);
         let player = Player::new(0, 0);
         assert!(can_play(&set3, set3.definition(CARD_ID).unwrap(), &player, 1, 0));
         assert!(can_play(&set4, set4.definition(CARD_ID).unwrap(), &player, 1, 0));
@@ -564,7 +561,7 @@ mod tests {
         assert_eq!(game.public.players[1].supply.get(Good::Food), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
         assert_eq!(game.public.players[1].supply.get(Good::Wood), wood_before + 5);
-        assert_eq!(game.public.accumulations.get(&Space::Forest), None);
+        assert!(game.public.accumulations.get(&Space::Forest).is_none());
         game.validate().expect("valid game after B138 Forest tax");
 
         // Grove with 6 wood in a 3-player game.
@@ -707,4 +704,343 @@ mod tests {
         clay_game.validate().expect("valid game after ClayPit use");
     }
 
+    #[test]
+    fn b138_zero_food_non_owner_cannot_use_five_plus_wood_accumulation() {
+        for (players, space) in [(3usize, Space::Forest), (3, Space::Grove), (4, Space::Copse)] {
+            let mut game = game_with_b138_already_played(players, 0, 3164);
+            game.public.active_player = 1;
+            game.public.players[0].supply.set(Good::Food, 1);
+            game.public.players[1].supply.set(Good::Food, 0);
+            game.public.accumulations.insert(space, 5);
+            let before = game.public.clone();
+
+            assert!(
+                !game.available_spaces().contains(&space),
+                "{space:?} must not be in available_spaces for 0-food non-owner"
+            );
+            assert!(
+                !game.legal_spaces().contains(&space),
+                "{space:?} must not be in legal_spaces for 0-food non-owner"
+            );
+            let action = Action {
+                space,
+                detail: Detail::None,
+            };
+            assert!(game.validate_action(&action).is_err());
+            assert!(game.apply(action.clone()).is_err());
+            assert_eq!(game.public, before);
+
+            assert!(game.apply_with_decisions(action.clone()).is_err());
+            assert_eq!(game.public, before);
+
+            // Direct execute_work must also reject atomically without mutating state.
+            assert!(game.execute_work(1, &action).is_err());
+            assert_eq!(game.public, before);
+        }
+    }
+
+    #[test]
+    fn b138_owner_taking_own_five_plus_wood_pays_no_tax_and_needs_no_food() {
+        let mut game = game_with_b138_already_played(3, 0, 3165);
+        game.public.active_player = 0;
+        game.public.players[0].supply.set(Good::Food, 0);
+        let wood_before = game.public.players[0].supply.get(Good::Wood);
+        game.public.accumulations.insert(Space::Forest, 6);
+
+        assert!(game.available_spaces().contains(&Space::Forest));
+        assert!(game.legal_spaces().contains(&Space::Forest));
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("B138 owner takes 6 wood from Forest without paying tax");
+
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before + 6);
+        game.validate().expect("valid game after owner uses Forest");
+    }
+
+    #[test]
+    fn b138_save_load_and_replay_preserve_tax_state_and_hash() {
+        // Full live 3-round game: R1 seat 0 plays B138 on Lessons -> R2 passes ->
+        // R3 Forest reaches 6 wood -> seat 1 pays 1 food to seat 0 before taking it.
+        let set = card_set_for_game(3, true);
+        let hands = make_hands(&set, 3, &[(0, CARD_ID)]);
+        let config = Config {
+            players: 3,
+            seed: 3166,
+            additional_action_space_enabled: false,
+        };
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            set.clone(),
+            hands.clone(),
+            0,
+        )
+        .expect("setup replay game");
+        game.record_events = true;
+
+        // Round 1 (Forest starts at 3 wood from round-1 start).
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: CARD_ID.to_owned(),
+            },
+        })
+        .expect("R1 seat 0 plays B138");
+        assert_eq!(game.public.players[0].supply.get(Good::Wood), 2);
+        game.apply(Action {
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .expect("R1 seat 1 ReedBank");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("R1 seat 2 DayLaborer");
+
+        // Round 2 (non-harvest): let Forest and Grove accumulate again.
+        assert_eq!(game.public.round, 2);
+        game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .expect("R2 seat 0 ClayPit");
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .expect("R2 seat 1 Fishing");
+        game.apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 1 },
+        })
+        .expect("R2 seat 2 Farmland");
+
+        // Round 3: Forest has 9 wood (3 in R1 + 3 in R2 + 3 in R3 >= 5).
+        assert_eq!(game.public.round, 3);
+        let forest_wood = game.public.accumulations.get(&Space::Forest).copied().unwrap_or(0);
+        assert!(forest_wood >= 5, "expected Forest >= 5 wood, got {forest_wood}");
+        game.apply(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 0 GrainSeeds");
+        let owner_food_before = game.public.players[0].supply.get(Good::Food);
+        let taker_food_before = game.public.players[1].supply.get(Good::Food);
+        let taker_wood_before = game.public.players[1].supply.get(Good::Wood);
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 1 takes taxed Forest");
+        game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        })
+        .expect("R3 seat 2 DayLaborer");
+
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            owner_food_before + 1
+        );
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Food),
+            taker_food_before - 1
+        );
+        assert_eq!(
+            game.public.players[1].supply.get(Good::Wood),
+            taker_wood_before + forest_wood
+        );
+        game.validate().expect("valid game after full 3-round B138 tax sequence");
+
+        // Save / load preserves state and state_hash.
+        let saved_json = game.save_json().expect("save B138 taxed game");
+        let loaded = Game::load_json(&saved_json).expect("load B138 taxed game");
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+
+        // Full replay from initial setup reproduces the exact taxed state and hash.
+        let replayed = Game::replay_with_setup_and_start_player(
+            config,
+            set,
+            Some(hands),
+            Some(0),
+            &game.log.events,
+        )
+        .expect("replay B138 play and taxed Forest action");
+        assert_eq!(replayed.public, game.public);
+        assert_eq!(replayed.state_hash(), game.state_hash());
+    }
+
+    #[test]
+    fn b138_multiple_owners_and_atomic_zero_food_rejection() {
+        let mut game = game_with_b138_already_played(4, 0, 3167);
+        game.public.players[2].played_cards.push(CARD_ID.to_owned());
+        game.public.active_player = 1;
+        game.public.accumulations.insert(Space::Forest, 5);
+
+        // 1 food cannot pay both owners (seat 0 and seat 2): rejected atomically.
+        game.public.players[1].supply.set(Good::Food, 1);
+        game.public.players[0].supply.set(Good::Food, 0);
+        game.public.players[2].supply.set(Good::Food, 0);
+        let snapshot = game.public.clone();
+        assert!(!can_use_space(
+            &game.card_set,
+            &game.public,
+            4,
+            1,
+            Space::Forest
+        ));
+        assert!(!game.available_spaces().contains(&Space::Forest));
+        assert!(game
+            .apply(Action {
+                space: Space::Forest,
+                detail: Detail::None,
+            })
+            .is_err());
+        assert_eq!(game.public, snapshot);
+        assert!(
+            collect_tax_before_taking(&game.card_set, &mut game.public, 4, 1, Space::Forest)
+                .is_err()
+        );
+        assert_eq!(game.public, snapshot);
+
+        // 2 food pays 1 food to each owner and succeeds.
+        game.public.players[1].supply.set(Good::Food, 2);
+        assert!(can_use_space(&game.card_set, &game.public, 4, 1, Space::Forest));
+        assert!(game.available_spaces().contains(&Space::Forest));
+        game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("2 food pays both B138 owners");
+        assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(game.public.players[2].supply.get(Good::Food), 1);
+    }
+
+    #[test]
+    fn b138_undeployed_person_and_nightworker_respect_tax() {
+        // 1. C003 undeployed person deployment onto Forest with 5 wood.
+        let mut c003_set = card_set_for_game(3, true);
+        if c003_set.definition("C003").is_none() {
+            c003_set
+                .definitions
+                .push(crate::cards::card_definition("C003").expect("C003 defined"));
+        }
+        let hands = make_hands(&c003_set, 3, &[(0, CARD_ID), (1, "C003")]);
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 3168,
+                additional_action_space_enabled: false,
+            },
+            c003_set,
+            hands,
+            1,
+        )
+        .expect("setup C003 + B138 game");
+        game.cards.hands[0].retain(|id| id != CARD_ID);
+        game.cards.hands[1].retain(|id| id != "C003");
+        game.cards.undealt.retain(|id| id != CARD_ID && id != "C003");
+        game.public.players[0].played_cards.push(CARD_ID.to_owned());
+        game.public.players[1].played_cards.push("C003".to_owned());
+        game.public.active_player = 1;
+        game.public.players[1].family = 3;
+        game.public.work_quota[1] = 3;
+        game.public.workers_placed[1] = 1;
+        game.public.accumulations.insert(Space::Forest, 5);
+
+        // 0 food -> SpaceNotAvailable.
+        game.public.players[1].supply.set(Good::Food, 0);
+        let blocked = deploy_undeployed_person(&mut game, 1, Space::Forest, Detail::None)
+            .expect("deploy_undeployed_person returns Ok(SpaceNotAvailable)");
+        assert_eq!(blocked, DeployUndeployedPersonResult::SpaceNotAvailable);
+
+        // 1 food -> deploys, pays 1 food to seat 0, gains 5 wood.
+        game.public.players[1].supply.set(Good::Food, 1);
+        let wood_before = game.public.players[1].supply.get(Good::Wood);
+        let deployed = deploy_undeployed_person(&mut game, 1, Space::Forest, Detail::None)
+            .expect("deploy_undeployed_person succeeds");
+        assert_eq!(
+            deployed,
+            DeployUndeployedPersonResult::Deployed {
+                space: Space::Forest
+            }
+        );
+        assert_eq!(game.public.players[1].supply.get(Good::Food), 0);
+        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(game.public.players[1].supply.get(Good::Wood), wood_before + 5);
+
+        // 2. C125 Nightworker pending placement resolution and direct helper respect B138.
+        let mut c125_set = card_set_for_game(3, true);
+        if c125_set.definition("C125").is_none() {
+            c125_set
+                .definitions
+                .push(crate::cards::card_definition("C125").expect("C125 defined"));
+        }
+        let c125_hands = make_hands(&c125_set, 3, &[(0, CARD_ID), (1, "C125")]);
+        let mut night = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 3169,
+                additional_action_space_enabled: false,
+            },
+            c125_set,
+            c125_hands,
+            1,
+        )
+        .expect("setup C125 + B138 game");
+        night.cards.hands[0].retain(|id| id != CARD_ID);
+        night.cards.hands[1].retain(|id| id != "C125");
+        night.cards.undealt.retain(|id| id != CARD_ID && id != "C125");
+        night.public.players[0].played_cards.push(CARD_ID.to_owned());
+        night.public.players[1].played_cards.push("C125".to_owned());
+        night.public.players[1].supply.set(Good::Wood, 0);
+        night.public.players[1].supply.set(Good::Food, 0);
+        night.public.accumulations.insert(Space::Forest, 5);
+
+        // 0 food -> direct night placement rejected atomically.
+        night
+            .apply_before_work_phase_worker_placement(1, Space::Forest)
+            .expect_err("0-food night placement cannot take 5 wood under B138");
+
+        // Live pending decision resolution with 0 food -> rejected atomically.
+        let hash = night.state_hash();
+        night.pending = Some(PendingDecision::new(
+            0,
+            1,
+            PendingKind::BeforeWorkPhaseWorkerPlacement {
+                source_card: "C125".to_string(),
+                options: vec![Space::Forest],
+            },
+            hash,
+            serde_json::json!({ "type": "before_work_phase_placement", "owner": 1 }),
+        ));
+        let before_pending = night.public.clone();
+        night
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {
+                space: Some(Space::Forest),
+            })
+            .expect_err("0-food C125 resolution cannot take 5 wood under B138");
+        assert_eq!(night.public, before_pending);
+
+        // With 1 food -> resolves, pays 1 food to seat 0, and gains 5 wood.
+        night.public.players[1].supply.set(Good::Food, 1);
+        night.public.players[0].supply.set(Good::Food, 0);
+        let wood_before_night = night.public.players[1].supply.get(Good::Wood);
+        night
+            .resolve_pending_and_resume(PendingResolution::BeforeWorkPhaseWorkerPlacement {
+                space: Some(Space::Forest),
+            })
+            .expect("1-food C125 resolution pays B138 tax and takes 5 wood");
+        assert_eq!(night.public.players[1].supply.get(Good::Food), 0);
+        assert_eq!(night.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(
+            night.public.players[1].supply.get(Good::Wood),
+            wood_before_night + 5
+        );
+    }
 }
