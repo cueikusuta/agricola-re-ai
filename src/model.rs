@@ -3224,6 +3224,8 @@ impl Game {
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
+            // D024 simultaneous-pair progress is per-round as well.
+            p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
