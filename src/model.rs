@@ -1112,6 +1112,15 @@ pub struct PublicState {
     pub improvement_market: Vec<Improvement>,
     pub work_quota: Vec<u8>,
     pub workers_placed: Vec<u8>,
+    /// Per-seat temporary round-only worker grants (Issue #3083: Wave 1b
+    /// shared mechanism for A022/B022/D022). Each entry is `(source_card_id,
+    /// return_policy)`. Cleared at round boundary during returning home and
+    /// excluded from `work_quota`, feeding, and family-size scoring.
+    /// Excluded from `PublicStateHashMaterialV5` so pre-existing v5 hashes
+    /// remain invariant.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub temporary_workers:
+        BTreeMap<usize, Vec<(String, crate::worker_placement_ops::TemporaryWorkerReturnPolicy)>>,
     /// Per-seat B024 offer, declaration and pair progress (engine/work.rs).
     /// Missing entries are inactive. Cleared at each round
     /// boundary. Skipped when empty so pre-existing saves, the
@@ -1738,6 +1747,7 @@ impl Game {
             improvement_market: Improvement::ALL.to_vec(),
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
+            temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
@@ -2921,6 +2931,7 @@ impl Game {
         self.public.active_player = self.public.start_player;
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
+        self.public.temporary_workers.clear();
         self.public.consecutive_bonus_remaining = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
