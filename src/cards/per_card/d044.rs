@@ -98,6 +98,11 @@ mod tests {
     /// Runs the on-play dispatch for one player whose play is already
     /// committed (card in the played area), as in the B044 harness.
     fn play_in_round(set: &CardSet, player: &mut Player, round: u8) {
+        // Dispatch re-checks the prerequisite and skips the guarded placement
+        // without it, so the player needs both occupations in play.
+        player
+            .played_cards
+            .extend(OCCUPATIONS.iter().map(|id| (*id).to_owned()));
         player.played_cards.push("D044".to_owned());
         let mut cards = CardState::default();
         let mut players = vec![player.clone()];
