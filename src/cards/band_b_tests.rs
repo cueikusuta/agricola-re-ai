@@ -3509,7 +3509,7 @@ mod b103_field_merchant_tests {
     use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
-        crate::registry::card_set_for_game(2, true)
+        crate::cards::card_set_for_game(2, true)
     }
 
     #[test]
