@@ -213,7 +213,6 @@ mod tests {
 
     #[test]
     fn a060_definition_matches_the_ledger_body_and_the_spec() {
-        diag("definition", "start");
         let definition = card_definition();
         assert_eq!(definition.id, CARD);
         assert_eq!(definition.kind, CardKind::MultiType);
@@ -300,7 +299,6 @@ mod tests {
     /// hearth primitives instead of inventing its own.
     #[test]
     fn a060_rates_agree_with_the_shared_multi_type_primitives() {
-        diag("primitives", "start");
         let vegetable = HearthConvertible::Vegetable;
         assert_eq!(oriental_fireplace_anytime_rate(vegetable), Some(4));
         let sheep = HearthConvertible::Animal(Animal::Sheep);
@@ -314,11 +312,9 @@ mod tests {
 
     #[test]
     fn a060_is_collected_but_stays_out_of_the_deal_pool() {
-        diag("collection", "start");
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which verified_band_a_cards() chains.
         let collected = all_per_card_definitions();
-        diag("collection", &format!("collected={}", collected.len()));
         assert_eq!(collected.iter().find(|card| card.id == CARD), Some(&card_definition()));
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
 
@@ -355,17 +351,14 @@ mod tests {
         game.cards.undealt.retain(|id| id != CARD);
         game.public.active_player = 0;
         game.public.players[0].played_cards.push(CARD.to_owned());
+        // A060 prints 1 VP, so the cached card score must carry it; the engine
+        // validates card_points == the printed points of the played cards on
+        // every card anytime action.
+        game.public.players[0].card_points = card_definition().points;
         game.public.players[0].supply.vegetable = 0;
         game.public.players[0].supply.food = 0;
         game.public.players[0].pet = None;
         game
-    }
-
-    /// Temporary CI diagnostic: the step log is not reachable from the agent
-    /// sandbox, but a workflow command in a failing test's captured output
-    /// becomes a check-run annotation that can be read through the API.
-    fn diag(test: &str, stage: &str) {
-        println!("::error title=A060-diag::{test}::{stage}");
     }
 
     /// Effect indices of the actions the engine currently offers this seat.
@@ -391,13 +384,11 @@ mod tests {
     /// repeated uses stay legal while vegetables remain.
     #[test]
     fn a060_vegetable_converts_to_four_food_repeatedly() {
-        diag("vegetable", "start");
         let mut game = game_with_a060();
         assert!(game.legal_anytime_actions(0).is_empty());
         assert!(game.apply_free(0, vegetable_exchange()).is_err());
 
         game.public.players[0].supply.vegetable = 2;
-        diag("vegetable", &format!("legal={:?}", game.legal_anytime_actions(0)));
         assert_eq!(effect_indices(&game), vec![VEGETABLE_EFFECT]);
         let offered = game.legal_anytime_actions(0);
         game.apply_free(0, offered[0].clone()).expect("first use");
@@ -414,26 +405,18 @@ mod tests {
     /// gives 3 food, one cattle gives 5 food, and a pig never converts.
     #[test]
     fn a060_animals_convert_at_the_printed_rates_and_never_a_pig() {
-        diag("animal", "start");
         let mut game = game_with_a060();
         game.public.players[0].pet = Some(Animal::Sheep);
-        diag("animal", &format!("legal={:?}", game.legal_anytime_actions(0)));
         assert_eq!(effect_indices(&game), vec![SHEEP_EFFECT]);
         let offered = game.legal_anytime_actions(0);
-        let sheep = game.apply_free(0, offered[0].clone());
-        diag("animal", &format!("sheep_apply={sheep:?}"));
-        diag("animal", &format!("pet_after={:?}", game.public.players[0].pet));
-        diag("animal", &format!("food_after={}", game.public.players[0].supply.food));
-        sheep.expect("sheep rate");
+        game.apply_free(0, offered[0].clone()).expect("sheep rate");
         assert_eq!(game.public.players[0].pet, None);
         assert_eq!(game.public.players[0].supply.food, 3);
 
         game.public.players[0].pet = Some(Animal::Cattle);
         assert_eq!(effect_indices(&game), vec![CATTLE_EFFECT]);
         let offered = game.legal_anytime_actions(0);
-        let cattle = game.apply_free(0, offered[0].clone());
-        diag("animal", &format!("cattle_apply={cattle:?}"));
-        cattle.expect("cattle rate");
+        game.apply_free(0, offered[0].clone()).expect("cattle rate");
         assert_eq!(game.public.players[0].pet, None);
         assert_eq!(game.public.players[0].supply.food, 8);
 
@@ -453,7 +436,6 @@ mod tests {
     /// player is to move, and a forced action is refused (b032/D162 profile).
     #[test]
     fn a060_is_closed_outside_the_owners_turn() {
-        diag("closed", "start");
         let mut game = game_with_a060();
         game.public.players[0].supply.vegetable = 1;
         game.public.players[0].pet = Some(Animal::Sheep);
