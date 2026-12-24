@@ -84,6 +84,11 @@ path = "tests/ch03_onplay_per_count.rs"
 name = "ch07_animal_holding_contracts"
 path = "tests/ch07_animal_holding_contracts.rs"
 
+# Browser smoke generates a save via this exact test target.
+[[test]]
+name = "e144_wares_salesman_choice"
+path = "tests/e144_wares_salesman_choice.rs"
+
 [[test]]
 name = "eval_harness_smoke"
 path = "tests/eval_harness_smoke.rs"
