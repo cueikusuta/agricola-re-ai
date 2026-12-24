@@ -114,6 +114,7 @@ pub(super) fn resolve_effect(
         )?),
         CardEffect::OnPlayPlowUpTo { .. }
         | CardEffect::OnPlayGain { .. }
+        | CardEffect::OnPlayGainBegging { .. }
         | CardEffect::OnPlayBuildMajorImprovement { .. }
         | CardEffect::OnPlayGainChoice { .. }
         | CardEffect::OnPlayGainPerStored { .. }
@@ -346,6 +347,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. }
         | CardEffect::HarvestStartGainIfFields { .. }
+        | CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
         | CardEffect::HarvestStartGain { .. }
         | CardEffect::HarvestStartGainAnimalByFencedStables
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
@@ -402,6 +404,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
@@ -488,6 +491,9 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        // D097 無心する学生: the per-harvest free occupation play is
+        // scheduled and resolved by the returning-home machinery.
+        | CardEffect::HarvestStartFreeOccupation
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -591,6 +597,7 @@ fn resolve_on_play(
             EffectResult::Resolved
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
+        CardEffect::OnPlayGainBegging { amount } => handle_on_play_gain_begging(ctx, *amount)?,
         // A027 窯置き場: the granted fixed-cost build from the improvement
         // market; no market entry / unpayable cost is a clean no-op.
         CardEffect::OnPlayBuildMajorImprovement { options, cost } => {
@@ -2273,6 +2280,9 @@ fn resolve_harvest_and_sow(
             *amount,
             trigger_data,
         )?,
+        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => {
+            crate::card_events::harvest::handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index(ctx)?
+        }
         CardEffect::HarvestStartGain { good, amount } => {
             handle_harvest_start_gain(ctx, good, *amount)?
         }
@@ -2478,6 +2488,15 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // B168 牧畜の達人 (Pasture Master): 1 extra animal of the species
+        // kept in each stabled pasture after each renovation.
+        CardEffect::AfterRenovationGainPerStabledPasture {
+            animals_per_pasture,
+        } => handle_after_renovation_gain_per_stabled_pasture(
+            ctx,
+            *animals_per_pasture,
+            trigger_data,
+        )?,
         // B076 天井: the owner's next renovation removes this card's
         // remaining round-space deliveries.
         CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
@@ -2972,6 +2991,9 @@ fn resolve_misc_effects(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        // D097 無心する学生: scheduled and executed by the AfterReturningHome
+        // machinery, never by the generic dispatcher.
+        | CardEffect::HarvestStartFreeOccupation
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,

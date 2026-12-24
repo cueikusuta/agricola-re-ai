@@ -290,6 +290,20 @@ fn card_priority(
                 } => {
                     card_good_value(Good::Food) * i64::from(*food + *points) * horizon / 2
                 }
+                // B168 牧畜の達人: 1 extra animal per stabled pasture per
+                // renovation. The species is the one already kept in the
+                // pasture (unknown ahead of time), so value one unit at the
+                // sheep weight — the commonest and lowest board value — and
+                // halve like the other renovation follow-ups (at most two
+                // renovations per game, and only stabled pastures count).
+                CardEffect::AfterRenovationGainPerStabledPasture {
+                    animals_per_pasture,
+                } => {
+                    card_animal_value(Animal::Sheep)
+                        * i64::from(*animals_per_pasture)
+                        * horizon
+                        / 2
+                }
                 CardEffect::AfterSowGainPerDistinctCrop { amount }
                 | CardEffect::AfterSowGainPerDistinctCropIncludingGrants { amount } => {
                     // Heuristic: ~1.5 distinct crops per sow action on average
@@ -787,6 +801,7 @@ fn card_priority(
                                 CardEffect::HarvestStartGain { good, amount } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }
+                                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => horizon * 3,
                                 CardEffect::HarvestStartGainAnimalByFencedStables => horizon * 3,
                                 CardEffect::BeforeBakeBreadGainPerAccumulationWorker {
                                     good,
@@ -1170,6 +1185,18 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // D097 無心する学生: one free occupation play
+                                // per harvest (the owner answers the offer, so
+                                // the value is real) — the same granted-action
+                                // weight as the A131 free-play arm.
+                                CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // D097 無心する学生: the begging marker is not a
+                                // Good, so the simulated supply delta above does
+                                // not see it; charge the printed -3 points per
+                                // marker at the same ×6 weight as card_points.
+                                CardEffect::OnPlayGainBegging { amount } => {
+                                    -6 * i64::from(*amount) * 3
+                                }
                                 // D107 釣鐘鋳造師: discarding ALL clay is a
                                 // state-dependent optional payment the
                                 // automatic paths decline; valuing either

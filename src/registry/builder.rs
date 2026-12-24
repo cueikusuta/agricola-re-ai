@@ -193,7 +193,10 @@ impl CardRegistryBuilder {
                                     ..
                                 }
                                 | crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
-                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => {
+                                | crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound
+                                // D097 無心する学生: the begging marker is
+                                // taken while the card is played.
+                                | crate::cards::CardEffect::OnPlayGainBegging { .. } => {
                                     EventKind::CardPlayed
                                 }
                                 crate::cards::CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => {
@@ -348,6 +351,7 @@ impl CardRegistryBuilder {
                 // D081 / B016 renovation follow-ups fire from the same clay
                                 // construction dispatch as the legacy family.
                                 crate::cards::CardEffect::AfterRenovationGain { .. }
+                                | crate::cards::CardEffect::AfterRenovationGainPerStabledPasture { .. }
                                 | crate::cards::CardEffect::AfterRenovationBuildStable { .. }
                                 // A120 レンガ大工: the renovation half writes the round-space
                                 // schedule, so it is indexed under the same clay-construction
@@ -546,6 +550,7 @@ impl CardRegistryBuilder {
                     EventKind::RoundEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
+                | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables
                 | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
@@ -711,6 +716,9 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::ReturningHomeDiscardAllClayChoice { .. }
                 // D018 蒸気鋤: fired by the AfterReturningHome machinery.
                 | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { .. }
+                // D097 無心する学生: fired by the AfterReturningHome
+                // machinery, not the generic event kinds.
+                | crate::cards::CardEffect::HarvestStartFreeOccupation
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -966,7 +974,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
                             amount,
                             ..
-                        } => *amount,
+                        }
+                        // D097 無心する学生: begging markers taken on play.
+                        | crate::cards::CardEffect::OnPlayGainBegging { amount } => *amount,
                         crate::cards::CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         crate::cards::CardEffect::EndGameBonus { .. }
                         | crate::cards::CardEffect::AllPlayerEndGameBonus { .. }
@@ -1127,6 +1137,12 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterClayConstructionGain { amount, .. }
                         | crate::cards::CardEffect::AfterRoomBuildGain { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationGain { amount, .. }
+                                                                        // B168: the printed per-stabled-pasture
+                                                                        // animal gain bounds the sanity check like
+                                                                        // the other per-unit grants.
+                                                                        | crate::cards::CardEffect::AfterRenovationGainPerStabledPasture {
+                                                                            animals_per_pasture: amount,
+                                                                        }
                                                                         | crate::cards::CardEffect::AfterRoomBuildPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { amount, .. }
                                                                         | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { amount, .. }
@@ -1416,6 +1432,9 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::ReturningHomePlayOccupationIfLessonsEmpty {
                             ..
                         }
+                        // D097 無心する学生: the free-play offer is validated
+                        // by the returning-home resolver.
+                        | crate::cards::CardEffect::HarvestStartFreeOccupation
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
@@ -1761,6 +1780,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
+                        | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                         | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..

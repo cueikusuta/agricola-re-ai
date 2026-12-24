@@ -26,6 +26,13 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("card resource overflow")?;
                 player.supply.set(*good, next);
             }
+            // D097 無心する学生: the begging marker is not a `Good`; the
+            // legacy projection mirrors the live on-play projection
+            // (`apply_on_play_with_receipts`) so AI card preference sees the
+            // -3-point marker exactly once.
+            CardEffect::OnPlayGainBegging { amount } => {
+                player.begging = player.begging.saturating_add(*amount);
+            }
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -365,6 +372,12 @@ pub fn apply_on_play_effects_legacy(
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
+            // D153 裕福な男: the harvest-start bonus point is resolved by the
+            // generic Harvest dispatcher scan
+            // (`handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index`
+            // in src/card_events/harvest.rs), never as an on-play effect; the
+            // legacy play projection intentionally does nothing.
+            CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => {}
             // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
             // — field-phase rewards and yields only (no market/hand here, so
             // the granted improvement action belongs to the production
@@ -424,6 +437,12 @@ pub fn apply_on_play_effects_legacy(
             // Registration belongs to the live engine post-play hook; the
             // legacy on-play projection has no public occupancy state to update.
             CardEffect::CardActionSpace { .. } => {}
+            // D097 無心する学生: the per-harvest free occupation play is
+            // offered and answered through the returning-home machinery
+            // (`returning_home::harvest_start_free_occupation_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartFreeOccupation => {}
             // D076 生活保護 (Social Benefits): this post-feeding relief gain
             // fires immediately after each harvest's feeding phase when the
             // owner has no food (`src/harvest.rs`), never while playing the
@@ -441,6 +460,11 @@ pub fn apply_on_play_effects_legacy(
             // while playing the card. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // B168 牧畜の達人: the animal grant belongs to the
+            // after-renovation dispatch (resolve_build_and_card_hooks);
+            // playing the card never gains an animal. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
             _ => {}
         }
     }
