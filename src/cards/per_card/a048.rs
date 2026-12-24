@@ -240,15 +240,18 @@ mod tests {
                 detail: Detail::None,
             })
             .expect("forest action must succeed");
-        assert!(matches!(
-            transition,
-            Transition::Paused(ref decision)
-                if decision.kind == PendingKind::AfterWoodDepositThresholdExchange {
-                    source_card: CARD.to_owned(),
-                    wood_deposited: 2,
-                    wood_after: 6,
-                }
-        ));
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("A048 must offer optional exchange at 6 wood"),
+        };
+        assert_eq!(
+            pending.kind,
+            PendingKind::AfterWoodDepositThresholdExchange {
+                source_card: CARD.to_owned(),
+                wood_deposited: 2,
+                wood_after: 6,
+            }
+        );
 
         let done = game
             .resolve_pending_and_resume(PendingResolution::AfterWoodDepositThresholdExchange {
@@ -309,10 +312,8 @@ mod tests {
             })
             .is_ok());
         assert_eq!(
-            decision.default_resolution(),
-            Some(PendingResolution::AfterWoodDepositThresholdExchange {
-                exchange: true,
-            })
+            decision.kind.default_resolution(),
+            Some(PendingResolution::AfterWoodDepositThresholdExchange { exchange: true })
         );
     }
 
@@ -491,15 +492,18 @@ mod tests {
                 detail: Detail::None,
             })
             .expect("copse action must succeed");
-        assert!(matches!(
-            transition,
-            Transition::Paused(ref decision)
-                if decision.kind == PendingKind::AfterWoodDepositThresholdExchange {
-                    source_card: CARD.to_owned(),
-                    wood_deposited: 1,
-                    wood_after: 6,
-                }
-        ));
+        let pending = match transition {
+            Transition::Paused(decision) => decision,
+            Transition::Completed => panic!("A048 must offer optional exchange on copse"),
+        };
+        assert_eq!(
+            pending.kind,
+            PendingKind::AfterWoodDepositThresholdExchange {
+                source_card: CARD.to_owned(),
+                wood_deposited: 1,
+                wood_after: 6,
+            }
+        );
         g4.resolve_pending_and_resume(PendingResolution::AfterWoodDepositThresholdExchange {
             exchange: true,
         })

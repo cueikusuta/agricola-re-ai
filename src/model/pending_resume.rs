@@ -3845,11 +3845,12 @@ impl Game {
                 PendingResolution::AfterWoodDepositThresholdExchange { exchange },
             ) => {
                 let player = &mut self.public.players[pending.player];
-                let _ = crate::threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit(
-                    *wood_deposited,
-                    *exchange,
-                    &mut player.supply,
-                )?;
+                let _ =
+                    crate::threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit(
+                        *wood_deposited,
+                        *exchange,
+                        &mut player.supply,
+                    )?;
                 Ok(())
             }
             (
