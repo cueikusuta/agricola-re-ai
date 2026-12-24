@@ -76,7 +76,6 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::breeding::BreedingPlan;
     use crate::card_field::{register_card_field, CardFieldCrop, CardFieldPlanting, CardFieldSpec};
     use crate::card_pool::Eligibility;
     use crate::cards::{
@@ -558,36 +557,29 @@ mod tests {
 
     // ---------------- repetition across harvests and serde ----------------
 
-    fn run_full_harvest(mut game: Game, round: u8, buy_count: u32) -> Game {
-        game.public.round = round;
-        let mut feeding = vec![FeedingPlan::default(); game.public.players.len()];
-        feeding[0].d113_vegetables = buy_count;
-        let breeding: Vec<BreedingPlan> = game
-            .public
-            .players
-            .iter()
-            .map(BreedingPlan::simple)
-            .collect();
-        game.harvest(&feeding, &breeding)
-            .expect("the full harvest must complete");
-        game
-    }
-
     #[test]
     fn d113_runs_in_each_harvest_field_phase_not_once_per_game() {
-        for round in [4, 7] {
-            let mut base = setup(20, true);
-            // remaining 3 -> yields 1 grain and still holds 2 (not a last
-            // grain, so price is 3 food per harvest).
-            plant(&mut base.public.players[0], 2, Crop::Grain, 3);
-            let declined = run_full_harvest(base.clone(), round, 0);
-            let accepted = run_full_harvest(base, round, 1);
+        let mut game = setup(20, true);
+        // remaining 3 -> yields 1 grain and still holds 2 (not a last grain),
+        // so the price is 3 food on every harvest.
+        plant(&mut game.public.players[0], 2, Crop::Grain, 3);
+        game.public.round = 4;
+        let after_first = run_field_phase(game, &[1]).expect("round 4 field-phase buy succeeds");
+        assert_eq!(after_first.public.players[0].supply.food, 17);
+        assert_eq!(after_first.public.players[0].supply.vegetable, 1);
+        assert_eq!(after_first.public.players[0].supply.grain, 1);
 
-            let before = &declined.public.players[0].supply;
-            let after = &accepted.public.players[0].supply;
-            assert_eq!(before.food - after.food, 3);
-            assert_eq!(i64::from(after.vegetable) - i64::from(before.vegetable), 1);
-        }
+        let mut next = after_first;
+        next.public.round = 7;
+        let after_second = run_field_phase(next, &[1]).expect("round 7 buy also succeeds");
+        assert_eq!(after_second.public.players[0].supply.food, 14);
+        assert_eq!(after_second.public.players[0].supply.vegetable, 2);
+        assert_eq!(after_second.public.players[0].supply.grain, 2);
+        let expected_tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        assert_eq!(after_second.public.players[0].farm[2].tile, expected_tile);
     }
 
     #[test]

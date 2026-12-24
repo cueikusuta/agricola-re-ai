@@ -736,6 +736,17 @@ impl Game {
                 }
             }
         }
+        // D113 食料商人 (Food Merchant): vegetable purchases require a played
+        // D113, checked up front like E112 so a rejected plan cannot mutate
+        // any farm before the field phase runs.
+        for (player, plan) in self.public.players.iter().zip(plans) {
+            if plan.d113_vegetables > 0
+                && (!player.played_cards.iter().any(|id| id == "D113")
+                    || self.card_set.definition("D113").is_none())
+            {
+                return Err("d113 vegetable buys require a played D113".into());
+            }
+        }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             if player.c108_next_harvest_skip.armed || plan.d070_fields.is_empty() {
                 continue;
