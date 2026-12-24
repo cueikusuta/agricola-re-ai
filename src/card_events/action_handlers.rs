@@ -367,6 +367,48 @@ pub(super) fn handle_after_renovation_gain(
     Ok(EffectResult::Resolved)
 }
 
+/// B168 牧畜の達人 (Pasture Master): after each renovation, gain 1 extra
+/// animal of the species currently kept in each of the owner's pastures that
+/// has a stable (printed 「さらに、厩のある牧場1つにつき、そこで飼っている家畜を1頭ずつ
+/// 追加で得る」, ledger `data/bga-card-base-ledger.csv` row B168). The extra
+/// animal is placed in the same stabled pasture it duplicates — the species
+/// is unchanged, so the mixed-pasture rule never triggers — and the grant is
+/// bounded by that pasture's live capacity, the deterministic automatic
+/// animal-gain convention shared with A083's after-fence sheep placement and
+/// the pig-market overflow discard. A stabled pasture without animals grants
+/// nothing (nothing is "kept there"), and unfenced stables are not pastures.
+/// The printed food-2 half is the shared `AfterRenovationGain` effect.
+pub(super) fn handle_after_renovation_gain_per_stabled_pasture(
+    ctx: &mut DispatchContext<'_>,
+    animals_per_pasture: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    for idx in 0..ctx.player.pastures.len() {
+        let housed = match ctx.player.pastures[idx].animal {
+            Some(animal) => animal,
+            None => continue,
+        };
+        let has_stable = ctx.player.pastures[idx]
+            .cells
+            .iter()
+            .any(|&cell| ctx.player.farm[cell].stable);
+        if !has_stable {
+            continue;
+        }
+        let capacity = ctx.player.pasture_capacity(&ctx.player.pastures[idx]);
+        let current = ctx.player.pastures[idx].quantity;
+        let add = animals_per_pasture.min(capacity.saturating_sub(current));
+        if add > 0 {
+            ctx.player.pastures[idx].animal = Some(housed);
+            ctx.player.pastures[idx].quantity = current + add;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// B076 天井 (Ceilings): at the owner's next renovation, remove every
 /// delivery this card placed on future round spaces. Entries are tagged
 /// with the placing card, so only this card's own markers are dropped and
