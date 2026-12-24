@@ -31035,14 +31035,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d108"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d108.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -39584,6 +39584,7 @@
       "per_card_d083",
       "per_card_d087",
       "per_card_d107",
+      "per_card_d108",
       "per_card_d147",
       "per_card_d155",
       "per_card_d166",
