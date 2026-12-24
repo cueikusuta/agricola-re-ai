@@ -15,7 +15,7 @@
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 242,
+      "effect-hook-differs-from-spec": 243,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -497,6 +497,7 @@
       "D100",
       "D101",
       "D105",
+      "D107",
       "D108",
       "D109",
       "D110",
@@ -29940,6 +29941,60 @@
       }
     },
     {
+      "card_id": "D107",
+      "name_ja": "釣鐘鋳造師",
+      "name_en": "Bellfounder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d107"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d107.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D108",
       "name_ja": "石工",
       "name_en": "Stone Carver",
@@ -38440,6 +38495,7 @@
       "per_card_d050",
       "per_card_d067",
       "per_card_d083",
+      "per_card_d107",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
