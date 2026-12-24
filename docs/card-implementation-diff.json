@@ -94,6 +94,7 @@
       "A057",
       "A058",
       "A059",
+      "A060",
       "A061",
       "A062",
       "A064",
@@ -4212,6 +4213,58 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A060",
+      "name_ja": "東洋かまど",
+      "name_en": "Oriental Fireplace",
+      "kind_code": "multi_type",
+      "kind_ledger": "multi_type",
+      "kind_spec": "multi_type",
+      "cost_code": [],
+      "cost_spec": null,
+      "cost_spec_comparable": false,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a060"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a060.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "spec-cost-not-comparable"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "spec-cost-not-comparable"
         ],
         "parser_gap": []
       }
@@ -38802,6 +38855,7 @@
       "per_card_a054",
       "per_card_a058",
       "per_card_a059",
+      "per_card_a060",
       "per_card_a061",
       "per_card_a064",
       "per_card_a070",
