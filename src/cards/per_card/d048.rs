@@ -187,7 +187,9 @@ mod tests {
         for &(ids, expected) in cases {
             let mut player = owner(3);
             // Played cards do not belong to either hand count.
-            player.played_cards.extend(hand(&["PLAYED_OCC", "PLAYED_MINOR"]));
+            player
+                .played_cards
+                .extend(hand(&["PLAYED_OCC", "PLAYED_MINOR"]));
             let cards = hand(ids);
             let before = player.clone();
             assert_eq!(
@@ -227,14 +229,11 @@ mod tests {
         );
         player.supply.food = u32::MAX;
         let before = player.clone();
-        assert!(
-            resolve_civic_facade_round_start(&set(), &mut player, &hand(&["O1"])).is_err()
-        );
+        assert!(resolve_civic_facade_round_start(&set(), &mut player, &hand(&["O1"])).is_err());
         assert_eq!(player, before);
         // A false condition does not attempt to increment a full counter.
         assert_eq!(
-            resolve_civic_facade_round_start(&set(), &mut player, &hand(&["O1", "M1"]))
-                .unwrap(),
+            resolve_civic_facade_round_start(&set(), &mut player, &hand(&["O1", "M1"])).unwrap(),
             0
         );
     }
@@ -326,7 +325,11 @@ mod tests {
                 work(&mut game, 0, Space::Forest, Detail::None);
                 work(&mut game, 1, Space::DayLaborer, Detail::None);
                 work(&mut game, 0, Space::ReedBank, Detail::None);
-                let space = if round == 1 { Space::ClayPit } else { Space::Fishing };
+                let space = if round == 1 {
+                    Space::ClayPit
+                } else {
+                    Space::Fishing
+                };
                 work(&mut game, 1, space, Detail::None);
                 assert_eq!(game.public.players[0].supply.food, 2, "unplayed: no income");
             }
@@ -350,18 +353,26 @@ mod tests {
                 &mut game,
                 0,
                 Space::MeetingPlace,
-                Detail::PlayMinor { card_id: CARD.to_owned() },
+                Detail::PlayMinor {
+                    card_id: CARD.to_owned(),
+                },
             );
             assert_eq!(game.public.players[0].supply.clay, clay_before - 1);
             assert_eq!(game.public.players[0].supply.food, 2, "no immediate gain");
             assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
-            assert!(game.public.players[0].played_cards.iter().any(|id| id == CARD));
+            assert!(game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == CARD));
             work(&mut game, 1, Space::DayLaborer, Detail::None);
             work(&mut game, 0, Space::Fishing, Detail::None);
             assert_eq!(game.public.players[0].supply.food, 4);
             work(&mut game, 1, Space::Forest, Detail::None);
             assert_eq!(game.public.round, 5);
-            assert_eq!(game.public.players[0].supply.food, 1, "4 - feeding 4 + D048 1");
+            assert_eq!(
+                game.public.players[0].supply.food, 1,
+                "4 - feeding 4 + D048 1"
+            );
             // Repeat at the next boundary: one food, not an on-play latch.
             for (seat, space) in [
                 (0, Space::DayLaborer),

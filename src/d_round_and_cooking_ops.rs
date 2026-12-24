@@ -50,7 +50,11 @@ pub(crate) fn resolve_civic_facade_round_start(
         }
     }
     if occupations > improvements {
-        player.supply.food.checked_add(1).ok_or("resource overflow")?;
+        player
+            .supply
+            .food
+            .checked_add(1)
+            .ok_or("resource overflow")?;
     }
     Ok(apply_civic_effigy_round_start(
         &mut player.supply,
