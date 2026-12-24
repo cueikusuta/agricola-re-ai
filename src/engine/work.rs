@@ -10,6 +10,16 @@ const MARKET_FIRST: u8 = 3;
 const OTHER_FIRST: u8 = 4;
 const MARKET_REQUIRED: u8 = 5;
 
+// D024 simultaneous-pair stages (the `Player::special_ops` extension slot
+// `simultaneous_placement_stage`). The numeric values mirror the B024
+// offer/declaration encoding above but live apart from it, so the two pair
+// constraints (B024's livestock-market requirement, D024's same-space
+// re-entry) never overwrite each other when one seat holds both cards.
+const SIMULTANEOUS_OFFER: u8 = 1;
+const SIMULTANEOUS_DECLARED: u8 = 2;
+const SIMULTANEOUS_FIRST_PLACED: u8 = 3;
+const SIMULTANEOUS_SECOND: u8 = 4;
+
 fn livestock_market(space: Space) -> bool {
     matches!(
         space,
@@ -451,7 +461,21 @@ impl Game {
                 0
             };
         }
-        if repeat {
+        // D024: the first of the simultaneous pair (the 3rd person) was just
+        // placed, so the same seat keeps the turn for the 4th person — no
+        // other player is interleaved between the pair, which is how this
+        // engine expresses the printed simultaneous placement.
+        let simultaneous_stage = self.d024_stage(current);
+        let simultaneous_repeat = simultaneous_stage == SIMULTANEOUS_FIRST_PLACED
+            && self.public.workers_placed[current] < self.public.work_quota[current];
+        self.public.players[current]
+            .special_ops
+            .simultaneous_placement_stage = if simultaneous_repeat {
+            SIMULTANEOUS_SECOND
+        } else {
+            0
+        };
+        if repeat || simultaneous_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
             self.public.players[current].cookery_lesson_turn =
@@ -485,6 +509,10 @@ impl Game {
             // least two unplaced workers, and a livestock market space is
             // available.
             self.grant_b024_consecutive_bonus(next);
+            // D024 兄弟愛: at the owner's 3rd-person turn start, offer the
+            // simultaneous 3rd+4th placement when they hold the card and
+            // have exactly 4 family members with 2 workers remaining.
+            self.grant_d024_simultaneous_offer(next);
             return Ok(());
         }
         self.prepare_pre_harvest()?;
@@ -573,6 +601,90 @@ impl Game {
 
     pub(super) fn lasso_allows(&self, player: usize, space: Option<Space>) -> bool {
         self.lasso_stage(player) != MARKET_REQUIRED || space.is_some_and(livestock_market)
+    }
+
+    fn d024_stage(&self, player: usize) -> u8 {
+        self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage
+    }
+
+    /// D024 兄弟愛 (Brotherly Love) eligibility, checked at the owner's
+    /// 3rd-person turn start: the card is in the played area, the owner
+    /// has exactly 4 family members (the printed 「ちょうど人物4人」 —
+    /// inactive at 2, 3, or 5), 2 of them are already placed this round,
+    /// and exactly those 2 remain in the round quota. Playing D024 is an
+    /// ordinary turn and never creates this offer by itself.
+    fn d024_eligible(&self, player: usize) -> bool {
+        let remaining =
+            self.public.work_quota[player].saturating_sub(self.public.workers_placed[player]);
+        self.public.players[player]
+            .played_cards
+            .iter()
+            .any(|id| id == "D024")
+            && self.public.players[player].family == 4
+            && self.public.workers_placed[player] == 2
+            && remaining == 2
+    }
+
+    pub(crate) fn grant_d024_simultaneous_offer(&mut self, player: usize) {
+        if self.d024_eligible(player) {
+            self.public.players[player]
+                .special_ops
+                .simultaneous_placement_stage = SIMULTANEOUS_OFFER;
+        }
+    }
+
+    pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
+        self.d024_stage(player) == SIMULTANEOUS_OFFER
+            && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
+            && self.d024_eligible(player)
+    }
+
+    pub(crate) fn d024_declared(&self, player: usize) -> bool {
+        self.d024_stage(player) == SIMULTANEOUS_DECLARED
+    }
+
+    pub(super) fn declare_d024(&mut self, player: usize) -> Result<()> {
+        if !self.can_declare_d024(player) {
+            return Err("D024 unavailable".into());
+        }
+        self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage = SIMULTANEOUS_DECLARED;
+        Ok(())
+    }
+
+    /// Called from every worker-placement commit site BEFORE the placed
+    /// counter increments, mirroring `record_lasso_first`. A declared pair
+    /// advances when its first (3rd) person lands; placing the 3rd person
+    /// without declaring consumes the offer, and committing the 4th person
+    /// closes the pair.
+    pub(super) fn record_d024_first(&mut self, player: usize) {
+        let before = self.public.workers_placed[player];
+        let slot = &mut self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage;
+        *slot = match *slot {
+            SIMULTANEOUS_DECLARED if before == 2 => SIMULTANEOUS_FIRST_PLACED,
+            SIMULTANEOUS_DECLARED => 0,
+            SIMULTANEOUS_SECOND => 0,
+            SIMULTANEOUS_OFFER if before == 2 => 0,
+            other => other,
+        };
+    }
+
+    /// The board space the 3rd person was just placed on, while the 4th
+    /// person of a declared D024 pair is pending. Only that space may be
+    /// re-entered out of turn — a 3rd person placed on a card action space
+    /// has no board record, so no same-space re-entry is derived from it.
+    pub(crate) fn d024_second_placement_space(&self, player: usize) -> Option<Space> {
+        if self.d024_stage(player) != SIMULTANEOUS_SECOND {
+            return None;
+        }
+        self.public
+            .round_placement_history
+            .player_nth_space(player, 3)
     }
 
     /// Regular, resumed and harvest-preview work share this boundary. A
