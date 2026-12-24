@@ -3545,6 +3545,16 @@ pub enum CardEffect {
         non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
         effect: crate::card_action_space_ops::CardSpaceEffect,
     },
+    /// D076 生活保護 (Social Benefits): immediately after each harvest's
+    /// feeding phase (before breeding), if the owner has no food
+    /// (`supply.food == 0`), gain `gains` (printed: 1 wood and 1 clay).
+    /// A harvest skipped by C108 居候 has no feeding phase for its owner
+    /// and never triggers this effect. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay byte-identical for unaffected cards.
+    HarvestFeedingEndGainIfNoFood {
+        gains: Vec<(Good, u32)>,
+    },
     /// A131 工芸指南 (Craft Teacher): each time the owner builds one of
     /// `improvements` (printed: 大きい進歩の 家具製作所 (Joinery) / 製陶所
     /// (Pottery) / カゴ製作所 (Basketmaker's Workshop); ledger
@@ -4518,6 +4528,9 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // D076 生活保護: fires immediately after each harvest's feeding
+            // phase when the owner has no food (`src/harvest.rs`), never on play.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
