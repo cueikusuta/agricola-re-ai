@@ -152,10 +152,10 @@ impl BreedingPlan {
         if let Some(arrange) = &self.before_birth {
             // Definitions are only needed to re-check a card holding's
             // capacity; a cardless rearrangement never touches that path.
-            let definitions = if arrange.cards.is_empty() {
-                Vec::new()
+            let definitions: &[crate::cards::CardDefinition] = if arrange.cards.is_empty() {
+                &[]
             } else {
-                crate::cards::card_set_full_catalog().definitions
+                &crate::cards::card_set_full_catalog_ref().definitions
             };
             crate::engine::rearrange_animals(
                 &mut changed,
@@ -164,7 +164,7 @@ impl BreedingPlan {
                 &arrange.stable_extras,
                 arrange.pet,
                 &arrange.cards,
-                &definitions,
+                definitions,
             )?;
         }
         for birth in &self.births {
@@ -224,8 +224,8 @@ fn apply_one(player: &mut Player, birth: &BirthChoice) -> Result<(), String> {
             // The newborn is returned to supply, never turned into food here.
         }
         BirthDestination::Card(ref card_id) => {
-            let definitions = crate::cards::card_set_full_catalog().definitions;
-            crate::card_animal_hold::place(player, card_id, birth.species, &definitions)
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            crate::card_animal_hold::place(player, card_id, birth.species, definitions)
                 .map_err(|e| format!("cannot place newborn on card {card_id}: {e}"))?;
         }
     }

@@ -1258,17 +1258,21 @@ impl Game {
 
     pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
         use crate::returning_home::ReturningHomeStage;
-        if self.config.players != 4
-            || self.pending.is_some()
+        if self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
-            || (crate::returning_home::copy_offers(self).is_empty()
-                && !(0..self.public.players.len())
-                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()))
             || self
                 .public
                 .returning_home
                 .is_stage_completed(ReturningHomeStage::AfterReturningHome)
         {
+            return Ok(None);
+        }
+        // A151/A152 are four-player cards; D018 蒸気鋤 is offered at every count.
+        let four_player_offer = self.config.players == 4
+            && (!crate::returning_home::copy_offers(self).is_empty()
+                || (0..self.public.players.len())
+                    .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
+        if !four_player_offer && crate::returning_home::paid_farmland_effects(self).is_empty() {
             return Ok(None);
         }
         if !self
@@ -1368,9 +1372,8 @@ impl Game {
             )?,
             Transition::Completed
         ) {
-            return Err(
-                "Night-School Student declined before the returning-home queue finished".into(),
-            );
+            // Another owner decision follows; the last one carries the plans.
+            return Ok(crate::returning_home::night_school_decline());
         }
         if crate::returning_home::is_copy_offer(pending)
             && projected.pause_at_night_school()?.is_some()
@@ -1448,18 +1451,21 @@ impl Game {
             if self.public.returning_home.is_stage_completed(stage) {
                 continue;
             }
-            let mut effects = if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
-                crate::returning_home::night_school_effects(self)
-            } else {
-                crate::returning_home::scheduled_gains(self, stage)
-            };
-            if allow_offers && stage == ReturningHomeStage::ReturningHomeStart {
+            let mut effects = crate::returning_home::scheduled_gains(self, stage);
+            let four_players = self.config.players == 4;
+            if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
+            }
+            if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
+                if four_players {
+                    effects.extend(crate::returning_home::night_school_effects(self));
+                }
+                effects.extend(crate::returning_home::paid_farmland_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
                 if allow_offers
-                    && (crate::returning_home::is_night_school_offer(&pending)
+                    && (crate::returning_home::is_pre_harvest_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending))
                 {
                     return Ok(());
@@ -2779,7 +2785,7 @@ impl Game {
             {
                 return Ok(step);
             }
-            let default = if (crate::returning_home::is_night_school_offer(pending)
+            let default = if (crate::returning_home::is_pre_harvest_offer(pending)
                 || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
