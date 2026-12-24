@@ -352,6 +352,15 @@ pub enum Detail {
         #[serde(default = "default_purchase_mode")]
         mode: PurchaseMode,
     },
+    /// D021 男児希望 (Recruitment): the Meeting Place's Minor Improvement
+    /// action is taken as a Family Growth action instead. Legal only for the
+    /// owner of a played card carrying
+    /// `PassiveRule::MinorActionFamilyGrowthSubstitute` and only while an empty
+    /// room exists (the card's printed 「家に空き部屋があるなら」, enforced by
+    /// the family-growth gate). The placement still takes the start-player
+    /// token that the Meeting Place grants. Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    FamilyGrowthInsteadOfMinor,
 }
 
 fn default_purchase_mode() -> PurchaseMode {

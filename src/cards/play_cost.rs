@@ -1388,6 +1388,11 @@ fn prerequisites_met_in_context(
                 player.supply.get(*good) >= *number
             }
             CardRequirement::PlayViaMajorImprovementOnly => true,
+            // D021 男児希望: the ledger prerequisite 「家に人物がいない」 — a
+            // room without a person, i.e. built rooms strictly exceed the
+            // family size at play time (the same empty-room reading the
+            // printed effect condition uses).
+            CardRequirement::HasEmptyRoom => player.rooms() > usize::from(player.family),
         }
     })
 }
