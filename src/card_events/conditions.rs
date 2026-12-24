@@ -730,7 +730,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterTurnBuildWorkshopGrant => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        | CardEffect::AfterTurnRetrainingSwapOffer => {
+        | CardEffect::AfterTurnRetrainingSwapOffer
+        | CardEffect::AfterWoodDepositThresholdExchange => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
@@ -1959,6 +1960,17 @@ fn farm_and_other_condition_holds(
                 && ctx.actor == ctx.card_owner
                 && trigger.previous_player.as_ref().is_some_and(|prev| {
                     prev.played_cards.iter().any(|id| id == card_id) && player.house != prev.house
+                })
+        }
+        // A048 削り馬: fires on the owner's OWN work turn when wood increased
+        // against the pre-action snapshot and post-deposit wood is at least 5.
+        CardEffect::AfterWoodDepositThresholdExchange => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && player.supply.wood > prev.supply.wood
+                        && player.supply.wood >= 5
                 })
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {

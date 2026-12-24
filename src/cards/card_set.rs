@@ -699,6 +699,9 @@ impl CardSet {
                         // improvement against the market copy), so the
                         // neutral unit applies.
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
+                        // A048 削り馬: exchanges 1 wood for 3 food after a
+                        // wood deposit meeting the threshold.
+                        | CardEffect::AfterWoodDepositThresholdExchange => 3,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }

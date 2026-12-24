@@ -930,6 +930,16 @@ fn card_priority(
                                 // (Joinery→Pottery or Pottery→Basketry) —
                                 // valued like a granted workshop action.
                                 CardEffect::AfterTurnRetrainingSwapOffer => horizon * 5,
+                                // A048 削り馬: converts 1 wood into 3 food
+                                // (net +3 food - 1 wood) after wood deposits
+                                // leaving 5+ wood.
+                                CardEffect::AfterWoodDepositThresholdExchange => {
+                                    (card_good_value(Good::Food) * 3
+                                        - card_good_value(Good::Wood))
+                                    .max(0)
+                                        * horizon
+                                        / 2
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,
