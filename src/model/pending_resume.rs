@@ -553,6 +553,9 @@ impl Game {
                         // E167: the next affected player's queued choice
                         // suspends the work step the same way.
                         || decision.is_e167_dairy_offer()
+                        // A131: the next free-occupation-play offer of the
+                        // same build's up-to-2 grant suspends it too.
+                        || decision.is_a131_craft_offer()
                 }) {
                     // Only a decision from this chosen group suspends the
                     // original work step. Record that resolution below.
@@ -2210,6 +2213,65 @@ impl Game {
             crate::card_events::award_animal_acquisition_bonuses(&self.card_set, player)?;
         }
         Ok(())
+    }
+
+    /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
+    /// offer of one build's up-to-2 grant. The offer only re-opens while a
+    /// hand occupation is actually playable at fee 0 (the same gate the
+    /// original offer used; the used-spaces snapshot is the round-global
+    /// `public.used` set, which is still the dispatcher's pre-commit
+    /// snapshot while the work step is suspended); with nothing playable
+    /// the remaining plays lapse. Mirrors the E167 queue: the child keeps
+    /// the parent's continuation, so the work step resumes after the grant
+    /// is exhausted.
+    fn a131_craft_follow_up(
+        &mut self,
+        player_idx: usize,
+        source_card: &str,
+        plays_remaining: u32,
+    ) -> Option<PendingDecision> {
+        let owner = self.public.players.get(player_idx)?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return None;
+        }
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            Some(&self.public.used),
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player_idx));
+        let has_playable = self.cards.hands.get(player_idx).is_some_and(|hand| {
+            hand.iter().any(|held| {
+                self.card_set.definition(held).is_some_and(|card| {
+                    card.kind == crate::cards::CardKind::Occupation
+                        && crate::cards::can_play_in_context(
+                            &self.card_set,
+                            card,
+                            owner,
+                            context,
+                            0,
+                        )
+                })
+            })
+        });
+        if !has_playable {
+            return None;
+        }
+        let child = PendingDecision::new(
+            self.next_decision_id,
+            player_idx,
+            PendingKind::AfterCraftImprovementPlayOccupation {
+                source_card: source_card.to_owned(),
+                plays_remaining,
+            },
+            String::new(),
+            serde_json::json!({ "card": source_card, "follow_up": true }),
+        );
+        self.next_decision_id = self
+            .next_decision_id
+            .checked_add(1)
+            .ok_or("decision ID overflow")
+            .ok()?;
+        Some(child)
     }
 
     fn apply_pending_resolution(
@@ -4652,6 +4714,89 @@ impl Game {
                 if result.is_err() {
                     *self = original;
                     return result;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::AfterCraftImprovementPlayOccupation {
+                    source_card,
+                    plays_remaining,
+                },
+                PendingResolution::AfterCraftImprovementPlayOccupation { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the printed 「〜出せる」 changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("A131 decision names an invalid player")?;
+                // Tamper/stale re-check: the owner's own card must still be
+                // in play.
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("A131 craft-teacher owner no longer holds the card".into());
+                }
+                // Split the accepted answer into the canonical occupation
+                // inputs (`validate_resolution` already refused anything
+                // else).
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("A131 resolution must be an occupation-play detail".into()),
+                };
+                // The printed 「職業コストなし」: the chosen occupation goes
+                // through the canonical occupation-play helper at fee 0.
+                // Every step executes against a snapshot and commits only
+                // when all steps succeeded, so a rejected play never keeps a
+                // half-applied grant (the B028 precedent).
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        0,
+                        None,
+                        None,
+                    )?;
+                    // Night-School Student precedent: a nested decision the
+                    // played occupation raised (e.g. a B109 offer) is not
+                    // supported here; the caller's snapshot rollback makes
+                    // the refusal atomic.
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the A131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                // Queue the next free play while this build still owes one
+                // and a playable hand occupation remains (the E167 queue
+                // pattern: the child carries the parent's continuation, so
+                // the owner's work step stays suspended until the grant is
+                // exhausted or declined). The offer only re-opens while the
+                // plays are actually usable; with nothing playable the
+                // remaining plays lapse (the printed 「〜出せる」 caps the
+                // plays, it never mandates them).
+                if *plays_remaining > 1 {
+                    if let Some(mut child) = self.a131_craft_follow_up(
+                        player_idx,
+                        source_card,
+                        plays_remaining.saturating_sub(1),
+                    ) {
+                        child.continuation = pending.continuation.clone();
+                        child.state_hash_before = self.state_hash();
+                        self.pending = Some(child);
+                    }
                 }
                 Ok(())
             }

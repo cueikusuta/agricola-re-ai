@@ -232,6 +232,9 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: read live from the played card definitions by
+                // the Meeting Place arm; the legacy projection writes nothing.
+                crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 crate::cards::PassiveRule::StoneRoomDiscount(n) => {
                     player.stone_room_cost_discount += n;
                 }
@@ -427,6 +430,12 @@ pub fn apply_on_play_effects_legacy(
             // card. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A131 工芸指南: the up-to-2 free occupation plays belong to the
+            // major-improvement purchase dispatch
+            // (`PendingKind::AfterCraftImprovementPlayOccupation`); playing
+            // the card never grants them. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
             // A048 削り馬 (Shaving Horse): fires after a wood deposit on the
             // owner's work turn via the after-worker snapshot diff, never
             // while playing the card. Listed explicitly so the legacy coverage

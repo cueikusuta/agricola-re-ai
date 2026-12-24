@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 668,
-    "default_registry_cards": 656,
-    "code_definitions": 670,
+    "code_cards": 671,
+    "default_registry_cards": 659,
+    "code_definitions": 673,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 637,
+    "cards_with_findings": 640,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 624,
+    "cards_with_informational_findings_only": 627,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 250,
+      "effect-hook-differs-from-spec": 253,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 616,
+      "preliminary-says-unimplemented": 619,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -149,6 +149,7 @@
       "A127",
       "A128",
       "A129",
+      "A131",
       "A132",
       "A134",
       "A135",
@@ -249,6 +250,7 @@
       "B080",
       "B081",
       "B082",
+      "B084",
       "B086",
       "B089",
       "B090",
@@ -443,6 +445,7 @@
       "D018",
       "D019",
       "D020",
+      "D021",
       "D025",
       "D026",
       "D027",
@@ -7938,6 +7941,59 @@
       }
     },
     {
+      "card_id": "A131",
+      "name_ja": "工芸指南",
+      "name_en": "Craft Teacher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_improvement"
+      ],
+      "players_code": null,
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a131"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a131.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "A132",
       "name_ja": "居酒屋の店主",
       "name_en": "Publican",
@@ -14718,6 +14774,74 @@
       "implemented": true,
       "files": [
         "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B084",
+      "name_ja": "どんぐりいっぱいのカゴ",
+      "name_en": "Acorns Basket",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "reed",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b084"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b084.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -26669,6 +26793,73 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D021",
+      "name_ja": "男児希望",
+      "name_en": "Recruitment",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_improvement_declined"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "HasEmptyRoom"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d021"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d021.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -39335,6 +39526,7 @@
       "per_card_a091",
       "per_card_a099",
       "per_card_a127",
+      "per_card_a131",
       "per_card_b014",
       "per_card_b015",
       "per_card_b018",
@@ -39355,6 +39547,7 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b084",
       "per_card_b091",
       "per_card_b101",
       "per_card_b119",
@@ -39373,6 +39566,7 @@
       "per_card_d013",
       "per_card_d016",
       "per_card_d018",
+      "per_card_d021",
       "per_card_d027",
       "per_card_d028",
       "per_card_d031",
