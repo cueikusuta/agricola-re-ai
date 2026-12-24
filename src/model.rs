@@ -1119,8 +1119,13 @@ pub struct PublicState {
     /// Excluded from `PublicStateHashMaterialV5` so pre-existing v5 hashes
     /// remain invariant.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub temporary_workers:
-        BTreeMap<usize, Vec<(String, crate::worker_placement_ops::TemporaryWorkerReturnPolicy)>>,
+    pub temporary_workers: BTreeMap<
+        usize,
+        Vec<(
+            String,
+            crate::worker_placement_ops::TemporaryWorkerReturnPolicy,
+        )>,
+    >,
     /// Per-seat B024 offer, declaration and pair progress (engine/work.rs).
     /// Missing entries are inactive. Cleared at each round
     /// boundary. Skipped when empty so pre-existing saves, the

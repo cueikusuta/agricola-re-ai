@@ -681,11 +681,22 @@ pub(crate) fn sow_first_empty_field(
         crate::model::Crop::Vegetable => Good::Vegetable,
     };
     let mut planted = 0u8;
-    for cell in &mut player.farm {
+    for (cell_index, cell) in player.farm.iter_mut().enumerate() {
         if planted >= max_fields {
             break;
         }
         if matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0 {
+            // B068 マメ畑: the vegetable-only field accepts only vegetables, so
+            // an automatic grain sow must skip it — the same guard the chosen
+            // target path enforces (engine::sow, farm_geometry
+            // sow_into_specific_field). A direct write here would bypass that
+            // choke point and leave grain on a vegetable-only field, which
+            // validate_state rejects ("grain on a vegetable-only field").
+            if crop == crate::model::Crop::Grain
+                && player.vegetable_only_fields.contains(&cell_index)
+            {
+                continue;
+            }
             player.supply.pay(crop_good, 1)?;
             let tokens = match crop {
                 crate::model::Crop::Grain => 3,
@@ -1182,6 +1193,7 @@ pub(crate) fn can_play_in_context(
     projected_card_supply(&set.definitions, card, player, extra_food, context, None).is_ok()
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
+        && on_play_sows_executable(player, card)
 }
 
 /// A002 移動耕作 (Shifting Cultivation) / B068 マメ畑 (Beanfield) / C017
@@ -1208,6 +1220,29 @@ fn on_play_plows_executable(player: &Player, card: &CardDefinition) -> bool {
         if crate::engine::auto_plow_fields(&mut projected, *fields, *adjacent, *vegetable_only)
             .is_err()
         {
+            return false;
+        }
+    }
+    true
+}
+
+/// D008 シダの胞子 (Fern Seeds): the gained grain must be sown immediately
+/// onto an empty field the owner chooses (`docs/rule-decisions.md` 2026-12-14
+/// D008 semantics). `OnPlaySowCrop` resolves through
+/// [`sow_first_empty_field`], which aborts the whole play with
+/// `Err("no empty field available to sow")` when no empty field accepts the
+/// crop — e.g. the only unplanted field is a B068 マメ畑 vegetable-only field,
+/// which rejects grain. A card whose mandatory on-play sow cannot resolve is
+/// therefore not playable in this context, mirroring
+/// [`on_play_plows_executable`]: the check runs the engine's own resolution on
+/// a throwaway clone, so the judgement can never drift from the real play path.
+fn on_play_sows_executable(player: &Player, card: &CardDefinition) -> bool {
+    let mut projected = player.clone();
+    for effect in &card.effects {
+        let CardEffect::OnPlaySowCrop { crop, max_fields } = effect else {
+            continue;
+        };
+        if sow_first_empty_field(&mut projected, *crop, *max_fields).is_err() {
             return false;
         }
     }
