@@ -225,6 +225,10 @@ mod tests {
         .expect("B075 scenario game setup");
         game.public.active_player = 0;
         game.public.start_player = 0;
+        // Put the game in a valid round-1 position so save/load validation
+        // (which requires revealed.len() == round >= 1) succeeds.
+        game.public.revealed.push(game.hidden_round_deck.remove(0));
+        game.public.round = 1;
         game.public.players[0].supply.set(Good::Wood, 0);
         game.public.players[0].supply.set(Good::Stone, 3);
         if let Some(seat) = credit_owner {
