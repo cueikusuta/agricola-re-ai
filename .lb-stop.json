@@ -1,9 +1,0 @@
-{
-  "stop_reason": "ops_issue",
-  "recommended_action": "complete_self",
-  "canonical_card": "",
-  "duplicate_prs": [
-    { "repo": "cueikusuta/agricola-re-ai", "number": 3278 }
-  ],
-  "summary": "B074 深い森は完了条件をすでに満たしており、本Issue（#3280）は先行実装PR #3034（commit 9ed846bb3, 2026-12-24マージ済み）の重複として完結扱いにするべき。src/cards/per_card/b074.rs が1枚1ファイルで台帳のcard_text・前提条件（手元にレンガ5以上＝Clay5）・コスト（なし）と一致し、偶数ラウンド開始時に木材1を得て奇数ラウンドでは得ないことを示す5テストがローカルで合格（cargo test b074: 5 passed）。validate_card_catalog.py / validate_bga_card_specs.py / cargo check --quiet も合格。ブランチ atelier/issue-3280 はorigin/mainにコミット差分ゼロのため新規PRは空になり、開かない。再発行の原因は台帳CSVのimplementation_statusがnot_startedのまま（docs/card-implementation-diff.json の consistency.implemented_but_not_declared にB074が記載）で、同時刻発行の同タイトルIssue #3278 も重複。台帳・spec更新は本Issueの触る範囲外のため実施していない。"
-}
