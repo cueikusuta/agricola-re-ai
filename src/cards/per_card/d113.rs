@@ -162,12 +162,12 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(cases, spec_ids);
-        let expected_ids = vec![
+        let expected_ids: &[&str] = &[
             "D113-buy-veg-per-grain",
             "D113-last-grain-discount",
             "D113-no-grain-harvested",
         ];
-        assert_eq!(cases, expected_ids);
+        assert_eq!(cases.as_slice(), expected_ids);
     }
 
     // ---------------- auto-collection / registration ----------------
@@ -593,8 +593,10 @@ mod tests {
         assert_eq!(restored.d113_vegetables, 0);
         assert_eq!(restored, FeedingPlan::default());
 
-        let mut chosen = FeedingPlan::default();
-        chosen.d113_vegetables = 4;
+        let chosen = FeedingPlan {
+            d113_vegetables: 4,
+            ..FeedingPlan::default()
+        };
         let chosen_value = serde_json::to_value(&chosen).expect("serialize chosen");
         assert_eq!(chosen_value["d113_vegetables"], 4);
         let chosen_restored: FeedingPlan =
