@@ -109,7 +109,18 @@ mod tests {
     /// annotation, because the Actions job log body cannot be read here.
     fn capture_panics() {
         std::panic::set_hook(Box::new(|info| {
-            println!("::error title=b075-panic::{info}");
+            let text = if let Some(message) = info.payload().downcast_ref::<String>() {
+                message.clone()
+            } else if let Some(message) = info.payload().downcast_ref::<&str>() {
+                (*message).to_owned()
+            } else {
+                "non-string panic payload".to_owned()
+            };
+            let location = info
+                .location()
+                .map(|site| format!("{}:{}", site.file(), site.line()))
+                .unwrap_or_else(|| "unknown".to_owned());
+            println!("::error title=b075-panic::{location} :: {text}");
         }));
     }
 
