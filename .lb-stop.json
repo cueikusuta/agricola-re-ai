@@ -1,0 +1,6 @@
+{
+  "stop_reason": "state_mismatch",
+  "mismatch_kind": "other",
+  "target_card": "",
+  "summary": "Issue #3065 (D044 森の井戸 1枚1ファイル実装) is already complete on origin/main via merged PR #3212 (commit 8c70910b8, merged 2026-12-24T14:42:37Z): src/cards/per_card/d044.rs (498 lines, 7 unit tests, ledger-authoritative: cost stone1+food1, prerequisite 職業2, 1 point, OnPlayPlaceOnRoundSpaces DynamicNextN{WoodInSupply} + StartRoundCollectOwnRoundSpace), data/bga-card-tests/D044.json, and regenerated docs/card-implementation-diff.json/.md. The dispatched worktree was provisioned from a pre-merge snapshot (atelier/issue-3065 at 0cde9582f, 69 commits behind origin/main), so the card raced with the merge. No duplicate implementation was created. Execution-side handling: fast-forwarded atelier/issue-3065 to origin/main (effbab3af) and verified the merged implementation locally: python scripts/validate_card_catalog.py errors=[]; python scripts/validate_bga_card_specs.py errors=[]; cargo check --quiet exit 0; cargo fmt --check exit 0; cargo test --lib d044 -> 7 passed / 0 failed. PR #3212 CI green (CI required, cargo test unit + integration 1/2 + 2/2, rustfmt & clippy all pass). Nothing to commit, push or PR; do not re-dispatch this issue."
+}
