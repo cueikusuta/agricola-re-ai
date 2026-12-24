@@ -399,7 +399,11 @@ fn card_priority(
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
                 | CardEffect::AfterWorkerPairTakeOther { .. }
                 | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
-                | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => 2 * horizon / 4,
+                | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
+                // A131 工芸指南: up to two cost-free occupation plays per
+                // qualifying major improvement — the same granted-action
+                // weight as the other after-worker free-play grants.
+                | CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => 2 * horizon / 4,
                 // OnPlayGainPerCount (ch3 OnPlayGainPerCount chapter): the exact
                 // per-count quantity needs board state this heuristic does not
                 // have, so use a per-kind typical count at play time.
