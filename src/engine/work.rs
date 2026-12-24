@@ -118,6 +118,11 @@ impl Game {
             _ => {}
         }
         let Some(detail) = detail else { return Ok(()) };
+        if delivery.card_id == "E152" {
+            // Pending resolution is transactional: a rejected minor also
+            // rolls back the deposit and leaves the reservation available.
+            crate::cards::per_card_generated::e152::deposit(self, player)?;
+        }
         match (&action, detail) {
             (RoundSpaceAction::BuildStable, Detail::Build { rooms, stables })
                 if rooms.is_empty() && stables.len() == 1 =>
