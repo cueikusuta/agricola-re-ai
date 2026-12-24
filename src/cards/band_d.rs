@@ -1724,15 +1724,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113. Only D056 is chained — every other protected consumer of
-    // this function must keep seeing exactly today's card list — and
-    // verified_band_a_cards() drops the id by exact id, so the registered
-    // pools collect the card exactly once.
+    // Issue #3113, and D114 種商人 since Issue #3155. Only those ids are
+    // chained — every other protected consumer of this function must keep
+    // seeing exactly today's card list — and verified_band_a_cards() drops
+    // the ids by exact id, so the registered pools collect each card exactly
+    // once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056"),
+            .filter(|card| card.id == "D056" || card.id == "D114"),
     )
     .collect()
 }
