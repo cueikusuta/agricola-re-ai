@@ -3330,13 +3330,11 @@ mod verified_band_d_tests {
         let mut set = verified_basic_card_set(2).unwrap();
         // D108 石工 moved to src/cards/per_card/d108.rs (Issue #3218); its
         // definition and harvest-exchange coverage live there now.
-        for cid in ["D057"] {
-            let def = verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == cid)
-                .unwrap();
-            set.definitions.push(def);
-        }
+        let def = verified_band_d_cards()
+            .into_iter()
+            .find(|c| c.id == "D057")
+            .unwrap();
+        set.definitions.push(def);
         set.definitions
             .sort_by_key(|card| !matches!(card.id.as_str(), "D057"));
         let mut hands = vec![Vec::new(); 2];
