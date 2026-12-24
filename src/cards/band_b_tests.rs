@@ -3734,9 +3734,7 @@ mod b103_field_merchant_tests {
     use crate::model::{Config, Game, Good, Player, Space};
 
     fn b103_set() -> CardSet {
-        CardSet {
-            definitions: verified_band_b_cards(),
-        }
+        crate::registry::card_set_for_game(2, true)
     }
 
     #[test]
