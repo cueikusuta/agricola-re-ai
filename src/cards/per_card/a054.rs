@@ -120,4 +120,30 @@ mod tests {
             assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
         }
     }
+
+    /// Regression guard for the band/per-card duplicate registration that broke
+    /// the original migration PRs: the game dealing pool must carry the
+    /// per-card definition once and exactly as declared here for every player
+    /// count, with no leftover literal in `verified_band_a_cards`.
+    #[test]
+    fn a054_game_card_set_matches_the_per_card_definition_exactly_once() {
+        let expected = card_definition();
+        for players in 2..=4 {
+            let set = card_set_for_game(players, true);
+            let matches: Vec<&crate::cards::CardDefinition> = set
+                .definitions
+                .iter()
+                .filter(|card| card.id.as_str() == CARD)
+                .collect();
+            assert_eq!(
+                matches.len(),
+                1,
+                "A054 must be registered exactly once for {players} players"
+            );
+            assert_eq!(
+                matches[0], &expected,
+                "A054 in the {players}-player card set must match the per-card definition"
+            );
+        }
+    }
 }

@@ -420,6 +420,20 @@ pub enum AnytimeActionKind {
     /// the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
+    /// C101 屋台の所有者 (Stall Holder): trade 2 grain for 1 bonus point plus
+    /// food scaled to the number of unfenced stables on the farm. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    FarmExchange(AnytimeExchange),
+}
+
+/// Exchanges involving the owner's farm, beyond fixed supply rates.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeExchange {
+    /// C101 屋台の所有者 (Stall Holder): trade 2 grain for 1 bonus point plus
+    /// food scaled to the number of unfenced stables on the farm.
+    StallHolder,
 }
 
 /// V10 anytime free-action specification attached to a card via
