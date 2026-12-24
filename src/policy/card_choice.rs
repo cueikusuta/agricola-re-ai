@@ -1148,6 +1148,13 @@ fn card_priority(
                                 // D018 蒸気鋤: a paid plow the automatic
                                 // paths decline, so it adds no value here.
                                 CardEffect::ReturningHomePaidFarmlandUse { .. } => 0,
+                                // D107 釣鐘鋳造師: discarding ALL clay is a
+                                // state-dependent optional payment the
+                                // automatic paths decline; valuing either
+                                // payout without charging the whole clay
+                                // stock would overstate it, so like D018 it
+                                // adds no value here.
+                                CardEffect::ReturningHomeDiscardAllClayChoice { .. } => 0,
                                 // B139 森林科学者: conditional return-home gain
                                 // (board wood empty); value the larger printed
                                 // tier per remaining round at the conditional
