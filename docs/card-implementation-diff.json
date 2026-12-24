@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 651,
-    "default_registry_cards": 640,
-    "code_definitions": 653,
+    "code_cards": 652,
+    "default_registry_cards": 641,
+    "code_definitions": 654,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 620,
+    "cards_with_findings": 621,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 607,
+    "cards_with_informational_findings_only": 608,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 241,
+      "effect-hook-differs-from-spec": 242,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 599,
+      "preliminary-says-unimplemented": 600,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -240,6 +240,7 @@
       "B074",
       "B075",
       "B076",
+      "B078",
       "B079",
       "B080",
       "B081",
@@ -14150,6 +14151,71 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B078",
+      "name_ja": "葦の群生帯",
+      "name_en": "Reed Belt",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b078"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/B078.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
         "parser_gap": []
       }
     },
@@ -38299,6 +38365,7 @@
       "per_card_b069",
       "per_card_b074",
       "per_card_b076",
+      "per_card_b078",
       "per_card_b081",
       "per_card_b101",
       "per_card_b157",
