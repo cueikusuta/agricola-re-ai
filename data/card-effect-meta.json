@@ -397,6 +397,11 @@
       "tag": "after_turn_multiple_stables_gain_animal"
     },
     {
+      "variant": "AfterWoodDepositThresholdExchange",
+      "phase": "after",
+      "tag": "after_wood_deposit_threshold_exchange"
+    },
+    {
       "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
       "phase": "after",
       "tag": "after_work_phase_gain_if_resource_greater_than"

@@ -3817,6 +3817,72 @@ pub(super) fn handle_after_turn_retraining_swap_offer(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// A048 削り馬 (Shaving Horse): resolves the printed wood-deposit threshold
+/// exchange whenever the owner's work turn increases wood stock against the
+/// pre-action snapshot:
+///
+/// - `wood_after < 5`: does nothing.
+/// - `5 <= wood_after <= 6`: opens an optional
+///   `PendingKind::AfterWoodDepositThresholdExchange` decision when pausing is
+///   permitted; declined on the headless one-shot path.
+/// - `wood_after >= 7`: executes the mandatory 1 wood → 3 food exchange
+///   immediately through
+///   `threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit`.
+pub(super) fn handle_after_wood_deposit_threshold_exchange(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !prev.played_cards.iter().any(|id| id == card_id) {
+        return Ok(EffectResult::Resolved);
+    }
+    let wood_deposited = ctx.player.supply.wood.saturating_sub(prev.supply.wood);
+    if wood_deposited == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let wood_after = ctx.player.supply.wood;
+    if wood_after < 5 {
+        return Ok(EffectResult::Resolved);
+    }
+    if wood_after >= 7 {
+        crate::threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit(
+            wood_deposited,
+            true,
+            &mut ctx.player.supply,
+        )?;
+        return Ok(EffectResult::Resolved);
+    }
+    if !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWoodDepositThresholdExchange {
+        source_card: card_id.to_string(),
+        wood_deposited,
+        wood_after,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "wood_deposited": wood_deposited,
+            "wood_after": wood_after,
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(
