@@ -4076,14 +4076,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_after_worker_space_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_after_worker_space_cards"
+        "per_card_a056"
       ],
       "implemented": true,
       "files": [
-        "src/cards/after_worker_space.rs"
+        "src/cards/per_card/a056.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38991,6 +38991,7 @@
       "per_card_a046",
       "per_card_a053",
       "per_card_a054",
+      "per_card_a056",
       "per_card_a058",
       "per_card_a059",
       "per_card_a060",
