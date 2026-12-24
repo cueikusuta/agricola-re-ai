@@ -1,9 +1,10 @@
 {
   "stop_reason": "ops_issue",
   "recommended_action": "close_duplicate_prs",
-  "canonical_card": "#3124 (D087建築士, implemented by merged PR #3192, commit a7b5617b4)",
+  "canonical_card": "",
   "duplicate_prs": [
-    {"repo": "cueikusuta/agricola-re-ai", "number": 3200}
+    {"repo": "cueikusuta/agricola-re-ai", "number": 3283},
+    {"repo": "cueikusuta/agricola-re-ai", "number": 3240}
   ],
-  "summary": "Rebuild of PR #3200 (D087 建築士) on current main: unique intent already fully integrated. #3192 merged 2026-12-24; origin/main src/cards/per_card/d087.rs is byte-identical to PR #3200 head (diff 0), main docs/card-implementation-diff.json/.md already contain the D087 rows (#3233 audit, #3234 record also merged), D087.json review.status stays needs_resolution with BGA bug #77890 reference. Branch atelier/rebuild-pr-3200 reset to origin/main (52f20d08a): identical tree, zero new commits is the correct completion. #3200's own docs diff is a stale regeneration from base 1f6e5507 and must not be applied. Verification on this main tree: validate_card_catalog.py exit 0, validate_bga_card_specs.py exit 0, card_impl_diff regen touches no D087 line; prior run recorded cargo check exit 0 and cargo test --lib d087 = 6 passed. Audit comment posted on PR #3200 (issuecomment-8041922309); recommend closing #3200 as duplicate (not closed by me)."
+  "summary": "PR #3283 の固有意図（B091 鋤手助手: 「日雇い労働者」のアクションスペースを使うたびに追加で畑を1つ耕すことができる）は既に #3210（MERGED 2026-12-24）で main に統合済み。main には src/cards/per_card/b091.rs（台帳card_textを正とし PlowField / AfterWorkerSpaces[DayLaborer] で任意 Decline あり）、data/bga-card-specs/B091.json（bga_checked / unresolved_fields 空）、data/bga-card-tests/B091.json（B091-normal / not-triggered / decline）が存在する。atelier/rebuild-pr-3283 のツリーは main のマージベース（73637d6c2）と完全一致で固有差分ゼロ、#3283 の現行 main に対する差分も .lb-stop.json のみ。二重実装を避けるため追加実装は不要。#3283 と元の #3240 は #3210 により置き換え済みの重複PR。"
 }
