@@ -3,7 +3,6 @@
 // generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 
 use crate::cards::{CardDefinition, CardEffect, CardKind, PostPlayDestination};
-use crate::model::Good;
 
 /// Returns the CardDefinition for D107 釣鐘鋳造師 (Bellfounder).
 ///
@@ -362,7 +361,7 @@ mod tests {
 
     // ---------------- contract behaviour (real engine flow) ----------------
 
-    fn paused_d107_choice(game: &mut Game) -> (u32, u32) {
+    fn paused_d107_choice(game: &mut Game) -> (u32, i32) {
         place_three_workers(game);
         let owner = &game.public.players[0];
         let before = (owner.supply.get(Good::Food), owner.bonus_points);
