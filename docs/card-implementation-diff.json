@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 662,
-    "default_registry_cards": 651,
-    "code_definitions": 664,
+    "code_cards": 664,
+    "default_registry_cards": 652,
+    "code_definitions": 666,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 631,
+    "cards_with_findings": 633,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 618,
+    "cards_with_informational_findings_only": 620,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 247,
+      "effect-hook-differs-from-spec": 248,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 11,
+      "effect-wired-outside-definition": 12,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 11,
+      "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 610,
+      "preliminary-says-unimplemented": 612,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -75,6 +75,7 @@
       "A035",
       "A036",
       "A037",
+      "A039",
       "A040",
       "A041",
       "A042",
@@ -461,6 +462,7 @@
       "D045",
       "D046",
       "D047",
+      "D048",
       "D049",
       "D050",
       "D052",
@@ -655,6 +657,7 @@
     ],
     "code_ids_not_in_default_registry": [
       "A036",
+      "A039",
       "B149",
       "C016",
       "C035",
@@ -2988,6 +2991,78 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A039",
+      "name_ja": "礼拝所",
+      "name_en": "Chapel",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 3,
+      "points_spec": 3,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "per_card_a039"
+      ],
+      "implemented": false,
+      "files": [
+        "src/cards/per_card/a039.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "not-in-default-registry",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "not-in-default-registry",
+          "effect-hook-differs-from-spec"
+        ],
         "parser_gap": []
       }
     },
@@ -27859,6 +27934,68 @@
       }
     },
     {
+      "card_id": "D048",
+      "name_ja": "市民のはりぼて",
+      "name_en": "Civic Facade",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d048"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d048.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D049",
       "name_ja": "本棚",
       "name_en": "Bookshelf",
@@ -38917,6 +39054,7 @@
       "per_card_a029",
       "per_card_a034",
       "per_card_a036",
+      "per_card_a039",
       "per_card_a043",
       "per_card_a046",
       "per_card_a053",
@@ -38978,6 +39116,7 @@
       "per_card_d036",
       "per_card_d039",
       "per_card_d045",
+      "per_card_d048",
       "per_card_d050",
       "per_card_d056",
       "per_card_d060",

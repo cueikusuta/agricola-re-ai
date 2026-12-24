@@ -180,6 +180,7 @@ impl CardSet {
                         | CardEffect::OpenAirFarmer
                         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
                         | CardEffect::HardCluster2Card { .. }
+                        | CardEffect::CardActionSpace { .. }
                         | CardEffect::OnPlayBuildFences
                         | CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement
                         | CardEffect::AfterWorkerScheduleFood { .. }
