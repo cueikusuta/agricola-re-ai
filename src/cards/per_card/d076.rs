@@ -41,7 +41,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::card_effect_meta::meta as effect_meta;
+    use crate::card_effect_meta::{meta as effect_meta, TriggerPhase};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, play, verified_basic_card_set,
         CardEffect, CardKind, CardSet, PostPlayDestination,
@@ -49,7 +49,6 @@ mod tests {
     use crate::engine::{Action, Detail};
     use crate::harvest::{apply_post_feeding_reliefs, FeedingPlan, SimpleHarvestDetails};
     use crate::model::{pasture_border, Animal, Config, Game, Good, Pasture, Player, Space, Tile};
-    use crate::trigger_phase::TriggerPhase;
     use std::collections::BTreeSet;
 
     const ID: &str = "D076";
@@ -637,7 +636,7 @@ mod tests {
 
         // Ordering proof: even when the breeding plan fails after feeding,
         // D076 has already executed before breeding (`plan.apply`).
-        let mut bad_breeding = breeding.clone();
+        let mut bad_breeding = breeding;
         bad_breeding[0].births[0].destination =
             crate::breeding::BirthDestination::Pasture(99);
         let mut before_birth_err = game.clone();
