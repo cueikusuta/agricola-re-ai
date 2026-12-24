@@ -648,7 +648,10 @@ pub fn apply_gain_or_exchange_choice(
         max_exchanges,
     } = &rule.effect
     else {
-        return Err(format!("{} carries no gain-or-exchange offer", rule.card_id));
+        return Err(format!(
+            "{} carries no gain-or-exchange offer",
+            rule.card_id
+        ));
     };
     match choice {
         GainOrExchangeChoice::Decline => Ok(ActionTimingOutcome::Declined),
@@ -670,7 +673,8 @@ pub fn apply_gain_or_exchange_choice(
             }
             if player.supply.get(*give_good) < count {
                 return Err(format!(
-                    "insufficient {:?} for a {count}-unit exchange", give_good
+                    "insufficient {:?} for a {count}-unit exchange",
+                    give_good
                 ));
             }
             player.supply.pay(*give_good, count)?;
