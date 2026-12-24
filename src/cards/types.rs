@@ -325,7 +325,9 @@ pub enum AnytimeActionKind {
     },
     /// Spend `cost` units from this card's counter to acquire a free major
     /// improvement from the shared market (e.g., `E027`).
-    SpendCardCounterForMajorImprovement { cost: u32 },
+    SpendCardCounterForMajorImprovement {
+        cost: u32,
+    },
     /// Pay `cost` and place `payload` onto future round spaces selected by
     /// `targets` (e.g., `B069`).
     PlaceOnFutureRoundSpaces {
@@ -357,12 +359,17 @@ pub enum AnytimeActionKind {
     /// holding at least `min_source_crops` crops onto an empty field. Appended
     /// at the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
-    MoveCropBetweenFields { min_source_crops: u8 },
+    MoveCropBetweenFields {
+        min_source_crops: u8,
+    },
     /// C069 区画整理 (Land Consolidation): replace exactly `grain_cost` grain
     /// stacked in one field with `vegetable_gain` vegetable in that same field.
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
-    ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
+    ReplaceFieldGrainWithVegetable {
+        grain_cost: u8,
+        vegetable_gain: u8,
+    },
     /// Multi-rate exchange whose rates additionally award the owner bonus
     /// points per use, exactly one rate per exchange unless
     /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat for

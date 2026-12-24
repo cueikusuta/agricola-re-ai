@@ -270,11 +270,6 @@ pub fn all_player_end_game_bonuses_for_definitions(
 /// scale with the size of the card pool.
 pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &Player) -> i32 {
     let definition = |id: &String| definitions.iter().find(|card| &card.id == id);
-    let pottery = if player.played_cards.iter().any(|id| id == "D060") {
-        crate::cards::per_card_generated::d060::bonus(player.supply.clay)
-    } else {
-        0
-    };
     let base: i32 = player
         .played_cards
         .iter()
@@ -745,7 +740,7 @@ pub fn end_game_bonus_for_definitions(definitions: &[CardDefinition], player: &P
         .unwrap_or(0)
     };
 
-    base + stone_house_bonus + pottery
+    base + stone_house_bonus
 }
 
 /// C135 qualification on the effective scoring state.

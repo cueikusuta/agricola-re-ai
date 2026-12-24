@@ -604,6 +604,10 @@ pub enum AnytimePayload {
         count: u8,
         cells: Vec<usize>,
     },
+    CardField {
+        card_id: String,
+        slot: usize,
+    },
     StableYard {
         boar: AnimalLocation,
         sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice,

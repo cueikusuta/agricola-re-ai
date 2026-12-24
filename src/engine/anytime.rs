@@ -169,10 +169,7 @@ impl Game {
                             AnytimeExchange::StableYard { receive_animals } => {
                                 c050::choices(p, receive_animals, &self.card_set.definitions)
                             }
-                            AnytimeExchange::Crudite => (0..FARM_CELLS)
-                                .filter(|&i| c057::stack(p, i).is_some())
-                                .map(|i| AnytimePayload::FarmCells(vec![i]))
-                                .collect(),
+                            AnytimeExchange::Crudite => c057::choices(p),
                             AnytimeExchange::StallHolder if p.supply.grain >= 2 => {
                                 vec![AnytimePayload::Simple]
                             }
@@ -971,12 +968,7 @@ impl Game {
                     (AnytimeExchange::StableYard { receive_animals }, _) => {
                         c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
                     }
-                    (AnytimeExchange::Crudite, AnytimePayload::FarmCells(cells)) => {
-                        let [site] = cells.as_slice() else {
-                            return Err("expected a single vegetable field".into());
-                        };
-                        c057::apply(p, *site)?;
-                    }
+                    (AnytimeExchange::Crudite, _) => c057::discard(p, payload)?,
                     (AnytimeExchange::StallHolder, AnytimePayload::Simple) => c101::apply(p)?,
                     _ => return Err("invalid farm exchange payload".into()),
                 }

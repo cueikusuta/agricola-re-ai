@@ -9,7 +9,10 @@ pub fn card_definition() -> CardDefinition {
         cost: vec![],
         points: 0,
         effects: vec![CardEffect::Anytime(AnytimeSpec {
-            allowed_windows: vec![AnytimeWindowKind::OwnTurnBeforeWork],
+            allowed_windows: vec![
+                AnytimeWindowKind::OwnTurnBeforeWork,
+                AnytimeWindowKind::OwnTurnAfterWork,
+            ],
             frequency: AnytimeFrequency::Unlimited,
             commit_boundary: CommitBoundary::ReversibleUntilBarrier,
             triggers_downstream: false,

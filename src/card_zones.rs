@@ -377,7 +377,11 @@ pub fn play_from_hand_in_round(
     id: &str,
     round: u8,
 ) -> Result<(), CardZoneError> {
-    if id == "D060" && !ctx.players[player].improvements.contains(&Improvement::Pottery) {
+    if id == "D060"
+        && !ctx.players[player]
+            .improvements
+            .contains(&Improvement::Pottery)
+    {
         return Err(CardZoneError::InvalidMove("D060 requires Pottery".into()));
     }
     play_from_hand(ctx, player, id)?;
