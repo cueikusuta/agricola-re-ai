@@ -103,8 +103,14 @@ mod tests {
         assert_eq!(contract["card_id"], ID);
         assert_eq!(contract["cases"][0]["id"], "B075-play-minor");
         assert_eq!(contract["cases"][1]["id"], "B075-build-major");
-        assert_eq!(contract["cases"][0]["expected"]["wood_delta"], 1);
-        assert_eq!(contract["cases"][1]["expected"]["wood_delta"], 1);
+        assert_eq!(
+            contract["cases"][0]["expected"]["wood_delta"],
+            serde_json::json!(1)
+        );
+        assert_eq!(
+            contract["cases"][1]["expected"]["wood_delta"],
+            serde_json::json!(1)
+        );
 
         let spec: serde_json::Value = serde_json::from_str(SPEC).expect("B075 spec JSON");
         assert_eq!(spec["identity"]["name_ja"], "木工作業場");
@@ -115,13 +121,13 @@ mod tests {
             spec["play"]["prerequisites"],
             serde_json::json!([{"predicate": "occupation_count", "params": {"min": 1}}])
         );
-        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["play"]["printed_points"], serde_json::json!(0));
         assert_eq!(spec["post_play"]["destination"], "played_area");
         assert_eq!(spec["review"]["status"], "bga_checked");
         assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "before_play_improvement");
-        assert_eq!(effect["optional"], false);
+        assert_eq!(effect["optional"], serde_json::json!(false));
         assert_eq!(effect["frequency"], "every_use");
         assert_eq!(effect["steps"][0]["operation"], "gain_resource");
         assert_eq!(
@@ -160,12 +166,12 @@ mod tests {
     /// reachability audit rejects).
     #[test]
     fn b075_is_auto_collected_once_and_registered() {
-        let collected: Vec<&CardDefinition> = all_per_card_definitions()
-            .iter()
+        let collected: Vec<CardDefinition> = all_per_card_definitions()
+            .into_iter()
             .filter(|card| card.id == ID)
             .collect();
         assert_eq!(collected.len(), 1);
-        assert_eq!(collected[0], &card_definition());
+        assert_eq!(collected[0], card_definition());
         assert!(
             verified_band_a_cards().iter().any(|card| card.id == ID),
             "B075 must be collected into verified_band_a_cards"
@@ -196,27 +202,18 @@ mod tests {
         let mut hand0: Vec<String> = extra_hand0.iter().map(|id| (*id).to_owned()).collect();
         let mut hand1: Vec<String> = Vec::new();
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut rest = set
+            let mut rest: Vec<String> = set
                 .definitions
                 .iter()
                 .filter(|card| card.kind == kind)
-                .map(|card| card.id.clone());
+                .map(|card| card.id.clone())
+                .collect();
             let already_in_hand0 = extra_hand0
                 .iter()
-                .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                .filter(|id| set.definition(*id).is_some_and(|card| card.kind == kind))
                 .count();
-            for _ in 0..(7 - already_in_hand0) {
-                let id = rest
-                    .find(|id| !hand0.contains(id))
-                    .expect("enough cards for hand 0");
-                hand0.push(id);
-            }
-            for _ in 0..7 {
-                let id = rest
-                    .find(|id| !hand0.contains(id) && !hand1.contains(id))
-                    .expect("enough cards for hand 1");
-                hand1.push(id);
-            }
+            hand0.extend(rest.drain(..).take(7 - already_in_hand0));
+            hand1.extend(rest.into_iter().take(7));
         }
         Game::with_cards_and_hands_with_start_player(
             Config {
@@ -261,9 +258,9 @@ mod tests {
     /// mutation, so pushing the id is equivalent to the scenario helper).
     fn place_b075(game: &mut Game, seat: usize) {
         for hand in &mut game.cards.hands {
-            hand.retain(|id| id != ID);
+            hand.retain(|id| id.as_str() != ID);
         }
-        game.cards.undealt.retain(|id| id != ID);
+        game.cards.undealt.retain(|id| id.as_str() != ID);
         game.public.players[seat].played_cards.push(ID.to_owned());
     }
 
