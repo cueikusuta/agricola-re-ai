@@ -1986,7 +1986,6 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        super::per_card_generated::d162::card_definition(),
         // D064 焼き菓子教室 (Baking Course): minor improvement, free, prereq 1 occupation, 0 VP.
         // At the end of each non-harvest round, take 1 Bake Bread action.
         CardDefinition {

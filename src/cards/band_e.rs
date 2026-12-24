@@ -102,7 +102,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     vec![
         e146_reseller(),
         e149_midnight_fencer(),
-        super::per_card_generated::e013::card_definition(),
         CardDefinition {
             use_limit: None,
             id: "E165".into(),

@@ -2071,13 +2071,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| {
-                !card.id.starts_with('C')
-                    && !matches!(
-                        card.id.as_str(),
-                        "D009" | "A036" | "B080" | "B104" | "D162" | "E013"
-                    )
-            }),
+            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
     )
     .collect()
 }

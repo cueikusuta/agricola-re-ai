@@ -643,44 +643,7 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
-                        if let crate::cards::CardEffect::OnPlayExchangeGain {
-                            give,
-                            give_amount,
-                            receive,
-                            receive_amount,
-                        } = effect
-                        {
-                            if matches!(card_id.as_str(), "C057" | "C143")
-                                && self.public.players[player].supply.get(*give) >= *give_amount
-                            {
-                                let option = crate::cards::ResolvedSpendOption {
-                                    costs: vec![(*give, *give_amount)],
-                                    gain_goods: vec![(*receive, *receive_amount)],
-                                    gain_animal: None,
-                                    gain_points: 0,
-                                };
-                                let decision = crate::pending::PendingDecision::new(
-                                    0,
-                                    player,
-                                    crate::pending::PendingKind::SpendResource {
-                                        source_card: card_id.clone(),
-                                        options: vec![option],
-                                        optional: true,
-                                    },
-                                    String::new(),
-                                    serde_json::json!({
-                                        "card_index": card_index,
-                                        "effect_index": effect_index,
-                                        "phase": "Interrupt",
-                                    }),
-                                );
-                                return Ok((
-                                    Transition::Paused(Box::new(decision)),
-                                    Some(crate::pending::ChainStep::AfterCardPlay),
-                                ));
-                            }
-                        }
-                        if let Some(decision) = crate::on_play_real_actions::shelter_pending_offer(
+                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
                             card,
                             &self.public.players[player],
                             action.space,

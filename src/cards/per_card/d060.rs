@@ -5,7 +5,7 @@ pub fn card_definition() -> CardDefinition {
     CardDefinition {
         use_limit: None,
         id: "D060".into(),
-        kind: CardKind::MinorImprovement,
+        kind: CardKind::MultiType,
         cost: vec![(Good::Clay, 1), (Good::Stone, 1)],
         points: 3,
         effects: vec![

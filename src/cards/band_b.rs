@@ -222,7 +222,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        super::per_card_generated::b104::card_definition(),
         // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
         // included) takes 3+ stone from a quarry, the owner gains 1 stone
         // from the general supply. Spec: data/bga-card-specs/B079.json.
@@ -239,7 +238,6 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::PlayedArea,
         },
-        super::per_card_generated::b080::card_definition(),
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.
         CardDefinition {

@@ -65,10 +65,13 @@ fn supply_rates_require_full_payment_and_obey_round_limits() {
     ] {
         let mut game = setup(id);
         if id == "C143" {
-            game.public.players[0].played_card_rounds.insert(id.into(), 1);
+            game.public.players[0]
+                .played_card_rounds
+                .insert(id.into(), 1);
             game.public.players[0].supply.food = 4;
             assert!(game.legal_anytime_actions(0).is_empty());
-            game.public.round = 2;
+            game.start_round().unwrap();
+            game.public.active_player = 0;
         }
         game.public.players[0].supply.set(pay, cost * 2);
         let action = first(&game);
@@ -204,5 +207,45 @@ fn workerless_building_and_renovation_require_the_printed_conditions() {
         game.apply_free(0, action).unwrap();
         assert_eq!(game.public.workers_placed[0], 0);
         assert!(game.legal_anytime_actions(0).is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn on_play_purchases_allow_declining_or_paying_exactly_once() {
+    use crate::engine::{Action, Detail};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
+    let offers = [("C057", 3, Good::Vegetable, 1), ("C143", 1, Good::Stone, 2)];
+    for (id, price, good, amount) in offers {
+        let mut game = setup(id);
+        game.public.players[0].played_cards.clear();
+        game.cards.hands[0].push(id.into());
+        game.public.players[0].supply.food = price;
+        let card_id = id.into();
+        let (space, detail) = if id == "C057" {
+            (Space::MeetingPlace, Detail::PlayMinor { card_id })
+        } else {
+            (Space::Lessons, Detail::PlayOccupation { card_id })
+        };
+        let result = game.apply_with_decisions(Action { space, detail }).unwrap();
+        let Transition::Paused(offer) = result else {
+            panic!("missing purchase offer for {id}");
+        };
+        assert!(matches!(
+            offer.kind,
+            PendingKind::SpendResource { optional: true, .. }
+        ));
+        for option_index in [None, Some(0)] {
+            let mut resolved = game.clone();
+            resolved
+                .resolve_pending_and_resume(PendingResolution::SpendResource { option_index })
+                .unwrap();
+            let owner = &resolved.public.players[0];
+            let expected = if option_index.is_some() {
+                (0, amount)
+            } else {
+                (price, 0)
+            };
+            assert_eq!((owner.supply.food, owner.supply.get(good)), expected);
+        }
     }
 }
