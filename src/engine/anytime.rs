@@ -2,6 +2,9 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::c050;
+use crate::cards::per_card_generated::c101;
+use crate::cards::{AnytimeActionKind, AnytimeExchange};
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -178,6 +181,27 @@ impl Game {
                                     });
                                 }
                             }
+                        }
+                    }
+                    AnytimeActionKind::FarmExchange(exchange) => {
+                        let choices = match exchange {
+                            AnytimeExchange::StableYard { receive_animals } => {
+                                c050::choices(p, receive_animals, &self.card_set.definitions)
+                            }
+                            AnytimeExchange::StallHolder => {
+                                if p.supply.grain >= 2 {
+                                    vec![AnytimePayload::Simple]
+                                } else {
+                                    Vec::new()
+                                }
+                            }
+                        };
+                        for payload in choices {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload,
+                            });
                         }
                     }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
@@ -960,6 +984,20 @@ impl Game {
                 }
                 p.farm[*site].tile = Tile::Room;
                 take_clay_from_cells(p, cells);
+            }
+            AnytimeActionKind::FarmExchange(exchange) => {
+                let p = &mut self.public.players[id];
+                match (exchange, payload) {
+                    (AnytimeExchange::StableYard { receive_animals }, _) => {
+                        c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                    }
+                    (AnytimeExchange::StallHolder, AnytimePayload::Simple) => {
+                        c101::apply(p)?;
+                    }
+                    (AnytimeExchange::StallHolder, _) => {
+                        return Err("invalid farm exchange payload".into());
+                    }
+                }
             }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
