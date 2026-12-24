@@ -3165,6 +3165,16 @@ pub(super) fn handle_after_worker_space_sow_one_field(
 /// crop in supply for sowing); with nothing performable the effect
 /// resolves without pausing, so the one-shot headless path declines the
 /// optional grant through `PendingKind::default_resolution`.
+///
+/// B131 装備品揃え (Equipper) reuses this handler for its printed grant
+/// (spec `grant_action: minor_improvement`, spaces Forest / Copse /
+/// Grove, `optional: true`, `counts_as_minor_improvement_action: false`):
+/// the decision opens only while the owner's hand holds a minor
+/// improvement playable at normal cost and prerequisites — the shared
+/// `major_or_minor_improvement_options` candidates filtered to their
+/// Minor entries, so a market major never qualifies for this non-action
+/// grant, and with no playable minor the effect resolves without pausing
+/// exactly as above.
 pub(super) fn handle_grant_action_after_space(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
@@ -3196,6 +3206,25 @@ pub(super) fn handle_grant_action_after_space(
                 )
             });
             has_empty_field && (ctx.player.supply.grain > 0 || ctx.player.supply.vegetable > 0)
+        }
+        GrantedActionKind::PlayMinorImprovement => {
+            // B131 装備品揃え (Equipper): the owner may play 1 minor
+            // improvement from hand. The candidate list is the shared
+            // granted-minor filter A095's offer uses (payable normal cost,
+            // met prerequisites, no OnPlayChoiceGain channel), narrowed to
+            // the Minor entries: this printed grant never covers a market
+            // major, and with no playable minor the effect resolves
+            // without a decision exactly like the gates above.
+            let options = major_or_minor_improvement_options(
+                ctx.card_set,
+                ctx.player,
+                &ctx.cards.hands[ctx.card_owner],
+                ctx.improvement_market,
+                ctx.round,
+            );
+            options
+                .iter()
+                .any(|option| matches!(option, crate::pending::MajorOrMinorOption::Minor { .. }))
         }
         _ => false,
     };
