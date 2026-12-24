@@ -295,6 +295,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
         }
+        CardEffect::AfterRenovationGainPerStabledPasture { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_gain_per_stabled_pasture",
+        ),
         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => EffectMeta::new(
             TriggerPhase::After,
             "after_renovation_gain_food_and_points_if_round_in_range",
@@ -776,6 +780,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartGainIfFields { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_gain_if_fields")
         }
+        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => EffectMeta::new(
+            TriggerPhase::After,
+            "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index",
+        ),
         CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => EffectMeta::new(
             TriggerPhase::After,
             "harvest_start_take_unbuilt_fences_and_build",

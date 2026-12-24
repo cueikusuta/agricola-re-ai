@@ -404,6 +404,9 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D153 裕福な男 (Wealthy Man): at the start of each harvest, if the card
+    /// owner has at least `harvest_index` (1 to 6) grain fields, gain 1 bonus point.
+    HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
     /// Unconditional resource gain at the start of each harvest (E061).
     HarvestStartGain {
         good: Good,
@@ -3596,6 +3599,23 @@ pub enum CardEffect {
     /// variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterWoodDepositThresholdExchange,
+    /// B168 牧畜の達人 (Pasture Master): each time the owner renovates, gain
+    /// 1 additional animal of the species currently kept in each of the
+    /// owner's pastures that has a stable (printed 「改築するたびに、食料2を得る。
+    /// さらに、厩のある牧場1つにつき、そこで飼っている家畜を1頭ずつ追加で得る」,
+    /// ledger `data/bga-card-base-ledger.csv` row B168; the printed food-2
+    /// half is the existing [`CardEffect::AfterRenovationGain`]). The extra
+    /// animal is placed in the same stabled pasture it duplicates and is
+    /// bounded by that pasture's live capacity (the deterministic automatic
+    /// animal-gain convention shared with A083's after-fence sheep and the
+    /// pig-market overflow discard); a stabled pasture without animals grants
+    /// nothing, and unfenced stables are not pastures. Fired from the same
+    /// ClayConstruction After scan as [`CardEffect::AfterRenovationGain`].
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterRenovationGainPerStabledPasture {
+        animals_per_pasture: u32,
+    },
     /// D097 無心する学生 (Begging Student): when this card is played, the
     /// owner immediately takes `amount` begging marker(s) (printed: 1;
     /// -3 points each at end-of-game scoring, Official Rules p.11 — a food
