@@ -77,8 +77,11 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[0] grant_action play_occupation: deferred until the shared grant_action base (occupation-play grant, PR #917) lands in main. This PR implements only the 3rd-occupation eligibility check. Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=2656); project rule decision 2026-12-18 option A (commonization-first).",
+      "effects[0].steps[1] grant_action play_minor_improvement: deferred until the shared grant_action base (occupation-play grant, PR #917) lands in main. This PR implements only the 3rd-occupation eligibility check. Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=2656); project rule decision 2026-12-18 option A (commonization-first)."
+    ],
     "test_case_ids": [
       "E097-3rd-occupation",
       "E097-not-3rd",
@@ -87,6 +90,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "If this is 3rd occupation, may immediately play another occupation for 1 food, and/or play a minor improvement paying normal cost. Stays in played area."
+    "notes": "If this is 3rd occupation, may immediately play another occupation for 1 food, and/or play a minor improvement paying normal cost. Stays in played area. Both grants deferred to PR #917."
   }
 }

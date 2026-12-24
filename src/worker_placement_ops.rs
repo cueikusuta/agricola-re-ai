@@ -68,6 +68,16 @@ impl SpaceOccupancyLedger {
         self.occupants.clear();
     }
 
+    pub(crate) fn move_latest_worker(&mut self, from: Space, to: Space, player: usize) {
+        let tokens = self.occupants.get_mut(&from).expect("just placed");
+        let token = tokens.pop().expect("just placed");
+        debug_assert_eq!(token.player, player);
+        if tokens.is_empty() {
+            self.occupants.remove(&from);
+        }
+        self.record_validated_worker(to, player, token.kind);
+    }
+
     pub fn occupants_of(&self, space: Space) -> &[PlacedWorkerToken] {
         self.occupants.get(&space).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -80,6 +90,24 @@ impl SpaceOccupancyLedger {
         self.occupants_of(space).len()
     }
 
+    pub(crate) fn count_player_workers_on(
+        &self,
+        player: usize,
+        matches_space: impl Fn(Space) -> bool,
+    ) -> usize {
+        self.occupants
+            .iter()
+            .filter(|(space, _)| matches_space(**space))
+            .flat_map(|(_, tokens)| tokens)
+            .filter(|token| token.player == player)
+            .count()
+    }
+
+    /// Check occupancy only. The caller resolves card permissions for each placement.
+    pub fn can_place_worker(&self, space: Space, allow_co_occupancy: bool) -> bool {
+        allow_co_occupancy || !self.is_occupied(space)
+    }
+
     /// Places a worker on `space`. Rejects placement on an already-occupied space
     /// unless `allow_co_occupancy` is `true` (e.g. occupancy-ignoring card effect).
     pub fn place_worker(
@@ -89,21 +117,28 @@ impl SpaceOccupancyLedger {
         kind: WorkerTokenKind,
         allow_co_occupancy: bool,
     ) -> Result<(), String> {
-        let already_occupied = self.is_occupied(space);
-        if already_occupied && !allow_co_occupancy {
+        if !self.can_place_worker(space, allow_co_occupancy) {
             return Err(format!(
                 "action space {space:?} is already occupied and co-occupancy is not allowed"
             ));
         }
-        self.occupants
-            .entry(space)
-            .or_default()
-            .push(PlacedWorkerToken {
-                player,
-                kind,
-                ignored_occupancy: already_occupied,
-            });
+        self.record_validated_worker(space, player, kind);
         Ok(())
+    }
+
+    /// Append a placement already authorized by the engine's action legality checks.
+    pub(crate) fn record_validated_worker(
+        &mut self,
+        space: Space,
+        player: usize,
+        kind: WorkerTokenKind,
+    ) {
+        let occupants = self.occupants.entry(space).or_default();
+        occupants.push(PlacedWorkerToken {
+            player,
+            kind,
+            ignored_occupancy: !occupants.is_empty(),
+        });
     }
 
     /// Returns all workers home at the end of a round, partitioning temporary workers
@@ -421,9 +456,129 @@ pub fn e150_stone_room_cost(base_stone: u32, base_reed: u32) -> (u32, u32) {
     )
 }
 
+/// Grant a temporary round-only worker to `seat` in `PublicState` (Issue #3083:
+/// Wave 1b shared mechanism for A022/B022/D022).
+///
+/// Temporary workers are intentionally excluded from `work_quota`,
+/// `player.family`, harvest feeding, and family-size scoring.
+pub fn grant_temporary_worker_to_seat(
+    public: &mut crate::model::PublicState,
+    seat: usize,
+    source_card_id: impl Into<String>,
+    return_policy: TemporaryWorkerReturnPolicy,
+) {
+    public
+        .temporary_workers
+        .entry(seat)
+        .or_default()
+        .push((source_card_id.into(), return_policy));
+}
+
+/// Number of unplaced temporary workers currently granted to `seat` this round.
+pub fn seat_temporary_workers_remaining(public: &crate::model::PublicState, seat: usize) -> usize {
+    public
+        .temporary_workers
+        .get(&seat)
+        .map(Vec::len)
+        .unwrap_or(0)
+}
+
+/// Total placeable workers remaining for `seat` this round: remaining regular
+/// family members plus any unplaced temporary workers.
+pub fn seat_total_placeable_workers(public: &crate::model::PublicState, seat: usize) -> usize {
+    let regular_rem = public
+        .work_quota
+        .get(seat)
+        .copied()
+        .unwrap_or(0)
+        .saturating_sub(public.workers_placed.get(seat).copied().unwrap_or(0));
+    usize::from(regular_rem) + seat_temporary_workers_remaining(public, seat)
+}
+
+/// Consume the next worker kind for `seat` in standard placement order:
+/// regular family members first, then temporary workers in FIFO order.
+/// Returns `None` if neither regular nor temporary workers remain.
+pub fn take_next_seat_worker_kind(
+    public: &mut crate::model::PublicState,
+    seat: usize,
+) -> Option<WorkerTokenKind> {
+    let quota = public.work_quota.get(seat).copied().unwrap_or(0);
+    let placed = public.workers_placed.get(seat).copied().unwrap_or(0);
+    if placed < quota {
+        return Some(WorkerTokenKind::RegularFamily);
+    }
+    let list = public.temporary_workers.get_mut(&seat)?;
+    if list.is_empty() {
+        return None;
+    }
+    let (source_card_id, return_policy) = list.remove(0);
+    if list.is_empty() {
+        public.temporary_workers.remove(&seat);
+    }
+    Some(WorkerTokenKind::Temporary {
+        source_card_id,
+        return_policy,
+    })
+}
+
+/// Family headcount for harvest feeding and end-game scoring — strictly
+/// excludes temporary workers.
+pub fn seat_family_count_for_feeding(public: &crate::model::PublicState, seat: usize) -> u8 {
+    public.players.get(seat).map(|p| p.family).unwrap_or(0)
+}
+
+/// Clear all temporary round-only workers at round end, partitioning them into
+/// those returning to supply (e.g. A022/D022) and those permanently removed
+/// from the game (e.g. B022).
+pub fn return_round_temporary_workers(
+    public: &mut crate::model::PublicState,
+) -> ReturningHomeSummary {
+    let mut summary = ReturningHomeSummary::default();
+    let drained = std::mem::take(&mut public.temporary_workers);
+    for (seat, grants) in drained {
+        for (source_card_id, return_policy) in grants {
+            match return_policy {
+                TemporaryWorkerReturnPolicy::ReturnToSupply => {
+                    summary.temp_returned_to_supply.push((seat, source_card_id));
+                }
+                TemporaryWorkerReturnPolicy::RemoveFromGame => {
+                    summary.temp_removed_from_game.push((seat, source_card_id));
+                }
+            }
+        }
+    }
+    summary
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sharing_permission_is_per_placement_and_return_home_clears_occupancy() {
+        let mut ledger = SpaceOccupancyLedger::new();
+        let space = Space::Forest;
+        assert!(ledger.can_place_worker(space, false));
+        for player in [0, 1, 0] {
+            assert!(ledger.can_place_worker(space, true));
+            ledger
+                .place_worker(space, player, WorkerTokenKind::RegularFamily, true)
+                .unwrap();
+            assert!(!ledger.can_place_worker(space, false));
+            assert!(ledger
+                .place_worker(space, player, WorkerTokenKind::RegularFamily, false)
+                .is_err());
+        }
+        let placements: Vec<_> = ledger
+            .occupants_of(space)
+            .iter()
+            .map(|token| (token.player, token.ignored_occupancy))
+            .collect();
+        assert_eq!(placements, [(0, false), (1, true), (0, true)]);
+        let summary = ledger.return_all_workers_home();
+        assert_eq!(summary.regular_returned, BTreeMap::from([(0, 2), (1, 1)]));
+        assert!(ledger.can_place_worker(space, false));
+    }
 
     #[test]
     fn multi_occupant_ledger_blocks_normal_collision_and_allows_co_occupancy() {
@@ -540,5 +695,70 @@ mod tests {
         }
         assert_eq!(order2, vec![0, 1, 1, 1]);
         assert_eq!(remaining2, vec![0, 0]);
+    }
+
+    #[test]
+    fn public_state_temporary_workers_lifecycle_order_return_and_feeding() {
+        let game = crate::model::Game::new(crate::model::Config {
+            players: 2,
+            seed: 22,
+            ..crate::model::Config::default()
+        });
+        let mut public = game.public;
+
+        // Grant A022 (ReturnToSupply) to seat 0 and B022 (RemoveFromGame) to seat 1.
+        grant_temporary_worker_to_seat(
+            &mut public,
+            0,
+            "A022",
+            TemporaryWorkerReturnPolicy::ReturnToSupply,
+        );
+        grant_temporary_worker_to_seat(
+            &mut public,
+            1,
+            "B022",
+            TemporaryWorkerReturnPolicy::RemoveFromGame,
+        );
+
+        // Feeding and family-size scoring strictly exclude temporary workers.
+        assert_eq!(seat_family_count_for_feeding(&public, 0), 2);
+        assert_eq!(seat_family_count_for_feeding(&public, 1), 2);
+        assert_eq!(public.work_quota, vec![2, 2]);
+        assert_eq!(seat_total_placeable_workers(&public, 0), 3);
+        assert_eq!(seat_temporary_workers_remaining(&public, 0), 1);
+
+        // Placement order: regular workers first, then temporary worker.
+        assert_eq!(
+            take_next_seat_worker_kind(&mut public, 0),
+            Some(WorkerTokenKind::RegularFamily)
+        );
+        public.workers_placed[0] = 2;
+        assert_eq!(
+            take_next_seat_worker_kind(&mut public, 0),
+            Some(WorkerTokenKind::Temporary {
+                source_card_id: "A022".to_string(),
+                return_policy: TemporaryWorkerReturnPolicy::ReturnToSupply,
+            })
+        );
+        assert_eq!(seat_temporary_workers_remaining(&public, 0), 0);
+        assert_eq!(take_next_seat_worker_kind(&mut public, 0), None);
+
+        // Re-grant A022 to test round-end return partitioning alongside B022.
+        grant_temporary_worker_to_seat(
+            &mut public,
+            0,
+            "A022",
+            TemporaryWorkerReturnPolicy::ReturnToSupply,
+        );
+        let summary = return_round_temporary_workers(&mut public);
+        assert_eq!(
+            summary.temp_returned_to_supply,
+            vec![(0, "A022".to_string())]
+        );
+        assert_eq!(
+            summary.temp_removed_from_game,
+            vec![(1, "B022".to_string())]
+        );
+        assert!(public.temporary_workers.is_empty());
     }
 }

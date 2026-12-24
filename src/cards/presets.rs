@@ -1,8 +1,7 @@
 //! Cross-deck preset card pools (M6/M7 starter & shared verified sets).
 use super::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, ExchangeResource, HarvestFieldRule,
-    PassiveRule, ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption,
-    StartRoundPurchaseOffer,
+    CardDefinition, CardEffect, CardKind, CardRequirement, HarvestFieldRule, PassiveRule,
+    ScoreBonusRule, StablePlacementScope, StartRoundExchangeOption, StartRoundPurchaseOffer,
 };
 use crate::model::{Animal, Crop, Good, House, Space};
 
@@ -90,7 +89,7 @@ mod verified_scoring_card_tests {
         let mut player = Player::new(0, 0);
         player.played_cards.push(id.into());
         edit(&mut player);
-        end_game_bonus(&set, &player)
+        end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0))
     }
 
     #[test]
@@ -108,11 +107,14 @@ mod verified_scoring_card_tests {
             quantity: 0,
         });
         assert_eq!(
-            end_game_bonus_for_definitions(&set.definitions, &player),
-            end_game_bonus(&set, &player)
+            end_game_bonus_for_definitions(
+                &set.definitions,
+                crate::score::ScoringInput::new(&player, 0)
+            ),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0))
         );
         assert_eq!(
-            end_game_bonus_for_definitions(&[], &player),
+            end_game_bonus_for_definitions(&[], crate::score::ScoringInput::new(&player, 0)),
             0,
             "an unknown definition must not score"
         );
@@ -175,9 +177,15 @@ mod verified_scoring_card_tests {
             Improvement::Hearth4,
             Improvement::Hearth5,
         ]);
-        assert_eq!(end_game_bonus(&set, &player), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            2
+        );
         player.improvements.push(Improvement::ClayOven);
-        assert_eq!(end_game_bonus(&set, &player), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            3
+        );
         assert!(!verified_scoring_cards(2).iter().any(|c| c.id == "A133"));
     }
 
@@ -289,7 +297,10 @@ mod verified_scoring_card_tests {
             "A032".into(),
             "after_occ".into(),
         ];
-        assert_eq!(end_game_bonus(&set, &player), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            1
+        );
     }
 }
 
@@ -391,7 +402,11 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
         geologist.push(gain(Space::ClayPit, Good::Clay, 1));
     }
     result.push(card("B121", CardKind::Occupation, vec![], 0, geologist));
-    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/extralessons/clay_pit -> clay 1
+    // A121 レンガの刻印打ち: on_play clay 1 + after_worker lessons/clay_pit -> clay 1.
+    // The printed text fires on the action space 「授業」 (Lessons) or the
+    // accumulation space 「粘土坑」 (Clay Pit) only — 追加授業 (ExtraLessons) is
+    // a separate action space and must NOT trigger (Issue #2728, printed text
+    // per data/bga-card-base-ledger.csv card_text).
     result.push(card(
         "A121",
         CardKind::Occupation,
@@ -403,7 +418,6 @@ pub fn verified_minor_worker_cards(players: usize) -> Vec<CardDefinition> {
                 amount: 1,
             },
             gain(Space::Lessons, Good::Clay, 1),
-            gain(Space::ExtraLessons, Good::Clay, 1),
             gain(Space::ClayPit, Good::Clay, 1),
         ],
     ));
@@ -615,6 +629,8 @@ mod verified_minor_worker_tests {
     }
     #[test]
     fn a121_not_triggered_by_other_spaces() {
+        // 追加授業 (ExtraLessons) is a separate action space: the printed text
+        // fires on 「授業」/「粘土坑」 only (Issue #2728).
         let p = owner(
             "A121",
             2,
@@ -623,22 +639,27 @@ mod verified_minor_worker_tests {
                 Space::ReedBank,
                 Space::Fishing,
                 Space::DayLaborer,
+                Space::ExtraLessons,
             ],
         );
         assert_eq!(p.supply.clay, 0); // no on_play, no triggering spaces
     }
-    /// A121 レンガの刻印打ち: the after-worker clay bonus must also fire on
-    /// ExtraLessons (追加授業), not only on Lessons/Clay Pit. Reproduces the
-    /// static review finding: before the fix both ExtraLessons uses grant 0.
+    /// A121 レンガの刻印打ち: ExtraLessons (追加授業) must NOT fire the
+    /// after-worker clay bonus — the printed text lists the action space
+    /// 「授業」 (Lessons) and the accumulation space 「粘土坑」 (Clay Pit) only
+    /// (Issue #2728; reverses the old #2552 reading).
     #[test]
-    fn a121_after_worker_extralessons_grants_clay() {
+    fn a121_after_worker_extralessons_grants_nothing() {
         let p = owner(
             "A121",
             2,
             &[Space::ExtraLessons, Space::ExtraLessons, Space::Forest],
         );
         // owner() only calls after_worker, not play(), so on_play is not triggered
-        assert_eq!(p.supply.clay, 2); // extralessons 1 + extralessons 1 = 2
+        assert_eq!(
+            p.supply.clay, 0,
+            "ExtraLessons uses must not grant any clay"
+        );
         assert_eq!(
             (
                 p.supply.wood,
@@ -653,51 +674,56 @@ mod verified_minor_worker_tests {
         // The card itself stays in the owner's played area.
         assert_eq!(p.played_cards, vec!["A121".to_string()]);
     }
-    /// ExtraLessons must match Lessons grant for grant — same good, same amount.
+    /// Only the printed spaces fire: repeated Lessons uses grant one clay
+    /// each, repeated ExtraLessons uses grant none.
     #[test]
-    fn a121_extralessons_matches_lessons_grant_amount() {
+    fn a121_lessons_fires_repeatedly_while_extralessons_stays_silent() {
         let lessons = owner("A121", 2, &[Space::Lessons, Space::Lessons]);
         let extra = owner("A121", 2, &[Space::ExtraLessons, Space::ExtraLessons]);
         assert_eq!(lessons.supply.clay, 2);
-        assert_eq!(extra.supply.clay, 2);
+        assert_eq!(extra.supply.clay, 0);
     }
     /// Recipient: the after-worker clay goes to the card's owner. A different
-    /// player using ExtraLessons grants nothing to anyone.
+    /// player using Lessons grants nothing to anyone.
     #[test]
-    fn a121_extralessons_bonus_goes_to_the_owner_only() {
+    fn a121_lessons_bonus_goes_to_the_owner_only() {
         let set = CardSet {
             definitions: verified_minor_worker_cards(2),
         };
         let mut card_owner = Player::new(0, 0);
         card_owner.played_cards.push("A121".to_string());
         let mut other_player = Player::new(1, 0);
-        after_worker(&set, &mut other_player, Space::ExtraLessons).unwrap();
+        after_worker(&set, &mut other_player, Space::Lessons).unwrap();
         assert_eq!(other_player.supply.clay, 0, "a non-owner grants nothing");
         assert_eq!(card_owner.supply.clay, 0, "the owner gains nothing either");
-        after_worker(&set, &mut card_owner, Space::ExtraLessons).unwrap();
+        after_worker(&set, &mut card_owner, Space::Lessons).unwrap();
         assert_eq!(card_owner.supply.clay, 1, "the owner's use grants clay");
         assert_eq!(
             other_player.supply.clay, 0,
             "the other player still gets none"
         );
     }
-    /// Firing timing and card destination: the bonus is bound to A121 sitting
-    /// in the played area. In hand it fires nothing, the on-play clay is a
-    /// separate earlier grant, and each later ExtraLessons use adds one clay.
+    /// Firing timing and card destination: the after-worker bonus is bound to
+    /// A121 sitting in the played area. In hand it fires nothing, the on-play
+    /// clay is a separate earlier grant, and each later Lessons use adds one
+    /// clay while ExtraLessons stays silent.
     #[test]
-    fn a121_extralessons_fires_only_after_the_card_is_played() {
+    fn a121_lessons_fires_only_after_the_card_is_played() {
         let set = CardSet {
             definitions: verified_minor_worker_cards(2),
         };
         let mut p = Player::new(0, 0);
         let mut hand = vec!["A121".to_string()];
+        after_worker(&set, &mut p, Space::Lessons).unwrap();
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
         assert_eq!(p.supply.clay, 0, "an unplayed card must not fire");
         play(&set, &mut hand, &mut p, "A121", CardKind::Occupation, 0, 0).unwrap();
         assert_eq!(p.played_cards, vec!["A121".to_string()]);
         assert_eq!(p.supply.clay, 1, "on-play clay only so far");
+        after_worker(&set, &mut p, Space::Lessons).unwrap();
+        assert_eq!(p.supply.clay, 2, "each Lessons use adds one clay");
         after_worker(&set, &mut p, Space::ExtraLessons).unwrap();
-        assert_eq!(p.supply.clay, 2, "each ExtraLessons use adds one clay");
+        assert_eq!(p.supply.clay, 2, "ExtraLessons must not fire");
         after_worker(&set, &mut p, Space::Forest).unwrap();
         assert_eq!(p.supply.clay, 2, "an unrelated space must not fire");
     }
@@ -1554,6 +1580,48 @@ mod round_and_harvest_card_tests {
         start_round_rewards(&set(), &mut p).unwrap();
         assert_eq!(p.supply.food, 1);
     }
+    // B057 食器洗い場: the legacy-path test above covers wood vs clay via
+    // start_round_rewards. This pins the full house-material matrix on the
+    // production dispatcher (card_events::dispatch_start_round) with the real
+    // verified definition: a wooden house pays 1 food, both renovation
+    // materials (clay and stone) must stay silent.
+    #[test]
+    fn b057_round_start_dispatch_pays_only_for_wooden_house() {
+        use crate::card_events::dispatch_start_round;
+        use crate::cards::CardState;
+        use std::collections::BTreeMap;
+
+        for (house, expected_food) in [(House::Wood, 1u32), (House::Clay, 0), (House::Stone, 0)] {
+            let set = set();
+            let mut cards = CardState::default();
+            let mut players = vec![Player::new(0, 0)];
+            players[0].played_cards.push("B057".into());
+            players[0].house = house;
+            let mut event_budget = 100u32;
+            let mut pending = None;
+            dispatch_start_round(
+                &set,
+                &mut players,
+                &mut cards,
+                &mut vec![],
+                &mut BTreeMap::new(),
+                2u8,
+                &std::collections::BTreeSet::new(),
+                &mut BTreeMap::new(),
+                &mut event_budget,
+                &mut BTreeMap::new(),
+                &mut BTreeMap::new(),
+                &BTreeMap::new(),
+                &mut pending,
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                players[0].supply.food, expected_food,
+                "B057 round start {house:?}"
+            );
+        }
+    }
     #[test]
     fn b050_printed_point_is_one() {
         let mut player = Player::new(0, 0);
@@ -2090,7 +2158,7 @@ mod round_and_harvest_card_tests {
         assert_eq!(a157_round_start_food(&empty), 0);
     }
 
-    // --- A049 営巣地 (Nest Site): ReedBank >= 1 and grew -> 1 food ---
+    // --- A049 営巣地 (Nest Site): a non-empty Reed Bank refill -> 1 food ---
     fn a049_round_start_food(mut accumulations: std::collections::BTreeMap<Space, u32>) -> u32 {
         use crate::card_events::dispatch_start_round;
         use crate::cards::CardState;
@@ -2128,20 +2196,76 @@ mod round_and_harvest_card_tests {
         players[0].supply.food
     }
 
+    fn a049_round_start_food_after_refill(previous_reeds: u32) -> u32 {
+        // The engine dispatches round-start effects after adding the space's
+        // per-round accumulation. Model that ordering explicitly so 0 -> 1
+        // (an empty bank refilled) is distinct from 1 -> 2 (a non-empty bank
+        // refilled).
+        let (_, refill) = Space::ReedBank
+            .accumulation()
+            .expect("Reed Bank accumulates");
+        a049_round_start_food(BTreeMap::from([(Space::ReedBank, previous_reeds + refill)]))
+    }
+
     #[test]
-    fn a049_gains_food_when_the_reed_bank_refill_lands_on_a_non_empty_bank() {
-        // Positive: 2 reeds = this round's refill landed on a non-empty bank.
-        let grew = std::collections::BTreeMap::from([(Space::ReedBank, 2)]);
-        assert_eq!(a049_round_start_food(grew.clone()), 1);
-        // Boundary/positive: multi-round untouched growth also fires.
-        let grew_more = std::collections::BTreeMap::from([(Space::ReedBank, 4)]);
-        assert_eq!(a049_round_start_food(grew_more.clone()), 1);
-        // Negative: 1 reed means the refill landed on an empty bank.
-        let fresh = std::collections::BTreeMap::from([(Space::ReedBank, 1)]);
-        assert_eq!(a049_round_start_food(fresh.clone()), 0);
-        // Negative: empty bank (accumulation_at_least unmet).
-        let empty = BTreeMap::new();
-        assert_eq!(a049_round_start_food(empty.clone()), 0);
+    fn a049_round_start_trigger_respects_refill_timing_and_space_scope() {
+        // Positive lower boundary: 1 reed before refill, 2 after; +1 food.
+        assert_eq!(a049_round_start_food_after_refill(1), 1);
+        // Positive accumulation boundary: a larger old stack still pays only
+        // the printed one food for this round.
+        assert_eq!(a049_round_start_food_after_refill(3), 1);
+        // Negative timing boundary: an empty bank receives its first reed
+        // (0 -> 1), so no reed was placed onto a non-empty bank.
+        assert_eq!(a049_round_start_food_after_refill(0), 0);
+        // Negative quantity boundary: no qualifying Reed Bank accumulation.
+        assert_eq!(a049_round_start_food(BTreeMap::new()), 0);
+        // Scope boundary: another accumulation pile cannot satisfy the
+        // Reed Bank condition even when it grows and is non-empty.
+        assert_eq!(
+            a049_round_start_food(BTreeMap::from([(Space::Fishing, 4)])),
+            0
+        );
+    }
+
+    #[test]
+    fn a049_pays_exactly_one_food_to_play() {
+        let card_set = set();
+        let mut hand = vec!["A049".to_string()];
+        let mut player = Player::new(0, 0);
+        player.supply.food = 2;
+        crate::cards::play_validate_pay(
+            &card_set,
+            &mut hand,
+            &mut player,
+            "A049",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .expect("A049 is affordable with two food");
+        assert_eq!(player.supply.food, 1, "the printed food cost is paid once");
+
+        let mut insufficient_hand = vec!["A049".to_string()];
+        let mut insufficient_player = Player::new(0, 0);
+        assert!(crate::cards::play_validate_pay(
+            &card_set,
+            &mut insufficient_hand,
+            &mut insufficient_player,
+            "A049",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(
+            insufficient_player.supply.food, 0,
+            "failed payment is atomic"
+        );
+        assert_eq!(
+            insufficient_hand,
+            vec!["A049"],
+            "failed play keeps the card in hand"
+        );
     }
 
     // --- C067 ミネラルフィーダー (Mineral Feeder): non-harvest round +
@@ -2433,6 +2557,89 @@ mod passive_cards_tests {
         p.farm[2].stable = true;
         assert_eq!(p.pasture_capacity(&q), 6);
     }
+
+    #[test]
+    fn a012_play_pays_clay_and_affects_existing_and_later_owner_pastures() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 1;
+        owner.farm[10].stable = true;
+        owner.pastures = vec![
+            crate::model::Pasture {
+                id: 0,
+                cells: vec![2, 3, 7, 8],
+                animal: None,
+                quantity: 0,
+            },
+            crate::model::Pasture {
+                id: 1,
+                cells: vec![9, 10, 13, 14],
+                animal: None,
+                quantity: 0,
+            },
+        ];
+        let mut opponent = Player::new(1, 0);
+        opponent.pastures.push(crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 7, 8],
+            animal: None,
+            quantity: 0,
+        });
+
+        // Before the paid play, the passive condition is unmet.
+        assert_eq!(owner.supply.clay, 1);
+        assert!(owner.played_cards.is_empty());
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 8);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[1]), 16);
+        assert_eq!(opponent.pasture_capacity(&opponent.pastures[0]), 8);
+
+        // Paying the printed one clay activates +2 on every owner's pasture.
+        activate("A012", &mut owner);
+        assert_eq!(owner.supply.clay, 0);
+        assert_eq!(owner.played_cards, vec!["A012".to_string()]);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[0]), 10);
+        assert_eq!(owner.pasture_capacity(&owner.pastures[1]), 18);
+        assert_eq!(opponent.pasture_capacity(&opponent.pastures[0]), 8);
+
+        // The permanent bonus also applies to a pasture formed after the play.
+        owner.pastures.push(crate::model::Pasture {
+            id: 2,
+            cells: vec![0, 1],
+            animal: None,
+            quantity: 0,
+        });
+        assert_eq!(owner.pasture_capacity(&owner.pastures[2]), 6);
+    }
+
+    #[test]
+    fn a012_unaffordable_play_does_not_activate_or_move_the_card() {
+        let set = CardSet {
+            definitions: verified_passive_cards(),
+        };
+        let mut hand = vec!["A012".to_string()];
+        let mut p = Player::new(0, 0);
+        p.supply.clay = 0;
+        let pasture = crate::model::Pasture {
+            id: 0,
+            cells: vec![2, 3, 7, 8],
+            animal: None,
+            quantity: 0,
+        };
+
+        assert!(play(
+            &set,
+            &mut hand,
+            &mut p,
+            "A012",
+            CardKind::MinorImprovement,
+            1,
+            0,
+        )
+        .is_err());
+        assert_eq!(p.supply.clay, 0);
+        assert!(p.played_cards.is_empty());
+        assert_eq!(hand, vec!["A012".to_string()]);
+        assert_eq!(p.pasture_capacity(&pasture), 8);
+    }
     #[test]
     fn a075_minor_wood_cost_discount() {
         let mut p = Player::new(0, 0);
@@ -2533,15 +2740,22 @@ mod passive_cards_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["B100".into(), "C051".into(), "A099".into()];
-        assert_eq!(end_game_bonus(&set, &p), 1, "C051 carries the text tag");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1,
+            "C051 carries the text tag"
+        );
         p.played_cards = vec!["C051".into(), "B100".into(), "C154".into()];
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             1,
             "cards played before B100 do not count"
         );
         p.played_cards = vec!["B100".into(), "C154".into(), "C156".into()];
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -2551,24 +2765,10 @@ mod passive_cards_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["C035".into()];
-        p.hand_size = 4;
-        assert_eq!(end_game_bonus(&set, &p), -4);
-    }
-
-    #[test]
-    fn d036_scores_three_only_within_the_sheep_limit() {
-        let set = CardSet {
-            definitions: new_mechanism_card_definitions(2),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards = vec!["D036".into()];
-        p.sheep_gained_excluding_breeding = 2;
-        assert_eq!(end_game_bonus(&set, &p), 3);
-        p.sheep_gained_excluding_breeding = 3;
-        assert_eq!(end_game_bonus(&set, &p), 0, "three sheep forfeits it");
-        p.sheep_gained_excluding_breeding = 1;
-        p.sheep_converted_to_food = true;
-        assert_eq!(end_game_bonus(&set, &p), 0, "cooking sheep forfeits it");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 4)),
+            -4
+        );
     }
 
     #[test]
@@ -2579,19 +2779,26 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["B030".into()];
         p.perimeter_fence_wood_substitutions = 3;
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["C132".into()];
         p.house = House::Stone;
         p.farm[1].tile = Tile::Room;
         p.farm[1].wood_on_room = 1;
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             1,
             "one stone-house room with wood scores 1"
         );
         p.house = House::Clay;
-        assert_eq!(end_game_bonus(&set, &p), 0, "clay house scores nothing");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0,
+            "clay house scores nothing"
+        );
     }
 
     #[test]
@@ -2799,10 +3006,7 @@ pub fn verified_build_stable_cards() -> Vec<CardDefinition> {
                 wood_cost: 0,
                 scope: StablePlacementScope::OneCellPasture { pasture_size: 1 },
             }],
-            // on_play build_stable is wired; pass-left awaits its own chapter
-            // (spec implementation_status = in_progress), so the card stays in
-            // the played area.
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
+            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
         // C002 厩 (Stable): cost 1 wood; on play build 1 free stable (the
         // stable itself is free, the card cost is still paid).
@@ -2971,8 +3175,9 @@ mod simple_occupation_tests {
         // 19 -> 21, minors 32 -> 34).
         // PR #671 (t_5d2f85c5): A040/B030/B038 (minors +3) + B100 (occupation +1):
         // 55 -> 59 total (occupations 21 -> 22, minors 34 -> 37).
-        assert_eq!(total, 59);
-        assert_eq!(occ, 22);
+        // #2161: remove 3+ C141 from this 2p preset.
+        assert_eq!(total, 58);
+        assert_eq!(occ, 21);
         assert_eq!(minor, 37);
         assert!(verified_basic_card_set(3).is_err());
     }
@@ -3064,6 +3269,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // action space for that round is unused (no worker placed), copy its
         // effect. The copied effect is resolved deterministically without placing
         // a worker. Not optional (automatic when condition met). 4 players only.
+        // A151 also has returning-home phase copy effect
         CardDefinition {
             use_limit: None,
             id: "A151".into(),
@@ -3075,12 +3281,12 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
                 CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 },
+                CardEffect::ReturningHomeCopyEffect { max_round: 4 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A152 夜学生 (Night-School Student): at each round start, if the Lessons
-        // space was used by fewer players than any other action space this round,
-        // may pay 1 food to play an occupation from hand. Optional. 4 players only.
+        // A152 夜学生: during returning home, if nobody returned from Lessons,
+        // its owner may pay 1 food to play an occupation. Four players only.
         CardDefinition {
             use_limit: None,
             id: "A152".into(),
@@ -3091,7 +3297,7 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
                 CardEffect::Prerequisite {
                     rule: CardRequirement::MinimumPlayers(4),
                 },
-                CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost: 1 },
+                CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost: 1 },
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -3150,17 +3356,23 @@ pub fn verified_round_start_cards() -> Vec<CardDefinition> {
         // C064 穀物蒸留酒製造所 (Corn Schnapps Distillery): cost 1 wood + 2 clay,
         // 1 printed point. At each round start, may pay 1 grain to place 1 food
         // on each of the next 4 round action spaces. Optional. All player counts.
+        // The payment is a player decision consumed from the round-start plan
+        // channel (Player::round_start_plans); the paid food is delivered by
+        // the shared StartRoundCollectOwnRoundSpace half (C047/C166 pattern).
         CardDefinition {
             use_limit: None,
             id: "C064".into(),
             kind: minor,
             cost: vec![(Good::Wood, 1), (Good::Clay, 2)],
             points: 1,
-            effects: vec![CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
-                grain_cost: 1,
-                food_per_space: 1,
-                num_spaces: 4,
-            }],
+            effects: vec![
+                CardEffect::StartRoundPlaceFoodOnNextRoundSpaces {
+                    grain_cost: 1,
+                    food_per_space: 1,
+                    num_spaces: 4,
+                },
+                CardEffect::StartRoundCollectOwnRoundSpace,
+            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ]
@@ -3204,9 +3416,8 @@ pub fn verified_round_start_phase_cards() -> Vec<CardDefinition> {
         // A096 受注生産職人 (Task Artisan): when played, gain 1 wood and one
         // Minor Improvement action; and each time a NEW stone accumulation
         // space (Western/Eastern Quarry round card) appears in a preparation
-        // phase, gain 1 wood again. The action-grant half has no engine slot
-        // at this dispatch point (recorded limitation), so only the material
-        // gain is carried. Spec: data/bga-card-specs/A096.json.
+        // phase, repeat both. Each gain is followed by a minor-only
+        // reservation in the play or round dispatcher.
         CardDefinition {
             use_limit: None,
             id: "A096".into(),
@@ -3489,61 +3700,39 @@ mod m6_extra_passive_tests {
 
 /// On-play exchange cards (A036 ファサード彫刻 / D009 獲物の交換) — implemented but not in the 2-player
 /// verified preset per task constraints (verified_basic_card_set / MCTS digest unchanged).
+///
+/// A036's canonical definition lives in `src/cards/per_card/A036.rs` (Issue
+/// #2792) and D009's in `src/cards/per_card/d009.rs` (Issue #2798): build.rs
+/// auto-collects them into `all_per_card_definitions()`, so this pool reuses
+/// those definitions instead of keeping second literals — a second `id:`
+/// literal is a duplicate definition site that fails
+/// `scripts/audit_card_reachability.py --check`.
+/// Protected `tests/` (ch06_onplay_exchange, card_scenarios,
+/// pasture_animal_return) build their exchange dispatcher sets from this
+/// function, so it keeps carrying the A036 definition it historically owned.
+/// The pool is never included in build_default_registry() (spec review.notes);
+/// the exact-id filters keep the other A-deck per-card definitions (A099/A071)
+/// out of this pool.
 pub fn verified_exchange_cards() -> Vec<CardDefinition> {
-    vec![
-        // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
-        // capped at the number of completed harvests. Cost: 2 clay.
-        CardDefinition {
-            use_limit: None,
-            id: "A036".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 2)],
-            points: 0,
-            effects: vec![CardEffect::OnPlayExchange {
-                give: vec![ExchangeResource::Good(Good::Food)],
-                receive: vec![ExchangeResource::Points],
-                give_is_cost: false,
-                optional: true,
-                // The cap is dynamic (completed harvests at play time), so it
-                // stays None here: the handler derives it from
-                // DispatchContext.round + model::HARVEST_ROUNDS
-                // (card_events::handle_on_play_exchange) — no new saved field.
-                cap: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
-        // Prerequisite: 2 sheep (cost is animal, not good).
-        CardDefinition {
-            use_limit: None,
-            id: "D009".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumAnimals {
-                        animal: Animal::Sheep,
-                        number: 2,
-                    },
-                },
-                CardEffect::OnPlayExchange {
-                    give: vec![
-                        ExchangeResource::Animal(Animal::Sheep),
-                        ExchangeResource::Animal(Animal::Sheep),
-                    ],
-                    receive: vec![
-                        ExchangeResource::Animal(Animal::Boar),
-                        ExchangeResource::Animal(Animal::Cattle),
-                    ],
-                    give_is_cost: false,
-                    optional: false,
-                    cap: None,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
-        },
-    ]
+    let mut cards = Vec::new();
+    // A036 ファサード彫刻 (Facades Carving): on play, optionally exchange food for points,
+    // capped at the number of completed harvests. Cost: 2 clay. Single source
+    // of truth: the canonical definition in src/cards/per_card/A036.rs
+    // (auto-collected by build.rs); the cap stays None there and the handler
+    // derives it from DispatchContext.round + model::HARVEST_ROUNDS.
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "A036"),
+    );
+    // D009 獲物の交換 (Game Trade): on play, exchange 2 sheep for 1 boar + 1 cattle.
+    // Prerequisite: 2 sheep (cost is animal, not good).
+    cards.extend(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "D009"),
+    );
+    cards
 }
 
 #[cfg(test)]
@@ -3594,47 +3783,288 @@ mod verified_exchange_card_tests {
         assert_eq!(player, old);
     }
 
-    #[test]
-    fn d009_exchanges_sheep_for_boar_and_cattle() {
-        let mut player = Player::new(0, 0);
-        // 2 sheep in a real pasture; two empty stables receive the boar and
-        // cattle. Animals are placed through the canonical placement vocabulary
-        // (auto_animal_plan + engine::place_animals), never by manufacturing a
-        // cell-less pasture (Round 1 review P2).
-        player.pastures.push(crate::model::Pasture {
-            id: 1,
-            cells: vec![0, 1],
-            animal: Some(Animal::Sheep),
-            quantity: 2,
-        });
-        player.farm[2].stable = true;
-        player.farm[3].stable = true;
-        assert_eq!(player.animal_count(Animal::Sheep), 2);
-        play_card("D009", &mut player).unwrap();
-        // Prerequisite: 2 sheep (consumed by exchange, one 2-sheep price)
-        assert_eq!(player.animal_count(Animal::Sheep), 0);
-        // Receive: 1 boar + 1 cattle
-        assert_eq!(player.animal_count(Animal::Boar), 1);
-        assert_eq!(player.animal_count(Animal::Cattle), 1);
-        assert_eq!(player.played_cards, vec!["D009"]);
-    }
-
-    #[test]
-    fn d009_cannot_play_without_sheep() {
-        let mut player = Player::new(0, 0);
-        let old = player.clone();
-        assert!(play_card("D009", &mut player).is_err());
-        assert_eq!(player, old);
-    }
+    // The D009 tests moved to src/cards/per_card/d009.rs (Issue #2798).
 
     /// Task constraint: the exchange cards live in their own pool and stay OUT
     /// of `verified_basic_card_set` (the 2-player preset), so the preset card
     /// count and the MCTS content-hash digest are unchanged by this PR.
+    /// D009's own preset-exclusion assert lives in its per-card file.
     #[test]
     fn exchange_cards_are_absent_from_the_two_player_preset() {
         let preset = verified_basic_card_set(2).unwrap();
         assert!(preset.definition("A036").is_none());
-        assert!(preset.definition("D009").is_none());
         assert!(verified_basic_card_set(3).is_err());
+    }
+
+    /// `verified_exchange_cards` sources its A036 from the canonical
+    /// `src/cards/per_card/A036.rs` definition (Issue #2792) — there is no
+    /// second literal (scripts/audit_card_reachability.py --check fails on
+    /// duplicate definition sites). This pin guards the protected-`tests/`
+    /// contract: the sets those tests build from this function keep carrying
+    /// the same A036 definition the per-card collector registers. Like D009
+    /// (Issue #2798) the band-A chain excludes A036 by exact id, so the card
+    /// stays out of the default registry and the deal pools (its registration
+    /// pins live in the per-card file).
+    #[test]
+    fn a036_preset_mirror_matches_the_per_card_definition() {
+        let mirror = verified_exchange_cards()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 mirror in verified_exchange_cards");
+        let per_card = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A036")
+            .expect("A036 per_card definition is auto-collected by build.rs");
+        assert_eq!(mirror, per_card);
+    }
+}
+
+/// A036 ファサード彫刻 (Facades Carving) のシナリオテスト。
+///
+/// 印刷本文（正: `data/bga-card-specs/A036.json` と台帳 `card_text`）は
+/// 「このカードを出したとき、食料を好きなだけ1つにつきボーナス1点に交換できる。
+/// ただし最大で終わっている収穫の数まで」。コストは粘土2（`docs/rule-decisions.md`
+/// の2026-12-04人間決定・BGA優先）、前提なし（spec `play.prerequisites: []`）、
+/// 印刷点0、`played_area` 残留。本モジュールは本番 `card_events::dispatch_play`
+/// 経路で、発動条件の成立/不成立、完了収穫数という対象範囲の境界、対象がオーナー
+/// だけであること、コスト（粘土2）の支払い、収穫ラウンドをまたぐタイミングの
+/// 前後を確認する。レガシー投影の `verified_exchange_card_tests` と契約テスト
+/// `tests/ch06_onplay_exchange.rs`（保護パス）が担保する基本ケースとは、
+/// 本モジュールが足す境界（食料=上限・上限+1・ラウンド4/5の収穫境界・
+/// 粘土1で1枚不足・隣人不変）で重複しない。
+#[cfg(test)]
+mod a036_facades_carving_scenario_tests {
+    use super::super::*;
+    use super::verified_exchange_cards;
+    use crate::card_events::dispatch_play;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn a036_set() -> CardSet {
+        CardSet {
+            definitions: verified_exchange_cards(),
+        }
+    }
+
+    fn a036_card() -> CardDefinition {
+        let set = a036_set();
+        set.definition("A036").expect("A036 in pool").clone()
+    }
+
+    /// 本番ディスパッチ経路。生産では `pay_for_card_play` がコストを払ってから
+    /// カードをプレイエリアへ移し `dispatch_play` を呼ぶため、その順序を再現する
+    /// （`tests/ch06_onplay_exchange.rs` と同型のハーネス）。
+    fn dispatch_a036(
+        owner: &Player,
+        neighbor: &Player,
+        round: u8,
+    ) -> (Vec<Player>, Vec<Vec<String>>) {
+        let set = a036_set();
+        let card = set.definition("A036").expect("A036 in pool");
+        let mut owner = owner.clone();
+        for &(good, amount) in &card.cost {
+            owner
+                .supply
+                .pay(good, amount)
+                .expect("clay cost is affordable");
+        }
+        let mut cards = CardState {
+            discarded: Default::default(),
+            hands: vec![vec![], vec![]],
+            ..Default::default()
+        };
+        let mut players = vec![owner, neighbor.clone()];
+        players[0].played_cards.push("A036".to_owned());
+        let mut market = Vec::new();
+        let mut well = BTreeMap::new();
+        let mut budget = 64u32;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+        dispatch_play(
+            &set,
+            0,
+            "A036",
+            0,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut well,
+            round,
+            &BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            true,
+        )
+        .expect("A036 dispatch must succeed");
+        assert!(
+            pending.is_none(),
+            "A036 resolves its exchange inside dispatch"
+        );
+        (players, cards.hands)
+    }
+
+    /// 定義が印刷本文どおりか: 種別・コスト粘土2・印刷点0・前提なし・
+    /// 単一のon_play任意交換（食料→点、上限はプレイ時点の完了収穫から動的）・
+    /// `played_area` 残留。
+    #[test]
+    fn a036_definition_matches_the_printed_card() {
+        let card = a036_card();
+        assert_eq!(card.kind, CardKind::MinorImprovement);
+        assert_eq!(card.cost, vec![(Good::Clay, 2)], "printed cost is 2 clay");
+        assert_eq!(card.points, 0, "printed points are 0");
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        let has_prerequisite = card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::Prerequisite { .. }));
+        assert!(!has_prerequisite, "the card states no prerequisite");
+        assert_eq!(card.effects.len(), 1, "one on-play exchange effect");
+        match card.effects.first() {
+            Some(CardEffect::OnPlayExchange {
+                give,
+                receive,
+                give_is_cost,
+                optional,
+                cap,
+            }) => {
+                assert_eq!(give.as_slice(), &[ExchangeResource::Good(Good::Food)]);
+                assert_eq!(receive.as_slice(), &[ExchangeResource::Points]);
+                assert!(!*give_is_cost, "food is exchanged, not prepaid");
+                assert!(*optional, "the exchange is optional");
+                assert!(cap.is_none(), "cap derives from completed harvests");
+            }
+            other => panic!("unexpected effect: {other:?}"),
+        }
+    }
+
+    /// 発動条件を満たす場合: 完了収穫が残っていれば食料を上限まで交換する。
+    /// ラウンド11の完了収穫は {4, 7, 9} = 3。食料5から3を交換し、
+    /// 粘土はコスト（5→3）だけが減る — 交換は粘土に触れない。
+    #[test]
+    fn a036_exchanges_food_for_points_when_completed_harvests_remain() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 5;
+        owner.supply.food = 5;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 11);
+        assert_eq!(players[0].supply.clay, 3, "clay cost 2 paid exactly once");
+        assert_eq!(players[0].supply.food, 2, "3 food exchanged for points");
+        assert_eq!(players[0].card_points, 3, "points land at play time");
+        assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
+    }
+
+    /// 発動条件を満たさない場合（上限0）: ラウンド4は収穫前なので
+    /// 「終わっている収穫」が0。食料があっても交換は発動しないが、
+    /// プレイとコスト支払いは成功する。
+    #[test]
+    fn a036_exchanges_nothing_before_the_first_harvest_completes() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 3;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 4);
+        assert_eq!(players[0].supply.clay, 0, "cost is paid even at cap 0");
+        assert_eq!(players[0].supply.food, 3, "cap 0: nothing exchanged");
+        assert_eq!(players[0].card_points, 0, "no points before the harvest");
+        assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
+    }
+
+    /// タイミング（後）: ラウンド4の収穫が終わるとラウンド5から上限1。
+    /// 同じ食料3でも交換が1だけ開く — 上限は「終わっている収穫」の数。
+    #[test]
+    fn a036_counts_the_round4_harvest_from_round5_onward() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 3;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 5);
+        assert_eq!(players[0].supply.clay, 0, "cost paid");
+        assert_eq!(players[0].supply.food, 2, "one unit after round 4");
+        assert_eq!(players[0].card_points, 1, "one harvest, one point");
+    }
+
+    /// 対象範囲の境界: 食料 = 完了収穫数なら全量が交換され、食料は残らない
+    /// （上限は境界を含む）。ラウンド9の完了収穫は {4, 7} = 2。
+    #[test]
+    fn a036_boundary_food_equal_to_cap_exchanges_everything() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 2;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 9);
+        assert_eq!(players[0].supply.food, 0, "food == cap exchanges all");
+        assert_eq!(players[0].card_points, 2, "two harvests, two points");
+    }
+
+    /// 対象範囲の境界: 食料が上限を1つだけ超えると1食料が残る。
+    /// ラウンド13の完了収穫は {4, 7, 9, 11} = 4。
+    #[test]
+    fn a036_boundary_one_food_above_cap_keeps_the_remainder() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 5;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 13);
+        assert_eq!(players[0].supply.food, 1, "one food above the cap stays");
+        assert_eq!(players[0].card_points, 4, "exactly four harvests");
+    }
+
+    /// 発動条件を満たさない場合（支払い資源なし）: 交換する食料が無ければ
+    /// 上限が5残っていても交換は発動せず、プレイは成功する。
+    #[test]
+    fn a036_declines_the_exchange_without_food() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 0;
+        let neighbor = Player::new(1, 0);
+        let (players, _hands) = dispatch_a036(&owner, &neighbor, 14);
+        assert_eq!(players[0].supply.food, 0, "nothing to exchange");
+        assert_eq!(players[0].card_points, 0, "declined exchange grants 0");
+        assert_eq!(players[0].played_cards, vec!["A036".to_owned()]);
+    }
+
+    /// 対象範囲: 交換はオーナーの食料と得点だけを変え、隣人は一切触られない。
+    #[test]
+    fn a036_only_the_owner_pays_food_and_gains_points() {
+        let mut owner = Player::new(0, 0);
+        owner.supply.clay = 2;
+        owner.supply.food = 3;
+        let mut neighbor = Player::new(1, 0);
+        neighbor.supply.food = 4;
+        let (players, hands) = dispatch_a036(&owner, &neighbor, 8);
+        assert_eq!(players[0].supply.food, 1, "owner exchanges 2 of 3 food");
+        assert_eq!(players[0].card_points, 2, "owner gains the points");
+        assert_eq!(players[1].supply.food, 4, "neighbour food untouched");
+        assert_eq!(players[1].card_points, 0, "neighbour gains nothing");
+        assert!(
+            players[1].played_cards.is_empty(),
+            "neighbour plays nothing"
+        );
+        assert!(
+            hands.iter().all(|hand| hand.is_empty()),
+            "A036 passes to nobody"
+        );
+    }
+
+    /// コストの支払い: 粘土1では出せず、拒否されたプレイは何も支払わず、
+    /// 手札も変化しない（ちょうど粘土2で出せる境界は既存の
+    /// `a036_legacy_projection_exchanges_one_food_for_one_point`）。
+    #[test]
+    fn a036_play_is_rejected_one_clay_short() {
+        let set = a036_set();
+        let card = a036_card();
+        let mut player = Player::new(0, 0);
+        player.supply.clay = 1;
+        player.supply.food = 3;
+        let mut hand = vec!["A036".to_owned()];
+        let before = player.clone();
+        assert!(!can_play(&set, &card, &player, 1, 0), "one clay is short");
+        let kind = CardKind::MinorImprovement;
+        let rejected = play(&set, &mut hand, &mut player, "A036", kind, 1, 0);
+        assert!(rejected.is_err(), "the play must be rejected");
+        assert_eq!(player, before, "a rejected play pays nothing");
+        assert_eq!(hand, vec!["A036".to_owned()], "the hand is unchanged");
     }
 }

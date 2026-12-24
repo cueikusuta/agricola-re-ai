@@ -50,6 +50,37 @@ pub(super) fn handle_harvest_start_gain_if_fields(
     Ok(EffectResult::Resolved)
 }
 
+// D153: at the start of the 1st/2nd/.../6th harvest, gain 1 bonus point
+// if at least 1/2/.../6 grain fields exist.
+pub(super) fn handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let harvest_idx = crate::harvest::harvest_index_for_round(ctx.round)
+        .ok_or("HarvestStart trigger on non-harvest round")?;
+    // harvest_idx is 0-indexed (0 for round 4, ..., 5 for round 14)
+    let threshold = (harvest_idx + 1) as u8;
+
+    let p = &mut ctx.player;
+    let field_count = p
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        })
+        .count() as u8;
+
+    if field_count >= threshold {
+        p.bonus_points += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // D065 麦ふるい (Grain Sieve): during the harvest field phase, if the grain
 // gained THIS field phase (pre-harvest equal to the number of grain fields
 // with a growing crop) is at least `threshold`, gain `amount` of `good`.
@@ -191,6 +222,16 @@ pub(super) fn handle_harvest_field_gain(
                 0 => 0,
                 1..=2 => 1,
                 3..=4 => 2,
+                _ => 3,
+            }
+        }
+        // B039 機織り機 (Loom): 1/4/7+ sheep -> 1/2/3 food, single
+        // highest tier (the printed card pays once per field phase).
+        crate::cards::HarvestFieldRule::SheepThresholds => {
+            match p.animal_count(crate::model::Animal::Sheep) {
+                0 => 0,
+                1..=3 => 1,
+                4..=6 => 2,
                 _ => 3,
             }
         }
@@ -418,4 +459,42 @@ pub(super) fn handle_harvest_field_optional_exchange(
     } else {
         Ok(EffectResult::Resolved)
     }
+}
+
+pub(super) fn handle_before_final_harvest_take_board_building_resources(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    if ctx.round != 14 {
+        return Ok(EffectResult::Resolved);
+    }
+    let is_building_res = |g: Good| matches!(g, Good::Wood | Good::Clay | Good::Reed | Good::Stone);
+    if let Some(accums) = ctx.accumulations.as_deref_mut() {
+        let mut to_take: Vec<(Space, Good, u32)> = Vec::new();
+        for (&space, &amount) in accums.iter() {
+            if amount > 0 {
+                if let Some((good, _)) = space.accumulation_for(ctx.player_count) {
+                    if is_building_res(good) {
+                        to_take.push((space, good, amount));
+                    }
+                }
+            }
+        }
+        for (space, good, amount) in to_take {
+            accums.remove(&space);
+            ctx.player.supply.gain(good, amount);
+        }
+    }
+    if let Some(extra) = ctx.space_extra_goods.as_deref_mut() {
+        for goods_map in extra.values_mut() {
+            for good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
+                if let Some(amount) = goods_map.remove(&good) {
+                    if amount > 0 {
+                        ctx.player.supply.gain(good, amount);
+                    }
+                }
+            }
+        }
+        extra.retain(|_, m| !m.is_empty());
+    }
+    Ok(EffectResult::Resolved)
 }

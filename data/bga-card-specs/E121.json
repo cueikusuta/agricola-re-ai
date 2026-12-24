@@ -111,7 +111,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Fixed per space (not player choice): Grain Seeds -> +2 clay, Vegetable Seeds -> +3 clay. Verified against Compendium v4.1."
   }
 }

@@ -4,11 +4,12 @@
   "cases": [
     {
       "id": "E166-theater",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "use_space": "small_theater",
         "food_on_small_theater": 3,
-        "food_on_fishing": 1
+        "food_on_fishing": 1,
+        "player_count": 4
       },
       "action": {
         "use_card": true
@@ -23,11 +24,12 @@
     },
     {
       "id": "E166-fishing",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "use_space": "fishing",
         "food_on_fishing": 1,
-        "food_on_small_theater": 0
+        "food_on_small_theater": 0,
+        "player_count": 4
       },
       "action": {
         "use_card": true
@@ -42,10 +44,11 @@
     },
     {
       "id": "E166-insufficient",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "use_space": "fishing",
-        "food_on_fishing": 0
+        "food_on_fishing": 0,
+        "player_count": 4
       },
       "action": {
         "use_card": true
@@ -58,11 +61,12 @@
     },
     {
       "id": "E166-declined",
-      "scope": "effect_only",
+      "scope": "integration",
       "setup": {
         "use_space": "fishing",
         "food_on_fishing": 2,
-        "food_on_small_theater": 1
+        "food_on_small_theater": 1,
+        "player_count": 4
       },
       "action": {
         "use_card": false

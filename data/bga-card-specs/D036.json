@@ -99,7 +99,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
-    "notes": "Cost: none. Prereq: no sheep (no_sheep predicate). Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Requires whole-game sheep acquisition history (excluding breeding) and sheep-to-food conversion tracking."
+    "implementation_status": "tested",
+    "notes": "Cost: none. Prereq: no sheep (no_sheep predicate). Effect: end-game scoring: if you gained at most 2 sheep (excluding breeding) and never converted sheep to food during the game, gain 3 bonus points. Requires whole-game sheep acquisition history (excluding breeding) and sheep-to-food conversion tracking. Defined in src/cards/per_card/D036.rs (Issue #2799): the no-sheep prerequisite rides CardRequirement::AnimalCountLess and the scoring rule is ScoreBonusRule::SheepLimitAndNeverCooked; the definition reaches the default registry through the build.rs-collected per-card chain in verified_band_a_cards."
   }
 }

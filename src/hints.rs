@@ -77,7 +77,10 @@ pub struct FeedingHints {
 
 /// Feeding options for one player, computed after the field phase.
 pub fn feeding_hints(p: &Player) -> FeedingHints {
-    let owed = u32::from(p.family - p.newborns) * 2 + u32::from(p.newborns);
+    let discount = p.feeding_discount_per_person;
+    let adult_cost = 2u32.saturating_sub(discount);
+    let newborn_cost = 1u32.saturating_sub(discount);
+    let owed = u32::from(p.family - p.newborns) * adult_cost + u32::from(p.newborns) * newborn_cost;
     let mut options = vec![FeedOptionHint {
         source: FeedSource::StoredFood,
         available: p.supply.food,
@@ -194,17 +197,19 @@ pub fn breeding_hints(p: &Player) -> BreedingHints {
             });
         }
         // Card holding spaces that can accept this species.
-        let definitions = crate::cards::card_set_full_catalog().definitions;
-        for holding in &p.card_animal_holdings {
-            if holding.accepts(species, p, &definitions) {
-                let free = holding
-                    .capacity(p, &definitions)
-                    .saturating_sub(holding.animals.len() as u32);
-                if free > 0 {
-                    destinations.push(BirthDestinationHint {
-                        destination: BirthDestination::Card(holding.card_id.clone()),
-                        free_space: free,
-                    });
+        if !p.card_animal_holdings.is_empty() {
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            for holding in &p.card_animal_holdings {
+                if holding.accepts(species, p, definitions) {
+                    let free = holding
+                        .capacity(p, definitions)
+                        .saturating_sub(holding.animals.len() as u32);
+                    if free > 0 {
+                        destinations.push(BirthDestinationHint {
+                            destination: BirthDestination::Card(holding.card_id.clone()),
+                            free_space: free,
+                        });
+                    }
                 }
             }
         }

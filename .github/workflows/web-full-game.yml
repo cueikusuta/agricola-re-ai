@@ -29,6 +29,7 @@ jobs:
       - name: Build local server
         run: cargo build --locked
       - name: Start server
+        id: server_start
         shell: bash
         run: |
           set -euo pipefail
@@ -37,21 +38,32 @@ jobs:
             if curl -fsS http://127.0.0.1:8787/ >/dev/null; then exit 0; fi
             sleep 0.25
           done
-          cat /tmp/agricola-web-full.log
           exit 1
       - name: Run actual Chromium 14-round tests
+        id: chromium_tests
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts
           node --test tests/e2e/full-game.cjs 2>&1 | tee artifacts/full-game-run.log
-      - name: Preserve browser evidence and failures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-full-game-evidence
-          path: |
-            artifacts/
-            /tmp/agricola-web-full.log
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Show web server diagnostics on failure
+        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/agricola-web-full.log
+          if [[ ! -r "$log" || ! -s "$log" ]]; then
+            echo "Web server log is missing, empty, or unreadable."
+            exit 0
+          fi
+          # Error details may include request or save data. Emit only fixed labels and counts.
+          tail -n 120 -- "$log" | awk '
+            /^Agricola local UI: / { ready++ }
+            /^UI request error:/ { request++ }
+            /^UI connection error:/ { connection++ }
+            /^web UI error:/ { fatal++ }
+            /^thread .* panicked at / { panic++ }
+            /^Web CPU decision exceeded / { cpu++ }
+            END {
+              printf "Recent web server events (last 120 lines): ready=%d request_errors=%d connection_errors=%d fatal_errors=%d panics=%d cpu_timeouts=%d\n", ready, request, connection, fatal, panic, cpu
+            }'

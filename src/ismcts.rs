@@ -22,7 +22,7 @@ use crate::model::{
     Space,
 };
 use crate::policy::{weight, DetailPolicy, SimpleDetails, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
@@ -579,6 +579,8 @@ impl DeterminizationSampler {
                     match def.kind {
                         CardKind::Occupation => played_per_kind[seat][0] += 1,
                         CardKind::MinorImprovement => played_per_kind[seat][1] += 1,
+                        // MultiType (D025): fail-closed, see mcts::sample_private_cards.
+                        CardKind::MultiType => {}
                     }
                 }
             }
@@ -1202,7 +1204,10 @@ impl IsPuctSearch {
                 let credit = match self.config.leaf_mode {
                     LeafMode::Heuristic => heuristic_credit(&game, self.config.value_temperature),
                     LeafMode::Terminal => match rollout(&mut game, rng, deadline) {
-                        Ok(true) => terminal_credit(&game),
+                        Ok(true) => match terminal_credit(&game) {
+                            Ok(credit) => credit,
+                            Err(_) => continue,
+                        },
                         Ok(false) => {
                             timed_out = true;
                             break 'outer;
@@ -1442,14 +1447,14 @@ fn heuristic_credit(game: &Game, temperature: f64) -> Vec<f64> {
     weights.iter().map(|weight| weight / sum).collect()
 }
 
-fn terminal_credit(game: &Game) -> Vec<f64> {
-    let ranks = standings_with_cards(&game.public.players, &game.card_set);
+fn terminal_credit(game: &Game) -> Result<Vec<f64>, crate::score::ScoringInputError> {
+    let ranks = standings_for_game(game)?;
     let top_count = ranks.rank.iter().filter(|&&rank| rank == 1).count() as f64;
-    ranks
+    Ok(ranks
         .rank
         .iter()
         .map(|&rank| if rank == 1 { 1.0 / top_count } else { 0.0 })
-        .collect()
+        .collect())
 }
 
 fn fallback_space(obs: &Observation, legal: &[Space], rng: &mut ChaCha8Rng) -> Option<Space> {
@@ -1478,6 +1483,13 @@ mod tests {
             verified_basic_card_set(2).expect("verified basic card set"),
         )
         .expect("carded 2p game")
+    }
+
+    #[test]
+    fn terminal_credit_rejects_misaligned_seats() {
+        let mut game = carded_two_player_game(42);
+        game.public.players[0].id = 1;
+        assert!(terminal_credit(&game).is_err());
     }
 
     #[test]

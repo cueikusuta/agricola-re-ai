@@ -85,11 +85,16 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A132-normal",
-      "A132-declined"
+      "A132-declined",
+      "A132-owner-sows",
+      "A132-constrained-sow",
+      "A132-unconditional-sow-boundary",
+      "A132-no-grain-to-pay",
+      "A132-before-sow-timing"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Before another player's unconditional Sow: may give them 1 grain for 1 point."
   }
 }
