@@ -183,6 +183,9 @@ pub enum Space {
     ForestInn,
     /// D051 Archway: a card-hosted action space shared by all players.
     Archway,
+    /// D023 開拓者の魂 (Pioneering Spirit): owner-only personal action space
+    /// with round-dependent effects (R3–5 Renovation, R6–8 vegetable/boar/cattle).
+    PioneeringSpirit,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -275,6 +278,21 @@ impl Space {
     /// included; their existing action protocol remains unchanged.
     pub fn is_card_action_space(self) -> bool {
         self.card_action_space_id().is_some()
+    }
+
+    /// Whether this is a card-provided virtual action space that must stay
+    /// out of every shared/occupancy bookkeeping and gate: the three shared
+    /// card-hosted spaces (Chapel / Forest Inn / Archway) plus the owner-only
+    /// personal spaces (D023 Pioneering Spirit, PR #3215). A personal space
+    /// another player uses alone is never a legal share target (A025 乳母車
+    /// reads "the first non-accumulating space another player uses alone"
+    /// through ordinary board spaces only), and B151's "every space except
+    /// the Meeting Place" must not reopen it either.
+    /// `is_card_action_space()` stays the typed `Detail::UseCardActionSpace`
+    /// protocol check; recording and sharing gates consult this predicate
+    /// instead (docs/vocab-design/virtual-action-spaces.md §8.2-4).
+    pub fn is_virtual_action_space(self) -> bool {
+        self.is_card_action_space() || self == Self::PioneeringSpirit
     }
 
     /// Resolve the typed identifier for a declarative card-space effect.

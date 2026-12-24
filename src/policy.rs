@@ -150,6 +150,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         }
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
+        Space::PioneeringSpirit => 30,
         Space::Chapel | Space::ForestInn | Space::Archway => 24,
         Space::Lessons | Space::ExtraLessons => 16,
     }
@@ -662,6 +663,41 @@ impl DetailPolicy for SimpleDetails {
             | Space::Chapel
             | Space::ForestInn
             | Space::Archway => Detail::None,
+            Space::PioneeringSpirit => {
+                use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
+                match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
+                    PioneeringSpiritMode::Renovate => {
+                        crate::engine::work_renovation_quotes(p, &card_set).first()?;
+                        let ordinary = Detail::Renovate {
+                            bonus_improvement: None,
+                            instant_bake: 0,
+                            pastures: vec![],
+                        };
+                        if crate::engine::action_renovation_payment(p, None, None).is_some() {
+                            ordinary
+                        } else {
+                            // The only payable quote may be the explicit
+                            // reed-for-wood tender (B145 柴結び,
+                            // PassiveRule::ConstructionReedForWood). The
+                            // engine's shared renovation path for this space
+                            // accepts the wrapped detail (the
+                            // ConstructionPayment arms already list
+                            // `Space::PioneeringSpirit`), so mirror the
+                            // House/Farm Redevelopment arms above instead of
+                            // emitting a bare Renovate the engine would
+                            // reject with "not enough resources for this
+                            // renovation target or payment".
+                            crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                            Detail::WithConstructionPayment {
+                                detail: Box::new(ordinary),
+                                payment: crate::engine::ConstructionPayment::Renovation,
+                            }
+                        }
+                    }
+                    PioneeringSpiritMode::ChooseGain => Detail::MarketChoice(Good::Vegetable),
+                    PioneeringSpiritMode::Inactive => return None,
+                }
+            }
             Space::MeetingPlace => match major_via_minor_buy(obs, p) {
                 Some(action) => action.detail,
                 None => Detail::None,
