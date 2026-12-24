@@ -3404,6 +3404,10 @@ impl Game {
     }
 
     pub(super) fn finish_round_opening(&mut self) -> Result<Transition, String> {
+        // E152 must finish before work-phase income and before C125.
+        if let Transition::Paused(pending) = self.queue_due_round_space(true)? {
+            return Ok(Transition::Paused(pending));
+        }
         // The work phase opens here. Its own start-of-phase gains (A076) count
         // for A053; the start-of-round deliveries before this point do not.
         self.public.count_work_phase_building_gains(true);
@@ -3458,7 +3462,7 @@ impl Game {
             self.public.players[id].supply.food += 1;
         }
         self.public.well_food_schedule.remove(&self.public.round);
-        if let Transition::Paused(pending) = self.queue_due_round_space()? {
+        if let Transition::Paused(pending) = self.queue_due_round_space(false)? {
             return Ok(Transition::Paused(pending));
         }
         // C125 夜間労働者 (Nightworker): at the start of each work phase the
@@ -3507,18 +3511,24 @@ impl Game {
                 dec.id = self.next_decision_id;
                 self.next_decision_id = dec.id.checked_add(1).ok_or("decision ID overflow")?;
                 dec.state_hash_before = self.state_hash();
+                if pending.context["before_work_phase"] == true {
+                    dec.context["before_work_phase"] = true.into();
+                }
                 dec.continuation = crate::pending::Continuation::RoundSpace;
                 self.pending = Some(dec.clone());
                 return Ok(Transition::Paused(Box::new(dec)));
             }
         }
-        self.queue_due_round_space()
+        if pending.context["before_work_phase"] == true {
+            return self.finish_round_opening();
+        }
+        self.queue_due_round_space(false)
     }
 
     /// Offer the first player's due reservations in starting-player order.
     /// That player chooses their own resolution order. Ordinary work does not
     /// resume until every due reservation has been consumed.
-    fn queue_due_round_space(&mut self) -> Result<Transition, String> {
+    fn queue_due_round_space(&mut self, before_work_phase: bool) -> Result<Transition, String> {
         if self.pending.is_some() {
             return Err("cannot queue a reservation while a decision is pending".into());
         }
@@ -3530,7 +3540,9 @@ impl Game {
                 .get(&round)
                 .into_iter()
                 .flatten()
-                .filter(|entry| entry.action.is_some())
+                .filter(|entry| {
+                    entry.action.is_some() && (entry.card_id == "E152") == before_work_phase
+                })
                 .cloned()
                 .collect();
             if entries.is_empty() {
@@ -3538,7 +3550,11 @@ impl Game {
             }
             let id = self.next_decision_id;
             self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
-            let context = Self::free_plow_context(&self.public.players[player], &entries);
+            let context = if before_work_phase {
+                serde_json::json!({"before_work_phase": true})
+            } else {
+                Self::free_plow_context(&self.public.players[player], &entries)
+            };
             let pending = PendingDecision {
                 id,
                 player,
@@ -3552,7 +3568,9 @@ impl Game {
             self.public.count_work_phase_building_gains(false);
             return Ok(Transition::Paused(Box::new(pending)));
         }
-        self.public.count_work_phase_building_gains(true);
+        if !before_work_phase {
+            self.public.count_work_phase_building_gains(true);
+        }
         Ok(Transition::Completed)
     }
 
