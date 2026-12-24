@@ -317,16 +317,6 @@ mod tests {
         );
     }
 
-    /// Give `seat` the resources for a Wood -> Clay renovation and run it
-    /// through the full `apply` + pending-resume path.
-    fn renovate_to_clay(g: &mut Game, seat: usize) {
-        g.public.players[seat].supply.set(Good::Reed, 4);
-        g.public.players[seat].supply.set(Good::Clay, 4);
-        wait_until_renovation_legal(g, seat);
-        apply_house_renovation(g, seat);
-        assert_eq!(g.public.players[seat].house, House::Clay);
-    }
-
     /// Fill turns until `seat` is active and HouseRedevelopment is legal.
     fn wait_until_renovation_legal(g: &mut Game, seat: usize) {
         use crate::model::Space::HouseRedevelopment;
