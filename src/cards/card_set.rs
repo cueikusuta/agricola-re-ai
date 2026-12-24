@@ -388,6 +388,12 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        // B168: the printed per-stabled-pasture animal gain
+                        // bounds the sanity check like the other per-unit
+                        // grants.
+                        CardEffect::AfterRenovationGainPerStabledPasture {
+                            animals_per_pasture,
+                        } => *animals_per_pasture,
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,

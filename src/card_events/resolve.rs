@@ -401,6 +401,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
@@ -2473,6 +2474,15 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // B168 牧畜の達人 (Pasture Master): 1 extra animal of the species
+        // kept in each stabled pasture after each renovation.
+        CardEffect::AfterRenovationGainPerStabledPasture {
+            animals_per_pasture,
+        } => handle_after_renovation_gain_per_stabled_pasture(
+            ctx,
+            *animals_per_pasture,
+            trigger_data,
+        )?,
         // B076 天井: the owner's next renovation removes this card's
         // remaining round-space deliveries.
         CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
