@@ -356,7 +356,7 @@ mod tests {
             },
         };
         game.apply(play).expect("Lessons occupation play");
-        assert!(game.has_pending() == false, "the play grants no decision");
+        assert!(!game.has_pending(), "the play grants no decision");
         let p = &game.public.players[0];
         assert!(
             p.played_cards.iter().any(|id| id == CARD),
