@@ -51,8 +51,8 @@ mod tests {
         CardSpaceEffect, NonOwnerToll, SpaceAccess, SpaceAvailability,
     };
     use crate::cards::{
-        all_per_card_definitions, verified_basic_card_set, CardEffect, CardKind,
-        PostPlayDestination,
+        all_per_card_definitions, verified_band_a_cards, verified_basic_card_set, CardEffect,
+        CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Space};
@@ -63,12 +63,34 @@ mod tests {
         let mut set = verified_basic_card_set(2).expect("two-player base set");
         assert!(set.definition(CARD).is_none());
         set.definitions.push(card_definition());
-        let mut hands = vec![vec![CARD.to_owned()], Vec::new()];
+        // A016 supplies clay and A112 supplies grain through their printed
+        // on-play effects in the replay scenario below. Keep both in the
+        // initial hands without granting those effects during construction.
+        for id in ["A016", "A112"] {
+            if set.definition(id).is_none() {
+                let card = verified_band_a_cards()
+                    .into_iter()
+                    .find(|card| card.id == id)
+                    .unwrap_or_else(|| panic!("{id} definition"));
+                set.definitions.push(card);
+            }
+        }
+        let mut hands = vec![
+            vec![CARD.to_owned(), "A016".to_owned()],
+            vec!["A112".to_owned()],
+        ];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let assigned = hands.clone();
             let mut remaining = set
                 .definitions
                 .iter()
-                .filter(|card| card.kind == kind && card.id != CARD);
+                .filter(|card| {
+                    card.kind == kind
+                        && !assigned
+                            .iter()
+                            .flatten()
+                            .any(|id| id == &card.id)
+                });
             for hand in &mut hands {
                 let filled = hand
                     .iter()
@@ -105,7 +127,16 @@ mod tests {
         }
     }
 
+    fn played(game: &Game, player: usize, id: &str) -> bool {
+        game.public.players[player]
+            .played_cards
+            .iter()
+            .any(|card| card == id)
+    }
+
     fn play_a039(game: &mut Game) {
+        // The behavioral fixture funds A039 directly. The separate replay
+        // scenario acquires these resources through recorded actions instead.
         game.public.players[0].supply.wood = 3;
         game.public.players[0].supply.clay = 2;
         game.apply(Action {
@@ -179,12 +210,6 @@ mod tests {
         assert_eq!(game.public.space_occupants.get(&Space::Chapel), Some(&1));
         game.validate().expect("valid non-owner Chapel placement");
 
-        // The recorded action replays through the same typed engine path.
-        let saved = game.save_json().expect("save Chapel game");
-        let restored = Game::load_json(&saved).expect("reload Chapel game");
-        assert_eq!(restored.state_hash(), game.state_hash());
-        assert_eq!(restored.public, game.public);
-
         // The next actor cannot occupy the same card space this round.
         let before = game.clone();
         assert!(game.apply(chapel()).is_err());
@@ -204,6 +229,107 @@ mod tests {
         assert_eq!(game.public.players[0].supply.grain, 0);
         assert_eq!(game.public.players[0].bonus_points, owner_points + 3);
         game.validate().expect("valid owner Chapel placement");
+    }
+
+    #[test]
+    fn a039_replay_preserves_recorded_toll_and_round_transition() {
+        let mut game = game_with_a039_in_hand();
+        let mut completed = false;
+        for _ in 0..40 {
+            let player = game.public.active_player;
+            let legal = game.legal_spaces();
+            let action = if player == 0 && !played(&game, 0, "A016") {
+                // A016 is free and grants one clay on play.
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: "A016".to_owned(),
+                    },
+                }
+            } else if player == 0
+                && game.public.players[0].supply.wood < 3
+                && legal.contains(&Space::Forest)
+            {
+                // Forest supplies the three wood required by A039.
+                Action {
+                    space: Space::Forest,
+                    detail: Detail::None,
+                }
+            } else if player == 0
+                && game.public.players[0].supply.clay < 2
+                && legal.contains(&Space::ClayPit)
+            {
+                Action {
+                    space: Space::ClayPit,
+                    detail: Detail::None,
+                }
+            } else if player == 0
+                && !played(&game, 0, CARD)
+                && game.public.players[0].supply.wood >= 3
+                && game.public.players[0].supply.clay >= 2
+            {
+                Action {
+                    space: Space::MeetingPlace,
+                    detail: Detail::PlayMinor {
+                        card_id: CARD.to_owned(),
+                    },
+                }
+            } else if player == 1 && !played(&game, 1, "A112") {
+                // A112 legally supplies the first grain for the non-owner toll.
+                Action {
+                    space: Space::Lessons,
+                    detail: Detail::PlayOccupation {
+                        card_id: "A112".to_owned(),
+                    },
+                }
+            } else if player == 1
+                && game.public.card_action_spaces.space_for_card(CARD) == Some(Space::Chapel)
+                && game.public.players[1].supply.grain > 0
+                && legal.contains(&Space::Chapel)
+            {
+                chapel()
+            } else if player == 1
+                && game.public.players[1].supply.grain < 2
+                && legal.contains(&Space::GrainSeeds)
+            {
+                Action {
+                    space: Space::GrainSeeds,
+                    detail: Detail::None,
+                }
+            } else {
+                [Space::DayLaborer, Space::Fishing, Space::ReedBank, Space::VegetableSeeds]
+                    .into_iter()
+                    .find(|space| legal.contains(space))
+                    .map(|space| Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .expect("a legal detail-free action in the recorded scenario")
+            };
+            let non_owner_chapel = player == 1 && action.space == Space::Chapel;
+            let owner_grain = game.public.players[0].supply.grain;
+            let actor_grain = game.public.players[1].supply.grain;
+            let actor_points = game.public.players[1].bonus_points;
+            game.apply(action).expect("recorded Chapel scenario action");
+            assert!(!game.has_pending(), "the scripted scenario has no choices");
+            if non_owner_chapel {
+                assert_eq!(game.public.players[1].supply.grain, actor_grain - 1);
+                assert_eq!(game.public.players[0].supply.grain, owner_grain + 1);
+                assert_eq!(game.public.players[1].bonus_points, actor_points + 3);
+                completed = true;
+                break;
+            }
+        }
+        assert!(completed, "the recorded scenario must use Chapel as a non-owner");
+        assert!(played(&game, 0, CARD));
+        assert!(played(&game, 1, "A112"));
+        assert!(game.public.round >= 2, "the scenario crossed a round boundary");
+
+        let saved = game.save_json().expect("save Chapel game");
+        let restored = Game::load_json(&saved).expect("reload Chapel game");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_eq!(restored.public, game.public);
+        assert_eq!(restored.log.events.len(), game.log.events.len());
     }
 
     #[test]
