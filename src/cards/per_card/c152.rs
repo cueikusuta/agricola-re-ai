@@ -43,9 +43,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{
-        all_per_card_definitions, CardEffect, CardKind, PostPlayDestination,
-    };
+    use crate::cards::{all_per_card_definitions, CardEffect, CardKind, PostPlayDestination};
     use crate::model::{Good, Player, Space};
     use crate::other_player_interrupt_ops::{
         apply_puppeteer_interrupt, InterruptError, PuppeteerOutcome,
@@ -88,8 +86,7 @@ mod tests {
         for players in ["2", "3", "4"] {
             let expected = if players == "4" { "yes" } else { "no" };
             assert_eq!(
-                spec["bga"]["eligibility"][players],
-                expected,
+                spec["bga"]["eligibility"][players], expected,
                 "ledger eligible_{players} must match the spec"
             );
         }
@@ -97,18 +94,15 @@ mod tests {
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "after_worker_space");
         assert_eq!(
-            effect["conditions"][0]["predicate"],
-            "worker_space_used",
+            effect["conditions"][0]["predicate"], "worker_space_used",
             "the trigger watches another player's space use"
         );
         assert_eq!(
-            effect["conditions"][0]["params"]["space"],
-            "traveling_players",
+            effect["conditions"][0]["params"]["space"], "traveling_players",
             "the trigger space is the 小劇場 accumulation space"
         );
         assert_eq!(
-            effect["conditions"][1]["predicate"],
-            "other_player_only",
+            effect["conditions"][1]["predicate"], "other_player_only",
             "the trigger names another player"
         );
         let step = &effect["steps"][0];
@@ -124,7 +118,11 @@ mod tests {
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("C152 contract");
         let cases: Vec<&serde_json::Value> =
             tests["cases"].as_array().expect("cases").iter().collect();
-        assert_eq!(cases.len(), 3, "C152-normal / C152-decline / C152-not-triggered");
+        assert_eq!(
+            cases.len(),
+            3,
+            "C152-normal / C152-decline / C152-not-triggered"
+        );
         assert_eq!(cases[0]["id"], "C152-normal");
         assert_eq!(cases[1]["id"], "C152-decline");
         assert_eq!(cases[2]["id"], "C152-not-triggered");
@@ -149,12 +147,7 @@ mod tests {
     #[test]
     fn c152_pays_one_food_to_the_actor_and_grants_a_free_play() {
         let (mut owner, mut actor) = owner_and_actor();
-        let result = apply_puppeteer_interrupt(
-            &mut owner.supply,
-            &mut actor.supply,
-            1,
-            0,
-        );
+        let result = apply_puppeteer_interrupt(&mut owner.supply, &mut actor.supply, 1, 0);
         let PuppeteerOutcome {
             food_transferred_to_actor,
             free_occupation_play_granted,
@@ -168,8 +161,7 @@ mod tests {
     #[test]
     fn c152_refuses_the_owner_own_use() {
         let (mut owner, mut actor) = owner_and_actor();
-        let result =
-            apply_puppeteer_interrupt(&mut owner.supply, &mut actor.supply, 0, 0);
+        let result = apply_puppeteer_interrupt(&mut owner.supply, &mut actor.supply, 0, 0);
         assert!(result.is_err(), "the owner's own use must not trigger");
         assert_eq!(
             result.err(),
@@ -184,8 +176,7 @@ mod tests {
     fn c152_refuses_when_the_owner_cannot_pay() {
         let (mut owner, mut actor) = owner_and_actor();
         owner.supply.set(Good::Food, 0);
-        let result =
-            apply_puppeteer_interrupt(&mut owner.supply, &mut actor.supply, 1, 0);
+        let result = apply_puppeteer_interrupt(&mut owner.supply, &mut actor.supply, 1, 0);
         assert!(
             result.is_err(),
             "an owner without food cannot pay for the interrupt"
@@ -205,11 +196,15 @@ mod tests {
             "C152 must be wired into the 4-player deal pool"
         );
         assert!(
-            crate::cards::card_set_for_game(2, true).definition("C152").is_none(),
+            crate::cards::card_set_for_game(2, true)
+                .definition("C152")
+                .is_none(),
             "C152 is 4-player only and must not be dealt at 2 players"
         );
         assert!(
-            crate::cards::card_set_for_game(3, true).definition("C152").is_none(),
+            crate::cards::card_set_for_game(3, true)
+                .definition("C152")
+                .is_none(),
             "C152 must not be dealt at 3 players"
         );
 
@@ -262,17 +257,14 @@ mod tests {
 
     #[test]
     fn c152_engine_accept_transfers_food_and_plays_free_occupation() {
+        use crate::cards::{CardKind, CardPlayContext};
         use crate::engine::{Action, Detail};
         use crate::model::Good;
-        use crate::cards::{CardKind, CardPlayContext};
         use crate::pending::{PendingResolution, Transition};
 
         let (mut game, set) = c152_engine_game();
         for c in &set.definitions {
-            if c.kind == CardKind::Occupation
-                && c.id != "C152"
-                && c.cost.is_empty()
-            {
+            if c.kind == CardKind::Occupation && c.id != "C152" && c.cost.is_empty() {
                 game.cards.hands[0].push(c.id.clone());
             }
         }
@@ -292,9 +284,7 @@ mod tests {
 
         game.public.players[0].supply.set(Good::Food, 2);
 
-        let free_occ = game
-            .cards
-            .hands[0]
+        let free_occ = game.cards.hands[0]
             .iter()
             .find(|id| {
                 let card = set.definition(id).expect("hand card is defined");
@@ -340,7 +330,7 @@ mod tests {
             "the owner paid 1 food"
         );
         assert!(
-            game.public.players[1].supply.food >= food1_before + 1,
+            game.public.players[1].supply.food > food1_before,
             "the actor received 1 food"
         );
         assert!(
@@ -381,13 +371,17 @@ mod tests {
         };
         assert_eq!(decision.player, 0);
 
-        game.resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt {
-            detail: None,
-        })
-        .expect("declining resolves");
+        game.resolve_pending_and_resume(PendingResolution::C152PuppeteerInterrupt { detail: None })
+            .expect("declining resolves");
 
-        assert_eq!(game.public.players[0].supply.food, 2, "the owner paid nothing");
-        assert!(!game.has_pending(), "the interrupt is closed by the decline");
+        assert_eq!(
+            game.public.players[0].supply.food, 2,
+            "the owner paid nothing"
+        );
+        assert!(
+            !game.has_pending(),
+            "the interrupt is closed by the decline"
+        );
     }
 
     #[test]
@@ -421,8 +415,7 @@ mod tests {
         );
         assert!(!game.has_pending());
         assert_eq!(
-            game.public.players[0].supply.food,
-            2,
+            game.public.players[0].supply.food, 2,
             "no food moves when the trigger space does not match"
         );
     }
