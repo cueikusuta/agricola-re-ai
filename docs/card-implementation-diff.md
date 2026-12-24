@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 241 |
+| `effect-hook-differs-from-spec` | 情報提供 | 242 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 11 |
@@ -210,7 +210,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A087 | 修理屋 | Conservator | occupation/occupation/occupation | 0/0 | 0/0 | passive/passive | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | `preliminary-says-unimplemented` |
 | A088 | 生け垣管理人 | Hedge Keeper | occupation/occupation/occupation | 0/0 | 0/0 | passive/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | `effect-hook-differs-from-spec` |
 | A090 | 鋤職人 | Plow Driver | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_cards | `preliminary-says-unimplemented` |
-| A091 | 焼畑農家 | Shifting Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| A091 | 焼畑農家 | Shifting Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | a091.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A093 | ベッド造り | Bed Maker | occupation/occupation/occupation | 0/0 | 0/0 | other/after_room_construction | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A095 | 釣り師 | Angler | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A096 | 受注生産職人 | Task Artisan | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, stone_accumulation_space_revealed | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -494,6 +494,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C094 | 厩掃除人 | Stable Cleaner | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C095 | カゴ編み | Basket Weaver | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C098 | サイコロ彫り | Cube Cutter | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase, on_play/harvest_field_phase, on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C101 | 屋台の所有者 | Stall Holder | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | c101.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C102 | 森林保護者 | Tree Guard | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C103 | 青果商 | Green Grocer | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented` |
 | C105 | かご運び | Basket Carrier | occupation/occupation/occupation | 0/0 | 0/0 | harvest_start/harvest_start | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
