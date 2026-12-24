@@ -822,6 +822,11 @@
       "tag": "build_fence_free_from_card"
     },
     {
+      "variant": "CardActionSpace",
+      "phase": "after",
+      "tag": "card_action_space"
+    },
+    {
       "variant": "CardEmptyTrigger",
       "phase": "after",
       "tag": "card_empty_trigger"

@@ -507,6 +507,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnMultipleStablesGainAnimal { .. }
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
+        | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -3089,6 +3090,11 @@ fn resolve_misc_effects(
                     }
                 }
             }
+            EffectResult::Resolved
+        }
+        CardEffect::CardActionSpace { .. } => {
+            // Registration is an engine post-play hook with access to the
+            // owner and public occupancy state. It is not an on-play reward.
             EffectResult::Resolved
         }
         CardEffect::HardCluster2Card { kind } => {

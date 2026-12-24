@@ -811,18 +811,45 @@ impl Game {
         let mut bonus_points: Vec<i32> =
             self.public.players.iter().map(|p| p.bonus_points).collect();
 
-        // Use the card action space. The registry records occupancy and tolls
-        // internally; the outcome details need no further engine bookkeeping.
-        self.public
+        let typed_space = self
+            .public
             .card_action_spaces
-            .use_space(
+            .space_for_card(card_id)
+            .filter(|space| space.is_card_action_space());
+        if typed_space.is_some()
+            && (self.public.used.contains(&typed_space.unwrap())
+                || self
+                    .public
+                    .space_occupants
+                    .get(&typed_space.unwrap())
+                    .copied()
+                    .unwrap_or(0)
+                    > 0)
+        {
+            return Err("card action space is already occupied".into());
+        }
+
+        // Typed spaces resolve payment/reward now and mark occupancy at the
+        // ordinary worker commit. Legacy registry-only spaces keep use_space's
+        // original immediate-occupancy behavior.
+        let outcome = if typed_space.is_some() {
+            self.public.card_action_spaces.resolve_space(
                 card_id,
                 actor_seat,
                 &mut supplies,
                 &mut bonus_points,
                 &board,
             )
-            .map_err(|e| format!("{e:?}"))?;
+        } else {
+            self.public.card_action_spaces.use_space(
+                card_id,
+                actor_seat,
+                &mut supplies,
+                &mut bonus_points,
+                &board,
+            )
+        };
+        outcome.map_err(|e| format!("{e:?}"))?;
 
         for (player, supply) in self.public.players.iter_mut().zip(supplies) {
             player.supply = supply;
@@ -1038,8 +1065,31 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
-        // Handle card action spaces (A039, A162, D116, E161) before space-specific logic.
+        // Handle card action spaces before space-specific logic. A typed space
+        // never falls through to an unrelated board-space implementation.
         if let Detail::UseCardActionSpace { card_id } = detail {
+            if let Some(registered) = self
+                .public
+                .card_action_spaces
+                .space_for_card(card_id)
+                .filter(|space| space.is_card_action_space())
+            {
+                if space != Space::MeetingPlace && space != registered {
+                    return Err(format!(
+                        "card action space {card_id} requires {registered:?}, not {space:?}"
+                    ));
+                }
+                return self.execute_card_action_space(id, card_id);
+            }
+            return self.execute_card_action_space(id, card_id);
+        }
+        if space.is_card_action_space() {
+            let card_id = match detail {
+                Detail::None => space
+                    .card_action_space_id()
+                    .expect("typed card space has a card ID"),
+                _ => return Err("card action spaces require Detail::None".into()),
+            };
             return self.execute_card_action_space(id, card_id);
         }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
@@ -1240,6 +1290,9 @@ impl Game {
         }
         let p = &mut self.public.players[id];
         match space {
+            Space::Chapel | Space::ForestInn | Space::Archway => {
+                unreachable!("typed card spaces returned before board-space execution")
+            }
             Space::ForestClayGap => {
                 require_none(detail)?;
                 for (good, amount) in crate::card_action_space_ops::A162_REWARD {

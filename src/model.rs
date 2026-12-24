@@ -1430,6 +1430,7 @@ impl PublicState {
             }
         }
         available.extend(self.revealed.iter().copied().map(Space::from));
+        available.extend(self.card_action_spaces.registered_spaces());
         // This is the structural board used by validation, not the active
         // player's placement menu (Game::available_spaces).
         if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {

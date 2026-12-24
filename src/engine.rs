@@ -502,6 +502,7 @@ impl Game {
             }
         }
         list.extend(self.public.revealed.iter().copied().map(Space::from));
+        list.extend(self.public.card_action_spaces.registered_spaces());
         if self.card_set.enabled()
             && (crate::card_action_space_ops::a162_gap_open(
                 &self.public,
@@ -514,6 +515,101 @@ impl Game {
             list.extend(Space::extra_for(players));
         }
         list
+    }
+
+    pub(crate) fn card_action_board(&self) -> crate::card_action_space_ops::BoardOccupancySnapshot {
+        crate::card_action_space_ops::BoardOccupancySnapshot {
+            forest_occupied: self.public.used.contains(&Space::Forest),
+            clay_pit_occupied: self.public.used.contains(&Space::ClayPit),
+        }
+    }
+
+    /// Resolve only the new typed card-space protocol. Legacy registry-only
+    /// actions return `None` and continue through their original path.
+    pub(crate) fn typed_card_action(&self, action: &Action) -> Result<Option<(Space, String)>> {
+        if let Detail::UseCardActionSpace { card_id } = &action.detail {
+            let Some(space) = self.public.card_action_spaces.space_for_card(card_id) else {
+                return Ok(None);
+            };
+            if !space.is_card_action_space() {
+                return Ok(None);
+            }
+            if action.space != space && action.space != Space::MeetingPlace {
+                return Err(format!(
+                    "card action space {card_id} requires {space:?}, not {:?}",
+                    action.space
+                ));
+            }
+            return Ok(Some((space, card_id.clone())));
+        }
+        if action.space.is_card_action_space() {
+            if !matches!(action.detail, Detail::None) {
+                return Err("card action spaces require Detail::None or UseCardActionSpace".into());
+            }
+            let card_id = action
+                .space
+                .card_action_space_id()
+                .expect("typed card space has a card ID")
+                .to_string();
+            if self.public.card_action_spaces.space_for_card(&card_id) != Some(action.space) {
+                return Err(format!("unknown card action space {card_id}"));
+            }
+            return Ok(Some((action.space, card_id)));
+        }
+        Ok(None)
+    }
+
+    /// Structural occupancy/access check used by enumeration. Tolls are checked
+    /// separately at apply time so resume does not charge them twice.
+    pub(crate) fn card_space_available_for(&self, space: Space, player: usize) -> bool {
+        let Some(card_id) = space.card_action_space_id() else {
+            return false;
+        };
+        if self.public.card_action_spaces.space_for_card(card_id) != Some(space)
+            || self.public.used.contains(&space)
+            || self.public.space_occupants.get(&space).copied().unwrap_or(0) > 0
+        {
+            return false;
+        }
+        self.public
+            .card_action_spaces
+            .can_enter_space(card_id, player, &self.card_action_board())
+            .is_ok()
+    }
+
+    pub(crate) fn card_space_can_use(&self, space: Space, player: usize) -> bool {
+        let Some(card_id) = space.card_action_space_id() else {
+            return false;
+        };
+        self.public
+            .card_action_spaces
+            .can_use_space(
+                card_id,
+                player,
+                &self.public.players[player].supply,
+                &self.card_action_board(),
+            )
+            .is_ok()
+    }
+
+    pub(crate) fn validate_typed_card_space(
+        &self,
+        player: usize,
+        space: Space,
+        card_id: &str,
+    ) -> Result<()> {
+        if !self.card_space_available_for(space, player) {
+            return Err(format!("card action space {card_id} is not available"));
+        }
+        self.public
+            .card_action_spaces
+            .can_use_space(
+                card_id,
+                player,
+                &self.public.players[player].supply,
+                &self.card_action_board(),
+            )
+            .map_err(|error| format!("{error:?}"))
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -541,6 +637,9 @@ impl Game {
         let mut list = self.space_pool();
         list.retain(|&s| self.lasso_allows(self.public.active_player, Some(s)));
         list.retain(|&s| {
+            if s.is_card_action_space() {
+                return self.card_space_available_for(s, self.public.active_player);
+            }
             (!self.public.used.contains(&s)
                 || (s == Space::ForestClayGap
                     && self.a162_bassinet_share_allowed(self.public.active_player)))
@@ -698,6 +797,10 @@ impl Game {
             if !self.lasso_allows(self.public.active_player, Some(s)) {
                 return false;
             }
+            if s.is_card_action_space() {
+                return self.card_space_available_for(s, self.public.active_player)
+                    && self.card_space_can_use(s, self.public.active_player);
+            }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
@@ -827,6 +930,9 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
+        if first.is_card_action_space() {
+            return None;
+        }
         if first == Space::ForestClayGap
             && (!crate::card_action_space_ops::a162_sources_occupied(&self.public)
                 || !crate::card_action_space_ops::a162_gap_history_is_valid(&self.public))
@@ -932,8 +1038,37 @@ impl Game {
         Ok(())
     }
 
-    /// Registers card action spaces for cards that provide them.
+    /// Registers card action spaces for cards that provide them. New cards
+    /// declare the shared payload in `CardEffect::CardActionSpace`; the match
+    /// remains for older band definitions and experimental sets.
     fn register_card_action_spaces(&mut self, player: usize, card_id: &str) {
+        let mut declared = false;
+        if let Some(card) = self.card_set.definition(card_id).cloned() {
+            for effect in card.effects {
+                if let crate::cards::CardEffect::CardActionSpace {
+                    space,
+                    access,
+                    availability,
+                    non_owner_toll,
+                    effect,
+                } = effect
+                {
+                    declared = true;
+                    self.public.card_action_spaces.register_card_space(
+                        card_id,
+                        player,
+                        space,
+                        access,
+                        availability,
+                        non_owner_toll,
+                        effect,
+                    );
+                }
+            }
+        }
+        if declared {
+            return;
+        }
         match card_id {
             "A039" => self.public.card_action_spaces.register_a039_chapel(player),
             "A162" => self
@@ -1022,8 +1157,12 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
-        self.record_lasso_first(player, Some(space));
+        self.record_lasso_first(
+            player,
+            (!space.is_card_action_space()).then_some(space),
+        );
         if self.public.first_non_accum_space_used.is_none()
+            && !space.is_card_action_space()
             && space.accumulation_for(self.config.players).is_none()
         {
             self.public.first_non_accum_space_used = Some(space);
@@ -1098,18 +1237,43 @@ impl Game {
         );
     }
 
-    /// Commit a card action space placement (A039, A162, D116, E161).
-    /// Increments the worker count.
+    /// Commit a legacy registry-only card action space placement.
     pub(crate) fn commit_card_action_space_placement(&mut self, player: usize, _card_id: &str) {
         self.record_lasso_first(player, None);
         self.public.workers_placed[player] += 1;
-        // Card action spaces have their own occupancy tracking in CardActionSpaceRegistry.
-        // They are not recorded in RoundPlacementHistory which tracks board spaces.
+        // Legacy card action spaces have their own occupancy tracking and do
+        // not participate in RoundPlacementHistory.
+    }
+
+    /// Commit a typed card-hosted space through the ordinary worker path.
+    /// Returns `false` for board spaces and legacy registry-only actions.
+    pub(crate) fn commit_typed_card_action(
+        &mut self,
+        player: usize,
+        action: &Action,
+        previous_player: &Player,
+    ) -> Result<bool> {
+        let Some((space, card_id)) = self.typed_card_action(action)? else {
+            return Ok(false);
+        };
+        self.public
+            .card_action_spaces
+            .mark_space_occupied(&card_id, player)
+            .map_err(|error| format!("{error:?}"))?;
+        self.commit_work_action(
+            player,
+            &Action {
+                space,
+                detail: Detail::None,
+            },
+        )?;
+        self.record_work_phase_commit(player, space, previous_player);
+        Ok(true)
     }
 
     pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
         use crate::cards::PassiveRule;
-        if space == Space::ForestClayGap {
+        if space == Space::ForestClayGap || space.is_card_action_space() {
             return false;
         }
         let ledger = &self.public.space_occupancy_ledger;
@@ -1661,7 +1825,7 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
-        if !self.lasso_allows(player, Some(space)) {
+        if !self.lasso_allows(player, Some(space)) || space.is_card_action_space() {
             return false;
         }
         if space == Space::ForestClayGap {
@@ -2354,24 +2518,23 @@ impl Game {
         };
         let player = self.public.active_player;
 
-        let board_space =
-            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space);
+        let typed_action = self.typed_card_action(&action)?;
+        let board_space = (typed_action.is_none()
+            && !matches!(action.detail, Detail::UseCardActionSpace { .. }))
+        .then_some(action.space);
         if !self.lasso_allows(player, board_space) {
             return Err("B024 requires a livestock market".into());
         }
 
-        // Handle card action spaces (A039, A162, D116, E161) before board space validation.
-        if let Detail::UseCardActionSpace { card_id } = &action.detail {
-            // Validate that the card action space exists and is available for this player.
-            use crate::card_action_space_ops::BoardOccupancySnapshot;
-            let board = BoardOccupancySnapshot {
-                forest_occupied: self.public.used.contains(&Space::Forest),
-                clay_pit_occupied: self.public.used.contains(&Space::ClayPit),
-            };
+        // Typed card spaces use the same access/toll gate as their enumeration;
+        // legacy registry-only actions retain their original protocol.
+        if let Some((space, card_id)) = typed_action {
+            self.validate_typed_card_space(player, space, &card_id)?;
+        } else if let Detail::UseCardActionSpace { card_id } = &action.detail {
             let actor_supply = &self.public.players[player].supply;
             self.public
                 .card_action_spaces
-                .can_use_space(card_id, player, actor_supply, &board)
+                .can_use_space(card_id, player, actor_supply, &self.card_action_board())
                 .map_err(|e| format!("{e:?}"))?;
         } else if !self.available_spaces().contains(&action.space)
             && !self.passive_shared_space_allowed(player, action.space)
@@ -2544,16 +2707,23 @@ impl Game {
             }
         }
         // Commit the placement (board space or card action space).
-        if let Detail::UseCardActionSpace { card_id } = &action.detail {
-            next.commit_card_action_space_placement(player, card_id);
-        } else {
-            // A025 Bassinet: consume the once-per-round ability when this
-            // placement enters the round's first non-accumulating space through
-            // the shared-entry exception, then run the shared space/worker
-            // bookkeeping (chronological-first record, occupants, used set).
-            next.consume_bassinet_share(player, action.space);
-            next.commit_work_action(player, &action)?;
-            next.record_work_phase_commit(player, action.space, &self.public.players[player]);
+        let typed_commit = next.commit_typed_card_action(
+            player,
+            &action,
+            &self.public.players[player],
+        )?;
+        if !typed_commit {
+            if let Detail::UseCardActionSpace { card_id } = &action.detail {
+                next.commit_card_action_space_placement(player, card_id);
+            } else {
+                // A025 Bassinet: consume the once-per-round ability when this
+                // placement enters the round's first non-accumulating space through
+                // the shared-entry exception, then run the shared space/worker
+                // bookkeeping (chronological-first record, occupants, used set).
+                next.consume_bassinet_share(player, action.space);
+                next.commit_work_action(player, &action)?;
+                next.record_work_phase_commit(player, action.space, &self.public.players[player]);
+            }
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -3185,12 +3355,19 @@ impl Game {
             return Ok(Transition::Paused(pending));
         }
         // Commit the placement (board space or card action space).
-        if let Detail::UseCardActionSpace { card_id } = &completion.action.detail {
-            next.commit_card_action_space_placement(player, card_id);
-        } else {
-            next.consume_bassinet_share(player, completion.action.space);
-            next.commit_work_action(player, &completion.action)?;
-            next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
+        let typed_commit = next.commit_typed_card_action(
+            player,
+            &completion.action,
+            &pre_work_player,
+        )?;
+        if !typed_commit {
+            if let Detail::UseCardActionSpace { card_id } = &completion.action.detail {
+                next.commit_card_action_space_placement(player, card_id);
+            } else {
+                next.consume_bassinet_share(player, completion.action.space);
+                next.commit_work_action(player, &completion.action)?;
+                next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
+            }
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
@@ -3526,13 +3703,20 @@ impl Game {
             return Err("this work action did not offer the requested plow choice".into());
         }
         // Commit the placement (board space or card action space).
-        if let Detail::UseCardActionSpace { card_id } = &action.detail {
-            next.commit_card_action_space_placement(id, card_id);
-        } else {
-            // A025 Bassinet: same shared logic as in apply_with_plans_impl.
-            next.consume_bassinet_share(id, action.space);
-            next.commit_work_action(id, action)?;
-            next.record_work_phase_commit(id, action.space, &self.public.players[id]);
+        let typed_commit = next.commit_typed_card_action(
+            id,
+            action,
+            &self.public.players[id],
+        )?;
+        if !typed_commit {
+            if let Detail::UseCardActionSpace { card_id } = &action.detail {
+                next.commit_card_action_space_placement(id, card_id);
+            } else {
+                // A025 Bassinet: same shared logic as in apply_with_plans_impl.
+                next.consume_bassinet_share(id, action.space);
+                next.commit_work_action(id, action)?;
+                next.record_work_phase_commit(id, action.space, &self.public.players[id]);
+            }
         }
         Ok(next)
     }

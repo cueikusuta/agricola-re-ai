@@ -3470,6 +3470,23 @@ pub enum CardEffect {
     ReturningHomeOptionalFamilyGrowth {
         food_cost: u32,
     },
+    /// Declarative card-hosted action space shared by A039, B042 and D051.
+    ///
+    /// The engine registers this declaration when the card enters the played
+    /// area. Using the space is an ordinary worker action; this marker does
+    /// not grant a second on-play effect. Access, occupancy, non-owner toll
+    /// and fixed reward are shared by the card-action-space registry.
+    ///
+    /// Card-specific choice windows (such as B042's exchange) and D051's
+    /// just-before-return-home relocation are deliberately separate
+    /// mechanisms, not implied by this variant.
+    CardActionSpace {
+        space: Space,
+        access: crate::card_action_space_ops::SpaceAccess,
+        availability: crate::card_action_space_ops::SpaceAvailability,
+        non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
+        effect: crate::card_action_space_ops::CardSpaceEffect,
+    },
 }
 
 impl CardEffect {
