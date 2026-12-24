@@ -222,25 +222,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B104 夢羊病者 (Sheep Walker): only sheep already on the farm
-        // may be traded. A boar must have a legal place after payment.
-        CardDefinition {
-            use_limit: None,
-            id: "B104".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
-                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: super::AnytimeFrequency::Unlimited,
-                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
-                triggers_downstream: false,
-                action: super::AnytimeActionKind::ExchangeFarmAnimal(
-                    crate::action_timing_ops::FarmAnimalExchangeRule::b104_sheep_exchange(),
-                ),
-            })],
-            post_play: PostPlayDestination::PlayedArea,
-        },
+        super::per_card_generated::b104::card_definition(),
         // B079 荷揚げかご (Corf): cost 1 reed. Each time any player (owner
         // included) takes 3+ stone from a quarry, the owner gains 1 stone
         // from the general supply. Spec: data/bga-card-specs/B079.json.
@@ -257,33 +239,7 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             }],
             post_play: PostPlayDestination::PlayedArea,
         },
-        // B080 硬磁器 (Hard Porcelain): pay one clay to play. On the
-        // owner's turn each exchange is a separate, repeatable free action.
-        CardDefinition {
-            use_limit: None,
-            id: "B080".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Clay, 1)],
-            points: 0,
-            effects: vec![CardEffect::Anytime(super::AnytimeSpec {
-                allowed_windows: vec![super::AnytimeWindowKind::OwnTurnBeforeWork],
-                frequency: super::AnytimeFrequency::Unlimited,
-                commit_boundary: super::CommitBoundary::ReversibleUntilBarrier,
-                triggers_downstream: false,
-                action: super::AnytimeActionKind::Exchange {
-                    rates: crate::action_timing_ops::TieredAnytimeExchangeRule::b080_hard_porcelain()
-                        .rates
-                        .into_iter()
-                        .map(|r| super::AnytimeExchangeRate {
-                            cost: vec![(r.give_good, r.give_amount)],
-                            gain: vec![(r.receive_good, r.receive_amount)],
-                        })
-                        .collect(),
-                    allow_batch_quantity: false,
-                },
-            })],
-            post_play: PostPlayDestination::PlayedArea,
-        },
+        super::per_card_generated::b080::card_definition(),
         // B075 木工作業場 (Wood Workshop): one occupation, one clay.
         // The wood credit applies only to later improvement commitments.
         CardDefinition {

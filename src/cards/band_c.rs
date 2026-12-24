@@ -528,31 +528,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C094 厩掃除人 (Stable Cleaner): occupation, no cost, no prerequisite,
-        // 0 printed points. Anytime free action (V10): Build Stables without
-        // placing a person, 1 wood + 1 food per stable, up to 4 stables per
-        // use, on any legal stable site. The printed anytime timing across
-        // other players' turns and harvest phases remains unresolved
-        // (Issue #2677); only the owner's turn without a pending decision is
-        // open, before or after work. Spec: data/bga-card-specs/C094.json.
-        card(
-            "C094",
-            occupation,
-            vec![],
-            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
-                allowed_windows: vec![
-                    crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
-                    crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
-                ],
-                frequency: crate::cards::AnytimeFrequency::Unlimited,
-                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
-                triggers_downstream: true,
-                action: crate::cards::AnytimeActionKind::BuildStablesWithoutPerson {
-                    cost_per_stable: vec![(Good::Wood, 1), (Good::Food, 1)],
-                    max_stables_per_use: 4,
-                },
-            })],
-        ),
         // C105 かご運び (Basket Carrier): occupation, no cost, no prerequisite,
         // 0 printed points (ledger and data/bga-card-specs/C105.json).
         // Once per harvest, the owner may pay 2 food at harvest start to buy
@@ -1296,39 +1271,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayCarriageTrip],
             post_play: crate::cards::PostPlayDestination::LeftNeighborHand,
         },
-        // C139 籠造りの妻 (Basketmaker's Wife): 3-4p occupation, no cost,
-        // 0 printed points. On play, immediately gain 1 reed and 1 food;
-        // anytime (and during feeding) may turn 1 reed into 2 food.
-        CardDefinition {
-            use_limit: None,
-            id: "C139".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Reed,
-                    amount: 1,
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::HarvestFeedingOptionalExchange {
-                    options: vec![FeedingExchangeOption {
-                        give: vec![(Good::Reed, 1)],
-                        take_field_grain: false,
-                        receive_food: 2,
-                        receive_points: 0,
-                        receive_animal: false,
-                    }],
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // C095 カゴ編み (Basket Weaver): occupation, no cost, 0 points.
         // On play, build the Basketmaker's Workshop from the public market for
         // the card's fixed 1 stone + 1 reed cost (not its normal 2+2 cost).
@@ -1344,36 +1286,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 options: vec![Improvement::Basketry],
                 cost: vec![(Good::Stone, 1), (Good::Reed, 1)],
             }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C143 石買い付け人 (Stone Buyer): 3-4p occupation, no cost, 0 points.
-        // On play, may immediately pay 1 food for exactly 2 stone. Starting
-        // from the next round, once per round may pay 2 food to buy 1 stone.
-        CardDefinition {
-            use_limit: None,
-            id: "C143".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::OnPlayExchangeGain {
-                    give: Good::Food,
-                    give_amount: 1,
-                    receive: Good::Stone,
-                    receive_amount: 2,
-                },
-                CardEffect::StartRoundChooseExchange {
-                    options: vec![super::StartRoundExchangeOption {
-                        give: vec![(Good::Food, 2)],
-                        give_animals: vec![],
-                        receive: vec![(Good::Stone, 1)],
-                        receive_animals: vec![],
-                    }],
-                },
-            ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // C056 給餌柵 (Feeding Fence): minor improvement, cost 1 wood, 0 VP.

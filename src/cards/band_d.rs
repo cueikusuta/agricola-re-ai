@@ -1986,55 +1986,7 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D162 レンガ焼き (Clay Firer): 4-player occupation, no cost, 0 VP
-        // (spec eligibility 2:no / 3:no / 4:yes, agricola.cloudfree.jp ?p=2759).
-        // On play, immediately gain 2 clay (レンガ; the project vocabulary maps
-        // レンガ to Good::Clay, see band_b B-bank comments). Afterwards the
-        // owner may, unlimited times on their own turn (before or after work),
-        // exchange 2 clay -> 1 stone or 3 clay -> 2 stone; chained conversions
-        // are allowed (5 clay -> 3 stone). Wired through the shared V10
-        // Anytime Exchange mechanism with allow_batch_quantity per the
-        // normalized profile in docs/vocab-design/anytime-free-actions.md §5.3;
-        // pure-domain mirror: d_stone_and_trigger_ops::apply_brick_burner_*.
-        CardDefinition {
-            use_limit: None,
-            id: "D162".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Clay,
-                    amount: 2,
-                },
-                CardEffect::Anytime(crate::cards::AnytimeSpec {
-                    allowed_windows: vec![
-                        crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
-                        crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
-                    ],
-                    frequency: crate::cards::AnytimeFrequency::Unlimited,
-                    commit_boundary: crate::cards::CommitBoundary::ReversibleUntilBarrier,
-                    triggers_downstream: false,
-                    action: crate::cards::AnytimeActionKind::Exchange {
-                        rates: vec![
-                            crate::cards::AnytimeExchangeRate {
-                                cost: vec![(Good::Clay, 2)],
-                                gain: vec![(Good::Stone, 1)],
-                            },
-                            crate::cards::AnytimeExchangeRate {
-                                cost: vec![(Good::Clay, 3)],
-                                gain: vec![(Good::Stone, 2)],
-                            },
-                        ],
-                        allow_batch_quantity: true,
-                    },
-                }),
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
+        super::per_card_generated::d162::card_definition(),
         // D064 焼き菓子教室 (Baking Course): minor improvement, free, prereq 1 occupation, 0 VP.
         // At the end of each non-harvest round, take 1 Bake Bread action.
         CardDefinition {

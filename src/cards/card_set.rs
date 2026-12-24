@@ -849,7 +849,7 @@ impl CardSet {
                         | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
                         | CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
-                        CardEffect::Anytime(_) => 1,
+                        CardEffect::Anytime(spec) => return !spec.action.valid_exchange(),
                         // C113 冬場の管理人: the purchased amount bounds the
                         // gain; the paid food is a cost, not a grant.
                         CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {

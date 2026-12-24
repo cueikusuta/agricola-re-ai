@@ -2,6 +2,8 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::{c050, c057, c101};
+use crate::cards::{AnytimeActionKind, AnytimeExchange};
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -162,6 +164,40 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    AnytimeActionKind::FarmExchange(exchange) => {
+                        let choices = match exchange {
+                            AnytimeExchange::StableYard { receive_animals } => {
+                                c050::choices(p, receive_animals, &self.card_set.definitions)
+                            }
+                            AnytimeExchange::Crudite => (0..FARM_CELLS)
+                                .filter(|&i| c057::stack(p, i).is_some())
+                                .map(|i| AnytimePayload::FarmCells(vec![i]))
+                                .collect(),
+                            AnytimeExchange::StallHolder if p.supply.grain >= 2 => {
+                                vec![AnytimePayload::Simple]
+                            }
+                            AnytimeExchange::StallHolder => Vec::new(),
+                        };
+                        for payload in choices {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload,
+                            });
+                        }
+                    }
+                    AnytimeActionKind::BuildRoomWithoutPerson { .. } => {
+                        for site in room_build_candidates(p) {
+                            let action = FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::FarmCells(vec![site]),
+                            };
+                            if self.validate_free(player, &action).is_ok() {
+                                out.push(action);
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                         if rule.card_id == *card_id {
                             for choice in rule.legal_choices(p, &self.card_set.definitions) {
@@ -256,7 +292,7 @@ impl Game {
                             .flatten()
                             .any(|r| r <= 14);
                         let can_pay = cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt);
-                        if has_target && can_pay {
+                        if (has_target || card_id == "D106") && can_pay {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
@@ -279,7 +315,7 @@ impl Game {
                             .any(|animal| p.animal_count(*animal) >= 1);
                         if has_target && can_pay {
                             for animal in animal_choices {
-                                if p.animal_count(*animal) >= 1 {
+                                if crate::action_timing_ops::has_animal_on_farm(p, *animal) {
                                     out.push(FreeAction::CardAnytime {
                                         card_id: card_id.clone(),
                                         effect_index,
@@ -506,6 +542,14 @@ impl Game {
         card_id: &str,
         frequency: crate::cards::AnytimeFrequency,
     ) -> bool {
+        if card_id == "C143"
+            && self.public.players[player]
+                .played_card_rounds
+                .get(card_id)
+                .is_none_or(|&round| round >= self.public.round)
+        {
+            return false;
+        }
         match frequency {
             crate::cards::AnytimeFrequency::Unlimited => true,
             crate::cards::AnytimeFrequency::OncePerTurn => {
@@ -921,6 +965,46 @@ impl Game {
         }
 
         match &spec.action {
+            AnytimeActionKind::FarmExchange(exchange) => {
+                let p = &mut self.public.players[id];
+                match (exchange, payload) {
+                    (AnytimeExchange::StableYard { receive_animals }, _) => {
+                        c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                    }
+                    (AnytimeExchange::Crudite, AnytimePayload::FarmCells(cells)) => {
+                        let [site] = cells.as_slice() else {
+                            return Err("expected a single vegetable field".into());
+                        };
+                        c057::apply(p, *site)?;
+                    }
+                    (AnytimeExchange::StallHolder, AnytimePayload::Simple) => c101::apply(p)?,
+                    _ => return Err("invalid farm exchange payload".into()),
+                }
+            }
+            AnytimeActionKind::BuildRoomWithoutPerson {
+                minimum_rooms,
+                stone_only,
+                pay_if_smallest_family,
+            } => {
+                let AnytimePayload::FarmCells(cells) = payload else {
+                    return Err("expected room site".into());
+                };
+                let [site] = cells.as_slice() else {
+                    return Err("expected exactly one room".into());
+                };
+                let p = &mut self.public.players[id];
+                if p.rooms() < usize::from(*minimum_rooms)
+                    || (*stone_only && p.house != House::Stone)
+                    || !room_build_site_available(p, *site)
+                {
+                    return Err("room condition or site not satisfied".into());
+                }
+                if *pay_if_smallest_family {
+                    crate::action_timing_ops::apply_anytime_room_build(self, id, Some(*site))?;
+                } else {
+                    p.farm[*site].tile = Tile::Room;
+                }
+            }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
                     return Err("expected farm animal exchange choice".into());
@@ -1255,7 +1339,7 @@ impl Game {
                     .flatten()
                     .filter(|&r| r <= 14)
                     .collect();
-                if rounds.is_empty() {
+                if rounds.is_empty() && card_id != "D106" {
                     return Err("no remaining future round spaces to place on".into());
                 }
                 let mut total_cost: BTreeMap<Good, u32> = BTreeMap::new();

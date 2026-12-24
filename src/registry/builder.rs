@@ -873,6 +873,9 @@ impl CardRegistryBuilder {
                     .any(|(_, quantity)| *quantity == 0 || *quantity > 30)
                 || card.effects.iter().any(|effect| {
                     let amount = match effect {
+                        crate::cards::CardEffect::Anytime(spec) => {
+                            return !spec.action.valid_exchange()
+                        }
                         crate::cards::CardEffect::LazybonesReserveStables { spaces } => {
                             spaces.len() as u32
                         }
@@ -1704,7 +1707,6 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::BeforeHarvestDiscardFieldGrainForBoars {
                             ..
                         }
-                        | crate::cards::CardEffect::Anytime(_)
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }

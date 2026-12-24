@@ -377,7 +377,19 @@ pub fn play_from_hand_in_round(
     id: &str,
     round: u8,
 ) -> Result<(), CardZoneError> {
+    if id == "D060" && !ctx.players[player].improvements.contains(&Improvement::Pottery) {
+        return Err(CardZoneError::InvalidMove("D060 requires Pottery".into()));
+    }
     play_from_hand(ctx, player, id)?;
+    if id == "D060" {
+        ctx.players[player]
+            .improvements
+            .retain(|&major| major != Improvement::Pottery);
+        ctx.improvement_market.push(Improvement::Pottery);
+    }
+    if id == "C143" {
+        crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
+    }
     if id == "D075" {
         crate::card_field::register_card_field(
             &mut ctx.players[player],
