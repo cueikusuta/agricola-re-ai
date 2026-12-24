@@ -4460,6 +4460,62 @@ impl Game {
                     trigger_space,
                 },
                 PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "D028" => {
+                let Some(detail) = detail else {
+                    // D028 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("D028 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("D028 owner no longer holds the card".into());
+                }
+                if !crate::space_use_extra_action_ops::is_lessons_space(*trigger_space) {
+                    return Err("D028 trigger is not a Lessons space".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("D028 resolution must be an occupation-play detail".into()),
+                };
+
+                // Pay food 2 as the replacement occupation cost through the
+                // canonical play pipeline. No wood is returned to a space and
+                // the chosen occupation's printed base cost is not added.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_replacement_food_cost(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::D028_OCCUPATION_FOOD_COST,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the D028 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
             ) => {
                 let Some(detail) = detail else {
                     // Declined: the printed "may" changes nothing.
