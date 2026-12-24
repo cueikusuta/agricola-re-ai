@@ -7,7 +7,7 @@
 // for 1 bonus point plus food scaled to the number of unfenced stables on the
 // farm (0/1/2/3/4 -> 1/2/3/4/5 food).
 use crate::cards::*;
-use crate::model::{Cell, Good, Player, Tile};
+use crate::model::Player;
 
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
@@ -16,18 +16,16 @@ pub fn card_definition() -> CardDefinition {
         kind: CardKind::Occupation,
         cost: vec![],
         points: 0,
-        effects: vec![
-            CardEffect::Anytime(AnytimeSpec {
-                allowed_windows: vec![
-                    AnytimeWindowKind::OwnTurnBeforeWork,
-                    AnytimeWindowKind::OwnTurnAfterWork,
-                ],
-                frequency: AnytimeFrequency::OncePerRound,
-                commit_boundary: CommitBoundary::ReversibleUntilBarrier,
-                triggers_downstream: false,
-                action: AnytimeActionKind::FarmExchange(AnytimeExchange::StallHolder),
-            }),
-        ],
+        effects: vec![CardEffect::Anytime(AnytimeSpec {
+            allowed_windows: vec![
+                AnytimeWindowKind::OwnTurnBeforeWork,
+                AnytimeWindowKind::OwnTurnAfterWork,
+            ],
+            frequency: AnytimeFrequency::OncePerRound,
+            commit_boundary: CommitBoundary::ReversibleUntilBarrier,
+            triggers_downstream: false,
+            action: AnytimeActionKind::FarmExchange(AnytimeExchange::StallHolder),
+        })],
         post_play: PostPlayDestination::PlayedArea,
     }
 }
@@ -41,10 +39,7 @@ pub(crate) fn apply(p: &mut Player) -> Result<(), String> {
     )
     .map_err(|e| format!("stall holder: {e:?}"))?;
     let added = trade.bonus_points as i32;
-    p.bonus_points = p
-        .bonus_points
-        .checked_add(added)
-        .ok_or("point overflow")?;
+    p.bonus_points = p.bonus_points.checked_add(added).ok_or("point overflow")?;
     Ok(())
 }
 
@@ -53,7 +48,7 @@ mod tests {
     use super::*;
     use crate::cards::verified_basic_card_set;
     use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Config, Game};
+    use crate::model::{Cell, Config, Game, Good, Tile};
 
     fn player_with_stables(stable_count: usize, grain: u32) -> Player {
         let mut p = Player::new(0, 0);
@@ -149,6 +144,7 @@ mod tests {
         game.public.players[0].played_cards.push("C101".to_owned());
         game.public.active_player = 0;
         game.public.players[0].supply.set(Good::Grain, 2);
+        game.public.players[0].supply.set(Good::Food, 0);
         for cell in game.public.players[0].farm.iter_mut().take(2) {
             cell.tile = Tile::Empty;
             cell.stable = true;
@@ -190,6 +186,8 @@ mod tests {
     fn stall_holder_is_unavailable_when_not_own_turn() {
         let mut game = game_with_c101();
         game.public.active_player = 1; // active player is seat 1, not seat 0
-        assert!(!game.legal_anytime_actions(0).contains(&stall_holder_action()));
+        assert!(!game
+            .legal_anytime_actions(0)
+            .contains(&stall_holder_action()));
     }
 }
