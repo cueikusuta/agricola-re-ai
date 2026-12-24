@@ -827,6 +827,11 @@
       "tag": "build_fence_free_from_card"
     },
     {
+      "variant": "CardActionSpace",
+      "phase": "after",
+      "tag": "card_action_space"
+    },
+    {
       "variant": "CardEmptyTrigger",
       "phase": "after",
       "tag": "card_empty_trigger"
@@ -915,6 +920,11 @@
       "variant": "HarvestFeedingGainIfHouse",
       "phase": "after",
       "tag": "harvest_feeding_gain_if_house"
+    },
+    {
+      "variant": "HarvestFeedingEndGainIfNoFood",
+      "phase": "after",
+      "tag": "harvest_feeding_end_gain_if_no_food"
     },
     {
       "variant": "HarvestFeedingOptionalExchange",

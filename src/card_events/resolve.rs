@@ -351,6 +351,7 @@ pub(super) fn resolve_effect(
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
         | CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
@@ -511,6 +512,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
         | CardEffect::AfterTurnRetrainingSwapOffer
+        | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
@@ -2298,6 +2300,7 @@ fn resolve_harvest_and_sow(
         // harvest step (harvest.rs), not via the phase scan.
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
@@ -3081,6 +3084,11 @@ fn resolve_misc_effects(
                     }
                 }
             }
+            EffectResult::Resolved
+        }
+        CardEffect::CardActionSpace { .. } => {
+            // Registration is an engine post-play hook with access to the
+            // owner and public occupancy state. It is not an on-play reward.
             EffectResult::Resolved
         }
         CardEffect::HardCluster2Card { kind } => {

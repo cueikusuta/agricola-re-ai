@@ -151,6 +151,7 @@ pub(crate) fn weight(obs: &Observation, space: Space) -> i32 {
         Space::FarmRedevelopment => 35,
         Space::ForestClayGap => 42,
         Space::PioneeringSpirit => 30,
+        Space::Chapel | Space::ForestInn | Space::Archway => 24,
         Space::Lessons | Space::ExtraLessons => 16,
     }
 }
@@ -563,6 +564,31 @@ fn choice_index(
 
 impl DetailPolicy for SimpleDetails {
     fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+        if space.is_card_action_space() {
+            let card_id = space.card_action_space_id()?;
+            if obs.public.used.contains(&space)
+                || obs.public.space_occupants.get(&space).copied().unwrap_or(0) > 0
+            {
+                return None;
+            }
+            let board = crate::card_action_space_ops::BoardOccupancySnapshot {
+                forest_occupied: obs.public.used.contains(&Space::Forest),
+                clay_pit_occupied: obs.public.used.contains(&Space::ClayPit),
+            };
+            obs.public
+                .card_action_spaces
+                .can_use_space(
+                    card_id,
+                    obs.player_id,
+                    &obs.public.players[obs.player_id].supply,
+                    &board,
+                )
+                .ok()?;
+            return Some(Action {
+                space,
+                detail: Detail::None,
+            });
+        }
         let player = &obs.public.players[obs.player_id];
         let payer = if space == Space::Fencing {
             crate::engine::checked_placement_payer(
@@ -633,7 +659,10 @@ impl DetailPolicy for SimpleDetails {
             | Space::FamilyGrowthWithRoom
             | Space::ModestFamilyGrowth
             | Space::FamilyGrowthNoRoom
-            | Space::ForestClayGap => Detail::None,
+            | Space::ForestClayGap
+            | Space::Chapel
+            | Space::ForestInn
+            | Space::Archway => Detail::None,
             Space::PioneeringSpirit => {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
