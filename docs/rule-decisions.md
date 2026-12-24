@@ -2049,6 +2049,7 @@ E帯の職業4枚（`E152` / `E162` / `E164` / `E166`）について、Unofficia
   - ラウンド1〜2および9〜14：効果なし（使用不可）。
 - **残ブロッカー**：
   - **V13（`grant_card_action_space`）** の所有者専用動的アクションスペース生成およびラウンド帯別効果切替が語彙・エンジンに未実装のため `effects: null` を維持。
+- **実装記録（2026-12-25、PR #3215）**：エンジンでは**専用経路で実装済み**（`Space::PioneeringSpirit` 変種 + `src/d023_pioneering_spirit_ops.rs`）。所有者＋ラウンド帯ゲート（R3〜5 改築委譲は `renovate_for_action` の共有経路、葦→木材の明示支払い `WithConstructionPayment` ラッパも許可、R6〜8 は `place_animals` 共有経路での選択獲得）。共有・記録ゲート（A025 乳母車の「最初の非累積スペース」記録と共有、B151 小百姓、占有無視）は `Space::is_virtual_action_space()` による仮想スペース除外でこの専用スペースを共有対象から外す（`docs/vocab-design/virtual-action-spaces.md` §8.2-4）。**残課題**：V13 語彙（`grant_virtual_action_space`・`CardEffect::VirtualSpace` 相当）とラウンド帯ペイロードの正本登録は未整備で残る。`review.status` は `needs_resolution` を維持し、`implementation_status` は仕様JSON・台帳とも `tested` に揃えた。
 - **典拠**：Compendium v4.1、BGA Wiki (`https://agricola.cloudfree.jp/?p=2898`)、BGA フォーラム (`https://hu.boardgamearena.com/forum/viewtopic.php?p=228268`)。
 
 ### 4. D074 王家の木材（Royal Wood）— `needs_resolution` 維持（誤モデル撤去・V01/V02待ち）

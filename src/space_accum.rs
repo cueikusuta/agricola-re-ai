@@ -80,7 +80,8 @@ pub const fn space_accum_kind(space: Space) -> Option<SpaceAccumKind> {
         | Space::ForestClayGap
         | Space::Chapel
         | Space::ForestInn
-        | Space::Archway => None,
+        | Space::Archway
+        | Space::PioneeringSpirit => None,
     }
 }
 
@@ -142,6 +143,7 @@ pub const fn canonical_space_id(space: Space) -> &'static str {
         Space::Chapel => "chapel",
         Space::ForestInn => "forest_inn",
         Space::Archway => "archway",
+        Space::PioneeringSpirit => "pioneering_spirit",
     }
 }
 
@@ -186,6 +188,7 @@ pub fn parse_canonical_space_id(id: &str) -> Option<Space> {
         "chapel" => Some(Space::Chapel),
         "forest_inn" => Some(Space::ForestInn),
         "archway" => Some(Space::Archway),
+        "pioneering_spirit" => Some(Space::PioneeringSpirit),
         _ => None,
     }
 }
@@ -229,6 +232,7 @@ pub const ALL_SPACES: &[Space] = &[
     Space::Chapel,
     Space::ForestInn,
     Space::Archway,
+    Space::PioneeringSpirit,
 ];
 
 /// Current accumulated stock sitting on `space` (transparently handles both

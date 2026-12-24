@@ -372,6 +372,12 @@ pub fn apply_on_play_effects_legacy(
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
+            // D153 裕福な男: the harvest-start bonus point is resolved by the
+            // generic Harvest dispatcher scan
+            // (`handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index`
+            // in src/card_events/harvest.rs), never as an on-play effect; the
+            // legacy play projection intentionally does nothing.
+            CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => {}
             // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
             // — field-phase rewards and yields only (no market/hand here, so
             // the granted improvement action belongs to the production
@@ -454,6 +460,11 @@ pub fn apply_on_play_effects_legacy(
             // while playing the card. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // B168 牧畜の達人: the animal grant belongs to the
+            // after-renovation dispatch (resolve_build_and_card_hooks);
+            // playing the card never gains an animal. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
             _ => {}
         }
     }
