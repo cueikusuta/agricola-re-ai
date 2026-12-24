@@ -401,6 +401,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. }
         | CardEffect::AfterRoomBuildGain { .. }
         | CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
         | CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
@@ -484,6 +485,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -880,7 +882,21 @@ fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            handle_on_play_exchange_gain(ctx, player, give, *give_amount, receive, *receive_amount)?
+            if card_id == "C057" {
+                // C057 Crudite's purchase is optional and offered once by the
+                // interruptible post-play scan (`post_play_offer`); paying it
+                // unconditionally here would deny the printed decline.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_exchange_gain(
+                    ctx,
+                    player,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                )?
+            }
         }
         CardEffect::OnPlayGainOrExchangeAnimal {
             gain_good,
@@ -2457,6 +2473,11 @@ fn resolve_build_and_card_hooks(
         CardEffect::AfterRenovationGain { good, amount } => {
             handle_after_renovation_gain(ctx, good, *amount, trigger_data)?
         }
+        // B076 天井: the owner's next renovation removes this card's
+        // remaining round-space deliveries.
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
+            handle_after_renovation_cancel_own_round_space_deliveries(ctx, card_id, trigger_data)?
+        }
         CardEffect::AfterRenovationPlaceOnRoundSpaces {
             good,
             amount,
@@ -2856,6 +2877,7 @@ fn resolve_misc_effects(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -2987,51 +3009,13 @@ fn resolve_misc_effects(
                 trigger_data,
             )?
         }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
-            if trigger_data.site == EventKind::WorkerPlaced
-                && trigger_data
-                    .previous_player
-                    .as_ref()
-                    .is_some_and(|previous| {
-                        previous.played_cards.iter().any(|id| id == card_id)
-                            && ctx.player.occupied_stables() > previous.occupied_stables()
-                    })
-            {
-                for offset in 1..=*rounds {
-                    let target_round = ctx.round + offset;
-                    if target_round > 14 {
-                        break;
-                    }
-                    ctx.player.schedule_round_space_delivery(
-                        target_round,
-                        card_id,
-                        crate::model::RoundSpacePayload::Good {
-                            good: Good::Food,
-                            amount: *amount,
-                        },
-                    );
-                }
-            }
-            EffectResult::Resolved
-        }
-        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
-            good,
-            amount,
-            rounds,
-        } => {
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. }
+        | CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {
             if let (EventKind::WorkerPlaced, Some(previous)) =
                 (trigger_data.site, trigger_data.previous_player.as_ref())
             {
-                ctx.player.award_stable_build_round_good(
-                    previous,
-                    ctx.round,
-                    card_id,
-                    crate::model::RoundSpacePayload::Good {
-                        good: *good,
-                        amount: *amount,
-                    },
-                    *rounds,
-                );
+                ctx.player
+                    .award_stable_build_round_good(previous, ctx.round, card_id, effect);
             }
             EffectResult::Resolved
         }
@@ -3104,6 +3088,8 @@ fn resolve_misc_effects(
             EffectResult::Resolved
         }
         CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
+        // A142 is collected once across all seats by the worker dispatcher.
+        // Resolving it here too would duplicate the owner's own Reed Bank take.
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {

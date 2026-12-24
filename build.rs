@@ -52,7 +52,7 @@ fn main() {
     // Generate imports
     for card_id in &card_files {
         generated.push_str(&format!(
-            "mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
+            "pub(crate) mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
             card_id.to_lowercase(), card_id
         ));
     }
@@ -88,10 +88,12 @@ const STANDALONE_TESTS: &[&str] = &[
     "ch02_b_onplay_simple",
     "ch03_onplay_per_count",
     "ch07_animal_holding_contracts",
+    "eval_harness_smoke",
     "farm_buildings",
     "harvest_feeding",
     "integration_acceptance",
     "legal_invariants",
+    "m1_final_acceptance",
     "m8_eval_reproducibility",
     "m8_legal_detail_api",
     "m8_mcts_repro",

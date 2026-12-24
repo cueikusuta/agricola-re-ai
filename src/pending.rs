@@ -1037,6 +1037,10 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    pub(crate) fn is_cord_maker_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
+    }
+
     pub(crate) fn wares_salesman_options(&self) -> Option<&[GainOption]> {
         match &self.kind {
             PendingKind::ChooseGain {
@@ -1087,6 +1091,18 @@ impl PendingDecision {
             // without a decision. The decline travels as a real
             // `pending_resolution` event, so replay stays exact. Interactive
             // callers still receive the Accept/Decline choice.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "action": "decline" }),
+            });
+        }
+        if crate::returning_home::is_returning_home_choice_offer(self) {
+            // D107 釣鐘鋳造師 family: the printed
+            // discard-all-clay choice is DECLINED on the one-shot headless
+            // path, so simulations never discard the clay without a
+            // decision (the A029 precedent above). The decline travels as
+            // a real `pending_resolution` event, so replay stays exact.
+            // Interactive callers still receive the food/points/decline
+            // choice.
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({ "action": "decline" }),
             });
@@ -1304,6 +1320,13 @@ impl PendingKind {
     /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
+            Self::ChooseGain {
+                source_card,
+                options,
+            } if source_card == "A142" => options
+                .last()
+                .cloned()
+                .map(|chosen| PendingResolution::ChooseGain { chosen }),
             Self::Custom {
                 source_card,
                 payload,

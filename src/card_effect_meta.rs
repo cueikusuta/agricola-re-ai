@@ -282,6 +282,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterRenovationBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_build_stable")
         }
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => EffectMeta::new(
+            TriggerPhase::After,
+            "after_renovation_cancel_own_round_space_deliveries",
+        ),
         CardEffect::AfterRenovationGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
         }
@@ -688,6 +692,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomePaidFarmlandUse { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_paid_farmland_use")
         }
+        CardEffect::ReturningHomeDiscardAllClayChoice { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_discard_all_clay_choice",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }

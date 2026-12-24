@@ -604,6 +604,26 @@ pub enum AnytimePayload {
         count: u8,
         cells: Vec<usize>,
     },
+    /// C050 厩の庭 (Stable Yard): which boar location pays, plus the explicit
+    /// sheep payment and cattle housing choice. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay identical.
+    StableYard {
+        boar: AnimalLocation,
+        sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice,
+    },
+    /// C057 生野菜 (Crudite): farm field cell whose top vegetable is discarded
+    /// for food. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay identical.
+    FieldVegetableDiscard {
+        field: usize,
+    },
+    /// C057 生野菜 (Crudite): virtual card field (by providing card id) and
+    /// slot whose top vegetable is discarded for food.
+    CardFieldVegetableDiscard {
+        card_id: String,
+        slot: usize,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {

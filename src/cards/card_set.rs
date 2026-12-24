@@ -423,6 +423,13 @@ impl CardSet {
                         CardEffect::ReturningHomeOptionalFamilyGrowth { food_cost } => {
                             *food_cost
                         }
+                        // D107 釣鐘鋳造師: the larger printed payout (3 food
+                        // vs 1 bonus point) bounds the sanity check (twin of
+                        // the registry builder's amount arm).
+                        CardEffect::ReturningHomeDiscardAllClayChoice {
+                            food_amount,
+                            bonus_points,
+                        } => (*food_amount).max(u32::try_from(*bonus_points).unwrap_or(0)),
                         // B139 森林科学者: the per-round gain is the larger of
                         // the two printed tiers (rounds 1-4 vs round 5+).
                         CardEffect::RoundEndGainIfBoardWoodEmpty {
@@ -624,6 +631,9 @@ impl CardSet {
                         // offset, at most 13 (round 1 -> round 14).
                         CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B076: the cancellation grants no good; the neutral
+                        // unit applies like its round-start collection sibling.
+                        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => 1,
                         // B065: the materialized placement pays 1 grain per round.
                         CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         CardEffect::AfterRenovationInRounds { goods, points, .. }
@@ -854,7 +864,7 @@ impl CardSet {
                         | CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. }
                         | CardEffect::HarvestStartBasketCarrierPurchase { .. }
                         | CardEffect::EndScoringGainVegetablesByCardSets => 1,
-                        CardEffect::Anytime(_) => 1,
+                        CardEffect::Anytime(spec) => return !spec.action.valid_exchange(),
                         // C113 冬場の管理人: the purchased amount bounds the
                         // gain; the paid food is a cost, not a grant.
                         CardEffect::AfterHarvestOptionalExchange { gain_amount, .. } => {
