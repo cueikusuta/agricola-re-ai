@@ -3838,6 +3838,20 @@ impl Game {
                 )?;
                 Ok(())
             }
+            // A048 削り馬: resolves the optional (5..=6) or mandatory (7+)
+            // 1 wood -> 3 food exchange through the shared helper.
+            (
+                PendingKind::AfterWoodDepositThresholdExchange { wood_deposited, .. },
+                PendingResolution::AfterWoodDepositThresholdExchange { exchange },
+            ) => {
+                let player = &mut self.public.players[pending.player];
+                let _ = crate::threshold_and_cache_ops::apply_a048_shaving_horse_after_wood_deposit(
+                    *wood_deposited,
+                    *exchange,
+                    &mut player.supply,
+                )?;
+                Ok(())
+            }
             (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },

@@ -650,6 +650,20 @@ pub enum PendingKind {
         /// the returned wood is placed onto this space.
         trigger_space: crate::model::Space,
     },
+    /// A048 削り馬 (Shaving Horse): after depositing 1 or more wood into the
+    /// owner's supply leaving 5..=6 wood, the owner MAY exchange 1 wood for
+    /// 3 food (`CardEffect::AfterWoodDepositThresholdExchange`). At 7+ wood
+    /// the exchange is mandatory and resolves immediately without opening
+    /// this decision. Appended at the enum tail so pre-A048 saves keep
+    /// loading.
+    AfterWoodDepositThresholdExchange {
+        /// Source card ID (always `"A048"`).
+        source_card: String,
+        /// Amount of wood deposited by the triggering event.
+        wood_deposited: u32,
+        /// Owner's wood stock immediately after the deposit.
+        wood_after: u32,
+    },
 }
 
 /// A single gain option.
@@ -954,6 +968,12 @@ pub enum PendingResolution {
         /// `None` declines; a `Detail::PlayOccupation` /
         /// `Detail::PlayOccupationChoice` plays the chosen occupation.
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWoodDepositThresholdExchange`]:
+    /// `true` exchanges 1 wood for 3 food; `false` declines (only legal when
+    /// `wood_after < 7`).
+    AfterWoodDepositThresholdExchange {
+        exchange: bool,
     },
 }
 
@@ -1423,6 +1443,14 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterTurnRetrainingSwapOffer { .. } => {
                 Some(PendingResolution::AfterTurnRetrainingSwapOffer { option: None })
+            }
+            // A048 削り馬: optional (5..=6 wood) declines on the one-shot
+            // headless path; if a decision ever carried 7+ wood it must still
+            // exchange.
+            Self::AfterWoodDepositThresholdExchange { wood_after, .. } => {
+                Some(PendingResolution::AfterWoodDepositThresholdExchange {
+                    exchange: *wood_after >= 7,
+                })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -2176,6 +2204,17 @@ impl PendingDecision {
                 Some(i) if *i < options.len() => Ok(()),
                 Some(_) => Err("invalid retraining swap index".into()),
             },
+            // A048 削り馬: optional at 5..=6 wood, mandatory at 7+ wood.
+            (
+                PendingKind::AfterWoodDepositThresholdExchange { wood_after, .. },
+                PendingResolution::AfterWoodDepositThresholdExchange { exchange },
+            ) => {
+                if *wood_after >= 7 && !*exchange {
+                    Err("A048 exchange is mandatory at 7 or more wood".into())
+                } else {
+                    Ok(())
+                }
+            }
             (
                 PendingKind::AfterWorkerBuildFencesReplacement { .. },
                 PendingResolution::AfterWorkerBuildFencesReplacement { detail },

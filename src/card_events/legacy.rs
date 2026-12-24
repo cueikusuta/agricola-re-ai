@@ -427,6 +427,11 @@ pub fn apply_on_play_effects_legacy(
             // card. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A048 削り馬 (Shaving Horse): fires after a wood deposit on the
+            // owner's work turn via the after-worker snapshot diff, never
+            // while playing the card. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterWoodDepositThresholdExchange => {}
             _ => {}
         }
     }
