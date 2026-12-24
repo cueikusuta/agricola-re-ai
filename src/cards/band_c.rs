@@ -250,42 +250,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C043 農舎 (Farm Building): each time you build a major improvement,
-        // place 1 food on each of the next 3 round spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "C043".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
-                    good: Good::Food,
-                    amount: 1,
-                    rounds: 3,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C045 シチュー (Stew): each time you use Day Laborer, place 1 food on
-        // each of the next 4 round spaces.
-        card(
-            "C045",
-            minor,
-            vec![(Good::Clay, 1)],
-            vec![
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::DayLaborer],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-        ),
         // C109 シュナップス蒸留者 (Schnapps Distiller): once per harvest feeding
         // phase, may convert 1 vegetable into 5 food (same phase as C059).
         card(
