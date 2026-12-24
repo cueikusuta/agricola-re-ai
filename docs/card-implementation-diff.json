@@ -447,6 +447,7 @@
       "D019",
       "D020",
       "D021",
+      "D023",
       "D024",
       "D025",
       "D026",
@@ -26938,6 +26939,54 @@
       }
     },
     {
+      "card_id": "D023",
+      "name_ja": "開拓者の魂",
+      "name_en": "Pioneering Spirit",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d023"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d023.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D024",
       "name_ja": "兄弟愛",
       "name_en": "Brotherly Love",
@@ -40150,6 +40199,7 @@
       "per_card_d016",
       "per_card_d018",
       "per_card_d021",
+      "per_card_d023",
       "per_card_d024",
       "per_card_d027",
       "per_card_d028",
