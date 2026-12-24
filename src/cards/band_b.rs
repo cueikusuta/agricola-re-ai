@@ -4,7 +4,7 @@ use super::{
     CardEffect, CardKind, CardRequirement, CountKind, HarvestFieldRule, PostPlayDestination,
     RenovateCost, ScoreBonusRule,
 };
-use crate::model::{Animal, Good, House, Improvement, Space};
+use crate::model::{Animal, Good, House, Space};
 
 use crate::scoring_and_pair_ops::FieldCaretakerTier;
 
