@@ -4068,6 +4068,11 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: the permission is read live from the played
+                // card definitions by the Meeting Place arm; nothing is
+                // installed on the player here (the `AllowMajorViaMinor`
+                // treatment).
+                PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 PassiveRule::StoneRoomDiscount(n) => player.stone_room_cost_discount += n,
                 PassiveRule::FirstRenovationStoneDiscount {
                     min_wooden_rooms,

@@ -232,6 +232,9 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: read live from the played card definitions by
+                // the Meeting Place arm; the legacy projection writes nothing.
+                crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 crate::cards::PassiveRule::StoneRoomDiscount(n) => {
                     player.stone_room_cost_discount += n;
                 }
