@@ -18,11 +18,8 @@ pub enum Improvement {
     Basketry,
     /// D060 大製陶所 (Large Pottery): a card-based improvement. It is
     /// deliberately NOT part of `Improvement::ALL` (the base major-improvement
-    /// market, which must stay at 10 entries); it reaches a farm only when the
-    /// D060 card is played. Its full playable definition (multi_type,
-    /// return-Pottery cost, clay->food conversion, end-game clay-spend bonus)
-    /// awaits engine infrastructure; see data/bga-card-specs/D060.json
-    /// `review.unresolved_fields`.
+    /// market, which must stay at 10 entries). The played D060 card
+    /// represents this improvement without adding a second physical piece.
     LargePottery,
 }
 impl Improvement {
@@ -46,7 +43,7 @@ impl Improvement {
             Self::Well => 4,
             // D060 大製陶所 is worth 3 printed victory points. It is not a
             // base major improvement, so it is not scored through this path
-            // until the D060 card engine wires it into `player.improvements`.
+            // because the played card already supplies those points.
             Self::LargePottery => 3,
         }
     }
@@ -65,8 +62,7 @@ impl Improvement {
             // D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
             // stone". The goods portion is expressed here; the required return
             // of Pottery is not representable in `Vec<(Good, u32)>` and is
-            // handled by the D060 card-level cost when its playable definition
-            // is implemented (tracked in its spec `review.unresolved_fields`).
+            // handled after the play dispatcher confirms the prerequisite.
             Self::LargePottery => vec![(Good::Clay, 1), (Good::Stone, 1)],
         }
     }
