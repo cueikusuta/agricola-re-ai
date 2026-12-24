@@ -3007,6 +3007,12 @@ pub fn dispatch_start_round_with_accumulations(
     pending: &mut Option<PendingDecision>,
     revealed_round_cards: &[crate::model::RoundCard],
 ) -> Result<Transition, String> {
+    // D048 judges the private hand before any round-start effect can play or
+    // distribute cards. Both public round-start entry points share this hook.
+    for (seat, player) in players.iter_mut().enumerate() {
+        let hand = cards.hands.get(seat).map(Vec::as_slice).unwrap_or(&[]);
+        crate::d_round_and_cooking_ops::resolve_civic_facade_round_start(card_set, player, hand)?;
+    }
     // Clone players for all_players parameter to avoid borrow checker issues
     let all_players = players.to_vec();
     // Get actor (start player) ID before the loop to avoid borrow checker issues
