@@ -334,6 +334,7 @@ fn breeding_plan_e090_plows_validates_offspring_food_and_adjacency() {
         }],
         before_birth: None,
         e090_plows: 1,
+        d115_sows: Vec::new(),
     };
     assert!(!plan_one.offspring_at_least(2));
     assert!(plan_one.apply(&mut one_species).is_err());

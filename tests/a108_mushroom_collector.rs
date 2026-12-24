@@ -748,6 +748,7 @@ fn web_a108_final_worker_exchanges_before_manual_feeding() {
             births: Vec::new(),
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         session.harvest(&json!({"breeding":plan})).unwrap();
         let saved = session.export_save().unwrap();
