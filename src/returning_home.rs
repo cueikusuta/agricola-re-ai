@@ -1143,6 +1143,56 @@ pub(crate) fn paid_farmland_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
     effects
 }
 
+/// Collect the harvest-start free occupation plays (D097 無心する学生). At
+/// the start of EACH harvest — the same AfterReturningHome window the paid
+/// Farmland use and the A152 Night-School Student offer run in — each owner
+/// of D097 may play one occupation from hand without paying the occupation
+/// cost. Unlike A152/D018 the printed trigger is 「収穫のはじめに」, so the
+/// offer is restricted to `HARVEST_ROUNDS`. The offer rides the shared
+/// `ReturningHomeOp::NightSchoolOccupation` op at fee 0 (B028/D028
+/// precedent: the headless path declines; accepting runs the canonical
+/// `play_occupation_with_fee(..., 0, ...)` helper, so the play still counts
+/// as an occupation played). `max_per_round: Some(1)` keeps it to the
+/// printed once-per-harvest frequency, and an owner with no playable hand
+/// occupation is never offered.
+pub(crate) fn harvest_start_free_occupation_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    if !crate::field_crop_ops::HARVEST_ROUNDS.contains(&game.public.round) {
+        return effects;
+    }
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            if !card
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, CardEffect::HarvestStartFreeOccupation))
+            {
+                continue;
+            }
+            let choices = night_school_occupation_choices(game, owner, 0);
+            if choices.is_empty() {
+                continue;
+            }
+            effects.push(ScheduledHomeEffect {
+                stage: ReturningHomeStage::AfterReturningHome,
+                owner,
+                card_id: card_id.clone(),
+                effect_order: 0,
+                max_per_round: Some(1),
+                worker_index: None,
+                op: ReturningHomeOp::NightSchoolOccupation {
+                    food_cost: 0,
+                    choices,
+                },
+            });
+        }
+    }
+    effects
+}
+
 /// Every legal cell order for one Farmland use: single cells, plus the
 /// ordered pairs of an owner whose Farmland action plows two fields.
 pub(crate) fn farmland_plow_options(game: &Game, owner: usize) -> Vec<Vec<usize>> {
@@ -1260,15 +1310,26 @@ pub(crate) fn is_paid_farmland_offer(pending: &PendingDecision) -> bool {
         && pending.context["effect"]["op"]["op"] == "paid_farmland_use"
 }
 
+/// The harvest-start free occupation play of D097 無心する学生 (the shared
+/// Night-School occupation op at fee 0, offered under the owner's own card).
+pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "D097")
+        && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
 /// Offers of the `AfterReturningHome` stage. Each one must be answered before
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
-    is_night_school_offer(pending) || is_paid_farmland_offer(pending)
+    is_night_school_offer(pending)
+        || is_paid_farmland_offer(pending)
+        || is_d097_free_occupation_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     !paid_farmland_effects(game).is_empty()
+        || !harvest_start_free_occupation_effects(game).is_empty()
         || game
             .public
             .players
