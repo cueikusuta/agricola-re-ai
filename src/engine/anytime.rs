@@ -143,6 +143,13 @@ impl Game {
                 payload: AnytimePayload::Simple,
             });
         }
+        if self.can_declare_d024(player) {
+            out.push(FreeAction::CardAnytime {
+                card_id: "D024".into(),
+                effect_index: 0,
+                payload: AnytimePayload::Simple,
+            });
+        }
         for card_id in &p.played_cards {
             let Some(def) = self.card_set.definition(card_id) else {
                 continue;
@@ -973,6 +980,9 @@ impl Game {
     ) -> Result<()> {
         if card_id == "B024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
             return self.declare_lasso(id);
+        }
+        if card_id == "D024" && effect_index == 0 && matches!(payload, AnytimePayload::Simple) {
+            return self.declare_d024(id);
         }
         let window = self.current_action_window(id);
         if window == ActionWindow::Closed {
