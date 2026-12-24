@@ -35,6 +35,17 @@ codegen-units = 32
 [profile.ci-test.package."*"]
 opt-level = 3
 
+[profile.ci-test-unit]
+# Fast compile profile for split --lib unit tests: keep external deps fully
+# optimized (cached once) while compiling workspace lib(test) at opt-level=0
+# with high codegen-units so the ~135s lib(test) compile drops dramatically.
+inherits = "ci-test"
+opt-level = 0
+codegen-units = 64
+
+[profile.ci-test-unit.package."*"]
+opt-level = 3
+
 # Bundled integration tests (build.rs auto-includes all other tests/*.rs)
 [[test]]
 name = "tests_bundle_0"

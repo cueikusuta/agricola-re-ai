@@ -413,7 +413,8 @@ impl CardSet {
                         // and per-player grant are each 1; the payment bounds
                         // the bounded quantity (twin of the registry builder's
                         // amount arm).
-                        CardEffect::ReturningHomeOptionalPayment { cost, .. } => {
+                        CardEffect::ReturningHomeOptionalPayment { cost, .. }
+                        | CardEffect::ReturningHomePaidFarmlandUse { cost } => {
                             cost.values().copied().max().unwrap_or(1)
                         }
                         // D010 コウノトリの巣: the printed food payment bounds
