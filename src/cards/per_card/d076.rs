@@ -336,10 +336,26 @@ mod tests {
 
         // Prerequisite is play-time only: playing occupations after D076 stays legal.
         let mut occ_hand = vec!["X1".to_owned(), "X2".to_owned()];
-        play(&set, &mut occ_hand, &mut p0, "X1", CardKind::Occupation, 2, 0)
-            .expect("1st occ after D076");
-        play(&set, &mut occ_hand, &mut p0, "X2", CardKind::Occupation, 3, 0)
-            .expect("2nd occ after D076 must remain legal");
+        play(
+            &set,
+            &mut occ_hand,
+            &mut p0,
+            "X1",
+            CardKind::Occupation,
+            2,
+            0,
+        )
+        .expect("1st occ after D076");
+        play(
+            &set,
+            &mut occ_hand,
+            &mut p0,
+            "X2",
+            CardKind::Occupation,
+            3,
+            0,
+        )
+        .expect("2nd occ after D076 must remain legal");
         assert!(p0.played_cards.iter().any(|c| c == "X2"));
 
         // 1 occupation + 1 reed -> legal, pays 1 reed.
@@ -595,7 +611,10 @@ mod tests {
     fn d076_relief_fires_before_breeding_in_harvest() {
         let mut game = game_with_d076_in_hand();
         put_d076_in_play(&mut game, 0);
-        game.public.round = 4;
+        // Advance through real round boundaries so `revealed.len() == round` validates.
+        while game.public.round < 4 {
+            game.start_round().expect("round start must succeed");
+        }
         game.public.players[0].supply.food = 4;
         game.public.players[0].supply.wood = 0;
         game.public.players[0].supply.clay = 0;
