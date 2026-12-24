@@ -325,7 +325,9 @@ pub enum AnytimeActionKind {
     },
     /// Spend `cost` units from this card's counter to acquire a free major
     /// improvement from the shared market (e.g., `E027`).
-    SpendCardCounterForMajorImprovement { cost: u32 },
+    SpendCardCounterForMajorImprovement {
+        cost: u32,
+    },
     /// Pay `cost` and place `payload` onto future round spaces selected by
     /// `targets` (e.g., `B069`).
     PlaceOnFutureRoundSpaces {
@@ -357,12 +359,17 @@ pub enum AnytimeActionKind {
     /// holding at least `min_source_crops` crops onto an empty field. Appended
     /// at the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
-    MoveCropBetweenFields { min_source_crops: u8 },
+    MoveCropBetweenFields {
+        min_source_crops: u8,
+    },
     /// C069 区画整理 (Land Consolidation): replace exactly `grain_cost` grain
     /// stacked in one field with `vegetable_gain` vegetable in that same field.
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
-    ReplaceFieldGrainWithVegetable { grain_cost: u8, vegetable_gain: u8 },
+    ReplaceFieldGrainWithVegetable {
+        grain_cost: u8,
+        vegetable_gain: u8,
+    },
     /// Multi-rate exchange whose rates additionally award the owner bonus
     /// points per use, exactly one rate per exchange unless
     /// `allow_batch_quantity` permits repeats (e.g., `B032` 煮沸釜: 1 wheat for
@@ -413,13 +420,80 @@ pub enum AnytimeActionKind {
         cost_per_stable: Vec<(Good, u32)>,
         max_stables_per_use: u8,
     },
-    /// C087 左官屋 (Mason): build the stone room stored on this card without
-    /// placing a person or paying building resources. The stored room may be
-    /// built only after the owner already has at least `minimum_rooms` rooms;
-    /// when `stone_only` is set, the existing house must be stone. Appended at
-    /// the enum tail so existing serde variants, saved-game bytes and
-    /// `CardSet::content_hash` stay identical.
-    BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
+    BuildRoomWithoutPerson {
+        minimum_rooms: u8,
+        stone_only: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        pay_if_smallest_family: bool,
+    },
+    FarmExchange(AnytimeExchange),
+}
+
+/// Exchanges involving the owner's farm, beyond fixed supply rates.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeExchange {
+    StableYard { receive_animals: Vec<Animal> },
+    Crudite,
+    StallHolder,
+}
+
+impl AnytimeActionKind {
+    /// Both registry entry points must validate every rate independently.
+    pub(crate) fn valid_exchange(&self) -> bool {
+        use crate::action_timing_ops::FarmAnimalExchangeOption;
+        let bundle = |goods: &[(Good, u32)]| goods.iter().all(|(_, n)| (1..=30).contains(n));
+        match self {
+            Self::Exchange { rates, .. } => {
+                !rates.is_empty()
+                    && rates.iter().all(|r| {
+                        !r.cost.is_empty()
+                            && bundle(&r.cost)
+                            && !r.gain.is_empty()
+                            && bundle(&r.gain)
+                    })
+            }
+            Self::ExchangeWithPoints { rates, .. } => {
+                !rates.is_empty()
+                    && rates.iter().all(|r| {
+                        !r.cost.is_empty()
+                            && bundle(&r.cost)
+                            && (!r.gain.is_empty() || r.points > 0)
+                            && r.points <= 30
+                            && bundle(&r.gain)
+                    })
+            }
+            Self::ExchangeFarmAnimal(rule) => {
+                rule.give_amount == 1
+                    && !rule.receive_options.is_empty()
+                    && rule.receive_options.iter().all(|option| match option {
+                        FarmAnimalExchangeOption::Animal { amount, .. } => *amount == 1,
+                        FarmAnimalExchangeOption::Good { amount, .. } => (1..=30).contains(amount),
+                    })
+            }
+            Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
+                receive_animals == &[Animal::Cattle]
+            }
+            Self::PlaceOnFutureRoundSpaces { cost, payload, .. } => {
+                !cost.is_empty() && bundle(cost) && valid_delivery(payload)
+            }
+            Self::PlaceOnFutureRoundSpacesAnimalCost {
+                animal_choices,
+                payload,
+                ..
+            } => !animal_choices.is_empty() && valid_delivery(payload),
+            _ => true,
+        }
+    }
+}
+
+fn valid_delivery(payload: &RoundSpacePayload) -> bool {
+    match payload {
+        RoundSpacePayload::Good { amount, .. } | RoundSpacePayload::Animal { amount, .. } => {
+            (1..=30).contains(amount)
+        }
+        _ => true,
+    }
 }
 
 /// V10 anytime free-action specification attached to a card via

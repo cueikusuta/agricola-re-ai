@@ -3506,7 +3506,7 @@ mod verified_band_d_tests {
 
     fn d162_set() -> CardSet {
         CardSet {
-            definitions: verified_band_d_three_plus_player_cards(),
+            definitions: vec![crate::cards::per_card_generated::d162::card_definition()],
         }
     }
 
@@ -3600,7 +3600,7 @@ mod verified_band_d_tests {
     /// the active player, PAD hands so every seat drafts 7/7 like the
     /// `tests/v10_anytime_free_actions_foundation.rs` harness.
     fn d162_engine_game(seed: u64, players: usize) -> Game {
-        let mut defs = verified_band_d_three_plus_player_cards();
+        let mut defs = d162_set().definitions;
         let mut hands: Vec<Vec<String>> = vec![Vec::new(); players];
         let mut pad_idx = 0usize;
         for hand in &mut hands {

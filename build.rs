@@ -52,7 +52,7 @@ fn main() {
     // Generate imports
     for card_id in &card_files {
         generated.push_str(&format!(
-            "mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
+            "pub(crate) mod {} {{\n    include!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/src/cards/per_card/{}.rs\"));\n}}\n\n",
             card_id.to_lowercase(), card_id
         ));
     }

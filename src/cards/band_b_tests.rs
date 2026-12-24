@@ -1488,6 +1488,9 @@ mod verified_band_b_tests {
             !can_play(&set, card, &p, 1, 0),
             "without any relevant improvement the prerequisite fails"
         );
+        p.played_cards.push("D060".into());
+        assert!(can_play(&set, card, &p, 1, 0));
+        p.played_cards.clear();
         p.improvements.push(Improvement::LargePottery);
         assert!(
             can_play(&set, card, &p, 1, 0),
@@ -1506,7 +1509,7 @@ mod verified_band_b_tests {
         // D060 大製陶所 is represented in the Improvement vocabulary so the
         // B031 OR prerequisite can name it. Its printed cost is "return Pottery
         // + 1 clay + 1 stone" (the return part is not expressible in
-        // `Improvement::cost` and awaits card-level engine wiring), and it is
+        // `Improvement::cost` and is handled in the play dispatcher), and it is
         // worth 3 printed victory points.
         assert_eq!(Improvement::LargePottery.id(), "LargePottery");
         assert_eq!(Improvement::LargePottery.points(), 3);

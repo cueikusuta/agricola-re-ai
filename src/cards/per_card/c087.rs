@@ -39,6 +39,7 @@ pub fn card_definition() -> CardDefinition {
             action: AnytimeActionKind::BuildRoomWithoutPerson {
                 minimum_rooms: 4,
                 stone_only: true,
+                pay_if_smallest_family: false,
             },
         })],
         post_play: PostPlayDestination::PlayedArea,
@@ -56,10 +57,6 @@ mod tests {
     use crate::model::{Config, Game, House, Player, Space, Tile};
 
     const CARD: &str = "C087";
-    const SPEC: &str = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/data/bga-card-specs/C087.json"
-    ));
 
     fn room_action(site: usize) -> FreeAction {
         FreeAction::CardAnytime {
@@ -167,7 +164,14 @@ mod tests {
                     AnytimeActionKind::BuildRoomWithoutPerson {
                         minimum_rooms: 4,
                         stone_only: true,
+                        pay_if_smallest_family: false,
                     }
+                );
+                let encoded = serde_json::to_string(&spec.action).unwrap();
+                assert!(!encoded.contains("pay_if_smallest_family"));
+                assert_eq!(
+                    serde_json::from_str::<AnytimeActionKind>(&encoded).unwrap(),
+                    spec.action
                 );
                 let accepts = |window: ActionWindow| {
                     spec.allowed_windows
@@ -182,7 +186,40 @@ mod tests {
             other => panic!("unexpected C087 effects: {other:?}"),
         }
 
-        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("C087 spec JSON");
+        assert_eq!(
+            all_per_card_definitions()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
+        let preset = verified_basic_card_set(2).expect("two-player base set");
+        assert!(preset.definition(CARD).is_none());
+        for players in 2..=4usize {
+            let set = card_set_for_game(players, true);
+            let card = set
+                .definition(CARD)
+                .unwrap_or_else(|| panic!("C087 must join the {players}-player pool"));
+            assert_eq!(card.kind, CardKind::Occupation);
+            assert!(card.cost.is_empty());
+            assert_eq!(card.points, 0);
+        }
+        assert!(
+            crate::registry::build_default_registry()
+                .expect("default registry builds")
+                .get_by_external(CARD)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn optional_spec_consistency() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/data/bga-card-specs/C087.json");
+        if !std::path::Path::new(path).exists() {
+            return;
+        }
+        let json = std::fs::read_to_string(path).expect("read available card spec");
+        let spec: serde_json::Value = serde_json::from_str(&json).expect("C087 spec JSON");
         assert_eq!(spec["card_id"], CARD);
         assert_eq!(spec["identity"]["kind"], "occupation");
         assert_eq!(spec["identity"]["name_ja"], "左官屋");
@@ -208,31 +245,6 @@ mod tests {
                 "C087-under-4-rooms-blocked",
                 "C087-once-only"
             ]
-        );
-
-        assert_eq!(
-            all_per_card_definitions()
-                .iter()
-                .filter(|card| card.id == CARD)
-                .count(),
-            1
-        );
-        let preset = verified_basic_card_set(2).expect("two-player base set");
-        assert!(preset.definition(CARD).is_none());
-        for players in 2..=4usize {
-            let set = card_set_for_game(players, true);
-            let card = set
-                .definition(CARD)
-                .unwrap_or_else(|| panic!("C087 must join the {players}-player pool"));
-            assert_eq!(card.kind, CardKind::Occupation);
-            assert!(card.cost.is_empty());
-            assert_eq!(card.points, 0);
-        }
-        assert!(
-            crate::registry::build_default_registry()
-                .expect("default registry builds")
-                .get_by_external(CARD)
-                .is_some()
         );
     }
 

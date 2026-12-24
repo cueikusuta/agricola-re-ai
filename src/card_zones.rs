@@ -378,6 +378,9 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
+    if id == "C143" {
+        crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
+    }
     if id == "D075" {
         crate::card_field::register_card_field(
             &mut ctx.players[player],

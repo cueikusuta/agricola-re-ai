@@ -129,7 +129,7 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType {
+        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
             return true;
         }
         // D027 retains the printed prerequisite and points, but no live
@@ -181,6 +181,16 @@ impl RegisteredCard {
         }
     }
 
+    // D060 has a minor card back. Keep its catalog identity separate
+    // from the hand slot it occupies (rule-decisions, multi_type_counting).
+    fn deal_kind(&self) -> CardKind {
+        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+            CardKind::MinorImprovement
+        } else {
+            self.kind
+        }
+    }
+
     /// Convert to CardDefinition with effects filtered for the given player count.
     /// Only includes effects whose prerequisite guards are satisfied for `players`.
     pub fn to_card_definition_for_players(&self, players: usize) -> CardDefinition {
@@ -188,7 +198,7 @@ impl RegisteredCard {
         CardDefinition {
             use_limit: self.use_limit,
             id: self.external_id.clone(),
-            kind: self.kind,
+            kind: self.deal_kind(),
             cost: self.cost.clone(),
             points: self.points,
             effects: filtered_effects,
@@ -489,7 +499,7 @@ impl CardPool {
         self.eligible()
             .iter()
             .copied()
-            .filter(|id| registry.get(*id).map(|c| c.kind == kind).unwrap_or(false))
+            .filter(|id| registry.get(*id).is_some_and(|c| c.deal_kind() == kind))
             .collect()
     }
 

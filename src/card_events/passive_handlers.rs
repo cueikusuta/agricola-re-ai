@@ -155,7 +155,7 @@ pub(super) fn handle_prerequisite(
         // the listed improvements satisfies the OR (same semantics as
         // cards::play_cost::prerequisites_met_in_context).
         crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
-            improvements.iter().any(|imp| p.improvements.contains(imp))
+            crate::cards::has_any_improvement(p, improvements)
         }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p

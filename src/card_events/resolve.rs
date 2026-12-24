@@ -880,7 +880,19 @@ fn resolve_on_play(
             receive,
             receive_amount,
         } => {
-            handle_on_play_exchange_gain(ctx, player, give, *give_amount, receive, *receive_amount)?
+            if matches!(card_id, "C057" | "C143") {
+                // Offered once in the interruptible post-play scan.
+                EffectResult::Resolved
+            } else {
+                handle_on_play_exchange_gain(
+                    ctx,
+                    player,
+                    give,
+                    *give_amount,
+                    receive,
+                    *receive_amount,
+                )?
+            }
         }
         CardEffect::OnPlayGainOrExchangeAnimal {
             gain_good,

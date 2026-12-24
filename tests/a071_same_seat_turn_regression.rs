@@ -276,16 +276,12 @@ fn check_b094_same_seat_after_fencing(check_legacy_history: bool) {
                 .last_placement_overall()
                 .is_none());
             assert_eq!(legacy.current_action_window(0), expected_window);
-            assert_eq!(
-                legacy.legal_anytime_actions(0).contains(&exchange),
-                !confirmed
-            );
+            assert!(legacy.legal_anytime_actions(0).contains(&exchange));
         }
-        assert_eq!(
-            restored.legal_anytime_actions(0).contains(&exchange),
-            !confirmed
-        );
-        assert_eq!(restored.apply_free(0, exchange).is_ok(), !confirmed);
+        // B080 is an anytime exchange in both windows. The window assertions
+        // above still distinguish a retained turn from a fresh rotation.
+        assert!(restored.legal_anytime_actions(0).contains(&exchange));
+        restored.apply_free(0, exchange).unwrap();
 
         // A subsequent ordinary work action consumes the retained turn.
         place(&mut restored, 0, Space::ClayPit);
