@@ -3,6 +3,13 @@
 
 use super::*;
 
+/// Card upgrades live in the played area, outside the ten market pieces.
+pub(crate) fn has_any_improvement(player: &Player, options: &[Improvement]) -> bool {
+    let upgraded = options.contains(&Improvement::LargePottery)
+        && player.played_cards.iter().any(|id| id == "D060");
+    upgraded || options.iter().any(|imp| player.improvements.contains(imp))
+}
+
 /// Verify card affordability using aggregate costs (including occupation fees).
 pub(crate) fn card_costs(
     card: &CardDefinition,
@@ -1295,6 +1302,10 @@ fn prerequisites_met_in_context(
     player: &Player,
     context: CardPlayContext<'_>,
 ) -> bool {
+    // D048 has a minimum-room prerequisite; ExactRoomCount would reject 4+ rooms.
+    if card.id == "D048" && !crate::d_round_and_cooking_ops::civic_facade_can_play(player) {
+        return false;
+    }
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
@@ -1377,9 +1388,9 @@ fn prerequisites_met_in_context(
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
             // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any
             // one of the listed improvements satisfies the OR.
-            CardRequirement::HasImprovementAnyOf { improvements } => improvements
-                .iter()
-                .any(|imp| player.improvements.contains(imp)),
+            CardRequirement::HasImprovementAnyOf { improvements } => {
+                has_any_improvement(player, improvements)
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }

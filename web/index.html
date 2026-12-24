@@ -953,7 +953,14 @@ if(choosingCubeCutter){
  $("actions").append(b);
 }
 if(decision){
-if(decision.type==="a019_plow"){
+if(decision.type==="e152_minor"){
+ $("notice").textContent="バーゲンハンター：小劇場に食料1を置き、コストを払って小進歩を出せます。";
+ [...decision.options,null].forEach((label,index)=>{
+  const b=document.createElement("button");b.type="button";b.textContent=label===null?"見送る":cardLabel(label);
+  b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,e152_minor:label===null?null:index});
+  $("actions").append(b);
+ });
+}else if(decision.type==="a019_plow"){
  $("notice").textContent=`${decision.card_name}：予約した畑1つを無料で置けます。`;
  for(const cell of [...decision.cells,null]){
   const b=document.createElement("button");b.type="button";b.textContent=cell===null?"辞退する":`マス${cell}に畑`;

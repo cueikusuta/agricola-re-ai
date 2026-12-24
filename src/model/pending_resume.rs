@@ -2233,9 +2233,12 @@ impl Game {
                     .round_space_deliveries
                     .get_mut(round)
                     .ok_or("reservation missing")?;
+                let before_work_phase = pending.context["before_work_phase"] == true;
                 let actual: Vec<_> = scheduled
                     .iter()
-                    .filter(|item| item.action.is_some())
+                    .filter(|item| {
+                        item.action.is_some() && (item.card_id == "E152") == before_work_phase
+                    })
                     .cloned()
                     .collect();
                 if actual != *entries {
