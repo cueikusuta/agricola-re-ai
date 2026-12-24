@@ -413,6 +413,27 @@ pub enum AnytimeActionKind {
         cost_per_stable: Vec<(Good, u32)>,
         max_stables_per_use: u8,
     },
+    /// C087 左官屋 (Mason): build the stone room stored on this card without
+    /// placing a person or paying building resources. The stored room may be
+    /// built only after the owner already has at least `minimum_rooms` rooms;
+    /// when `stone_only` is set, the existing house must be stone. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
+    /// C101 屋台の所有者 (Stall Holder): trade 2 grain for 1 bonus point plus
+    /// food scaled to the number of unfenced stables on the farm. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    FarmExchange(AnytimeExchange),
+}
+
+/// Exchanges involving the owner's farm, beyond fixed supply rates.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnytimeExchange {
+    /// C101 屋台の所有者 (Stall Holder): trade 2 grain for 1 bonus point plus
+    /// food scaled to the number of unfenced stables on the farm.
+    StallHolder,
 }
 
 /// V10 anytime free-action specification attached to a card via

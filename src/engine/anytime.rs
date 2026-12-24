@@ -2,6 +2,7 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::c101;
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -169,6 +170,35 @@ impl Game {
                     continue;
                 }
                 match &spec.action {
+                    crate::cards::AnytimeActionKind::BuildRoomWithoutPerson {
+                        minimum_rooms,
+                        stone_only,
+                    } => {
+                        if p.rooms() >= usize::from(*minimum_rooms)
+                            && (!*stone_only || p.house == House::Stone)
+                        {
+                            for site in 0..FARM_CELLS {
+                                if room_build_site_available(p, site) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FarmCells(vec![site]),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::FarmExchange(
+                        crate::cards::AnytimeExchange::StallHolder,
+                    ) => {
+                        if p.supply.grain >= 2 {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                         if rule.card_id == *card_id {
                             for choice in rule.legal_choices(p, &self.card_set.definitions) {
@@ -931,6 +961,37 @@ impl Game {
         }
 
         match &spec.action {
+            crate::cards::AnytimeActionKind::BuildRoomWithoutPerson {
+                minimum_rooms,
+                stone_only,
+            } => {
+                let AnytimePayload::FarmCells(cells) = payload else {
+                    return Err("expected room site".into());
+                };
+                let [site] = cells.as_slice() else {
+                    return Err("expected one free room".into());
+                };
+                let p = &mut self.public.players[id];
+                if p.rooms() < usize::from(*minimum_rooms)
+                    || (*stone_only && p.house != House::Stone)
+                {
+                    return Err("room condition not satisfied".into());
+                }
+                if !room_build_site_available(p, *site) {
+                    return Err("illegal room site".into());
+                }
+                p.farm[*site].tile = Tile::Room;
+                take_clay_from_cells(p, cells);
+            }
+            crate::cards::AnytimeActionKind::FarmExchange(
+                crate::cards::AnytimeExchange::StallHolder,
+            ) => {
+                let AnytimePayload::Simple = payload else {
+                    return Err("invalid farm exchange payload".into());
+                };
+                let p = &mut self.public.players[id];
+                c101::apply(p)?;
+            }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
                     return Err("expected farm animal exchange choice".into());

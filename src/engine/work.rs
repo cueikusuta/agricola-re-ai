@@ -719,6 +719,52 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         played_on_space: Option<Space>,
     ) -> Result<()> {
+        self.play_occupation_with_fee_impl(
+            id,
+            card_id,
+            chosen_option,
+            fee,
+            substitution_plan,
+            played_on_space,
+            false,
+        )
+    }
+
+    /// Play an occupation for a fixed food occupation cost. D028 uses this
+    /// entry point because 「職業コストとして食料2」 replaces the chosen
+    /// occupation's printed base cost (the B003/Moonshine precedent), rather
+    /// than adding food 2 to that cost. The selected card definition stays
+    /// unchanged for the zone move and event dispatch.
+    pub(crate) fn play_occupation_with_replacement_food_cost(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        food_cost: u32,
+        played_on_space: Option<Space>,
+    ) -> Result<()> {
+        self.play_occupation_with_fee_impl(
+            id,
+            card_id,
+            chosen_option,
+            food_cost,
+            None,
+            played_on_space,
+            true,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn play_occupation_with_fee_impl(
+        &mut self,
+        id: usize,
+        card_id: &str,
+        chosen_option: Option<usize>,
+        fee: u32,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        played_on_space: Option<Space>,
+        replace_printed_cost: bool,
+    ) -> Result<()> {
         if let Some(card) = self.card_set.definition(card_id) {
             let double_spec: Option<(u8, Vec<Good>)> = card.effects.iter().find_map(|e| match e {
                 crate::cards::CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost {
@@ -744,7 +790,8 @@ impl Game {
         }
         let mut remaining_fee = fee;
         let mut board_space_paid = Vec::new();
-        if fee > 0
+        if !replace_printed_cost
+            && fee > 0
             && !self.public.players[id]
                 .board_space_occ_payment_rules
                 .is_empty()
@@ -758,13 +805,20 @@ impl Game {
                 &mut board_space_paid,
             );
         }
-        self.pay_for_card_play(
-            id,
-            card_id,
-            crate::cards::CardKind::Occupation,
-            remaining_fee,
-            substitution_plan,
-        )?;
+        // D028's replacement cost is paid by the dedicated validator. The
+        // original card set remains in place for the canonical zone move and
+        // event dispatch; ordinary occupation plays retain their original path.
+        if replace_printed_cost {
+            self.pay_for_replacement_food_cost(id, card_id, remaining_fee)?;
+        } else {
+            self.pay_for_card_play(
+                id,
+                card_id,
+                crate::cards::CardKind::Occupation,
+                remaining_fee,
+                substitution_plan,
+            )?;
+        }
         for &(pay_space, amount) in &board_space_paid {
             if let Some(entry) = self.public.accumulations.get_mut(&pay_space) {
                 *entry = entry.saturating_sub(amount);
@@ -1067,6 +1121,31 @@ impl Game {
             );
         }
         self.execute_work_with_substitution(id, space, detail, None, major_or_minor_action)
+    }
+
+    /// Pay only D028's fixed replacement food occupation cost. Prerequisites,
+    /// occupation restrictions, pre-cost income/credits, and play executability
+    /// are validated by the card-cost module; the selected card's own printed
+    /// and special costs are intentionally not resolved.
+    fn pay_for_replacement_food_cost(
+        &mut self,
+        player: usize,
+        card_id: &str,
+        food_cost: u32,
+    ) -> Result<()> {
+        let context = crate::cards::CardPlayContext::with_worker_spaces(
+            self.public.round,
+            self.public.used_by_player.get(player),
+        )
+        .with_card_counters(self.public.card_accumulations.get(&player));
+        crate::cards::pay_replacement_food_cost(
+            &self.card_set,
+            &mut self.cards.hands[player],
+            &mut self.public.players[player],
+            card_id,
+            context,
+            food_cost,
+        )
     }
 
     fn pay_for_card_play(
