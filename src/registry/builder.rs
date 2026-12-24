@@ -211,6 +211,11 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
                     EventKind::RoundStart
                 }
+                // D048 市民のはりぼて: hand-count comparison judged by the
+                // round-start handler.
+                crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. } => {
+                    EventKind::RoundStart
+                }
                 crate::cards::CardEffect::StartRoundGainIfFamilyAndRooms { .. }
                 | crate::cards::CardEffect::StartRoundGainIfLessonsOccupants { .. }
                 | crate::cards::CardEffect::StartRoundGainIfAccumulationGrew { .. }
@@ -1067,6 +1072,9 @@ impl CardRegistryBuilder {
                             ..
                         }
                         | crate::cards::CardEffect::StartRoundGainIfNoMinorPlayed {
+                            amount, ..
+                        }
+                        | crate::cards::CardEffect::StartRoundGainIfHandOccupationsExceedMinors {
                             amount, ..
                         }
                         | crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed {

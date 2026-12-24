@@ -1142,6 +1142,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_gain_if_no_minor_played")
         }
+        CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "start_round_gain_if_hand_occupations_exceed_minors",
+        ),
         CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => EffectMeta::new(
             TriggerPhase::After,
             "start_round_gain_if_reed_bed_received_reed",

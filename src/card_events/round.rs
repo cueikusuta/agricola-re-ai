@@ -57,6 +57,47 @@ pub(super) fn handle_start_round_gain_if_food_at_least_round(
     Ok(EffectResult::Resolved)
 }
 
+// D048 市民のはりぼて (Civic Facade): at the start of each round, if the
+// owner holds more unplayed occupation cards than unplayed minor-improvement
+// cards in hand, gain `amount` of `good` (printed: 1 food). Both counts read
+// the owner's own hand only, resolved through the card-kind lookup — ids with
+// no definition in the set count as neither kind. The comparison mirrors
+// `d_round_and_cooking_ops::apply_civic_effigy_round_start`, which pins the
+// printed 1-food form; this handler keeps the sibling variants' generic
+// good/amount gain with checked overflow.
+pub(super) fn handle_start_round_gain_if_hand_occupations_exceed_minors(
+    ctx: &mut DispatchContext<'_>,
+    _player: usize,
+    good: &Good,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let mut occupations_in_hand: u32 = 0;
+    let mut minors_in_hand: u32 = 0;
+    if let Some(hand) = ctx.cards.hands.get(ctx.card_owner) {
+        for card_id in hand {
+            match ctx.card_set.definition(card_id) {
+                Some(def) if def.kind == crate::cards::CardKind::Occupation => {
+                    occupations_in_hand += 1;
+                }
+                Some(def) if def.kind == crate::cards::CardKind::MinorImprovement => {
+                    minors_in_hand += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    if occupations_in_hand > minors_in_hand {
+        let p = &mut ctx.player;
+        let next = p
+            .supply
+            .get(*good)
+            .checked_add(amount)
+            .ok_or("resource overflow")?;
+        p.supply.set(*good, next);
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // B114 子なし (Childless): at round start, if the owner has exactly `family`
 // family members and at least `rooms_at_least` rooms, gain `amount` of
 // `good`. Spec conditions: `family_exactly` (2) + `rooms_at_least` (3).

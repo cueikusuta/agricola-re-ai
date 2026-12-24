@@ -274,6 +274,7 @@ impl CardSet {
                         | CardEffect::AfterOccupationGainPerFoodCost { amount, .. }
                         | CardEffect::AfterOccupationGain { amount, .. }
                         | CardEffect::StartRoundGainIfNoMinorPlayed { amount, .. }
+                        | CardEffect::StartRoundGainIfHandOccupationsExceedMinors { amount, .. }
                         | CardEffect::HarvestFieldGainIfNoMinorPlayed { amount, .. }
                         | CardEffect::OnPlayGainPerImprovementPlayed { amount, .. }
                         | CardEffect::HarvestFieldGain { amount, .. }

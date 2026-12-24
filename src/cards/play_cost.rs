@@ -1337,6 +1337,9 @@ fn prerequisites_met_in_context(
             CardRequirement::NoHandDiscard => !player.has_discarded_from_hand,
             CardRequirement::HouseIs(house) => player.house == *house,
             CardRequirement::ExactRoomCount(n) => player.rooms() == usize::from(*n),
+            // D048 市民のはりぼて 「3部屋」: at least `n` rooms of any house
+            // material, judged at play time before the printed cost is paid.
+            CardRequirement::MinimumRooms(n) => player.rooms() >= usize::from(*n),
             CardRequirement::MinimumSownFields(min) => {
                 sown_field_count(player) >= usize::from(*min)
             }

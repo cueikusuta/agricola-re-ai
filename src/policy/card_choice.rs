@@ -276,6 +276,10 @@ fn card_priority(
                 // E111's halves fire only while the owner stays minor-free; the
                 // heuristic accepts the conditional gain optimistically.
                 | CardEffect::StartRoundGainIfNoMinorPlayed { good, amount, .. }
+                // D048 fires only while hand occupations outnumber hand
+                // minors; the heuristic cannot read the hand here, so it
+                // accepts the conditional gain optimistically like E111.
+                | CardEffect::StartRoundGainIfHandOccupationsExceedMinors { good, amount, .. }
                                 | CardEffect::HarvestFieldGainIfNoMinorPlayed { good, amount, .. } => {
                                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                                 }

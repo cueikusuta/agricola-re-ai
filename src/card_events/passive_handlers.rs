@@ -113,6 +113,9 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
+        // D048 市民のはりぼて 「3部屋」: at least `n` rooms (same reading as
+        // the boardless play validator).
+        crate::cards::CardRequirement::MinimumRooms(n) => p.rooms() >= usize::from(*n),
         crate::cards::CardRequirement::MinimumSownFields(min) => {
             crate::cards::sown_field_count(p) >= usize::from(*min)
         }

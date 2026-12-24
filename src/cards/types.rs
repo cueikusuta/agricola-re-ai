@@ -1689,6 +1689,15 @@ pub enum CardRequirement {
     HasImprovementAnyOf {
         improvements: Vec<Improvement>,
     },
+    /// D048 市民のはりぼて (Civic Facade): prerequisite 「3部屋」 — the
+    /// owner must have at least `n` rooms of any house material. The
+    /// mirror of [`CardRequirement::ExactRoomCount`]; no prior variant
+    /// carried the at-least reading. Judged at play time, before the
+    /// printed cost is paid, in both the boardless play validator and the
+    /// dispatcher's Replace-phase `handle_prerequisite`. Appended at the
+    /// enum tail so existing variants' serialized representation is
+    /// unaffected.
+    MinimumRooms(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

@@ -1612,6 +1612,11 @@
       "tag": "start_round_gain_if_goods_on_round_spaces"
     },
     {
+      "variant": "StartRoundGainIfHandOccupationsExceedMinors",
+      "phase": "after",
+      "tag": "start_round_gain_if_hand_occupations_exceed_minors"
+    },
+    {
       "variant": "StartRoundGainIfLessonsOccupants",
       "phase": "after",
       "tag": "start_round_gain_if_lessons_occupants"

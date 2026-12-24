@@ -324,7 +324,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::StartRoundGainIfLessonsOccupants { .. }
         | CardEffect::StartRoundGainIfAccumulationGrew { .. }
         | CardEffect::StartRoundGainIfAccumulationAtLeast { .. }
-        | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => {
+        | CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. } => {
             round_phase_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldGainIfNoMinorPlayed { .. }
@@ -1355,6 +1356,12 @@ fn round_phase_condition_holds(
             trigger.site == EventKind::RoundStart && player.supply.food >= u32::from(round)
         }
         CardEffect::StartRoundGainIfNoMinorPlayed { .. } => trigger.site == EventKind::RoundStart,
+        // D048 市民のはりぼて: the hand-count comparison needs the
+        // card-kind lookup, so the scan reports it triggerable and the
+        // handler performs the check (E111 pattern).
+        CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
         CardEffect::StartRoundGainIfFamilyAndRooms { .. } => trigger.site == EventKind::RoundStart,
         CardEffect::StartRoundGainIfLessonsOccupants { .. } => {
             trigger.site == EventKind::RoundStart

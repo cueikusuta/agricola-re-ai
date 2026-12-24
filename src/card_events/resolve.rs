@@ -313,6 +313,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundChooseExchange { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         | CardEffect::StartRoundGainFromCard { .. }
+        | CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. }
         | CardEffect::StartRoundCardChoice { .. } => resolve_start_round(
             ctx,
             player,
@@ -1907,6 +1908,10 @@ fn resolve_start_round(
         }
         CardEffect::StartRoundGainIfNoMinorPlayed { good, amount } => {
             handle_gain_if_no_minor_played(ctx, player, good, *amount)?
+        }
+        // D048 市民のはりぼて: hand occupations > hand minors (handler judges).
+        CardEffect::StartRoundGainIfHandOccupationsExceedMinors { good, amount } => {
+            handle_start_round_gain_if_hand_occupations_exceed_minors(ctx, player, good, *amount)?
         }
         // B114 子なし: family exactly N + rooms >= M (handler judges).
         CardEffect::StartRoundGainIfFamilyAndRooms {

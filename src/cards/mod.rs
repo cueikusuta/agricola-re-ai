@@ -3511,6 +3511,24 @@ pub enum CardEffect {
         food_amount: u32,
         bonus_points: i32,
     },
+    /// D048 市民のはりぼて (Civic Facade): at the start of each round,
+    /// before the round's spaces are used, if the owner holds more
+    /// unplayed occupation cards than unplayed minor-improvement cards
+    /// in hand, gain `amount` of `good` (printed: 1 food). The condition
+    /// needs the owner's hand plus the card-kind lookup, so the generic
+    /// condition scan reports it as triggerable at `RoundStart` and the
+    /// handler (`card_events::round`) performs the count comparison —
+    /// the E111 `StartRoundGainIfNoMinorPlayed` shape. The counting
+    /// arithmetic mirrors `apply_civic_effigy_round_start` in
+    /// `d_round_and_cooking_ops`, which pins the printed 1-food form.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards. Spec: data/bga-card-specs/D048.json; contract:
+    /// data/bga-card-tests/D048.json (`D048-cost-prereq`).
+    StartRoundGainIfHandOccupationsExceedMinors {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -4449,6 +4467,13 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // D048 市民のはりぼて: a round-start gain judged from the
+            // owner's hand, which this hand-less on-play projection
+            // cannot see. The round-start dispatcher
+            // (`card_events::handle_start_round_gain_if_hand_occupations_exceed_minors`)
+            // owns the count comparison, so the projection intentionally
+            // applies nothing here.
+            CardEffect::StartRoundGainIfHandOccupationsExceedMinors { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections
