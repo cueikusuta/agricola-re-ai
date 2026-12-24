@@ -11,7 +11,7 @@
 // The body is wired in the engine by played-card id, the same pattern B024
 // (投げ縄) uses for its consecutive pair: `effects` stays empty and the
 // grant / declaration / pair progress lives in `src/engine/work.rs` on the
-// per-seat `PublicState::simultaneous_placement_stage` vector. While the
+// per-player `Player::special_ops.simultaneous_placement_stage` slot. While the
 // owner has exactly 4 family members, their 3rd-person turn offers the
 // simultaneous placement of the 3rd and 4th persons: declaring it keeps
 // the turn with the owner for the 4th placement (no other player is
@@ -114,7 +114,9 @@ mod tests {
     }
 
     fn stage(game: &Game, player: usize) -> u8 {
-        game.public.simultaneous_placement_stage.get(player).copied().unwrap_or(0)
+        game.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage
     }
 
     #[test]

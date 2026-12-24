@@ -212,7 +212,7 @@ ENGINE_WIRED_EFFECTS = {
         "the 3rd-person turn when the owner has exactly 4 family members, "
         "and d024_second_placement_space re-opens the 3rd person's space "
         "for the 4th (src/engine/work.rs; "
-        "src/model.rs PublicState::simultaneous_placement_stage; "
+        "src/card_special_ops.rs CardSpecialOpsState::simultaneous_placement_stage; "
         "src/cards/per_card/d024.rs d024_simultaneous_pair tests)"
     ),
     "D056": (

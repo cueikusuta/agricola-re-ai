@@ -10,11 +10,11 @@ const MARKET_FIRST: u8 = 3;
 const OTHER_FIRST: u8 = 4;
 const MARKET_REQUIRED: u8 = 5;
 
-// D024 simultaneous-pair stages (`PublicState::simultaneous_placement_stage`).
-// The numeric values mirror the B024 offer/declaration encoding above but
-// live in their own per-seat vector so the two pair constraints (B024's
-// livestock-market requirement, D024's same-space re-entry) never overwrite
-// each other when one seat holds both cards.
+// D024 simultaneous-pair stages (the `Player::special_ops` extension slot
+// `simultaneous_placement_stage`). The numeric values mirror the B024
+// offer/declaration encoding above but live apart from it, so the two pair
+// constraints (B024's livestock-market requirement, D024's same-space
+// re-entry) never overwrite each other when one seat holds both cards.
 const SIMULTANEOUS_OFFER: u8 = 1;
 const SIMULTANEOUS_DECLARED: u8 = 2;
 const SIMULTANEOUS_FIRST_PLACED: u8 = 3;
@@ -461,13 +461,12 @@ impl Game {
         let simultaneous_stage = self.d024_stage(current);
         let simultaneous_repeat = simultaneous_stage == SIMULTANEOUS_FIRST_PLACED
             && self.public.workers_placed[current] < self.public.work_quota[current];
-        if let Some(slot) = self.public.simultaneous_placement_stage.get_mut(current) {
-            *slot = if simultaneous_repeat {
+        self.public.players[current].special_ops.simultaneous_placement_stage =
+            if simultaneous_repeat {
                 SIMULTANEOUS_SECOND
             } else {
                 0
             };
-        }
         if repeat || simultaneous_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
@@ -597,7 +596,9 @@ impl Game {
     }
 
     fn d024_stage(&self, player: usize) -> u8 {
-        self.public.simultaneous_placement_stage.get(player).copied().unwrap_or(0)
+        self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage
     }
 
     /// D024 兄弟愛 (Brotherly Love) eligibility, checked at the owner's
@@ -607,8 +608,8 @@ impl Game {
     /// and exactly those 2 remain in the round quota. Playing D024 is an
     /// ordinary turn and never creates this offer by itself.
     fn d024_eligible(&self, player: usize) -> bool {
-        let remaining = self.public.work_quota[player]
-            .saturating_sub(self.public.workers_placed[player]);
+        let remaining =
+            self.public.work_quota[player].saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
             .iter()
@@ -620,11 +621,9 @@ impl Game {
 
     pub(crate) fn grant_d024_simultaneous_offer(&mut self, player: usize) {
         if self.d024_eligible(player) {
-            let slots = &mut self.public.simultaneous_placement_stage;
-            if slots.len() <= player {
-                slots.resize(player + 1, 0);
-            }
-            slots[player] = SIMULTANEOUS_OFFER;
+            self.public.players[player]
+                .special_ops
+                .simultaneous_placement_stage = SIMULTANEOUS_OFFER;
         }
     }
 
@@ -642,7 +641,9 @@ impl Game {
         if !self.can_declare_d024(player) {
             return Err("D024 unavailable".into());
         }
-        self.public.simultaneous_placement_stage[player] = SIMULTANEOUS_DECLARED;
+        self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage = SIMULTANEOUS_DECLARED;
         Ok(())
     }
 
@@ -652,10 +653,10 @@ impl Game {
     /// without declaring consumes the offer, and committing the 4th person
     /// closes the pair.
     pub(super) fn record_d024_first(&mut self, player: usize) {
-        let Some(slot) = self.public.simultaneous_placement_stage.get_mut(player) else {
-            return;
-        };
         let before = self.public.workers_placed[player];
+        let slot = &mut self.public.players[player]
+            .special_ops
+            .simultaneous_placement_stage;
         *slot = match *slot {
             SIMULTANEOUS_DECLARED if before == 2 => SIMULTANEOUS_FIRST_PLACED,
             SIMULTANEOUS_DECLARED => 0,
@@ -673,7 +674,9 @@ impl Game {
         if self.d024_stage(player) != SIMULTANEOUS_SECOND {
             return None;
         }
-        self.public.round_placement_history.player_nth_space(player, 3)
+        self.public
+            .round_placement_history
+            .player_nth_space(player, 3)
     }
 
     /// Regular, resumed and harvest-preview work share this boundary. A

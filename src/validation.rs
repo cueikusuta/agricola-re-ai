@@ -211,9 +211,18 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.turn_flow != pre.turn_flow {
         return Verdict::Fail("unexpected turn flow change".into());
     }
+    let simultaneous_stage_changed = post
+        .public
+        .players
+        .iter()
+        .zip(&pre.public.players)
+        .any(|(a, b)| {
+            a.special_ops.simultaneous_placement_stage
+                != b.special_ops.simultaneous_placement_stage
+        });
     if !post.turn_flow.is_empty()
         || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
-        || post.public.simultaneous_placement_stage != pre.public.simultaneous_placement_stage
+        || simultaneous_stage_changed
         || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
     {
         return Verdict::Unsure;

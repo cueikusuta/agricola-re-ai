@@ -36,6 +36,13 @@ pub struct CardSpecialOpsState {
     /// to the placed action's own delta. Cleared when the turn ends.
     #[serde(default, skip_serializing_if = "stable_count_is_zero")]
     pub free_action_stables_this_turn: u8,
+    /// D024 兄弟愛 (Brotherly Love, Issue #3084): simultaneous-pair stage
+    /// for the owner's 3rd+4th placements (offer / declared / first
+    /// placed / second pending; see `src/engine/work.rs`). Zero is
+    /// inactive and keeps the enclosing `special_ops` empty, so games
+    /// without the card keep their exact serialized form and hashes.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub simultaneous_placement_stage: u8,
 }
 
 fn stable_count_is_zero(count: &u8) -> bool {
@@ -51,6 +58,7 @@ impl CardSpecialOpsState {
             && self.fixed_ratio_improvement_substitutions.is_empty()
             && self.post_space_building_exchanges.is_empty()
             && self.free_action_stables_this_turn == 0
+            && self.simultaneous_placement_stage == 0
     }
 }
 
