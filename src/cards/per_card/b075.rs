@@ -93,12 +93,25 @@ mod tests {
         "/data/bga-card-specs/B075.json"
     ));
 
+    /// DIAGNOSTIC (temporary): nextest only replays the captured stdout of
+    /// failing tests, so a panic-time marker surfaces the failing test id as a
+    /// check annotation while the Actions log body stays unreadable here.
+    struct FailMarker(&'static str);
+    impl Drop for FailMarker {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                println!("::error title=b075-unit-fail::{}", self.0);
+            }
+        }
+    }
+
     /// Definition parity with the printed card, the spec and the test
     /// contract: minor improvement, 1 clay cost, occupation-1 prerequisite,
     /// 0 printed points, played_area post-play, and the mandatory wood-1
     /// credit before improvement costs.
     #[test]
     fn b075_definition_matches_the_printed_card() {
+        let _marker = FailMarker("b075_definition_matches_the_printed_card");
         let contract: serde_json::Value =
             serde_json::from_str(CONTRACT).expect("B075 contract JSON");
         assert_eq!(contract["card_id"], ID);
@@ -167,6 +180,7 @@ mod tests {
     /// reachability audit rejects).
     #[test]
     fn b075_is_auto_collected_once_and_registered() {
+        let _marker = FailMarker("b075_is_auto_collected_once_and_registered");
         let collected: Vec<CardDefinition> = all_per_card_definitions()
             .into_iter()
             .filter(|card| card.id == ID)
@@ -378,6 +392,7 @@ mod tests {
     /// identical 0-wood play fails closed and changes nothing.
     #[test]
     fn b075_play_minor_credits_wood_before_paying_the_cost() {
+        let _marker = FailMarker("b075_play_minor_credits_wood_before_paying_the_cost");
         let mut game = scenario_game(0);
         game.public.players[0].supply.set(Good::Clay, 1);
         game.public.players[0].supply.set(Good::Wood, 0);
@@ -441,6 +456,7 @@ mod tests {
     /// only the opponent's copy — cannot pay the printed wood at all.
     #[test]
     fn b075_build_major_credits_wood_before_paying_the_cost() {
+        let _marker = FailMarker("b075_build_major_credits_wood_before_paying_the_cost");
         let mut game = scenario_game(0);
         reveal_round_card(&mut game, RoundCard::MajorImprovement);
         game.public.players[0].supply.set(Good::Clay, 1);
