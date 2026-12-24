@@ -366,7 +366,7 @@ mod tests {
         assert_eq!(game.public.players[owner].supply.get(Good::Food), 4);
 
         let batch = conversion(AnytimePayload::Quantity(3));
-        assert!(game.validate_free(owner, batch.clone()).is_ok());
+        assert!(game.validate_free(owner, &batch).is_ok());
         game.apply_free(owner, batch)
             .expect("batch 3 clay -> 6 food contract case");
         assert_eq!(game.public.players[owner].supply.get(Good::Clay), 3);
