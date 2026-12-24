@@ -1321,6 +1321,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_end_gain_if_no_food")
         }
+        // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
+        CardEffect::AfterWoodDepositThresholdExchange => {
+            EffectMeta::new(TriggerPhase::After, "after_wood_deposit_threshold_exchange")
+        }
     }
 }
 
