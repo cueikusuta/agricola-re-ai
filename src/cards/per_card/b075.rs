@@ -199,14 +199,24 @@ mod tests {
             let mut rest = set
                 .definitions
                 .iter()
-                .filter(|card| card.kind == kind && !hand0.contains(&card.id))
+                .filter(|card| card.kind == kind)
                 .map(|card| card.id.clone());
             let already_in_hand0 = extra_hand0
                 .iter()
                 .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
                 .count();
-            hand0.extend(rest.by_ref().take(7 - already_in_hand0));
-            hand1.extend(rest.by_ref().take(7));
+            for _ in 0..(7 - already_in_hand0) {
+                let id = rest
+                    .find(|id| !hand0.contains(id))
+                    .expect("enough cards for hand 0");
+                hand0.push(id);
+            }
+            for _ in 0..7 {
+                let id = rest
+                    .find(|id| !hand0.contains(id) && !hand1.contains(id))
+                    .expect("enough cards for hand 1");
+                hand1.push(id);
+            }
         }
         Game::with_cards_and_hands_with_start_player(
             Config {
