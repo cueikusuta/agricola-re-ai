@@ -1297,7 +1297,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         let owned = &mut ctx.player.improvements;
         let index = owned
             .iter()
-            .position(|&major| major == Improvement::Pottery)
+            .position(|&major| major == crate::model::Improvement::Pottery)
             .ok_or("D060 requires Pottery")?;
         ctx.improvement_market.push(owned.remove(index));
     }
