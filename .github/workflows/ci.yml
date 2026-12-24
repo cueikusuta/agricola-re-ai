@@ -144,7 +144,13 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode != 'split') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
+    # Single-runner fallback only. The `gate` job requires this job to be
+    # `skipped` whenever the planner chose a sharded topology (`split` or
+    # `split3`), so compare against the one mode that owns this job instead of
+    # excluding `split` (a `!= 'split'` test let `split3` run BOTH the
+    # full-suite job and the unit + 2 integration shards, and then the gate
+    # failed on `TEST == skipped`).
+    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
