@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 652,
-    "default_registry_cards": 641,
-    "code_definitions": 654,
+    "code_cards": 653,
+    "default_registry_cards": 642,
+    "code_definitions": 655,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 621,
+    "cards_with_findings": 622,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 608,
+    "cards_with_informational_findings_only": 609,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 600,
+      "preliminary-says-unimplemented": 601,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -471,6 +471,7 @@
       "D064",
       "D065",
       "D066",
+      "D067",
       "D068",
       "D070",
       "D071",
@@ -28472,6 +28473,67 @@
       }
     },
     {
+      "card_id": "D067",
+      "name_ja": "刈り取りフック",
+      "name_en": "Reap Hook",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d067"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D067.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D068",
       "name_ja": "小さなかご",
       "name_en": "Small Basket",
@@ -38375,6 +38437,7 @@
       "per_card_d039",
       "per_card_d045",
       "per_card_d050",
+      "per_card_d067",
       "per_card_d083",
       "per_card_e085",
       "per_card_e091",
