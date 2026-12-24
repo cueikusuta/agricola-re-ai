@@ -382,12 +382,10 @@ pub(super) fn handle_after_renovation_cancel_own_round_space_deliveries(
     if !renovation_qualifies(ctx.player, trigger) {
         return Ok(EffectResult::Resolved);
     }
-    ctx.player
-        .round_space_deliveries
-        .retain(|_, entries| {
-            entries.retain(|delivery| delivery.card_id != card_id);
-            !entries.is_empty()
-        });
+    ctx.player.round_space_deliveries.retain(|_, entries| {
+        entries.retain(|delivery| delivery.card_id != card_id);
+        !entries.is_empty()
+    });
     Ok(EffectResult::Resolved)
 }
 

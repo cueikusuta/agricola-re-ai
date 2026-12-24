@@ -159,7 +159,6 @@ mod tests {
         let used_spaces = BTreeSet::new();
         let mut event_budget = 64;
         let mut card_uses = BTreeMap::new();
-        let mut card_uses_game = BTreeMap::new();
         let card_use_limits = BTreeMap::new();
         let mut pending = None;
         dispatch_play(
@@ -175,7 +174,6 @@ mod tests {
             &used_spaces,
             &mut event_budget,
             &mut card_uses,
-            &mut card_uses_game,
             &card_use_limits,
             &mut pending,
             false,
@@ -622,6 +620,7 @@ mod tests {
         game.public.players[1]
             .schedule_round_space_delivery(12, ID, wood(1));
 
+        game.public.workers_placed[0] = 0;
         game.public.players[0].supply.clay = 2;
         game.public.players[0].supply.reed = 1;
         game.public.active_player = 0;
