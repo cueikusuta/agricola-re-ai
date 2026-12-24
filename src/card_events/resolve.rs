@@ -2403,7 +2403,6 @@ fn resolve_harvest_and_sow(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A131 工芸指南 (Craft Teacher): after one of the printed workshops
 /// (`improvements` — Joinery / Pottery / Basketmaker's Workshop) was just
 /// built, offer up to `max_count` (printed: 2) occupation plays from hand
@@ -2480,6 +2479,7 @@ fn handle_after_improvement_built_play_free_occupations(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn resolve_build_and_card_hooks(
     ctx: &mut DispatchContext<'_>,
     player: usize,
