@@ -85,6 +85,7 @@
       "A045",
       "A046",
       "A047",
+      "A048",
       "A049",
       "A050",
       "A051",
@@ -523,6 +524,7 @@
       "D117",
       "D120",
       "D121",
+      "D122",
       "D123",
       "D125",
       "D126",
@@ -3645,6 +3647,70 @@
       "implemented": true,
       "files": [
         "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A048",
+      "name_ja": "削り馬",
+      "name_en": "Shaving Horse",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_wood_gain"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a048"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a048.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -31531,6 +31597,62 @@
       }
     },
     {
+      "card_id": "D122",
+      "name_ja": "粘土運搬人",
+      "name_en": "Clay Carrier",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d122"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d122.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D123",
       "name_ja": "改築準備",
       "name_en": "Renovation Preparer",
@@ -39499,6 +39621,7 @@
       "per_card_a039",
       "per_card_a043",
       "per_card_a046",
+      "per_card_a048",
       "per_card_a053",
       "per_card_a054",
       "per_card_a056",
@@ -39578,6 +39701,7 @@
       "per_card_d096",
       "per_card_d107",
       "per_card_d108",
+      "per_card_d122",
       "per_card_d147",
       "per_card_d155",
       "per_card_d166",
