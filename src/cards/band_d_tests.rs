@@ -220,26 +220,6 @@ mod verified_band_d_tests {
         );
     }
 
-    /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
-    /// no prerequisite; the printed grant is applied at the engine
-    /// cooking-conversion sites (anytime cook, market-take cooking, harvest
-    /// feeding) via `d_round_and_cooking_ops`, so the definition carries no
-    /// vocabulary effect (same engine-level pattern as D014). Behaviour is
-    /// covered by tests/d056_slaughterhouse.rs.
-    #[test]
-    fn d056_definition_is_a_one_wood_minor_with_engine_level_grant() {
-        let set = set();
-        let card = set.definition("D056").expect("D056 registered in band D");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 1)]);
-        assert_eq!(card.points, 0);
-        assert!(card.effects.is_empty());
-        assert!(matches!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        ));
-    }
-
     #[test]
     fn d105_food_per_clay_and_grain_per_stone_accumulations() {
         let p = applied(

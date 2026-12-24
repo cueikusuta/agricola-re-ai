@@ -1337,15 +1337,18 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // `d_round_and_cooking_ops` (same engine-level pattern as D036), so
         // the printed definition carries no vocabulary effect. Discarding an
         // animal without a cooking improvement never triggers.
-        CardDefinition {
-            use_limit: None,
-            id: "D056".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        //
+        // Wave 2 (Issue #3113) moved the canonical definition to
+        // src/cards/per_card/d056.rs. Protected tests/d056_slaughterhouse.rs
+        // still builds its play sets from this function, so the band vector
+        // projects the per-card definition instead of keeping a second
+        // literal (the D009 projection pattern in presets.rs
+        // `verified_exchange_cards`); values are identical, so registry
+        // chapters, deal pools and seeded deals are unchanged.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "D056")
+            .expect("D056 per-card definition collected by build.rs"),
         // D141 種屋 (Seed Seller): no cost, 0 points. On play, gain 1 grain
         // D144 水辺の労働者 (Water Worker): no cost, 0 points. Each use of
         // 漁 (Fishing), 葦原 (Reed Bank), 日雇い労働者 (Day Laborer), or
