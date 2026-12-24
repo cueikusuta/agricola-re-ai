@@ -89,7 +89,8 @@ fn e078_definition_matches_ledger_spec_and_contract() {
     assert_eq!(SLEIGHT_OF_HAND_MIN_OCCUPATIONS, 3);
     assert_eq!(SLEIGHT_OF_HAND_MAX_EXCHANGE, 4);
 
-    let card = e078_set().definition(ID).expect("E078 must be defined");
+    let set = e078_set();
+    let card = set.definition(ID).expect("E078 must be defined");
     assert_eq!(card.id, ID);
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert!(card.cost.is_empty());
