@@ -436,6 +436,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never grants them. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
+            // A048 削り馬 (Shaving Horse): fires after a wood deposit on the
+            // owner's work turn via the after-worker snapshot diff, never
+            // while playing the card. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterWoodDepositThresholdExchange => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

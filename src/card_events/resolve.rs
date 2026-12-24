@@ -514,6 +514,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterStableOrdinalGain { .. }
         | CardEffect::AfterTurnBuildWorkshopGrant
         | CardEffect::AfterTurnRetrainingSwapOffer
+        | CardEffect::AfterWoodDepositThresholdExchange
         | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
@@ -3131,6 +3132,11 @@ fn resolve_misc_effects(
         // opens as an optional decision (the B027 decision-creation shape).
         CardEffect::AfterTurnRetrainingSwapOffer => {
             handle_after_turn_retraining_swap_offer(ctx, card_id, trigger_data)?
+        }
+        // A048 削り馬 (Shaving Horse): mandatory exchange at 7+ wood, optional
+        // decision at 5..=6 wood.
+        CardEffect::AfterWoodDepositThresholdExchange => {
+            handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,

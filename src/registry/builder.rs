@@ -276,6 +276,11 @@ impl CardRegistryBuilder {
                 // D027 再教育: the post-renovation-turn swap offer follows the
                 // worker placement that renovated the house.
                 crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => EventKind::WorkerPlaced,
+                // A048 削り馬: the post-deposit wood threshold exchange follows
+                // the worker placement that deposited wood.
+                crate::cards::CardEffect::AfterWoodDepositThresholdExchange => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1596,6 +1601,9 @@ impl CardRegistryBuilder {
                         // improvement against the market copy), so the
                         // neutral unit applies.
                         | crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => 1,
+                        // A048 削り馬: exchanges 1 wood for 3 food after a
+                        // wood deposit meeting the threshold.
+                        | crate::cards::CardEffect::AfterWoodDepositThresholdExchange => 3,
 
                         // B028 林学教育: the printed return is exactly 2 wood.
                         crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
