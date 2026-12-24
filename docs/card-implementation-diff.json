@@ -274,6 +274,7 @@
       "B116",
       "B117",
       "B119",
+      "B120",
       "B122",
       "B123",
       "B124",
@@ -491,6 +492,7 @@
       "D070",
       "D071",
       "D072",
+      "D073",
       "D075",
       "D076",
       "D077",
@@ -16392,6 +16394,60 @@
       }
     },
     {
+      "card_id": "B120",
+      "name_ja": "掃除屋",
+      "name_en": "Sweep",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_action_space_use"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b120"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b120.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B121",
       "name_ja": "地質学者",
       "name_en": "Geologist",
@@ -29715,6 +29771,73 @@
       }
     },
     {
+      "card_id": "D073",
+      "name_ja": "補給ボート",
+      "name_en": "Supply Boat",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d073"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d073.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D075",
       "name_ja": "樹木畑",
       "name_en": "Wood Field",
@@ -39788,6 +39911,7 @@
       "per_card_b091",
       "per_card_b101",
       "per_card_b119",
+      "per_card_b120",
       "per_card_b157",
       "per_card_b166",
       "per_card_c010",
@@ -39819,6 +39943,7 @@
       "per_card_d060",
       "per_card_d067",
       "per_card_d069",
+      "per_card_d073",
       "per_card_d076",
       "per_card_d083",
       "per_card_d087",
