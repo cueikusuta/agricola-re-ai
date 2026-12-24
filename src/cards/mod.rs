@@ -3694,6 +3694,18 @@ pub(crate) fn apply_on_play_effects_at_round(
     id: &str,
     round: Option<u8>,
 ) -> Result<(), String> {
+    // C140 包装の達人: on play, register the persistent alternative-action rule
+    // letting the owner take a Bake Bread action instead of a Minor Improvement
+    // action (optional; may decline). The rule itself uses the
+    // `AlternativeActionRule` vocabulary (`alt_action_access`); registration is
+    // an id-based hook here so the `CardEffect` enum stays closed for the
+    // exhaustive matches that inspect it elsewhere.
+    if id == "C140" {
+        crate::alt_action_access::register_alternative_action_rule(
+            player,
+            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
+        );
+    }
     apply_on_play_with_receipts(set, player, id, round, |_, _, _| Ok(()))
 }
 

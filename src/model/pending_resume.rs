@@ -4802,6 +4802,77 @@ impl Game {
                 Ok(())
             }
             (
+                PendingKind::C152PuppeteerInterrupt {
+                    source_card,
+                    actor_seat,
+                },
+                PendingResolution::C152PuppeteerInterrupt { detail },
+            ) => {
+                let Some(detail) = detail else {
+                    // Declined: the printed "may" changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or_else(|| format!("C152 owner {player_idx} is not a valid player"))?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("C152 owner no longer holds the card".into());
+                }
+                // Affordability: the owner pays 1 food to the acting player.
+                if owner.supply.get(crate::model::Good::Food) < 1 {
+                    return Err("C152 owner cannot afford 1 food".into());
+                }
+                // Split the accepted answer into the canonical occupation-play
+                // inputs (`validate_resolution` already refused anything else).
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id, None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id, Some(*option))
+                    }
+                    _ => return Err("C152 resolution must be an occupation-play detail".into()),
+                };
+                // Every step executes against a snapshot and commits only when
+                // all steps succeed: a rejected occupation play never keeps the
+                // food transfer, and a failed payment never plays the occupation
+                // (the B028/A131 precedent).
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    {
+                        let owner = &mut self.public.players[player_idx];
+                        owner.supply.pay(crate::model::Good::Food, 1)?;
+                    }
+                    {
+                        let actor = &mut self.public.players[*actor_seat];
+                        actor.supply.gain(crate::model::Good::Food, 1);
+                    }
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        card_id.as_str(),
+                        chosen_option,
+                        0,
+                        None,
+                        None,
+                    )?;
+                    // Night-School Student precedent: a nested decision the
+                    // C152 occupation play raised is not supported here; the
+                    // snapshot rollback makes the refusal atomic.
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the C152 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
+            }
+            (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
                 PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
             ) => {
