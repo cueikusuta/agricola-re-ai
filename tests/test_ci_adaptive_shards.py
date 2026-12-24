@@ -1,0 +1,192 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from scripts import ci_adaptive_shards as mod
+
+
+class AdaptiveShardsPlannerTests(unittest.TestCase):
+    def test_queued_jobs_always_fall_back_to_inline(self):
+        shards, reason = mod.choose_shard_count(active_in_progress=4, queued=1, max_concurrent=20)
+        self.assertEqual(shards, 1)
+        self.assertIn("queued=1>0", reason)
+
+    def test_idle_load_scales_up_to_four_shards(self):
+        for active in (1, 5, 10):
+            shards, _ = mod.choose_shard_count(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(shards, 4, f"active={active}")
+
+    def test_median_load_uses_three_shards(self):
+        for active in (11, 12, 13):
+            shards, _ = mod.choose_shard_count(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(shards, 3, f"active={active}")
+
+    def test_busy_load_degrades_to_two_shards(self):
+        for active in (14, 15):
+            shards, _ = mod.choose_shard_count(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(shards, 2, f"active={active}")
+
+    def test_congested_load_degrades_to_inline_with_zero_overhead(self):
+        for active in (16, 17, 20, 25):
+            shards, _ = mod.choose_shard_count(active_in_progress=active, queued=0, max_concurrent=20)
+            self.assertEqual(shards, 1, f"active={active}")
+
+    def test_respects_max_shards_cap(self):
+        shards, _ = mod.choose_shard_count(active_in_progress=1, queued=0, max_concurrent=20, max_shards=2)
+        self.assertEqual(shards, 2)
+        shards_one, _ = mod.choose_shard_count(active_in_progress=1, queued=0, max_concurrent=20, max_shards=1)
+        self.assertEqual(shards_one, 1)
+
+    def test_cmd_plan_writes_github_output_and_falls_back_on_api_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "github_output.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_FORCE_SHARDS": "",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                with mock.patch.object(mod, "query_live_job_counts", side_effect=TimeoutError("boom")):
+                    rc = mod.cmd_plan()
+            self.assertEqual(rc, 0)
+            lines = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+            self.assertEqual(lines["shards"], "1")
+            self.assertEqual(lines["mode"], "inline")
+            self.assertEqual(lines["matrix"], "[]")
+            self.assertIn("api_error", lines["reason"])
+
+    def test_cmd_plan_sharded_output_format(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "github_output.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_FORCE_SHARDS": "",
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                with mock.patch.object(mod, "query_live_job_counts", return_value=(6, 0)):
+                    rc = mod.cmd_plan()
+            self.assertEqual(rc, 0)
+            lines = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+            self.assertEqual(lines["shards"], "4")
+            self.assertEqual(lines["mode"], "sharded")
+            self.assertEqual(json.loads(lines["matrix"]), [1, 2, 3, 4])
+
+    def test_query_live_job_counts_ignores_zero_job_queued_runs(self):
+        responses = {
+            "https://api.example/repos/o/r/actions/runs?status=in_progress&per_page=50": {
+                "workflow_runs": [{"id": 101}]
+            },
+            "https://api.example/repos/o/r/actions/runs?status=queued&per_page=50": {
+                "workflow_runs": [{"id": 202}]
+            },
+            "https://api.example/repos/o/r/actions/runs/101/jobs?per_page=50": {
+                "jobs": [
+                    {"status": "in_progress"},
+                    {"status": "in_progress"},
+                    {"status": "completed"},
+                ]
+            },
+            "https://api.example/repos/o/r/actions/runs/202/jobs?per_page=50": {
+                "jobs": []
+            },
+        }
+        with mock.patch.object(mod, "_github_get_json", side_effect=lambda url, _tok: responses[url]):
+            active, queued = mod.query_live_job_counts("o/r", "tok", api_base="https://api.example")
+        self.assertEqual((active, queued), (2, 0))
+
+
+class CargoTimingsSummaryTests(unittest.TestCase):
+    def test_parse_and_summarize_unit_data(self):
+        sample_units = [
+            {"name": "serde", "target": "", "mode": "todo", "start": 0.0, "duration": 5.0},
+            {"name": "agricola-re-ai", "target": " lib", "mode": "todo", "start": 5.0, "duration": 110.0, "rmeta_time": 42.0},
+            {"name": "agricola-re-ai", "target": " lib (test)", "mode": "test", "start": 47.0, "duration": 135.5},
+            {"name": "agricola-re-ai", "target": " test \"tests_bundle_0\"", "mode": "test", "start": 115.0, "duration": 22.0},
+        ]
+        html = f"<html><script>const UNIT_DATA = {json.dumps(sample_units)};</script></html>"
+        parsed = mod.parse_cargo_timings_html(html)
+        self.assertEqual(len(parsed), 4)
+        summary = mod.summarize_cargo_timings(parsed, top_n=5)
+        self.assertIn("lib_unit_tests", summary)
+        self.assertIn("tests_bundle", summary)
+        self.assertIn("135.5s", summary)
+
+
+
+
+class ChooseBuildModeTests(unittest.TestCase):
+    def test_degrades_to_single_when_queued(self) -> None:
+        mode, reason = mod.choose_build_mode(active_in_progress=2, queued=1, max_concurrent=20)
+        self.assertEqual(mode, "single")
+        self.assertIn("queued=1>0", reason)
+
+    def test_degrades_to_single_when_free_slots_below_five(self) -> None:
+        # active=17 -> other=16 -> free=4 < 5 -> single
+        mode, _ = mod.choose_build_mode(active_in_progress=17, queued=0, max_concurrent=20)
+        self.assertEqual(mode, "single")
+
+    def test_selects_split_when_free_slots_at_least_five(self) -> None:
+        # active=16 -> other=15 -> free=5 >= 5 -> split
+        mode, reason = mod.choose_build_mode(active_in_progress=16, queued=0, max_concurrent=20)
+        self.assertEqual(mode, "split")
+        self.assertIn("free=5/20 -> split", reason)
+
+    def test_respects_allow_split_false(self) -> None:
+        mode, _ = mod.choose_build_mode(active_in_progress=1, queued=0, max_concurrent=20, allow_split=False)
+        self.assertEqual(mode, "single")
+
+    def test_cmd_plan_build_falls_back_to_single_on_api_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_file = Path(tmp) / "gh_out.txt"
+            env = {
+                "GITHUB_OUTPUT": str(out_file),
+                "GITHUB_REPOSITORY": "cueikusuta/agricola-re-ai",
+                "GITHUB_TOKEN": "dummy",
+                "CI_MAX_CONCURRENT_JOBS": "20",
+            }
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                mod, "query_live_job_counts", side_effect=OSError("network down")
+            ):
+                rc = mod.cmd_plan_build()
+            self.assertEqual(rc, 0)
+            text = out_file.read_text(encoding="utf-8")
+            self.assertIn("build_mode=single\n", text)
+            self.assertIn("api_error", text)
+
+
+
+
+class IntegrationTargetsTests(unittest.TestCase):
+    def test_extracts_only_integration_test_targets_excluding_lib_and_bins(self) -> None:
+        meta = {
+            "packages": [
+                {
+                    "name": "agricola-re-ai",
+                    "targets": [
+                        {"name": "agricola-re-ai", "kind": ["lib"]},
+                        {"name": "eval_harness", "kind": ["bin"]},
+                        {"name": "tests_bundle_1", "kind": ["test"]},
+                        {"name": "tests_bundle_0", "kind": ["test"]},
+                        {"name": "card_scenarios", "kind": ["test"]},
+                    ],
+                },
+                {
+                    "name": "other-crate",
+                    "targets": [{"name": "ignored", "kind": ["test"]}],
+                },
+            ]
+        }
+        self.assertEqual(
+            mod.integration_test_flags_from_metadata(meta),
+            ["--test", "card_scenarios", "--test", "tests_bundle_0", "--test", "tests_bundle_1"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
