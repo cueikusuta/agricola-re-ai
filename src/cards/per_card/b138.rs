@@ -1024,6 +1024,7 @@ mod tests {
 
         // 1 food -> deploys, pays 1 food to seat 0, gains 5 wood.
         game.public.players[1].supply.set(Good::Food, 1);
+        game.public.players[0].supply.set(Good::Food, 0);
         let wood_before = game.public.players[1].supply.get(Good::Wood);
         let deployed = deploy_undeployed_person(&mut game, 1, Space::Forest, Detail::None)
             .expect("deploy_undeployed_person succeeds");
