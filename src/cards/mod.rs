@@ -3528,6 +3528,28 @@ pub enum CardEffect {
     /// printed 「〜できる」. Appended at the enum tail so existing variants'
     /// serialized representation is unaffected.
     AfterTurnRetrainingSwapOffer,
+    /// A131 工芸指南 (Craft Teacher): each time the owner builds one of the
+    /// printed major improvements (`improvements` — 家具製作所 Joinery /
+    /// 製陶所 Pottery / カゴ製作所 Basketmaker's Workshop; printed
+    /// 「大きい進歩の「家具製作所」か「製陶所」か「カゴ製作所」を建設するたびに、
+    /// 職業を2枚まで職業コストなしで出せる」, ledger
+    /// `data/bga-card-base-ledger.csv` row A131), they MAY play up to
+    /// `max_count` (printed: 2) occupations from hand without paying their
+    /// occupation cost (spec `grant_action play_occupation`, `free: true`,
+    /// `max_count: 2`, `optional: true`, frequency `every_use`,
+    /// data/bga-card-specs/A131.json). The trigger is the clay-construction
+    /// scan's just-built improvement (`trigger.improvement`, the E146 転売人
+    /// window), so every build route that appends one of the printed
+    /// workshops during a work action opens the offer exactly once per built
+    /// workshop. `PendingKind::AfterWorkshopBuildFreeOccupations` opens the
+    /// accept/decline decision; the accepted plays run through the canonical
+    /// occupation-play helper at fee 0. Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterImprovementBuiltPlayFreeOccupations {
+        improvements: Vec<Improvement>,
+        max_count: u32,
+    },
 }
 
 impl CardEffect {
@@ -4426,6 +4448,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerPlaceWoodPlayOccupation`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {}
+            // A131 工芸指南: the free occupation plays after a printed
+            // workshop build are a clay-construction decision
+            // (`PendingKind::AfterWorkshopBuildFreeOccupations`), so the
+            // on-play projection intentionally does nothing here.
+            CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => {}
             // E026 日時計 (WorkPhaseEndOfferSow): not an on-play effect. The
             // printed end-of-work-phase sow offer is dispatched by the
             // work-phase-end dispatcher (`card_events` `EventKind::WorkPhaseEnd`

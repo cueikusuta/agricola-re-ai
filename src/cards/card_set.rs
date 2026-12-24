@@ -699,6 +699,10 @@ impl CardSet {
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
+                        // A131 工芸指南: the granted free occupation plays
+                        // grant no good by themselves (they waive the
+                        // occupation cost), so the neutral unit applies.
+                        CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => 1,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
                             amount, ..

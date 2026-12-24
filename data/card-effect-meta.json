@@ -27,6 +27,11 @@
       "tag": "after_any_player_renovation_to_house_gain_per_room"
     },
     {
+      "variant": "AfterAnyTakeGainFromCardStack",
+      "phase": "after",
+      "tag": "after_any_take_gain_from_card_stack"
+    },
+    {
       "variant": "AfterAnyWoodRoomBuildGain",
       "phase": "after",
       "tag": "after_any_wood_room_build_gain"
@@ -172,6 +177,11 @@
       "tag": "after_harvest_place_on_card"
     },
     {
+      "variant": "AfterImprovementBuiltPlayFreeOccupations",
+      "phase": "after",
+      "tag": "after_improvement_built_play_free_occupations"
+    },
+    {
       "variant": "AfterImprovementChooseGain",
       "phase": "interrupt",
       "tag": "after_improvement_choose_gain"
@@ -190,6 +200,11 @@
       "variant": "AfterImprovementGainIfPrintedCost",
       "phase": "after",
       "tag": "after_improvement_gain_if_printed_cost"
+    },
+    {
+      "variant": "AfterImprovementGainPrintedCost",
+      "phase": "after",
+      "tag": "after_improvement_gain_printed_cost"
     },
     {
       "variant": "AfterImprovementPlayedGain",
@@ -312,6 +327,11 @@
       "tag": "after_renovation_place_on_round_spaces_repeating"
     },
     {
+      "variant": "AfterRenovationPlaceOnRoundSpacesStacking",
+      "phase": "after",
+      "tag": "after_renovation_place_on_round_spaces_stacking"
+    },
+    {
       "variant": "AfterRenovationRestockCard",
       "phase": "after",
       "tag": "after_renovation_restock_card"
@@ -382,6 +402,11 @@
       "tag": "after_stable_build_place_food_on_round_spaces"
     },
     {
+      "variant": "AfterStableBuildPlaceGoodOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_stable_build_place_good_on_round_spaces"
+    },
+    {
       "variant": "AfterStableBuiltGainFood",
       "phase": "after",
       "tag": "after_stable_built_gain_food"
@@ -392,9 +417,19 @@
       "tag": "after_stable_ordinal_gain"
     },
     {
+      "variant": "AfterTurnBuildWorkshopGrant",
+      "phase": "after",
+      "tag": "after_turn_build_workshop_grant"
+    },
+    {
       "variant": "AfterTurnMultipleStablesGainAnimal",
       "phase": "after",
       "tag": "after_turn_multiple_stables_gain_animal"
+    },
+    {
+      "variant": "AfterTurnRetrainingSwapOffer",
+      "phase": "after",
+      "tag": "after_turn_retraining_swap_offer"
     },
     {
       "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
@@ -552,6 +587,11 @@
       "tag": "after_worker_gain_per_new_animal"
     },
     {
+      "variant": "AfterWorkerGrantSowIfFarmyardSpacesConverted",
+      "phase": "after",
+      "tag": "after_worker_grant_sow_if_farmyard_spaces_converted"
+    },
+    {
       "variant": "AfterWorkerOptionalBundleGain",
       "phase": "after",
       "tag": "after_worker_optional_bundle_gain"
@@ -600,6 +640,11 @@
       "variant": "AfterWorkerOptionalPayGoodGainAnimal",
       "phase": "after",
       "tag": "after_worker_optional_pay_good_gain_animal"
+    },
+    {
+      "variant": "AfterWorkerOptionalTakeBuildingResource",
+      "phase": "after",
+      "tag": "after_worker_optional_take_building_resource"
     },
     {
       "variant": "AfterWorkerOptionalTakeOtherAccumulation",
@@ -652,9 +697,19 @@
       "tag": "after_worker_space_add_crop_to_single_crop_type_fields"
     },
     {
+      "variant": "AfterWorkerSpaceAddUnderCrop",
+      "phase": "after",
+      "tag": "after_worker_space_add_under_crop"
+    },
+    {
       "variant": "AfterWorkerSpaceBakeBread",
       "phase": "after",
       "tag": "after_worker_space_bake_bread"
+    },
+    {
+      "variant": "AfterWorkerSpaceBuildFencesReplacement",
+      "phase": "after",
+      "tag": "after_worker_space_build_fences_replacement"
     },
     {
       "variant": "AfterWorkerSpaceBuildPastureFromGainedWood",
@@ -677,6 +732,11 @@
       "tag": "after_worker_space_family_growth"
     },
     {
+      "variant": "AfterWorkerSpaceGrantSowOnSpace",
+      "phase": "after",
+      "tag": "after_worker_space_grant_sow_on_space"
+    },
+    {
       "variant": "AfterWorkerSpaceIfOtherSpaceAccumulationGain",
       "phase": "after",
       "tag": "after_worker_space_if_other_space_accumulation_gain"
@@ -685,6 +745,11 @@
       "variant": "AfterWorkerSpaceImprovementAction",
       "phase": "after",
       "tag": "after_worker_space_improvement_action"
+    },
+    {
+      "variant": "AfterWorkerSpaceOptionalPlow",
+      "phase": "after",
+      "tag": "after_worker_space_optional_plow"
     },
     {
       "variant": "AfterWorkerSpacePlaceAndBuildFences",
@@ -705,6 +770,11 @@
       "variant": "AfterWorkerSpacePlaceStoneBuildFences",
       "phase": "after",
       "tag": "after_worker_space_place_stone_build_fences"
+    },
+    {
+      "variant": "AfterWorkerSpacePlaceWoodPlayOccupation",
+      "phase": "after",
+      "tag": "after_worker_space_place_wood_play_occupation"
     },
     {
       "variant": "AfterWorkerSpacePlowFields",
@@ -837,9 +907,29 @@
       "tag": "card_stack_load"
     },
     {
+      "variant": "CardStackLoadMultiset",
+      "phase": "before",
+      "tag": "card_stack_load_multiset"
+    },
+    {
       "variant": "CardThresholdTrigger",
       "phase": "after",
       "tag": "card_threshold_trigger"
+    },
+    {
+      "variant": "CheckCardBecomesRoom",
+      "phase": "after",
+      "tag": "check_card_becomes_room"
+    },
+    {
+      "variant": "ConvertAnimalToFoodBoar",
+      "phase": "after",
+      "tag": "convert_animal_to_food_boar"
+    },
+    {
+      "variant": "ConvertAnimalToFoodCattle",
+      "phase": "after",
+      "tag": "convert_animal_to_food_cattle"
     },
     {
       "variant": "EndGameBonus",
@@ -905,6 +995,11 @@
       "variant": "HarvestBreedingOptionalBuy",
       "phase": "after",
       "tag": "harvest_breeding_optional_buy"
+    },
+    {
+      "variant": "HarvestFeedingExchange",
+      "phase": "after",
+      "tag": "harvest_feeding_exchange"
     },
     {
       "variant": "HarvestFeedingGain",
@@ -987,6 +1082,16 @@
       "tag": "harvest_start_gain_if_fields"
     },
     {
+      "variant": "HarvestStartTakeUnbuiltFencesAndBuild",
+      "phase": "after",
+      "tag": "harvest_start_take_unbuilt_fences_and_build"
+    },
+    {
+      "variant": "LazybonesReserveStables",
+      "phase": "after",
+      "tag": "lazybones_reserve_stables"
+    },
+    {
       "variant": "MajorImprovementFreeFromCard",
       "phase": "after",
       "tag": "major_improvement_free_from_card"
@@ -1020,6 +1125,11 @@
       "variant": "NonHarvestRoundEndMoveFieldVegetableToSupply",
       "phase": "after",
       "tag": "non_harvest_round_end_move_field_vegetable_to_supply"
+    },
+    {
+      "variant": "NonHarvestRoundEndTakeVegetableFromFieldExchange",
+      "phase": "after",
+      "tag": "non_harvest_round_end_take_vegetable_from_field_exchange"
     },
     {
       "variant": "OnAnyPlayerBuildingResourceConverterPlayed",
@@ -1105,6 +1215,11 @@
       "variant": "OnPlayDrawPlayOrPassOccupation",
       "phase": "before",
       "tag": "on_play_draw_play_or_pass_occupation"
+    },
+    {
+      "variant": "OnPlayEachPlayerChooseGain",
+      "phase": "before",
+      "tag": "on_play_each_player_choose_gain"
     },
     {
       "variant": "OnPlayExchange",
@@ -1285,6 +1400,11 @@
       "variant": "OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople",
       "phase": "before",
       "tag": "on_play_gain_wood_per_room_plus_extra_if_rooms_exceed_people"
+    },
+    {
+      "variant": "OnPlayImmediateAction",
+      "phase": "before",
+      "tag": "on_play_immediate_action"
     },
     {
       "variant": "OnPlayOccupationGainAllFromCard",
@@ -1477,6 +1597,11 @@
       "tag": "returning_home_copy_effect"
     },
     {
+      "variant": "ReturningHomeDiscardAllClayChoice",
+      "phase": "after",
+      "tag": "returning_home_discard_all_clay_choice"
+    },
+    {
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
@@ -1490,6 +1615,11 @@
       "variant": "ReturningHomeOptionalFamilyGrowth",
       "phase": "after",
       "tag": "returning_home_optional_family_growth"
+    },
+    {
+      "variant": "ReturningHomeOptionalPayment",
+      "phase": "after",
+      "tag": "returning_home_optional_payment"
     },
     {
       "variant": "ReturningHomePaidFarmlandUse",
@@ -1695,6 +1825,11 @@
       "variant": "WorkPhaseStartTakeBuildingMaterialFromRichSpace",
       "phase": "after",
       "tag": "work_phase_start_take_building_material_from_rich_space"
+    },
+    {
+      "variant": "WorkPhaseStartTakeFromAccumulationThreshold",
+      "phase": "after",
+      "tag": "work_phase_start_take_from_accumulation_threshold"
     }
   ]
 }

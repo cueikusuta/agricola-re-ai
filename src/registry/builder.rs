@@ -265,6 +265,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
                     EventKind::WorkerPlaced
                 }
+                // A131 工芸指南: the free occupation plays follow the
+                // clay-construction scan that observes the just-built printed
+                // workshop.
+                crate::cards::CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => {
+                    EventKind::ClayConstruction
+                }
                 // B026 耕地の垣根: the optional Build Fences replacement
                 // follows the worker placement on Grain Utilization.
                 crate::cards::CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {
@@ -1577,6 +1583,12 @@ impl CardRegistryBuilder {
 
                         // B028 林学教育: the printed return is exactly 2 wood.
                         crate::cards::CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
+                        // A131 工芸指南: the granted free occupation plays
+                        // grant no good by themselves (they waive the
+                        // occupation cost), so the neutral unit applies.
+                        crate::cards::CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => {
+                            1
+                        }
                                                 // Round-start / preparation-phase cards (B070/B110/A096/B116/B089/
                         // C103/E102) and the work-phase-start card (A076): fixed printed
                         // amounts, so the sanity check reports them directly.

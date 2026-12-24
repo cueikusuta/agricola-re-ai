@@ -469,6 +469,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
         | CardEffect::AfterAnimalAcquisitionBonusPoints { .. }
         | CardEffect::AfterImprovementGainPrintedCost
+        | CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. }
         | CardEffect::AfterClayConstructionGain { .. }
         | CardEffect::EndGameBonus { .. }
         | CardEffect::AllPlayerEndGameBonus { .. }
@@ -2400,6 +2401,82 @@ fn resolve_harvest_and_sow(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// A131 工芸指南 (Craft Teacher): after one of the printed workshops
+/// (`improvements` — Joinery / Pottery / Basketmaker's Workshop) was just
+/// built, offer up to `max_count` (printed: 2) occupation plays from hand
+/// without paying the occupation cost (printed 「…建設するたびに、職業を2枚まで
+/// 職業コストなしで出せる」, ledger row A131; spec `grant_action
+/// play_occupation`, `free: true`, `max_count: 2`, `optional: true`,
+/// frequency `every_use`, data/bga-card-specs/A131.json).
+///
+/// The offer only opens when at least one hand occupation is playable at fee
+/// 0 (E115's `can_perform` gate applied to the fee-0 occupation play, the
+/// B028 precedent): an occupation whose printed prerequisites are unmet
+/// cannot be played even for free, so opening the offer for it would only
+/// surface a rejected resolution. The play context mirrors the canonical
+/// payment path (`pay_for_card_play_with_cost_option`): the dispatch round,
+/// the round-global used-space snapshot and the owner's card counters, at
+/// extra food 0 (the printed occupation-cost waiver). The canonical play
+/// helper re-checks against the live state at resolution and rolls the whole
+/// answer back atomically on rejection.
+///
+/// E115/B016/E015 precedent: when this dispatch cannot represent a pause
+/// (one-shot headless apply, `pause_permitted == false`) the optional effect
+/// resolves without a decision instead of forcing the auto-decline
+/// round-trip through the post-work pause machinery. A decline is a no-op
+/// either way, so headless trajectories never stall on it, and interactive
+/// callers (pause permitted) still pause for the owner's choice.
+fn handle_after_improvement_built_play_free_occupations(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    improvements: &[crate::model::Improvement],
+    max_count: u32,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if max_count == 0 {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(built) = trigger_data.improvement else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !improvements.contains(&built) {
+        return Ok(EffectResult::Resolved);
+    }
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let owner: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
+    let playable = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play_in_context(card_set, card, owner, play_context, 0)
+            })
+        })
+    });
+    if !playable || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+    let kind = crate::pending::PendingKind::AfterWorkshopBuildFreeOccupations {
+        source_card: card_id.to_string(),
+        trigger_improvement: built,
+        max_count,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({
+            "card": card_id,
+            "improvement": built,
+            "max_count": max_count,
+        }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 fn resolve_build_and_card_hooks(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -2824,6 +2901,19 @@ fn resolve_misc_effects(
         CardEffect::AfterImprovementGainPrintedCost => {
             handle_after_improvement_printed_cost_gain(ctx, player, trigger_data)?
         }
+        // A131 工芸指南 (Craft Teacher): after one of the printed workshops
+        // was just built, offer up to `max_count` (printed: 2) occupation
+        // plays from hand without paying the occupation cost.
+        CardEffect::AfterImprovementBuiltPlayFreeOccupations {
+            improvements,
+            max_count,
+        } => handle_after_improvement_built_play_free_occupations(
+            ctx,
+            card_id,
+            improvements,
+            *max_count,
+            trigger_data,
+        )?,
         CardEffect::AfterClayConstructionGain { good, amount } => {
             handle_after_clay_construction_gain(ctx, player, good, *amount, trigger_data)?
         }

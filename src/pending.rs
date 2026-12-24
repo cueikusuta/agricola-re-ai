@@ -650,6 +650,25 @@ pub enum PendingKind {
         /// the returned wood is placed onto this space.
         trigger_space: crate::model::Space,
     },
+    /// A131 工芸指南 (Craft Teacher): after the owner builds one of the
+    /// printed workshops (家具製作所 Joinery / 製陶所 Pottery / カゴ製作所
+    /// Basketmaker's Workshop), the owner may play up to `max_count`
+    /// (printed: 2) occupations from hand without paying their occupation
+    /// cost (`CardEffect::AfterImprovementBuiltPlayFreeOccupations`). The
+    /// handler only opens this decision when at least one hand occupation is
+    /// playable at fee 0; the owner answers with 0..=`max_count`
+    /// occupation-play details (an empty list declines the printed
+    /// 「〜出せる」 "may"). Appended at the enum tail so pre-A131 saves keep
+    /// loading.
+    AfterWorkshopBuildFreeOccupations {
+        /// Source card ID that opened this decision (always `"A131"`).
+        source_card: String,
+        /// The built workshop that triggered the decision (validation only;
+        /// the free plays never target the improvement itself).
+        trigger_improvement: crate::model::Improvement,
+        /// Printed free-play count (2).
+        max_count: u32,
+    },
 }
 
 /// A single gain option.
@@ -954,6 +973,15 @@ pub enum PendingResolution {
         /// `None` declines; a `Detail::PlayOccupation` /
         /// `Detail::PlayOccupationChoice` plays the chosen occupation.
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::AfterWorkshopBuildFreeOccupations`]:
+    /// the listed occupation plays (0..=`max_count` entries, in play order)
+    /// run through the canonical occupation-play helper at fee 0; an empty
+    /// list declines the optional effect (nothing is played).
+    AfterWorkshopBuildFreeOccupations {
+        /// Each entry is a `Detail::PlayOccupation` /
+        /// `Detail::PlayOccupationChoice` naming a hand occupation.
+        details: Vec<crate::engine::Detail>,
     },
 }
 
@@ -1423,6 +1451,16 @@ impl PendingKind {
             // real `pending_resolution` event, so replay stays exact.
             Self::AfterTurnRetrainingSwapOffer { .. } => {
                 Some(PendingResolution::AfterTurnRetrainingSwapOffer { option: None })
+            }
+            // A131 工芸指南: the printed 「〜出せる」 is DECLINED on the
+            // one-shot headless path (E115/B016/E015/B028 precedent), so
+            // simulations never play an occupation without a decision. When
+            // a decision was opened interactively, the decline travels as a
+            // real `pending_resolution` event, so replay stays exact.
+            Self::AfterWorkshopBuildFreeOccupations { .. } => {
+                Some(PendingResolution::AfterWorkshopBuildFreeOccupations {
+                    details: Vec::new(),
+                })
             }
             // B016: the optional (printed "may") stable build is DECLINED on
             // the one-shot headless path, matching the pre-split
@@ -2227,6 +2265,29 @@ impl PendingDecision {
                     Some(detail) if is_occupation_play(detail) => Ok(()),
                     Some(_) => Err("B028 resolution must be an occupation-play detail".into()),
                 }
+            }
+            (
+                PendingKind::AfterWorkshopBuildFreeOccupations { max_count, .. },
+                PendingResolution::AfterWorkshopBuildFreeOccupations { details },
+            ) => {
+                // The empty list declines the optional effect; a non-empty
+                // answer plays at most `max_count` occupations, each named
+                // by an occupation-play detail. Exact hand membership and
+                // playability are re-checked by the canonical play helper at
+                // resolution time.
+                if details.len() > *max_count as usize {
+                    return Err("too many free occupation plays for the A131 offer".into());
+                }
+                for detail in details {
+                    if !matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    ) {
+                        return Err("A131 resolution must be occupation-play details".into());
+                    }
+                }
+                Ok(())
             }
             (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },

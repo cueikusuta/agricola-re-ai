@@ -900,6 +900,14 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => {
                                     horizon * 5
                                 }
+                                // A131 工芸指南: each printed workshop build
+                                // grants up to two free occupation plays
+                                // (after-build decision), so value it like the
+                                // other granted-action arms above rather than
+                                // as a free gain.
+                                CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => {
+                                    horizon * 5
+                                }
                                 // B026 耕地の垣根: a granted Build Fences
                                 // action after Grain Utilization with no
                                 // resource payment beyond the fences'
