@@ -2773,9 +2773,11 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A100/B085/B093/B096/B119/E028/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/B096/E090): explicitly
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
+    /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
+    /// rejoins the default pool through the band-A per-card chain.
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
