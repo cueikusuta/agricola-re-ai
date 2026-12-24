@@ -1836,28 +1836,13 @@ pub fn verified_b_afterworker_simple_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // B091 鋤手助手 (Assistant Tiller): occupation, no cost, 0 points.
-        // Each use of the Day Laborer action space may plow 1 additional
-        // field, via the same shared `PlowField` mechanism as B090 (no
-        // extra condition, no cost). Spec: data/bga-card-specs/B091.json;
-        // BGA wiki agricola.cloudfree.jp ?p=3166.
-        CardDefinition {
-            use_limit: None,
-            id: "B091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
-                    spaces: vec![Space::DayLaborer],
-                },
-                amount: 1,
-                optional: true,
-                once_per_game: false,
-                cost: None,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B091 鋤手助手 (Assistant Tiller) moved to src/cards/per_card/b091.rs
+        // (Issue #3120): a second `id: "B091"` literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // definition rejoins the default registry through the build.rs-collected
+        // chain appended in verified_band_a_cards, so the card keeps
+        // registering exactly once (spec: data/bga-card-specs/B091.json).
         // B047 ニシン鍋 (Herring Pot): cost 1 clay; after using Fishing,
         // place 1 food on each of the next 3 round spaces.
         CardDefinition {
