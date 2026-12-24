@@ -1527,12 +1527,16 @@ impl Game {
         {
             return Ok(None);
         }
-        // A151/A152 are four-player cards; D018 蒸気鋤 is offered at every count.
+        // A151/A152 are four-player cards; D018 蒸気鋤 and the D097 無心する学生
+        // harvest-start free occupation are offered at every count.
         let four_player_offer = self.config.players == 4
             && (!crate::returning_home::copy_offers(self).is_empty()
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
-        if !four_player_offer && crate::returning_home::paid_farmland_effects(self).is_empty() {
+        if !four_player_offer
+            && crate::returning_home::paid_farmland_effects(self).is_empty()
+            && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
+        {
             return Ok(None);
         }
         if !self
@@ -1721,6 +1725,7 @@ impl Game {
                     effects.extend(crate::returning_home::night_school_effects(self));
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
+                effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
