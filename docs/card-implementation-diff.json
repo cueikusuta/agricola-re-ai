@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 678,
-    "default_registry_cards": 665,
-    "code_definitions": 680,
+    "code_cards": 679,
+    "default_registry_cards": 664,
+    "code_definitions": 681,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 647,
+    "cards_with_findings": 648,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 634,
+    "cards_with_informational_findings_only": 635,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -22,10 +22,10 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 13,
+      "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 626,
+      "preliminary-says-unimplemented": 627,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -525,6 +525,7 @@
       "D110",
       "D111",
       "D112",
+      "D114",
       "D116",
       "D117",
       "D120",
@@ -679,6 +680,8 @@
       "C132",
       "D009",
       "D024",
+      "D056",
+      "D114",
       "E016",
       "E033",
       "E036",
@@ -7961,7 +7964,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "other"
+        "other",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -7969,12 +7973,17 @@
       "hooks_spec": [
         "after_improvement"
       ],
-      "players_code": null,
+      "players_code": [
+        3,
+        4
+      ],
       "players_spec": [
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
@@ -28983,13 +28992,11 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [
-        "verified_band_d_cards"
-      ],
+      "registered_pools": [],
       "enclosing_functions": [
         "per_card_d056"
       ],
-      "implemented": true,
+      "implemented": false,
       "files": [
         "src/cards/per_card/d056.rs"
       ],
@@ -28998,12 +29005,14 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "not-in-default-registry",
         "effect-wired-outside-definition"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
+          "not-in-default-registry",
           "effect-wired-outside-definition"
         ],
         "parser_gap": []
@@ -31628,6 +31637,57 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D114",
+      "name_ja": "種商人",
+      "name_en": "Seed Trader",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "per_card_d114"
+      ],
+      "implemented": false,
+      "files": [
+        "src/cards/per_card/d114.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "not-in-default-registry"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "not-in-default-registry"
         ],
         "parser_gap": []
       }
@@ -40009,6 +40069,7 @@
       "per_card_d106",
       "per_card_d107",
       "per_card_d108",
+      "per_card_d114",
       "per_card_d122",
       "per_card_d147",
       "per_card_d155",
