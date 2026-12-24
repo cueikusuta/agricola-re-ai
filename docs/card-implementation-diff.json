@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 659,
+    "code_cards": 660,
     "default_registry_cards": 648,
-    "code_definitions": 661,
+    "code_definitions": 662,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 628,
+    "cards_with_findings": 629,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 615,
+    "cards_with_informational_findings_only": 616,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 246,
+      "effect-hook-differs-from-spec": 247,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 11,
+      "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 607,
+      "preliminary-says-unimplemented": 608,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -75,6 +75,7 @@
       "A035",
       "A036",
       "A037",
+      "A039",
       "A040",
       "A041",
       "A042",
@@ -652,6 +653,7 @@
     ],
     "code_ids_not_in_default_registry": [
       "A036",
+      "A039",
       "B149",
       "C016",
       "C035",
@@ -2985,6 +2987,78 @@
       "finding_class": {
         "hard": [],
         "informational": [],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A039",
+      "name_ja": "礼拝所",
+      "name_en": "Chapel",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 3
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 3,
+      "points_spec": 3,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [],
+      "enclosing_functions": [
+        "per_card_a039"
+      ],
+      "implemented": false,
+      "files": [
+        "src/cards/per_card/a039.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "not-in-default-registry",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "not-in-default-registry",
+          "effect-hook-differs-from-spec"
+        ],
         "parser_gap": []
       }
     },
@@ -38731,6 +38805,7 @@
       "per_card_a029",
       "per_card_a034",
       "per_card_a036",
+      "per_card_a039",
       "per_card_a043",
       "per_card_a046",
       "per_card_a053",
