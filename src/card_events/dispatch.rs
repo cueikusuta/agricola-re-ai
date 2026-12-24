@@ -1,4 +1,5 @@
 use super::*;
+use crate::cards::CardKind;
 use crate::other_player_interrupt_t3_ops::{
     a142_on_reed_bank_taken, c151_grants_sow_action, A142Choice, OtherPlayerInterruptCardKind,
 };
@@ -1990,6 +1991,90 @@ pub(crate) fn cord_maker_offer(
     ))
 }
 
+/// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
+/// open the owner's accept/decline decision so the owner may pay that player 1
+/// food to immediately play an occupation without paying its occupation cost.
+/// Returns `None` when the trigger does not match, no other-player owner holds
+/// C152, or the owner cannot afford the food / has no hand occupation playable
+/// at fee 0 (the printed optional then resolves without a decision).
+#[allow(clippy::too_many_arguments)]
+fn dispatch_c152_puppeteer_interrupt(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    cards: &mut crate::cards::CardState,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+    round: u8,
+    used_spaces: &std::collections::BTreeSet<Space>,
+) -> Result<Option<PendingDecision>, String> {
+    if space != Space::TravelingPlayers {
+        return Ok(None);
+    }
+    for (card_owner, player) in players.iter().enumerate() {
+        if card_owner == actor {
+            continue;
+        }
+        let played_cards = player.played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_puppeteer = card.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::C152Puppeteer
+                )
+            });
+            if !is_puppeteer {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            // Only open the offer when the owner can actually pay 1 food and
+            // has an occupation in hand playable at fee 0; otherwise the
+            // optional effect resolves without a decision (printed "may").
+            let performable = player.supply.get(Good::Food) >= 1
+                && cards.hands.get(card_owner).is_some_and(|hand| {
+                    hand.iter().any(|held| {
+                        card_set.definition(held).is_some_and(|held_card| {
+                            held_card.kind == CardKind::Occupation
+                                && crate::cards::can_play_in_context(
+                                    card_set,
+                                    held_card,
+                                    player,
+                                    crate::cards::CardPlayContext::with_worker_spaces(
+                                        round,
+                                        Some(used_spaces),
+                                    ),
+                                    0,
+                                )
+                        })
+                    })
+                });
+            if !performable {
+                continue;
+            }
+            let decision = PendingDecision::new(
+                0,
+                card_owner,
+                PendingKind::C152PuppeteerInterrupt {
+                    source_card: card_id.clone(),
+                    actor_seat: actor,
+                },
+                String::new(),
+                serde_json::json!({ "card": "C152", "actor": actor, "phase": "Interrupt" }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -3023,6 +3108,32 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         if let Some(offer) = cord_maker_offer(card_set, players, space, previous_accumulations) {
             *pending = Some(offer.clone());
             return Ok(Transition::Paused(Box::new(offer)));
+        }
+    }
+
+    // C152 人形使い: when another player uses Traveling Players, the owner may
+    // pay them 1 food to immediately play an occupation without paying its
+    // occupation cost. Open the owner's accept/decline decision here (after the
+    // actor's own chain completed), mirroring the E148 reserved-stable and
+    // Cord-Maker scans. The trigger fires on `space == TravelingPlayers` with
+    // `card_owner != actor`; affordability and a playable hand occupation are
+    // gated before opening the offer so the printed optional never forces a
+    // decision the owner cannot act on.
+    if matches!(interrupt_result, Transition::Completed) && space == Space::TravelingPlayers {
+        if let Some(decision) = dispatch_c152_puppeteer_interrupt(
+            card_set,
+            player,
+            space,
+            cards,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+            round,
+            used_spaces,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
         }
     }
 
