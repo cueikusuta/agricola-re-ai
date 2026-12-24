@@ -27,14 +27,14 @@ pub(crate) fn deposit(game: &mut Game, player: usize) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::cards::card_set_for_game;
     use crate::engine::Detail;
     use crate::model::Config;
     use crate::pending::{PendingResolution, Transition};
 
-    fn opening(food: u32) -> Game {
+    pub(crate) fn opening(seat: usize, food: u32) -> Game {
         let set = card_set_for_game(4, true);
         assert!(set.definition("E152").is_some());
         let mut game = Game::with_cards(
@@ -46,18 +46,18 @@ mod tests {
             set,
         )
         .unwrap();
-        let mut pool = std::mem::take(&mut game.cards.hands[1]);
-        pool.append(&mut game.cards.undealt);
+        let mut pool = std::mem::take(&mut game.cards.undealt);
         for hand in &mut game.cards.hands {
             pool.append(hand);
         }
         pool.retain(|id| !matches!(id.as_str(), "E152" | "D067" | "A014"));
         game.cards.undealt = pool;
-        game.cards.hands[1] = vec!["D067".into(), "A014".into()];
-        let owner = &mut game.public.players[1];
+        game.cards.hands[seat] = vec!["D067".into(), "A014".into()];
+        let owner = &mut game.public.players[seat];
         owner.played_cards.push("E152".into());
         owner.supply.food = food;
         owner.supply.wood = 1;
+        game.public.start_player = 0;
         game.public.accumulations.insert(SPACE, 3);
         game.start_round().unwrap();
         game
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn e152_owner_selects_second_minor_and_pays_both_costs() {
-        let mut game = opening(1);
+        let mut game = opening(1, 1);
         let pending = game.pending.as_ref().unwrap();
         assert_eq!(pending.player, 1);
         assert_eq!(
@@ -95,8 +95,8 @@ mod tests {
 
     #[test]
     fn e152_unaffordable_or_declined_offer_never_deposits_food() {
-        assert!(opening(0).pending.is_none());
-        let mut game = opening(1);
+        assert!(opening(1, 0).pending.is_none());
+        let mut game = opening(1, 1);
         game.resolve_pending_and_resume(PendingResolution::RoundSpace {
             entry: 0,
             detail: None,
