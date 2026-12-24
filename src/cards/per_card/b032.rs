@@ -98,7 +98,7 @@ mod tests {
         CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
     };
     use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
-    use crate::model::{Config, Crop, Game, Good, Player, Tile};
+    use crate::model::{Config, Crop, Game, Good, Player, Space, Tile};
 
     const CARD: &str = "B032";
     const SPEC: &str = include_str!(concat!(
@@ -419,6 +419,60 @@ mod tests {
         assert!(game.apply_free(0, exchange(0)).is_err());
         let player = &game.public.players[0];
         assert_eq!(player.supply.grain, 1);
+        assert_eq!(player.supply.food, 0);
+        assert_eq!(player.bonus_points, 0);
+    }
+
+    // ---------------- declared windows & post-play prerequisites ----------------
+
+    /// The second declared window (`OwnTurnAfterWork`) accepts the exchange
+    /// too, using the A071/D013 fixture for an explicitly retained own turn.
+    #[test]
+    fn b032_exchanges_in_the_own_turn_after_work_window() {
+        let mut game = game_with_b032(3);
+        game.public.work_quota[0] = 2;
+        game.commit_worker_placement(0, Space::DayLaborer);
+        game.public.round_placement_history.retained_work_turn_for = Some(0);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnAfterWork
+        );
+        assert!(game.legal_anytime_actions(0).contains(&exchange(1)));
+        game.apply_free(0, exchange(1))
+            .expect("tier 2 exchange must succeed after work");
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.grain, 0, "the tier pays its whole cost");
+        assert_eq!(player.supply.food, 4);
+        assert_eq!(player.bonus_points, 1);
+    }
+
+    /// 小麦畑1 gates only the play: once B032 is in play, plowing the grain
+    /// field leaves every printed tier usable.
+    #[test]
+    fn b032_exchange_does_not_depend_on_the_grain_field_after_play() {
+        let mut game = game_with_b032(3);
+        game.public.players[0].farm[2].tile = Tile::Empty;
+        assert!(game.legal_anytime_actions(0).contains(&exchange(1)));
+        game.apply_free(0, exchange(1))
+            .expect("exchange stays legal without a standing grain field");
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.grain, 0, "the tier pays its whole cost");
+        assert_eq!(player.supply.food, 4);
+        assert_eq!(player.bonus_points, 1);
+    }
+
+    /// Without wheat no tier is offered, and a refused exchange changes no
+    /// supply and awards no bonus points.
+    #[test]
+    fn b032_offers_no_tier_without_wheat() {
+        let mut game = game_with_b032(0);
+        let legal = game.legal_anytime_actions(0);
+        assert!(!legal.contains(&exchange(0)));
+        assert!(!legal.contains(&exchange(1)));
+        assert!(!legal.contains(&exchange(2)));
+        assert!(game.apply_free(0, exchange(0)).is_err());
+        let player = &game.public.players[0];
+        assert_eq!(player.supply.grain, 0);
         assert_eq!(player.supply.food, 0);
         assert_eq!(player.bonus_points, 0);
     }
