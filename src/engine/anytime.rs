@@ -184,16 +184,11 @@ impl Game {
                     crate::cards::AnytimeActionKind::FarmExchange(
                         crate::cards::AnytimeExchange::StallHolder,
                     ) => {
-                        let choices: Vec<AnytimePayload> = if p.supply.grain >= 2 {
-                            vec![AnytimePayload::Simple]
-                        } else {
-                            Vec::new()
-                        };
-                        for payload in choices {
+                        if p.supply.grain >= 2 {
                             out.push(FreeAction::CardAnytime {
                                 card_id: card_id.clone(),
                                 effect_index,
-                                payload,
+                                payload: AnytimePayload::Simple,
                             });
                         }
                     }
@@ -981,10 +976,10 @@ impl Game {
             crate::cards::AnytimeActionKind::FarmExchange(
                 crate::cards::AnytimeExchange::StallHolder,
             ) => {
-                let p = &mut self.public.players[id];
-                if !matches!(payload, AnytimePayload::Simple) {
+                let AnytimePayload::Simple = payload else {
                     return Err("invalid farm exchange payload".into());
-                }
+                };
+                let p = &mut self.public.players[id];
                 c101::apply(p)?;
             }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
