@@ -434,6 +434,17 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay identical.
     DiscardTopFieldVegetable { min_stack: u8, food_gain: u32 },
+    /// D114 種商人 (Seed Trader): anytime purchase of one good stored on this
+    /// card's own counter: pay each `cost` good from the owner's supply and
+    /// move exactly 1 unit of the rate's single `gain` good from this card's
+    /// counter (`public.card_accumulations`) to the owner's supply. The stock
+    /// placed on the card at play (printed: 2 grain + 2 vegetables from the
+    /// general supply) bounds the purchases — an exhausted counter leaves
+    /// nothing to buy. Each rate buys one unit per use (`RateMix` payload
+    /// with a single `(rate_index, 1)` entry); the unlimited frequency covers
+    /// repeated purchases. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    BuyFromCardCounter { rates: Vec<AnytimeExchangeRate> },
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
