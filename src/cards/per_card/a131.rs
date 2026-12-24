@@ -111,11 +111,13 @@ mod tests {
     ) -> (Player, Option<PendingKind>) {
         let mut players = vec![owner.clone()];
         let previous = players[0].clone();
-        let mut cards = CardState::default();
-        cards.hands = vec![
-            hand0.iter().map(|held| held.to_string()).collect(),
-            Vec::new(),
-        ];
+        let mut cards = CardState {
+            hands: vec![
+                hand0.iter().map(|held| held.to_string()).collect(),
+                Vec::new(),
+            ],
+            ..CardState::default()
+        };
         let mut market: Vec<Improvement> = Vec::new();
         let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
         let mut accumulations: BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>> =
