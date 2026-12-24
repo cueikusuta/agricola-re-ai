@@ -6952,87 +6952,98 @@ mod tests {
             })
             .unwrap();
         };
+        let mut staged_by_seed: std::collections::HashMap<u64, Session> = Default::default();
         for desired in named {
             let trio: Vec<_> = std::iter::once(desired)
                 .chain(named.into_iter().filter(|id| *id != desired))
                 .take(3)
                 .map(str::to_owned)
                 .collect();
-            let (mut session, drawn, saved) = (1..=64)
-                .find_map(|seed| {
-                    let mut game = Game::with_cards_and_hands_with_start_player(
-                        Config {
-                            players: 2,
-                            seed,
-                            additional_action_space_enabled: false,
-                        },
-                        cards.clone(),
-                        hands.clone(),
-                        0,
-                    )
-                    .unwrap();
-                    for round in 1..=3 {
-                        assert_eq!(game.public.round, round);
-                        work(&mut game, 0, Space::Forest);
-                        if round == 1 {
-                            assert_eq!(game.public.active_player, 1);
-                            game.apply(Action {
-                                space: Space::Lessons,
-                                detail: Detail::PlayOccupation {
-                                    card_id: "A121".into(),
-                                },
-                            })
-                            .unwrap();
-                        } else {
-                            work(&mut game, 1, Space::ClayPit);
-                        }
-                        work(
-                            &mut game,
+            let matching_seed = (1..=64)
+                .find(|&seed| {
+                    let base = staged_by_seed.entry(seed).or_insert_with(|| {
+                        let mut game = Game::with_cards_and_hands_with_start_player(
+                            Config {
+                                players: 2,
+                                seed,
+                                additional_action_space_enabled: false,
+                            },
+                            cards.clone(),
+                            hands.clone(),
                             0,
-                            if round == 2 {
-                                Space::ReedBank
-                            } else {
-                                Space::DayLaborer
-                            },
-                        );
-                        work(
-                            &mut game,
-                            1,
-                            if round == 3 {
-                                Space::MeetingPlace
-                            } else {
-                                Space::Fishing
-                            },
-                        );
-                    }
-                    assert_eq!(game.public.round, 4);
-                    work(&mut game, 1, Space::ClayPit);
-                    work(&mut game, 0, Space::Forest);
-                    work(&mut game, 1, Space::Fishing);
-                    assert!(game.will_harvest_after_work());
-                    let mut session = Session::new(game.config.clone()).unwrap();
-                    session.game = game;
-                    session
-                        .play(&json!({"space":Space::MeetingPlace,
-                    "detail":Detail::PlayMinor{card_id:"A003".into()}}))
+                        )
                         .unwrap();
-                    let first = session.view()["decision"].clone();
+                        for round in 1..=3 {
+                            assert_eq!(game.public.round, round);
+                            work(&mut game, 0, Space::Forest);
+                            if round == 1 {
+                                assert_eq!(game.public.active_player, 1);
+                                game.apply(Action {
+                                    space: Space::Lessons,
+                                    detail: Detail::PlayOccupation {
+                                        card_id: "A121".into(),
+                                    },
+                                })
+                                .unwrap();
+                            } else {
+                                work(&mut game, 1, Space::ClayPit);
+                            }
+                            work(
+                                &mut game,
+                                0,
+                                if round == 2 {
+                                    Space::ReedBank
+                                } else {
+                                    Space::DayLaborer
+                                },
+                            );
+                            work(
+                                &mut game,
+                                1,
+                                if round == 3 {
+                                    Space::MeetingPlace
+                                } else {
+                                    Space::Fishing
+                                },
+                            );
+                        }
+                        assert_eq!(game.public.round, 4);
+                        work(&mut game, 1, Space::ClayPit);
+                        work(&mut game, 0, Space::Forest);
+                        work(&mut game, 1, Space::Fishing);
+                        assert!(game.will_harvest_after_work());
+                        let mut session = Session::new(game.config.clone()).unwrap();
+                        session.game = game;
+                        session
+                            .play(&json!({"space":Space::MeetingPlace,
+                        "detail":Detail::PlayMinor{card_id:"A003".into()}}))
+                            .unwrap();
+                        session
+                    });
+                    let mut probe = base.clone();
+                    let first = probe.view()["decision"].clone();
                     assert_eq!(first["type"], "a003_select");
-                    let saved_select = session.export_save().unwrap();
-                    session.import_save(&saved_select).unwrap();
-                    let current = session.view()["decision"].clone();
-                    assert_eq!(current["eligible"], first["eligible"]);
-                    session
-                        .resolve_decision(&json!({"decision_id":current["decision_id"],
+                    probe
+                        .resolve_decision(&json!({"decision_id":first["decision_id"],
                     "paper_knife":{"answer":"select","cards":trio}}))
                         .unwrap();
-                    let drawn = session.view()["decision"].clone();
-                    (drawn["card"] == desired).then(|| {
-                        let saved = session.export_save().unwrap();
-                        (session, drawn, saved)
-                    })
+                    probe.view()["decision"]["card"] == desired
                 })
                 .expect("a seed whose genuine draw picks the requested card");
+            let mut session = staged_by_seed[&matching_seed].clone();
+            let first = session.view()["decision"].clone();
+            assert_eq!(first["type"], "a003_select");
+            let saved_select = session.export_save().unwrap();
+            session.import_save(&saved_select).unwrap();
+            let current = session.view()["decision"].clone();
+            assert_eq!(current["eligible"], first["eligible"]);
+            session
+                .resolve_decision(&json!({"decision_id":current["decision_id"],
+            "paper_knife":{"answer":"select","cards":trio}}))
+                .unwrap();
+            let drawn = session.view()["decision"].clone();
+            assert_eq!(drawn["card"], desired);
+            let saved = session.export_save().unwrap();
             assert_eq!(drawn["may_play"], true);
             let mut corrupt = saved.clone();
             corrupt["paper_knife"]["decision"]["id"] = json!(0);
