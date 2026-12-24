@@ -279,10 +279,7 @@ mod tests {
             "no played card, no permission"
         );
         assert!(
-            !minor_action_family_growth_substitute_for_defs(
-                &definitions,
-                &["A004".to_owned()]
-            ),
+            !minor_action_family_growth_substitute_for_defs(&definitions, &["A004".to_owned()]),
             "another card never grants the permission"
         );
         assert!(minor_action_family_growth_substitute_for_defs(
@@ -355,10 +352,7 @@ mod tests {
             owner.played_cards.iter().any(|id| id == CARD),
             "the card stays in the played area"
         );
-        assert_eq!(
-            game.public.players[1].family, 2,
-            "the opponent never grows"
-        );
+        assert_eq!(game.public.players[1].family, 2, "the opponent never grows");
         assert_eq!(
             game.public.start_player, 0,
             "the Meeting Place still grants the start-player token"
@@ -367,7 +361,10 @@ mod tests {
             game.public.used.contains(&Space::MeetingPlace),
             "the space is consumed by the placement"
         );
-        assert!(game.pending.is_none(), "the substitution raises no decision");
+        assert!(
+            game.pending.is_none(),
+            "the substitution raises no decision"
+        );
         assert_eq!(game.public.active_player, 1, "seat 1 moves next");
     }
 
