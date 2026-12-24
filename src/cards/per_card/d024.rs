@@ -156,8 +156,13 @@ mod tests {
         assert_eq!(ids, vec!["D024-four-people", "D024-not-four-people"]);
     }
 
+    /// Collected exactly once by build.rs. Like A036/D009, D024 stays out
+    /// of the default registry deal pools for now: registering it would
+    /// reshuffle the seeded deals pinned by the protected integration
+    /// fixtures. The engine wiring is live whenever a game's card set
+    /// carries the definition (the scenario tests below push it in).
     #[test]
-    fn d024_is_collected_once_and_joins_every_deal_pool() {
+    fn d024_is_collected_once_but_stays_out_of_default_deal_pools() {
         assert_eq!(
             all_per_card_definitions()
                 .iter()
@@ -169,8 +174,8 @@ mod tests {
             assert!(
                 card_set_for_game(players, true)
                     .definition("D024")
-                    .is_some(),
-                "{players}-player pool carries D024"
+                    .is_none(),
+                "{players}-player default pool keeps its seeded composition"
             );
         }
     }

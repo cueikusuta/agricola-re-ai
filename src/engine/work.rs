@@ -461,12 +461,13 @@ impl Game {
         let simultaneous_stage = self.d024_stage(current);
         let simultaneous_repeat = simultaneous_stage == SIMULTANEOUS_FIRST_PLACED
             && self.public.workers_placed[current] < self.public.work_quota[current];
-        self.public.players[current].special_ops.simultaneous_placement_stage =
-            if simultaneous_repeat {
-                SIMULTANEOUS_SECOND
-            } else {
-                0
-            };
+        self.public.players[current]
+            .special_ops
+            .simultaneous_placement_stage = if simultaneous_repeat {
+            SIMULTANEOUS_SECOND
+        } else {
+            0
+        };
         if repeat || simultaneous_repeat {
             self.free_actions_this_turn = 0;
             self.card_uses_turn.clear();
