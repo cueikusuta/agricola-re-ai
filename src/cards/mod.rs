@@ -3642,6 +3642,31 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// E163 女パトロン (Patroness): each time the owner plays an occupation
+    /// AFTER this card, the owner gains one building resource of choice
+    /// (`options`, printed 木/レンガ/葦/石 × 1 —
+    /// `data/bga-card-specs/E163.json`, `data/bga-card-tests/E163.json`).
+    ///
+    /// The owner-only, non-retroactive trigger is the same after-occupation
+    /// scan of `dispatch_play` that already serves C068 書棚
+    /// ([`CardEffect::AfterOccupationGain`]) and C116 調度品職人
+    /// ([`CardEffect::AfterOccupationGainPerFoodCost`]): the scan walks the
+    /// cards played BEFORE the new occupation, so E163 itself, occupations
+    /// played before it and other players' occupations never fire it.
+    ///
+    /// Unlike those fixed-amount siblings the printed effect is a choice, so
+    /// the scan opens the shared mandatory `PendingKind::ChooseGain` decision
+    /// for the owner (the dispatching player). The one-shot headless path
+    /// takes the first offered option (E144 転売人 precedent,
+    /// `PendingDecision::headless_default_resolution`); interactive callers
+    /// receive the four-way choice.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterOccupationChooseGain {
+        /// Printed building-resource options (`Good` plus amount).
+        options: Vec<(Good, u32)>,
+    },
 }
 
 impl CardEffect {

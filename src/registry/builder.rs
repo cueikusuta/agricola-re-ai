@@ -294,6 +294,11 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterOccupationGain { .. } => EventKind::CardPlayed,
+                // E163 女パトロン: the mandatory building-resource choice
+                // follows the owner's later occupation play.
+                crate::cards::CardEffect::AfterOccupationChooseGain { .. } => {
+                    EventKind::CardPlayed
+                }
                 crate::cards::CardEffect::AfterOccupationBuildStableAtCounts { .. } => {
                     EventKind::CardPlayed
                 }
@@ -1705,6 +1710,11 @@ impl CardRegistryBuilder {
                             ..
                         } => 1,
                         crate::cards::CardEffect::AfterImprovementChooseGain { options } => {
+                            options.iter().map(|(_, a)| *a).max().unwrap_or(0)
+                        }
+                        // E163 女パトロン: the largest printed option bounds the
+                        // same sanity check (the CardSet::validate twin).
+                        crate::cards::CardEffect::AfterOccupationChooseGain { options } => {
                             options.iter().map(|(_, a)| *a).max().unwrap_or(0)
                         }
                         crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture {

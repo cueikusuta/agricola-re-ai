@@ -232,6 +232,11 @@
       "tag": "after_occupation_build_stable_at_counts"
     },
     {
+      "variant": "AfterOccupationChooseGain",
+      "phase": "after",
+      "tag": "after_occupation_choose_gain"
+    },
+    {
       "variant": "AfterOccupationGain",
       "phase": "after",
       "tag": "after_occupation_gain"
