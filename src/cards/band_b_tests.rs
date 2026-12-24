@@ -1439,7 +1439,6 @@ mod verified_band_b_tests {
         // improvements kept in `Improvement::ALL` (the improvement market).
         assert!(!Improvement::ALL.contains(&Improvement::LargePottery));
     }
-
 }
 
 /// Test module for B-deck simple after-worker cards and their shared pool fixture.
