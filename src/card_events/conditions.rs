@@ -367,6 +367,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerStabledPasture { .. }
         | CardEffect::AfterRenovationBuildStable { .. }
         | CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries
         | CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. }
@@ -1578,9 +1579,9 @@ fn farm_and_other_condition_holds(
                     .as_ref()
                     .is_some_and(|previous| rooms_built_of_material(previous, player, *house) > 0)
         }
-        CardEffect::AfterRenovationGain { .. } | CardEffect::AfterRenovationBuildStable { .. } => {
-            renovation_qualifies(player, trigger)
-        }
+        CardEffect::AfterRenovationGain { .. }
+        | CardEffect::AfterRenovationGainPerStabledPasture { .. }
+        | CardEffect::AfterRenovationBuildStable { .. } => renovation_qualifies(player, trigger),
         // B076 天井: the cancellation fires only on the owner's next
         // renovation and only while this card still has deliveries standing
         // on future round spaces; once they are gone (collected or already

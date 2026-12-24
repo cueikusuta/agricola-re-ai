@@ -436,6 +436,11 @@ pub fn apply_on_play_effects_legacy(
             // the card never grants them. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
+            // B168 牧畜の達人: the animal grant belongs to the
+            // after-renovation dispatch (resolve_build_and_card_hooks);
+            // playing the card never gains an animal. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
             _ => {}
         }
     }
