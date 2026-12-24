@@ -623,6 +623,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -1411,6 +1412,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
