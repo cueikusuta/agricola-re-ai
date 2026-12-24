@@ -9,7 +9,7 @@ fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
         for id in ["A040", "B030", "B038", "B100"] {
             assert!(set.definition(id).is_some(), "{id} at {players}");
         }
-        for (id, min) in [("A145", 3), ("A157", 4), ("D157", 4)] {
+        for (id, min) in [("A142", 3), ("A145", 3), ("A157", 4), ("D157", 4)] {
             assert_eq!(set.definition(id).is_some(), players >= min, "{id}");
         }
         let config = Config {
@@ -31,7 +31,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
     for (id, min) in [
         ("A128", 3),
         ("A132", 3),
-        ("A142", 3),
         ("A150", 4),
         ("A154", 4),
         ("A156", 4),

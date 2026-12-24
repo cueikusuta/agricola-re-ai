@@ -138,11 +138,14 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let OtherPlayerInterruptCard { kind } = effect {
+                use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+                return *kind != OtherPlayerInterruptCardKind::A142CordMaker;
+            }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
-                OtherPlayerInterruptCard { .. }
-                    | OtherPlayerReactionCard { .. }
+                OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
                     // B092's timing rule is not read by live worker dispatch yet
                     // (split 2/2 of Issue #2197).
