@@ -324,8 +324,11 @@ mod tests {
         assert!(game.public.players[0].round_space_deliveries.is_empty());
 
         // Late in the game only the remaining future round spaces are marked.
+        // Advance through real round boundaries so revealed.len() == round.
+        while game.public.round < 12 {
+            game.start_round().expect("round starts cleanly");
+        }
         game.public.active_player = 0;
-        game.public.round = 12;
         game.public.players[0].pet = Some(Animal::Cattle);
         let late = game
             .legal_anytime_actions(0)
@@ -343,7 +346,10 @@ mod tests {
         );
 
         // On the last round there is no future round space to place on.
-        game.public.round = 14;
+        while game.public.round < 14 {
+            game.start_round().expect("round starts cleanly");
+        }
+        game.public.active_player = 0;
         game.public.players[0].pet = Some(Animal::Cattle);
         assert!(game.legal_anytime_actions(0).is_empty());
     }
