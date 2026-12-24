@@ -421,6 +421,9 @@ pub fn apply_on_play_effects_legacy(
             // explicitly so the legacy coverage guard sees the variant's
             // disposition.
             CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
+            // Registration belongs to the live engine post-play hook; the
+            // legacy on-play projection has no public occupancy state to update.
+            CardEffect::CardActionSpace { .. } => {}
             _ => {}
         }
     }
