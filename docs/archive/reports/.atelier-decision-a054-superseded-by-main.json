@@ -1,0 +1,6 @@
+{
+  "kind": "structural_conflict",
+  "reason": "PR #3170（A054 Credit の per-card 移行）の変更は origin/main に既にマージ済み（ecd4b2020 / PR #3161）。src/cards/per_card/a054.rs および band_a.rs の移行コメントは origin/main 側に反映済みであり、origin/main の取り込みは重複・競合を生じるため git merge --abort で中断。",
+  "action": "fresh_branch",
+  "summary": "origin/main に A054 per-card 移行が既に存在するためマージを中断。#3170 は #3161 の置換 PR だが内容は main に取り込まれ済み。新ブランチを origin/main から切り直す必要あり。PR #3170 は閉じない。"
+}
