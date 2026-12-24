@@ -286,17 +286,13 @@ pub fn e090_breeding_plow(
 pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
     use crate::cards::{CardDefinition, CardEffect, CardKind};
     vec![
-        CardDefinition {
-            use_limit: None,
-            id: "A039".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 3), (Good::Clay, 2)],
-            points: 3,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A039Chapel,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // Keep the experimental set on the same single definition as the
+        // representative per-card implementation. The old HardCluster2Card
+        // enum variant remains for saved-game deserialization compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A039")
+            .expect("A039 per-card definition"),
         CardDefinition {
             use_limit: None,
             id: "A089".to_owned(),
