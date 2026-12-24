@@ -346,11 +346,11 @@ mod tests {
             ));
         }
         let mut hands = vec![vec![], vec![]];
-        for p in 0..2 {
+        for (p, hand) in hands.iter_mut().enumerate() {
             for j in 0..7 {
                 let idx = p * 7 + j;
-                hands[p].push(format!("PAD_OCC_{idx}"));
-                hands[p].push(format!("PAD_MIN_{idx}"));
+                hand.push(format!("PAD_OCC_{idx}"));
+                hand.push(format!("PAD_MIN_{idx}"));
             }
         }
         let mut game = Game::with_cards_and_hands_with_start_player(
