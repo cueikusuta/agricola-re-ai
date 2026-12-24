@@ -211,10 +211,10 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-bundle-v1
+          shared-key: ci-test-unit-v1
           add-job-id-key: 'false'
           cache-workspace-crates: 'true'
-          save-if: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Restore Cargo registry index
         uses: actions/cache/restore@v4
         with:
@@ -236,12 +236,12 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      - name: Build Rust unit test binary (nextest ci-test --lib)
-        run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --lib
+      - name: Build Rust unit test binary (nextest ci-test-unit --lib)
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run Rust unit tests (--lib)
-        run: cargo nextest run --cargo-profile ci-test --locked --lib
+        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
 
   test-integration:
     name: cargo test (integration)
