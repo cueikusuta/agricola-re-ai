@@ -419,10 +419,7 @@ pub enum AnytimeActionKind {
     /// when `stone_only` is set, the existing house must be stone. Appended at
     /// the enum tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
-    BuildRoomWithoutPerson {
-        minimum_rooms: u8,
-        stone_only: bool,
-    },
+    BuildRoomWithoutPerson { minimum_rooms: u8, stone_only: bool },
 }
 
 /// V10 anytime free-action specification attached to a card via
