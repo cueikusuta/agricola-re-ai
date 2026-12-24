@@ -1913,7 +1913,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // #2774), A010's (Issue #2791), A053's (Issue #2825), A054's (Issue
     // #3104), A064's (Issue #3107), and A091's (Issue #3116) definitions
     // live in their own files, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. A039 is
+    // deliberately excluded: Issue #3085 keeps its representative definition in
+    // the experimental cluster-two set, not in the normal band/deal pool. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
     // this list and the registry registers it exactly once. Since Issue
@@ -1945,6 +1947,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "A036"
                     && card.id != "D024"
                     && card.id != "D056"
+                    && card.id != "A039"
             }),
     )
     .collect()

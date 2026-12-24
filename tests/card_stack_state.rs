@@ -53,6 +53,7 @@ fn card_stacks_field_exists_and_serializes() {
         space_occupancy_ledger: Default::default(),
         reaction_execution_guard: ReactionExecutionGuard::default(),
         card_action_spaces: Default::default(),
+        temporary_workers: Default::default(),
     };
 
     // Test serde round-trip
