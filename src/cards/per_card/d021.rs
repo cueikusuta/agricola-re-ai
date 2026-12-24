@@ -450,4 +450,74 @@ mod tests {
         ));
         assert!(!minor_action_family_growth_substitute(&set, &[]));
     }
+
+    /// Engine ordering (2016 Lookout: family growth first, then the minor
+    /// improvement): at the family-growth spaces the engine grows the family
+    /// and only then validates and plays the follow-up minor, so the
+    /// `HasEmptyRoom` prerequisite is judged against the POST-growth state.
+    /// With exactly one empty room the growth fills the last room and the
+    /// follow-up play is rejected with no state change, while the plain
+    /// growth stays legal. The card-aware policy mirrors this with its
+    /// post-growth playability projection (`family_growth_follow_up_minor_
+    /// is_judged_after_the_growth` in policy tests); pinning the engine side
+    /// here keeps that pairing explicit.
+    #[test]
+    fn d021_growth_follow_up_is_judged_after_the_growth() {
+        let mut set = verified_basic_card_set(2).expect("two-player base set");
+        set.definitions.push(card_definition());
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 21,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game setup");
+        game.public
+            .revealed
+            .push(crate::model::RoundCard::FamilyGrowthWithRoom);
+        game.public.round = 1;
+        for hand in game.cards.hands.iter_mut() {
+            hand.retain(|id| id != CARD);
+        }
+        game.cards.undealt.retain(|id| id != CARD);
+        game.cards.hands[0].push(CARD.to_owned());
+        // 3 rooms / 2 family: one empty room is exactly what the growth
+        // consumes, so D021's empty-room prerequisite no longer holds when
+        // the follow-up play is validated.
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].supply.set(Good::Food, 5);
+        game.public.active_player = 0;
+
+        let before = game.public.players[0].clone();
+        let result = game.apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: Detail::GrowWithMinor {
+                card_id: CARD.to_owned(),
+            },
+        });
+        assert!(
+            matches!(&result, Err(err) if err.contains("prerequisites")),
+            "the growth fills the last room, so the follow-up D021 play must be rejected: {result:?}"
+        );
+        assert_eq!(
+            game.public.players[0].family, before.family,
+            "no growth committed"
+        );
+        assert_eq!(game.public.players[0].rooms(), before.rooms());
+        assert!(
+            game.cards.hands[0].contains(&CARD.to_owned()),
+            "the rejected card stays in hand"
+        );
+        assert!(!game.public.used.contains(&Space::FamilyGrowthWithRoom));
+
+        // The plain growth at the same state is still legal.
+        game.apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: Detail::None,
+        })
+        .expect("the plain growth does not involve the prerequisite");
+        assert_eq!(game.public.players[0].family, before.family + 1);
+    }
 }
