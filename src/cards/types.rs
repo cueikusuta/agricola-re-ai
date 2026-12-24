@@ -632,6 +632,9 @@ pub enum RoundSpaceTargets {
     Absolute(Vec<u8>),
     /// The current round plus the owner's wood, clay, reed and stone in stock.
     ConstructionMaterialsInStock,
+    /// A022 電報: the current round plus the owner's fences remaining in
+    /// supply (`15 - player.fences.len()`).
+    FencesInSupply,
     /// The player may choose a subset of these positive offsets.
     ChooseOffsets {
         offsets: Vec<u8>,
@@ -721,6 +724,19 @@ impl RoundSpaceTargets {
                 } else {
                     None
                 }]
+            }
+            Self::FencesInSupply => {
+                let fences_in_supply = 15usize.saturating_sub(player.fences.len());
+                if fences_in_supply == 0 {
+                    vec![None]
+                } else {
+                    let target = u64::from(current) + fences_in_supply as u64;
+                    vec![if target <= 14 {
+                        Some(target as u8)
+                    } else {
+                        None
+                    }]
+                }
             }
             Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 1)
