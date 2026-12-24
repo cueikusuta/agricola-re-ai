@@ -18256,14 +18256,14 @@
         "MinimumPlayers"
       ],
       "registered_pools": [
-        "verified_band_b_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_b_cards"
+        "per_card_b166"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/b166.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -39361,6 +39361,7 @@
       "per_card_b101",
       "per_card_b119",
       "per_card_b157",
+      "per_card_b166",
       "per_card_c010",
       "per_card_c043",
       "per_card_c045",
