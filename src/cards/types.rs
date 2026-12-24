@@ -1209,6 +1209,13 @@ pub enum PassiveRule {
     TemporaryHousing {
         until_round: u8,
     },
+    /// D050 対外援助 (Foreign Aid): the owner may not use action spaces
+    /// revealed in `rounds` (the round action spaces of rounds 12-14, i.e.
+    /// the stage-5/6 cards). Read live from the owner's played card
+    /// definitions by the engine's space gates after a play, like B151 /
+    /// C129; nothing is stored on the player. Appended at the enum tail
+    /// so existing serde variants and saved-game bytes are unchanged.
+    ForbidActionSpacesRevealedInRounds(RoundFilter),
     /// D021 男児希望 (Recruitment): the printed permission 「家に空き部屋があるなら、
     /// 「小さい進歩」アクションを得るたび、代わりに「家族を増やす」アクションを
     /// 行える」. While the owner has an empty room, the Meeting Place (the
@@ -1368,10 +1375,7 @@ pub fn minor_action_family_growth_substitute_for_defs(
 }
 
 /// Convenience wrapper for `CardSet` callers.
-pub fn minor_action_family_growth_substitute(
-    card_set: &CardSet,
-    played_cards: &[String],
-) -> bool {
+pub fn minor_action_family_growth_substitute(card_set: &CardSet, played_cards: &[String]) -> bool {
     minor_action_family_growth_substitute_for_defs(&card_set.definitions, played_cards)
 }
 

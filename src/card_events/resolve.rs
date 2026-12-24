@@ -483,6 +483,7 @@ pub(super) fn resolve_effect(
         | CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. }
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -2853,6 +2854,7 @@ fn resolve_misc_effects(
         // dispatcher.
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+        | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,
@@ -3096,6 +3098,8 @@ fn resolve_misc_effects(
             EffectResult::Resolved
         }
         CardEffect::OtherPlayerReactionCard { .. } => EffectResult::Resolved,
+        // A142 is collected once across all seats by the worker dispatcher.
+        // Resolving it here too would duplicate the owner's own Reed Bank take.
         CardEffect::OtherPlayerInterruptCard { .. } => EffectResult::Resolved,
         CardEffect::Anytime(_) => EffectResult::Resolved,
         CardEffect::SkipNextHarvest => {

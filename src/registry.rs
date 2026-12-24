@@ -143,11 +143,14 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let OtherPlayerInterruptCard { kind } = effect {
+                use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+                return *kind != OtherPlayerInterruptCardKind::A142CordMaker;
+            }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
-                OtherPlayerInterruptCard { .. }
-                    | OtherPlayerReactionCard { .. }
+                OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
                     // B092's timing rule is not read by live worker dispatch yet
                     // (split 2/2 of Issue #2197).
@@ -572,6 +575,11 @@ fn recorded_player_exclusions() -> &'static BTreeMap<&'static str, [bool; 3]> {
 /// player-count-specific variants into single entries with prerequisites,
 /// and builds a validated, immutable CardRegistry with CardId assignments.
 pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError> {
+    static DEFAULT_REGISTRY: std::sync::OnceLock<Arc<CardRegistry>> = std::sync::OnceLock::new();
+    if let Some(cached) = DEFAULT_REGISTRY.get() {
+        return Ok(Arc::clone(cached));
+    }
+
     use std::collections::BTreeMap;
 
     // Collect all cards from all player counts, grouped by external_id
@@ -729,7 +737,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             review,
         )?;
     }
-    builder.freeze()
+    let built = builder.freeze()?;
+    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
+    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
 }
 
 /// Merge multiple player-count variants of a card into a single definition.

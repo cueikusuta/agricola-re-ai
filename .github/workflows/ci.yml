@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  actions: read
 
 concurrency:
   group: rust-ci-${{ github.event.pull_request.number || github.ref }}
@@ -25,6 +26,9 @@ jobs:
       rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
       runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
+      build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
+      integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
+      integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
       # On pull_request, dorny/paths-filter queries the GitHub API directly and
       # does not need a git clone. Only check out a shallow 2-commit history on push.
@@ -72,18 +76,35 @@ jobs:
               - 'scripts/run-windows.ps1'
             data_specs:
               - 'data/bga-card-specs/**'
+      # Fetch only the tiny planner script on non-push events so we can decide
+      # before Rust compilation whether to split --lib vs --tests/--bins across
+      # 2 runners (idle/moderate load) or keep 1 runner (congested fallback).
+      - name: Checkout adaptive planner script
+        if: ${{ github.event_name != 'push' && (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') }}
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            scripts/ci_adaptive_shards.py
+          sparse-checkout-cone-mode: false
+      - name: Plan adaptive test build topology
+        id: build_plan
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
+          CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
+          CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
+        run: python3 scripts/ci_adaptive_shards.py plan-build
 
-  format:
-    name: rustfmt
+  lint:
+    name: rustfmt & clippy
     needs: changes
     if: ${{ needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      # Official Ubuntu images already include rustfmt. Avoid a redundant
-      # rustup install that can stall on network/toolchain updates. Surface the
-      # formatter diff as an annotation as well as a log, so failures stay
-      # actionable in restricted log viewers.
+      # Official Ubuntu images already include rustfmt. Run it inside the clippy
+      # job to avoid paying an extra runner queue wait for a ~8s check.
       - name: Check Rust formatting
         shell: bash
         run: |
@@ -94,14 +115,6 @@ jobs:
             python3 -c "import sys; from pathlib import Path; text=Path(sys.argv[1]).read_text(); truncated=len(text)>20000; text=(text[:20000] + (' ... truncated' if truncated else '')).replace('%','%25').replace(chr(13),'%0D').replace(chr(10),'%0A'); print('::error title=rustfmt diff::' + text)" "$RUNNER_TEMP/rustfmt.log"
           fi
           exit "$fmt_status"
-
-  lint:
-    name: clippy
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
       # Ubuntu 24.04 includes Rust, cargo and clippy; avoid extra rustup traffic.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -131,22 +144,22 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.data_specs == 'true' }}
+    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      # Replace GNU ld with mold to dramatically cut link time across 100+ test binaries.
+      # Replace GNU ld with mold to dramatically cut link time across test binaries.
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-mold-v1
+          shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
-          cache-workspace-crates: 'true'
+          cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
-      # Only the test job saves it; other jobs restore read-only.
+      # Only the test / test-integration job saves it; other jobs restore read-only.
       - name: Restore Cargo registry index
         uses: actions/cache@v4
         with:
@@ -164,34 +177,139 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      # Reuse compiled workspace library artifacts across runs via sccache.
-      - name: Install compiler cache (sccache)
-        uses: mozilla-actions/sccache-action@v0.0.11
       - name: Install nextest (prebuilt v0.9.151)
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      # Run all library, integration, and test-bearing / CARGO_BIN_EXE binary targets
-      # using the fast ci-test profile (opt-level=1 workspace, opt-level=3 deps).
-      # All remaining src/bin/*.rs targets are verified by clippy --all-targets.
-      - name: Run full Rust test suite (nextest ci-test)
+      # Congested fallback: build & run the full test suite on 1 runner with zero
+      # extra runner consumption and zero artifact uploads.
+      - name: Build Rust test binaries (nextest ci-test)
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+      - name: Summarize Cargo build timings
+        if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Run full Rust test suite inline (congested fallback)
         if: ${{ needs.changes.outputs.rust == 'true' }}
         run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
         if: ${{ needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true' }}
         run: python3 scripts/run_spec_tests.py
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       - name: Check inline browser JavaScript syntax
         if: ${{ needs.changes.outputs.rust == 'true' }}
+        run: |
+          sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
+          node --check /tmp/agricola-web.js
+
+  test-unit:
+    name: cargo test (unit)
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      # Deps-only cache (~20 MB) shared across unit & integration shards:
+      # keyed strictly by Cargo.lock/Cargo.toml so every PR gets a 100% hit
+      # without uploading 245 MB of workspace crates per PR.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-fast-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      - name: Build Rust unit test binary (nextest ci-test-unit --lib)
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
+      - name: Summarize Cargo build timings
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Run Rust unit tests (--lib)
+        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
+
+  test-integration:
+    name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
+    needs: changes
+    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.changes.outputs.integration_shards) }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
+      - name: Restore Cargo registry index
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/index
+          key: cargo-index-v1-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-index-v1-${{ runner.os }}-
+      - name: Use offline Cargo only when its dependency cache is complete
+        shell: bash
+        run: |
+          if cargo fetch --locked --offline > /tmp/cargo-offline-probe.log 2>&1; then
+            echo "CARGO_NET_OFFLINE=true" >> "$GITHUB_ENV"
+            echo "Cargo offline dependency check passed"
+          else
+            echo "Cargo offline cache incomplete; retaining online fallback"
+            cat /tmp/cargo-offline-probe.log
+          fi
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+      # Enumerate this shard's [[test]] targets plus test-bearing [[bin]]
+      # targets from cargo metadata (Cargo still auto-builds all binaries
+      # needed for CARGO_BIN_EXE_*). Integration tests stay on ci-test
+      # (opt-level=1): opt-level=0 slowed PUCT/replay integration tests 5-9x.
+      - name: Build Rust integration & bin test binaries (nextest ci-test)
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard "${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }}" --with-tested-bins)"
+          echo "INTEGRATION_TEST_FLAGS=${test_flags[*]}" >> "$GITHUB_ENV"
+          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
+      - name: Summarize Cargo build timings
+        run: python3 scripts/ci_adaptive_shards.py timings
+      - name: Run integration & bin tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
+      - name: Check inline browser JavaScript syntax
+        if: ${{ matrix.shard == 1 }}
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
@@ -231,16 +349,10 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - name: Install compiler cache for benchmark
-        uses: mozilla-actions/sccache-action@v0.0.11
       # Compile ONLY the two release binaries actually executed by this job
       # instead of building all 12 workspace binaries.
       - name: Build shared release benchmark binaries
         run: cargo build --release --locked --bin agricola-re-ai --bin card_pool_report
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_GHA_ENABLED: "true"
-          CARGO_INCREMENTAL: "0"
       # Run independent seeded benchmarks in parallel waves across the 4-vCPU runner.
       - name: Run M1/M2/M7 seeded benchmarks and M10 pool report in parallel
         shell: bash
@@ -278,29 +390,39 @@ jobs:
   gate:
     name: CI required
     if: ${{ always() }}
-    needs: [changes, format, lint, test, benchmark]
+    needs: [changes, lint, test, test-unit, test-integration, benchmark]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
       RUST: ${{ needs.changes.outputs.rust }}
       DATA_SPECS: ${{ needs.changes.outputs.data_specs }}
       RUNTIME: ${{ needs.changes.outputs.runtime }}
-      FORMAT: ${{ needs.format.result }}
+      BUILD_MODE: ${{ needs.changes.outputs.build_mode }}
       LINT: ${{ needs.lint.result }}
       TEST: ${{ needs.test.result }}
+      TEST_UNIT: ${{ needs.test-unit.result }}
+      TEST_INTEGRATION: ${{ needs.test-integration.result }}
       PERFORMANCE: ${{ needs.benchmark.result }}
     steps:
       - name: Require every applicable check to pass
         shell: bash
         run: |
           set -euo pipefail
-          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME"
-          echo "rustfmt=$FORMAT clippy=$LINT test=$TEST benchmark=$PERFORMANCE"
+          echo "changed-files=$CHANGES rust=$RUST data_specs=$DATA_SPECS runtime=$RUNTIME build_mode=$BUILD_MODE"
+          echo "rustfmt_and_clippy=$LINT test=$TEST test_unit=$TEST_UNIT test_integration=$TEST_INTEGRATION benchmark=$PERFORMANCE"
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
-            [[ "$FORMAT" == success && "$LINT" == success && "$TEST" == success ]] || exit 1
+            [[ "$LINT" == success ]] || exit 1
+            if [[ "$BUILD_MODE" == split || "$BUILD_MODE" == split3 ]]; then
+              [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success ]] || exit 1
+            elif [[ "$BUILD_MODE" == single ]]; then
+              [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
+            else
+              echo "unexpected BUILD_MODE=$BUILD_MODE"
+              exit 1
+            fi
           elif [[ "$DATA_SPECS" == true ]]; then
-            [[ "$TEST" == success ]] || exit 1
+            [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1
           fi
           if [[ "$RUNTIME" == true ]]; then
             [[ "$PERFORMANCE" == success ]] || exit 1

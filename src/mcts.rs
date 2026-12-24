@@ -145,7 +145,35 @@ pub(crate) fn short_hand_kind_counts(
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
-fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(CardSet, CardState)> {
+/// Precomputed per-search card metadata shared across all simulations of a
+/// single MCTS/PUCT decision so `obs.card_definitions` is not cloned per sample.
+pub(crate) struct SearchCardTemplate {
+    card_set: Arc<CardSet>,
+    card_use_limits: BTreeMap<String, u32>,
+}
+
+impl SearchCardTemplate {
+    pub(crate) fn from_observation(obs: &Observation) -> Self {
+        let card_set = Arc::new(CardSet {
+            definitions: obs.card_definitions.clone(),
+        });
+        let card_use_limits = obs
+            .card_definitions
+            .iter()
+            .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
+            .collect();
+        Self {
+            card_set,
+            card_use_limits,
+        }
+    }
+}
+
+fn sample_private_cards_with_set(
+    obs: &Observation,
+    rng: &mut ChaCha8Rng,
+    set: &CardSet,
+) -> Option<CardState> {
     let players = obs.public.players.len();
     if obs.player_id >= players || obs.hand_counts.len() != players {
         return None;
@@ -156,9 +184,6 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
     {
         return None;
     }
-    let set = CardSet {
-        definitions: obs.card_definitions.clone(),
-    };
     if !set.enabled() {
         if obs.hand_counts.iter().any(|&n| n != 0)
             || !obs.hand.is_empty()
@@ -166,14 +191,11 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         {
             return None;
         }
-        return Some((
-            set,
-            CardState {
-                discarded: Default::default(),
-                hands: vec![Vec::new(); players],
-                undealt: Vec::new(),
-            },
-        ));
+        return Some(CardState {
+            discarded: Default::default(),
+            hands: vec![Vec::new(); players],
+            undealt: Vec::new(),
+        });
     }
 
     // Other seats' discard counts are public, but their discard IDs are not.
@@ -317,8 +339,8 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
         discarded,
     };
     // Use validate_in_game for in-game states (location partition + card score only)
-    cards.validate_in_game(&set, &obs.public.players).ok()?;
-    Some((set, cards))
+    cards.validate_in_game(set, &obs.public.players).ok()?;
+    Some(cards)
 }
 
 /// Creates a plausible full state from *only* public information.
@@ -330,8 +352,17 @@ fn sample_private_cards(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<(Card
 /// sampling cost separately from the rollout; policies must not use it to look
 /// at hidden state.
 pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
+    let template = SearchCardTemplate::from_observation(obs);
+    sample_game_with_template(obs, rng, &template)
+}
+
+pub(crate) fn sample_game_with_template(
+    obs: &Observation,
+    rng: &mut ChaCha8Rng,
+    template: &SearchCardTemplate,
+) -> Option<Game> {
     let seed: u64 = rng.gen();
-    let (set, cards) = sample_private_cards(obs, rng)?;
+    let cards = sample_private_cards_with_set(obs, rng, &template.card_set)?;
 
     // Build the hidden round deck: all unrevealed cards, shuffled by stage.
     let mut deck = Vec::new();
@@ -354,29 +385,12 @@ pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
         ai: ChaCha8Rng::seed_from_u64(action_seed),
     };
 
-    // CardSet from observation's card definitions.
-    let card_set = Arc::new(set);
+    // CardSet shared via Arc across all simulations of one decision.
+    let card_set = Arc::clone(&template.card_set);
 
-    // well_food_schedule from the canonical public state (Layer-0 aggregation:
-    // the schedule lives in obs.public.well_food_schedule; there is no separate
-    // Observation mirror anymore). delayed_well mirrors the schedule; use the
-    // same data for both.
-    let well_food_schedule = obs.public.well_food_schedule.clone();
-    let delayed_well = well_food_schedule.clone();
-
-    // card_use_limits is DERIVED from the card definitions
-    // (CardDefinition::use_limit), not carried by the observation at all:
-    // card_definitions is always complete, so deriving here reconstructs
-    // correct per-round limits even from a state that never serialized a
-    // limits mirror, matching how Game::from_card_state builds card_use_limits
-    // at startup. The per-card use ledger needs no separate extraction: it is
-    // part of `obs.public` (Layer-0 aggregation) and travels with the public
-    // clone into search_from_parts.
-    let card_use_limits = obs
-        .card_definitions
-        .iter()
-        .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
-        .collect();
+    // well_food_schedule lives in obs.public.well_food_schedule; delayed_well
+    // mirrors that schedule directly without an intermediate clone.
+    let delayed_well = obs.public.well_food_schedule.clone();
 
     // Search positions are hypothetical: skip state hashing and event logging.
     let config = Config {
@@ -395,7 +409,7 @@ pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
         cards,
         None,                   // pending
         default_event_budget(), // event_budget
-        card_use_limits,
+        template.card_use_limits.clone(),
         0, // next_decision_id
     );
 
@@ -454,12 +468,9 @@ pub fn rollout(
     deadline: Option<Instant>,
 ) -> Result<bool, String> {
     let details = CardChoiceDetails;
-    let evaluation = DetailAwareEvaluationPolicy {
-        weights: WeightedEvaluationPolicy {
-            prior_weight: 0.5,
-            state_weight: 2.0,
-        },
-        details: &details,
+    let evaluation_weights = WeightedEvaluationPolicy {
+        prior_weight: 0.5,
+        state_weight: 2.0,
     };
     let greedy = GreedyPolicy;
     for _ in 0..320 {
@@ -480,17 +491,21 @@ pub fn rollout(
             return Err("rollout has no legal move".into());
         }
         // Evaluation-guided playout, with a cheaper tactical fallback.
-        let policy: &dyn SpacePolicy = if rng.gen_range(0..4) == 0 {
-            &greedy
+        // Reusing the winning Action from select_action_with_details avoids
+        // calling details.produce twice per evaluation step.
+        let action = if rng.gen_range(0..4) == 0 {
+            let space = greedy
+                .select(&obs, &legal, rng)
+                .ok_or("rollout policy failed")?;
+            details
+                .produce(&obs, space)
+                .ok_or("rollout detail failed")?
         } else {
-            &evaluation
+            evaluation_weights
+                .select_action_with_details(&obs, &legal, rng, &details)
+                .ok_or("rollout policy failed")?
+                .1
         };
-        let space = policy
-            .select(&obs, &legal, rng)
-            .ok_or("rollout policy failed")?;
-        let action = details
-            .produce(&obs, space)
-            .ok_or("rollout detail failed")?;
         game.apply(action)?;
     }
     Err("rollout move limit reached".into())
@@ -653,6 +668,7 @@ impl MctsPolicy {
         let player_count = obs.public.players.len();
         let mut nodes = vec![Node::new(player_count)];
         let detail_policy = CardChoiceDetails;
+        let card_template = SearchCardTemplate::from_observation(obs);
         let mut simulations_completed = 0usize;
         let mut timed_out = false;
 
@@ -663,7 +679,7 @@ impl MctsPolicy {
                     break;
                 }
             }
-            let Some(mut game) = sample_game(obs, rng) else {
+            let Some(mut game) = sample_game_with_template(obs, rng, &card_template) else {
                 continue;
             };
             let mut path = vec![0usize];

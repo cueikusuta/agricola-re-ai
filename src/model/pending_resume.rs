@@ -580,6 +580,7 @@ impl Game {
             }
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
+                let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -678,7 +679,7 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || paper_maker || follow_up)
+                    if (copy || night_school || farmland || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -692,7 +693,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || copy)
+                            if !(night_school || farmland || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {
@@ -1594,6 +1595,22 @@ impl Game {
         )?;
 
         if resume.step != crate::pending::ChainStep::FinishPlacement && next.pending.is_none() {
+            if let Some(mut offer) = crate::card_events::cord_maker_offer(
+                &next.card_set,
+                &next.public.players,
+                space,
+                completion.placement.as_ref().map(|p| &p.accumulations),
+            ) {
+                offer.id = next.next_decision_id;
+                next.next_decision_id = offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &next.card_set,
                 &next.public.players,
@@ -1786,9 +1803,9 @@ impl Game {
         };
         let new_pending = crate::pending::PendingDecision {
             id: p.id,
-            // The salesman's choice can belong to another seat. The worker
+            // A cross-player choice can belong to another seat. The worker
             // stays in Continuation::PostWork and still finishes this action.
-            player: if p.wares_salesman_options().is_some() {
+            player: if p.wares_salesman_options().is_some() || p.is_cord_maker_offer() {
                 p.player
             } else {
                 player
@@ -1982,6 +1999,17 @@ impl Game {
                     chosen.extend_from_slice(cells);
                 }
                 FieldGainSource::CardPlow
+            }
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if crate::returning_home::is_paid_farmland_offer(pending) =>
+            {
+                // A real Farmland use: keep the owner's order for two fields.
+                if let Ok(detail) =
+                    serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone())
+                {
+                    chosen.extend_from_slice(detail.chosen_field_order().unwrap_or_default());
+                }
+                FieldGainSource::PlowAction
             }
             (PendingKind::RoundSpace { .. } | PendingKind::Custom { .. }, _) => {
                 FieldGainSource::CardPlow
@@ -2260,6 +2288,43 @@ impl Game {
                         self,
                         pending.player,
                         *receive_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            }
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) if source_card == "A142" => {
+                use crate::other_player_interrupt_t3_ops::{a142_on_reed_bank_taken, A142Choice};
+                let crate::pending::Continuation::PostWork { completion, .. } =
+                    &pending.continuation
+                else {
+                    return Err("missing Cord Maker placement".into());
+                };
+                let reed = completion
+                    .placement
+                    .as_ref()
+                    .and_then(|p| p.accumulations.get(&Space::ReedBank))
+                    .copied()
+                    .unwrap_or(0);
+                let choice = match chosen.good {
+                    Good::Grain => A142Choice::GainGrain,
+                    Good::Vegetable => A142Choice::BuyVegetableForTwoFood,
+                    _ => return Err("invalid Cord Maker choice".into()),
+                };
+                a142_on_reed_bank_taken(
+                    &mut self.public.players[pending.player],
+                    completion.action.space,
+                    reed,
+                    choice,
+                )?;
+                if choice == A142Choice::GainGrain {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        1,
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
                 }

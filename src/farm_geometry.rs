@@ -785,8 +785,8 @@ pub fn execute_out_of_phase_breeding(
             player.pet = Some(species);
         }
         BirthDestination::Card(card_id) => {
-            let definitions = crate::cards::card_set_full_catalog().definitions;
-            crate::card_animal_hold::place(player, card_id, species, &definitions)
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            crate::card_animal_hold::place(player, card_id, species, definitions)
                 .map_err(|e| format!("cannot place newborn on card {card_id}: {e}"))?;
         }
         BirthDestination::Discard => {

@@ -332,6 +332,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ClayPlasterer
                 | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
                 | crate::cards::PassiveRule::BunkBeds
+                | crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
