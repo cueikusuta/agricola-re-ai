@@ -213,6 +213,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     }
     if !post.turn_flow.is_empty()
         || post.public.consecutive_bonus_remaining != pre.public.consecutive_bonus_remaining
+        || post.public.simultaneous_placement_stage != pre.public.simultaneous_placement_stage
         || post.immediate_extra_worker_player != pre.immediate_extra_worker_player
     {
         return Verdict::Unsure;
@@ -268,7 +269,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // Round advancement is already excluded above (round == pre.round), so all
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
-    let expected = if pre.lasso_declared(actor)
+    let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
         && post.public.workers_placed[actor] < post.public.work_quota[actor]
     {
         actor

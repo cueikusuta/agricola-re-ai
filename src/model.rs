@@ -1119,6 +1119,16 @@ pub struct PublicState {
     /// stay byte-identical.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consecutive_bonus_remaining: Vec<u8>,
+    /// Per-seat simultaneous-placement pair progress for D024 兄弟愛
+    /// (engine/work.rs): offer, declaration, first-of-pair placed, and
+    /// second-of-pair pending. Missing entries are inactive. Kept apart
+    /// from `consecutive_bonus_remaining` because a seat may hold both
+    /// B024 and D024, whose pair constraints differ (livestock market vs
+    /// same-space re-entry). Cleared at each round boundary and skipped
+    /// when empty, so cardless saves and the `LOG_VERSION=5` `state_hash`
+    /// stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub simultaneous_placement_stage: Vec<u8>,
     pub additional_action_space_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
@@ -1739,6 +1749,7 @@ impl Game {
             work_quota: vec![2; config.players],
             workers_placed: vec![0; config.players],
             consecutive_bonus_remaining: Vec::new(),
+            simultaneous_placement_stage: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
@@ -2922,6 +2933,7 @@ impl Game {
         self.public.workers_placed = vec![0; self.public.players.len()];
         self.public.work_quota = self.public.players.iter().map(|p| p.family).collect();
         self.public.consecutive_bonus_remaining = Vec::new();
+        self.public.simultaneous_placement_stage = Vec::new();
         // Grant B024 投げ縄's consecutive-placement bonus to the starting
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.

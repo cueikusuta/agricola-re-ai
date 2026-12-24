@@ -205,6 +205,16 @@ ENGINE_WIRED_EFFECTS = {
         "src/model.rs PublicState::consecutive_bonus_remaining; "
         "src/cards/band_b_tests.rs b024_lasso_tests)"
     ),
+    "D024": (
+        "next_worker_or_round consumes simultaneous_placement_stage so the "
+        "owner places the 4th person immediately after the 3rd with no "
+        "interleaved turn, grant_d024_simultaneous_offer arms the offer at "
+        "the 3rd-person turn when the owner has exactly 4 family members, "
+        "and d024_second_placement_space re-opens the 3rd person's space "
+        "for the 4th (src/engine/work.rs; "
+        "src/model.rs PublicState::simultaneous_placement_stage; "
+        "src/cards/per_card/d024.rs d024_simultaneous_pair tests)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
