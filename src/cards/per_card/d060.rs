@@ -1,4 +1,24 @@
-// D060 — see data/bga-card-base-ledger.csv, row D060.
+// D060 大製陶所 (Large Pottery) - per-card definition.
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
+//
+// Printed body (source of truth: data/bga-card-base-ledger.csv row D060
+// `card_text`): 「いつでも: レンガ1→食料2 得点計算時: レンガ3/5/6/7─1x→1/2/3/4点」.
+// Cost: clay 1 + stone 1 plus returning Pottery (ledger `prerequisite`:
+// 「製陶所を返す」). Printed points: 3. Multi-type (minor + major upgrade),
+// played_area destination, eligible at 2, 3 and 4 players.
+//
+// The anytime conversion uses the shared V10 `Anytime` vocabulary with the
+// own-turn before/after-work window profile of unlimited conversions (D162),
+// one printed rate (1 clay -> 2 food), unlimited frequency and batch quantity
+// so repeated conversions can be collapsed into a single free action.
+// The end-game clay-payment tiers (3/5/6/7 clay -> 1/2/3/4 VP, paid once from
+// supply so the clay cannot also score for base Pottery or tie-breakers) live
+// in `crate::anytime_free_action_ops::large_pottery_endgame_bonus_vp` and are
+// applied through `d060::allocate` from `crate::score::craft_allocation`.
+// Sources recorded in docs/rule-decisions.md (Lookout Farmers of the Moor RE
+// rules PDF, Compendium v4.1, BGA Bug #126647, BGA wiki `?p=2861`), and the
+// structured contract in data/bga-card-tests/D060.json.
 use crate::cards::*;
 
 pub fn card_definition() -> CardDefinition {
@@ -57,4 +77,353 @@ fn pottery_never_scores_the_same_clay_twice() {
     assert_eq!(allocate(10, true), (5, 0));
     assert_eq!(allocate(14, true), (7, 0));
     assert_eq!(allocate(4, false), (1, 1));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::{allocate, card_definition};
+    use crate::anytime_free_action_ops::large_pottery_endgame_bonus_vp;
+    use crate::cards::{
+        all_per_card_definitions, can_play, default_registry, verified_band_a_cards,
+        AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeWindowKind, CardDefinition,
+        CardEffect, CardKind, CardRequirement, CardSet, CommitBoundary, PostPlayDestination,
+    };
+    use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
+    use crate::model::{Config, Game, Good, Improvement, Player};
+    use crate::score::score;
+
+    const CARD: &str = "D060";
+    const PRINTED_CARD_TEXT: &str = concat!(
+        "いつでも: ",
+        "レンガ1→食料2",
+        " 得点計算時: ",
+        "レンガ3/5/6/7─1x→1/2/3/4点"
+    );
+    const ENDGAME_TIERS: [(u32, u32); 4] = [(3, 1), (5, 2), (6, 3), (7, 4)];
+    const ANYTIME_EFFECT_INDEX: u8 = 1;
+    const LEDGER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-base-ledger.csv"
+    ));
+    const SPEC: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-specs/D060.json"
+    ));
+    const CONTRACT: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-tests/D060.json"
+    ));
+
+    fn ledger_field(field: &str) -> &'static str {
+        let header = LEDGER.lines().next().expect("ledger header");
+        let row = LEDGER
+            .lines()
+            .find(|line| line.starts_with("D060,"))
+            .expect("D060 ledger row");
+        let index = header
+            .split(',')
+            .position(|name| name == field)
+            .unwrap_or_else(|| panic!("ledger column {field}"));
+        row.split(',').nth(index).expect("D060 ledger value")
+    }
+
+    fn conversion(payload: AnytimePayload) -> FreeAction {
+        FreeAction::CardAnytime {
+            card_id: CARD.to_owned(),
+            effect_index: ANYTIME_EFFECT_INDEX,
+            payload,
+        }
+    }
+
+    fn d060_game(seed: u64) -> Game {
+        let mut definitions = vec![card_definition()];
+        let mut pad = 0usize;
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for _ in 0..28 {
+                definitions.push(CardDefinition {
+                    use_limit: None,
+                    id: format!("PAD_{kind:?}_{pad}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+                pad += 1;
+            }
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 2,
+                seed,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+        )
+        .expect("D060 game setup");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != CARD);
+        }
+        game.cards.undealt.retain(|id| id != CARD);
+        game.public.active_player = 0;
+        game.public.start_player = 0;
+        game.public.players[0].played_cards.push(CARD.to_owned());
+        game.public.players[0].card_points = card_definition().points;
+        game
+    }
+
+    fn d060_player(clay: u32) -> Player {
+        let mut player = Player::new(0, 0);
+        player.played_cards.push(CARD.to_owned());
+        player.supply.set(Good::Clay, clay);
+        player
+    }
+
+    #[test]
+    fn d060_definition_matches_ledger_card_text_activation_and_cost() {
+        let def = card_definition();
+        assert_eq!(def.id, CARD);
+        assert_eq!(def.kind, CardKind::MultiType);
+        assert_eq!(def.cost, vec![(Good::Clay, 1), (Good::Stone, 1)]);
+        assert_eq!(def.points, 3);
+        assert!(def.use_limit.is_none());
+        assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
+
+        assert_eq!(def.effects.len(), 2);
+        assert_eq!(
+            def.effects[0],
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HasImprovement(Improvement::Pottery),
+            }
+        );
+        let CardEffect::Anytime(spec) = &def.effects[usize::from(ANYTIME_EFFECT_INDEX)] else {
+            panic!("D060 second effect must be the anytime clay-to-food conversion");
+        };
+        assert_eq!(
+            spec.allowed_windows,
+            vec![
+                AnytimeWindowKind::OwnTurnBeforeWork,
+                AnytimeWindowKind::OwnTurnAfterWork,
+            ]
+        );
+        assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
+        assert_eq!(spec.commit_boundary, CommitBoundary::ReversibleUntilBarrier);
+        assert!(!spec.triggers_downstream);
+        match &spec.action {
+            AnytimeActionKind::Exchange {
+                rates,
+                allow_batch_quantity,
+            } => {
+                assert!(*allow_batch_quantity);
+                assert_eq!(rates.len(), 1, "only the printed clay -> food rate");
+                assert_eq!(
+                    rates[0],
+                    AnytimeExchangeRate {
+                        cost: vec![(Good::Clay, 1)],
+                        gain: vec![(Good::Food, 2)],
+                    }
+                );
+            }
+            other => panic!("unexpected D060 anytime action: {other:?}"),
+        }
+
+        assert_eq!(ledger_field("card_id"), CARD);
+        assert_eq!(ledger_field("kind"), "multi_type");
+        assert_eq!(ledger_field("name_ja"), "大製陶所");
+        assert_eq!(ledger_field("cost"), "clay:1;stone:1");
+        assert_eq!(ledger_field("prerequisite"), "製陶所を返す");
+        assert_eq!(ledger_field("printed_points"), "3");
+        assert_eq!(ledger_field("card_text"), PRINTED_CARD_TEXT);
+
+        // End-game payment tiers from the ledger `card_text`:
+        // 3/5/6/7 clay -> 1/2/3/4 VP, paid once from supply.
+        for (clay, vp) in ENDGAME_TIERS {
+            assert_eq!(large_pottery_endgame_bonus_vp(clay), Some(vp));
+            assert_eq!(allocate(clay, false), (vp as i32, 0));
+        }
+        for (clay, expected) in [(0, (0, 0)), (1, (0, 1)), (2, (0, 2)), (4, (1, 1)), (8, (4, 1))] {
+            assert_eq!(large_pottery_endgame_bonus_vp(clay), None);
+            assert_eq!(allocate(clay, false), expected);
+        }
+    }
+
+    #[test]
+    fn d060_spec_and_contract_match_ledger_card_text() {
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D060 spec JSON");
+        assert_eq!(spec["card_id"], CARD);
+        assert_eq!(spec["identity"]["kind"], "multi_type");
+        assert_eq!(spec["identity"]["name_ja"], "大製陶所");
+        assert_eq!(spec["play"]["action"], "special");
+        assert_eq!(
+            spec["play"]["cost"],
+            serde_json::json!([
+                {"good": "clay", "amount": 1},
+                {"good": "stone", "amount": 1}
+            ])
+        );
+        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(spec["play"]["printed_points"], 3);
+        assert_eq!(spec["play"]["cost_expr"]["items"][0]["item"]["kind"], "return_improvement");
+        assert_eq!(
+            spec["play"]["cost_expr"]["items"][0]["item"]["options"],
+            serde_json::json!(["pottery"])
+        );
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+
+        let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("D060 contract");
+        let cases = contract["cases"].as_array().expect("D060 contract cases");
+        let ids: BTreeSet<&str> = cases
+            .iter()
+            .map(|case| case["id"].as_str().expect("contract case id"))
+            .collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from([
+                "D060-cost-prereq",
+                "D060-anytime-clay-to-food",
+                "D060-endgame-spend-clay-bonus",
+            ])
+        );
+        let anytime = cases
+            .iter()
+            .find(|case| case["id"] == "D060-anytime-clay-to-food")
+            .expect("anytime contract case");
+        assert_eq!(anytime["action"]["convert"]["give"]["amount"], 3);
+        assert_eq!(anytime["action"]["convert"]["receive"]["amount"], 6);
+        assert_eq!(anytime["expected"]["owner_supply"]["clay"], 0);
+        assert_eq!(anytime["expected"]["owner_supply"]["food"], 6);
+        let endgame = cases
+            .iter()
+            .find(|case| case["id"] == "D060-endgame-spend-clay-bonus")
+            .expect("endgame contract case");
+        assert_eq!(endgame["action"]["pay_clay_for_large_pottery"], 7);
+        assert_eq!(endgame["expected"]["bonus_points_large_pottery"], 4);
+        assert_eq!(endgame["expected"]["remaining_clay_after_payment"], 0);
+        assert_eq!(endgame["expected"]["bonus_points_base_pottery_from_same_clay"], 0);
+    }
+
+    #[test]
+    fn d060_play_cost_and_pottery_return_prerequisite_match_ledger() {
+        assert_eq!(
+            all_per_card_definitions()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
+        assert_eq!(
+            verified_band_a_cards()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
+        assert!(default_registry().get_by_external(CARD).is_some());
+
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let def = card_definition();
+        let mut eligible = Player::new(0, 0);
+        eligible.improvements.push(Improvement::Pottery);
+        eligible.supply.set(Good::Clay, 1);
+        eligible.supply.set(Good::Stone, 1);
+        assert!(can_play(&set, &def, &eligible, 1, 0));
+
+        let mut no_pottery = eligible.clone();
+        no_pottery.improvements.clear();
+        assert!(!can_play(&set, &def, &no_pottery, 1, 0), "returning Pottery requires owning it");
+
+        let mut no_clay = eligible.clone();
+        no_clay.supply.set(Good::Clay, 0);
+        assert!(!can_play(&set, &def, &no_clay, 1, 0));
+
+        let mut no_stone = eligible;
+        no_stone.supply.set(Good::Stone, 0);
+        assert!(!can_play(&set, &def, &no_stone, 1, 0));
+    }
+
+    #[test]
+    fn d060_anytime_conversion_is_unlimited_clay_one_to_food_two() {
+        let mut game = d060_game(3345);
+        let owner = game.public.active_player;
+        assert_eq!(game.current_action_window(owner), ActionWindow::OwnTurnBeforeWork);
+        game.public.players[owner].supply.set(Good::Clay, 8);
+        game.public.players[owner].supply.set(Good::Food, 0);
+
+        let simple = conversion(AnytimePayload::Quantity(1));
+        assert!(game.legal_anytime_actions(owner).contains(&simple));
+        game.apply_free(owner, simple.clone())
+            .expect("first clay 1 -> food 2 conversion");
+        assert_eq!(game.public.players[owner].supply.get(Good::Clay), 7);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 2);
+
+        game.apply_free(owner, simple.clone())
+            .expect("unlimited repeat conversion in the same turn");
+        assert_eq!(game.public.players[owner].supply.get(Good::Clay), 6);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 4);
+
+        let batch = conversion(AnytimePayload::Quantity(3));
+        assert!(game.validate_free(owner, batch.clone()).is_ok());
+        game.apply_free(owner, batch)
+            .expect("batch 3 clay -> 6 food contract case");
+        assert_eq!(game.public.players[owner].supply.get(Good::Clay), 3);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 10);
+        game.validate().expect("valid state after D060 conversions");
+
+        game.public.players[owner].supply.set(Good::Clay, 0);
+        let hash_before = game.state_hash();
+        assert!(game.apply_free(owner, simple).is_err());
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 10);
+        assert_eq!(game.state_hash(), hash_before, "failed conversion rolls back");
+    }
+
+    #[test]
+    fn d060_anytime_conversion_is_owner_only_before_and_after_work() {
+        let mut game = d060_game(3346);
+        let owner = game.public.active_player;
+        let other = 1;
+        game.public.players[owner].supply.set(Good::Clay, 3);
+        game.public.players[other].supply.set(Good::Clay, 3);
+
+        let simple = conversion(AnytimePayload::Quantity(1));
+        assert_eq!(game.current_action_window(other), ActionWindow::Closed);
+        assert!(game.legal_anytime_actions(other).is_empty());
+        assert!(game.apply_free(other, simple.clone()).is_err());
+        assert_eq!(game.public.players[other].supply.get(Good::Clay), 3);
+        assert_eq!(game.public.players[owner].supply.get(Good::Clay), 3);
+
+        game.public.round_placement_history.retained_work_turn_for = Some(owner);
+        assert_eq!(game.current_action_window(owner), ActionWindow::OwnTurnAfterWork);
+        assert!(game.legal_anytime_actions(owner).contains(&simple));
+        game.apply_free(owner, simple)
+            .expect("conversion must succeed after work");
+        assert_eq!(game.public.players[owner].supply.get(Good::Clay), 2);
+        assert_eq!(game.public.players[owner].supply.get(Good::Food), 2);
+        assert_eq!(game.public.players[other].supply.get(Good::Clay), 3);
+    }
+
+    #[test]
+    fn d060_endgame_scoring_pays_exact_clay_tiers_without_double_counting() {
+        for (clay, vp) in ENDGAME_TIERS {
+            let result = score(&d060_player(clay));
+            assert_eq!(result.categories.get("craft_bonus"), Some(&(vp as i32)));
+            assert_eq!(
+                result.tiebreak_resources, 0,
+                "clay paid for the D060 tier must not remain for tie-breakers"
+            );
+        }
+        let below = score(&d060_player(2));
+        assert_eq!(below.categories.get("craft_bonus"), Some(&0));
+        assert_eq!(below.tiebreak_resources, 2);
+
+        let leftover = score(&d060_player(8));
+        assert_eq!(leftover.categories.get("craft_bonus"), Some(&4));
+        assert_eq!(
+            leftover.tiebreak_resources, 1,
+            "only clay not spent on the D060 tier survives for tie-breakers"
+        );
+    }
 }
