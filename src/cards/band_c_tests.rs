@@ -263,6 +263,282 @@ mod verified_band_c_tests {
         assert_eq!(standings.scores[0].categories["cross_player_card_bonus"], 3);
     }
 
+    // --- C140 包装の達人 (Packaging Artist) ---
+    //
+    // Printed body (ledger card_text / data/bga-card-specs/C140.json): a 3+
+    // player occupation with no cost and 0 points; on play, gain 1 grain;
+    // whenever the owner may take a Minor Improvement action, they may take a
+    // Bake Bread action instead (B5 V05 SubstituteBakeBread, optional).
+
+    /// The definition mirrors the printed body recorded in
+    /// `data/bga-card-specs/C140.json`.
+    #[test]
+    fn c140_definition_matches_printed_body_and_spec() {
+        let set = set();
+        let card = set.definition("C140").expect("C140 must be registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        assert!(card.effects.contains(&CardEffect::Prerequisite {
+            rule: CardRequirement::MinimumPlayers(3),
+        }));
+        assert!(card.effects.contains(&CardEffect::OnPlayGain {
+            good: Good::Grain,
+            amount: 1,
+        }));
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = root.join("data").join("bga-card-specs").join("C140.json");
+        let text = std::fs::read_to_string(&path).expect("read data/bga-card-specs/C140.json");
+        let spec: serde_json::Value = serde_json::from_str(&text).expect("C140 spec is valid JSON");
+        assert_eq!(spec["card_id"], "C140");
+        assert_eq!(spec["play"]["cost"].as_array().map(Vec::len), Some(0));
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(spec["effects"][0]["trigger"], "on_play");
+        assert_eq!(spec["effects"][0]["steps"][0]["operation"], "gain_resource");
+        assert_eq!(spec["effects"][0]["steps"][0]["params"]["good"], "grain");
+        assert_eq!(spec["effects"][0]["steps"][0]["params"]["amount"], 1);
+        assert_eq!(spec["effects"][1]["trigger"], "replace_action");
+        assert_eq!(
+            spec["effects"][1]["steps"][0]["params"]["kind"],
+            "substitute_action"
+        );
+        assert_eq!(
+            spec["effects"][1]["steps"][0]["params"]["original"],
+            "minor_improvement"
+        );
+        assert_eq!(
+            spec["effects"][1]["steps"][0]["params"]["replacement"],
+            "bake_bread"
+        );
+    }
+
+    /// Spec test case `C140-on-play`: the production dispatch play path
+    /// (`play_validate_pay` + zone move + `dispatch_play`) grants exactly 1
+    /// grain and registers the persistent substitute rule.
+    #[test]
+    fn c140_on_play_gains_one_grain_and_registers_the_substitute_rule() {
+        let set = set();
+        let mut player = Player::new(0, 0);
+        play_via_dispatch(&set, &mut player, "C140", CardKind::Occupation, 1);
+        assert_eq!(player.supply.grain, 1, "C140-on-play: exactly 1 grain");
+        assert_eq!(player.supply.food, 0);
+        assert_eq!(player.played_cards, vec!["C140"]);
+        assert_eq!(
+            player.alternative_action_rules,
+            vec![crate::alt_action_access::AlternativeActionRule::c140_packaging_artist()],
+            "the play registers the persistent substitute-bake-bread rule"
+        );
+    }
+
+    /// Spec test case `C140-substitute-bake-bread`: after the canonical play
+    /// path (`cards::play`, which routes the on-play hook) the owner's Minor
+    /// Improvement action may be replaced by a Bake Bread action. Executing
+    /// the substitute bakes the standing grain (1 -> 5 food with the Clay
+    /// Oven), declining leaves the supply untouched, and non-improvement
+    /// triggers never offer the substitution.
+    #[test]
+    fn c140_substitute_bake_bread_replaces_a_minor_improvement_action() {
+        use crate::alt_action_access::{
+            execute_alternative_action, legal_alternative_actions, ActionSourceKind,
+            AlternativeActionOutcome,
+        };
+
+        let set = set();
+        let mut hand = vec!["C140".to_owned()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "C140", CardKind::Occupation, 1, 0)
+            .expect("C140 must be playable as a normal occupation");
+        assert_eq!(p.supply.grain, 1, "C140-on-play: exactly 1 grain");
+        // The on-play grain plus a Clay Oven make the substitute Bake Bread
+        // action executable.
+        p.improvements.push(Improvement::ClayOven);
+
+        let legal = legal_alternative_actions(&p, ActionSourceKind::MinorImprovement);
+        assert_eq!(legal.len(), 1, "the substitute option is offered");
+        assert_eq!(legal[0].card_id, "C140");
+        assert_eq!(legal[0].replacement, ActionSourceKind::BakeBread);
+        assert!(legal[0].optional, "the substitution may be declined");
+
+        // Non-improvement triggers never offer the substitution.
+        assert!(legal_alternative_actions(&p, ActionSourceKind::Occupation).is_empty());
+        assert!(legal_alternative_actions(&p, ActionSourceKind::PlayMinorEffect).is_empty());
+
+        // Declining keeps the supply exactly as it was.
+        let declined = execute_alternative_action(&mut p, ActionSourceKind::MinorImprovement, None)
+            .expect("declining an optional substitution succeeds");
+        assert_eq!(declined, AlternativeActionOutcome::Declined);
+        assert_eq!(p.supply.grain, 1);
+        assert_eq!(p.supply.food, 0);
+
+        // Executing the substitute Bake Bread action bakes the grain.
+        let baked = execute_alternative_action(&mut p, ActionSourceKind::MinorImprovement, Some(0))
+            .expect("the substitute Bake Bread action executes");
+        assert_eq!(
+            baked,
+            AlternativeActionOutcome::BakedBread {
+                card_id: "C140".into(),
+                grain_baked: 1,
+                food_gained: 5,
+            },
+            "1 grain -> 5 food with the Clay Oven"
+        );
+        assert_eq!(p.supply.grain, 0);
+        assert_eq!(p.supply.food, 5);
+    }
+
+    /// Production guard: a real 3-player Lessons play (`Game::apply`) grants
+    /// the grain and registers the substitute rule on the running game, so
+    /// the substitution is actionable through the engine API and not only in
+    /// the projection/unit layer.
+    #[test]
+    fn c140_production_lessons_play_gains_grain_and_registers_the_substitute_rule() {
+        use crate::alt_action_access::{ActionSourceKind, AlternativeActionOutcome};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Improvement};
+
+        // 3-player fixture (C140 is a 3-4p occupation): the band-C pool minus
+        // the cards that project away entirely at 3 players
+        // (MinimumPlayers(4)), padded with inert dummies so the validated
+        // 7+7 initial deal holds for all three seats.
+        let mut definitions: Vec<CardDefinition> = verified_band_c_cards()
+            .into_iter()
+            .filter(|c| {
+                !c.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        CardEffect::Prerequisite {
+                            rule: CardRequirement::MinimumPlayers(min)
+                        } if *min > 3
+                    )
+                })
+            })
+            .collect();
+        let minors = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .count();
+        for i in 0..(21usize.saturating_sub(minors)) {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("M9X{i}"),
+                kind: CardKind::MinorImprovement,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let occupations = definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .count();
+        for i in 0..(21usize.saturating_sub(occupations)) {
+            definitions.push(CardDefinition {
+                use_limit: None,
+                id: format!("O9X{i}"),
+                kind: CardKind::Occupation,
+                cost: vec![],
+                points: 0,
+                effects: vec![],
+                post_play: crate::cards::PostPlayDestination::PlayedArea,
+            });
+        }
+        let set = CardSet { definitions };
+        let mut minors_all: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::MinorImprovement)
+            .map(|c| c.id.clone())
+            .collect();
+        let mut occs_all: Vec<String> = set
+            .definitions
+            .iter()
+            .filter(|c| c.kind == CardKind::Occupation)
+            .map(|c| c.id.clone())
+            .collect();
+        occs_all.retain(|id| id != "C140");
+        let mut hands: Vec<Vec<String>> = Vec::new();
+        for seat in 0..3 {
+            let mut hand: Vec<String> = minors_all.drain(..7).collect();
+            let mut occs: Vec<String> = occs_all.drain(..7).collect();
+            if seat == 0 {
+                occs.insert(0, "C140".to_owned());
+                occs.pop(); // keep exactly seven occupations
+            }
+            hand.extend(occs);
+            assert_eq!(
+                hand.len(),
+                14,
+                "seat {seat} holds seven minors + seven occupations"
+            );
+            hands.push(hand);
+        }
+
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 3,
+                seed: 1,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .expect("C140 3-player game setup");
+        let grain_before = game.public.players[0].supply.grain;
+
+        // The normal occupation play (Lessons, no fee with 0 occupations).
+        game.apply(Action {
+            space: crate::model::Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "C140".into(),
+            },
+        })
+        .expect("C140 must be playable as a normal occupation at 3 players");
+
+        let p0 = &game.public.players[0];
+        assert_eq!(p0.supply.grain, grain_before + 1, "C140-on-play: 1 grain");
+        assert!(
+            p0.played_cards.iter().any(|id| id == "C140"),
+            "the card is registered in the played area"
+        );
+        assert_eq!(
+            p0.alternative_action_rules,
+            vec![crate::alt_action_access::AlternativeActionRule::c140_packaging_artist()],
+            "the engine play registers the substitute-bake-bread rule"
+        );
+
+        // The substitution is actionable in the running game: with a Clay
+        // Oven the substitute Bake Bread option is legal and bakes the
+        // on-play grain (1 -> 5 food).
+        game.public.players[0]
+            .improvements
+            .push(Improvement::ClayOven);
+        let food_before_bake = game.public.players[0].supply.food;
+        let legal = game.legal_alternative_actions(0, ActionSourceKind::MinorImprovement);
+        assert_eq!(legal.len(), 1, "the substitute option is offered in-game");
+        assert_eq!(legal[0].card_id, "C140");
+        let outcome = game
+            .execute_alternative_action(0, ActionSourceKind::MinorImprovement, Some(0))
+            .expect("the substitute Bake Bread action executes in-game");
+        assert_eq!(
+            outcome,
+            AlternativeActionOutcome::BakedBread {
+                card_id: "C140".into(),
+                grain_baked: 1,
+                food_gained: 5,
+            }
+        );
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(
+            game.public.players[0].supply.food,
+            food_before_bake + 5,
+            "the substitute bake gains exactly 5 food"
+        );
+    }
+
     #[test]
     fn c076_requires_three_occupations_and_costs_three_wood() {
         let mut set = set();
