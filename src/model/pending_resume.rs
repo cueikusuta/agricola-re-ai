@@ -591,6 +591,7 @@ impl Game {
             crate::pending::Continuation::ReturningHome(cont) => {
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
+                let d097_free = crate::returning_home::is_d097_free_occupation_offer(&pending);
                 let paper_maker = crate::returning_home::is_night_school_paper_maker(&pending);
                 let follow_up = crate::returning_home::night_school_site_manager(&pending)
                     .is_some()
@@ -689,7 +690,7 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || paper_maker || follow_up)
+                    if (copy || night_school || farmland || d097_free || paper_maker || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if copy {
@@ -703,7 +704,7 @@ impl Game {
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || copy)
+                            if !(night_school || farmland || d097_free || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

@@ -430,7 +430,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::HarvestFieldOptionalExchange { .. } => {
             harvest_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
-        CardEffect::OnPlayGain { .. } => {
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayGainBegging { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AnimalHolding { .. } => {
@@ -627,6 +627,9 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        // D097 無心する学生: the returning-home machinery owns the offer;
+        // the generic phase scan never fires it.
+        | CardEffect::HarvestStartFreeOccupation
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
@@ -1227,7 +1230,7 @@ fn on_play_condition_holds(
         CardEffect::OnPlayGainInRounds { rounds, .. } => {
             trigger.site == EventKind::CardPlayed && rounds.matches(round)
         }
-        CardEffect::OnPlayGain { .. } => true,
+        CardEffect::OnPlayGain { .. } | CardEffect::OnPlayGainBegging { .. } => true,
         CardEffect::OnPlayGainPerStored { .. } => true,
         CardEffect::OnPlayGainPerImprovementPlayed { .. } => true,
         CardEffect::OnPlayFirstOccupationImprovementBonus => {
@@ -1422,6 +1425,9 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        // D097 無心する学生: the returning-home phase machinery owns the
+        // trigger check, so the generic dispatcher never fires it.
+        | CardEffect::HarvestStartFreeOccupation
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
