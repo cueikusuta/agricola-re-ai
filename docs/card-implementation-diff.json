@@ -2,19 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 646,
-    "default_registry_cards": 635,
-    "code_definitions": 648,
+    "code_cards": 647,
+    "default_registry_cards": 636,
+    "code_definitions": 651,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 615,
-    "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 602,
+    "cards_with_findings": 616,
+    "cards_with_hard_findings": 14,
+    "cards_with_informational_findings_only": 601,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
+      "duplicate-id-across-builders": 2,
       "effect-hook-differs-from-spec": 239,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
@@ -25,12 +26,13 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 594,
+      "preliminary-says-unimplemented": 595,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
     "hard_finding_counts": {
       "cost-differs-from-spec": 7,
+      "duplicate-id-across-builders": 2,
       "effect-hook-unresolved-in-code": 2,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
@@ -665,7 +667,7 @@
     "rule": "deck (A-E) x outcome class (hard / parser-gap / hook-differs / informational / clean) round-robin over sorted ids",
     "cards": [
       "A005",
-      "A037",
+      "A034",
       "A011",
       "A001",
       "B010",
@@ -684,7 +686,7 @@
     "with_findings": [
       "A001",
       "A011",
-      "A037",
+      "A034",
       "B001",
       "B011",
       "B048",
@@ -2717,21 +2719,25 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "per_card_a034"
+        "verified_band_a_cards"
       ],
       "implemented": true,
       "files": [
+        "src/cards/band_a.rs",
         "src/cards/per_card/a034.rs"
       ],
-      "definitions": 1,
+      "definitions": 2,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "duplicate-id-across-builders",
         "effect-hook-differs-from-spec"
       ],
       "finding_class": {
-        "hard": [],
+        "hard": [
+          "duplicate-id-across-builders"
+        ],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
@@ -4437,22 +4443,26 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "per_card_a064"
+        "verified_band_a_cards"
       ],
       "implemented": true,
       "files": [
+        "src/cards/band_a.rs",
         "src/cards/per_card/a064.rs"
       ],
-      "definitions": 1,
+      "definitions": 2,
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
+        "duplicate-id-across-builders",
         "effect-hook-differs-from-spec",
         "spec-cost-not-comparable"
       ],
       "finding_class": {
-        "hard": [],
+        "hard": [
+          "duplicate-id-across-builders"
+        ],
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec",
