@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 679,
-    "default_registry_cards": 664,
-    "code_definitions": 681,
+    "code_cards": 680,
+    "default_registry_cards": 665,
+    "code_definitions": 682,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 648,
+    "cards_with_findings": 649,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 635,
+    "cards_with_informational_findings_only": 636,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 258,
+      "effect-hook-differs-from-spec": 259,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 627,
+      "preliminary-says-unimplemented": 628,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -311,6 +311,7 @@
       "B165",
       "B166",
       "B167",
+      "B168",
       "C001",
       "C002",
       "C003",
@@ -18588,6 +18589,58 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B168",
+      "name_ja": "牧畜の達人",
+      "name_en": "Pasture Master",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_renovation"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "renovate"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b168"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b168.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -40240,6 +40293,7 @@
       "per_card_b120",
       "per_card_b157",
       "per_card_b166",
+      "per_card_b168",
       "per_card_c010",
       "per_card_c043",
       "per_card_c045",
