@@ -692,6 +692,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::ReturningHomePaidFarmlandUse { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_paid_farmland_use")
         }
+        CardEffect::ReturningHomeDiscardAllClayChoice { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "returning_home_discard_all_clay_choice",
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
             EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
         }

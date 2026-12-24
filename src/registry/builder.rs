@@ -697,6 +697,9 @@ impl CardRegistryBuilder {
                 // machinery, not the generic event kinds.
                 | crate::cards::CardEffect::ReturningHomeOptionalPayment { .. }
                 | crate::cards::CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
+                // D107 釣鐘鋳造師: fired by the returning-home RoundEnd
+                // machinery, not the generic event kinds.
+                | crate::cards::CardEffect::ReturningHomeDiscardAllClayChoice { .. }
                 // D018 蒸気鋤: fired by the AfterReturningHome machinery.
                 | crate::cards::CardEffect::ReturningHomePaidFarmlandUse { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
@@ -1270,6 +1273,13 @@ impl CardRegistryBuilder {
                         crate::cards::CardEffect::ReturningHomeOptionalFamilyGrowth {
                             food_cost,
                         } => *food_cost,
+                        // D107 釣鐘鋳造師: the larger printed payout bounds
+                        // the sanity check (twin of the `CardSet::validate`
+                        // arm in cards/card_set.rs).
+                        crate::cards::CardEffect::ReturningHomeDiscardAllClayChoice {
+                            food_amount,
+                            bonus_points,
+                        } => (*food_amount).max(u32::try_from(*bonus_points).unwrap_or(0)),
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by
                         // the same `== 0` bound below.
