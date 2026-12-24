@@ -215,6 +215,14 @@ ENGINE_WIRED_EFFECTS = {
         "src/card_special_ops.rs CardSpecialOpsState::simultaneous_placement_stage; "
         "src/cards/per_card/d024.rs d024_simultaneous_pair tests)"
     ),
+    "D048": (
+        "d_round_and_cooking_ops::resolve_civic_facade_round_start compares the "
+        "owner's private hand before round-start effects in "
+        "card_events::dispatch_start_round_with_accumulations; "
+        "civic_facade_can_play enforces the minimum of three rooms through "
+        "cards::play_cost::prerequisites_met_in_context "
+        "(src/d_round_and_cooking_ops.rs; src/cards/per_card/d048.rs)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
