@@ -3498,7 +3498,6 @@ pub enum CardEffect {
     /// 「〜できる」. Appended at the enum tail so existing variants'
     /// serialized representation is unaffected.
     AfterTurnRetrainingSwapOffer,
-||||||| 8678069d9
     /// B076 天井 (Ceilings): the next time the owner renovates, remove every
     /// delivery this card placed on future round spaces (the remaining
     /// scheduled wood from its [`CardEffect::OnPlayPlaceOnRoundSpaces`]).

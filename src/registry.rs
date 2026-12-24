@@ -132,12 +132,6 @@ impl RegisteredCard {
         if self.kind == crate::cards::CardKind::MultiType {
             return true;
         }
-||||||| 8678069d9
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
-            return true;
-        }
         // D027 retains the printed prerequisite and points, but no live
         // end-of-renovation decision offers its improvement exchange.
         if self.external_id == "D027" {
