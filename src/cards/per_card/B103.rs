@@ -114,7 +114,7 @@ mod tests {
         let cards = card_set_for_game(2, true);
         assert!(cards.definition("B103").is_some());
 
-        let mut game = Game::with_cards(
+        let game = Game::with_cards(
             Config {
                 players: 2,
                 seed: 2698,
@@ -188,7 +188,9 @@ mod tests {
     #[test]
     fn b103_not_triggered_on_forest() {
         let mut with_b103 = b103_game();
-        with_b103.public.players[0].played_cards.push("B103".to_owned());
+        with_b103.public.players[0]
+            .played_cards
+            .push("B103".to_owned());
         let mut without_b103 = b103_game();
 
         let food_before = with_b103.public.players[0].supply.food;
