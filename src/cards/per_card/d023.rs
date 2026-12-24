@@ -161,7 +161,9 @@ mod tests {
         .expect("D023 is free to play on MeetingPlace");
         assert_eq!(game.public.players[0].played_cards, vec![CARD]);
         for (seat, id) in extra {
-            game.public.players[*seat].played_cards.push(id.to_owned());
+            game.public.players[*seat]
+                .played_cards
+                .push((*id).to_owned());
         }
         // Advance only while the target round has not opened: the round
         // transition inside the last placement of the previous round already
