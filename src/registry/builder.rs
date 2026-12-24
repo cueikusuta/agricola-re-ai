@@ -341,7 +341,8 @@ impl CardRegistryBuilder {
                                 // event (its collection half is the RoundStart variant).
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpaces { .. }
                                 | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. }
-                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => {
+                                | crate::cards::CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. }
+                                | crate::cards::CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {
                                     EventKind::ClayConstruction
                                 }
                                 // A041 キッチンスライサー: the fireplace -> hearth
@@ -1455,6 +1456,9 @@ impl CardRegistryBuilder {
                         // offset, at most 13 (round 1 -> round 14).
                         crate::cards::CardEffect::OnPlayPlaceFoodOnChosenFutureRound => 13,
                         crate::cards::CardEffect::StartRoundCollectOwnRoundSpace => 1,
+                        // B076: the cancellation grants no good; the neutral
+                        // unit applies like its round-start collection sibling.
+                        crate::cards::CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => 1,
                         // B065: the materialized placement pays 1 grain per round.
                         crate::cards::CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => 1,
                         crate::cards::CardEffect::AfterRenovationInRounds {

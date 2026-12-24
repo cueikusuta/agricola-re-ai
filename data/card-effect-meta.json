@@ -282,6 +282,11 @@
       "tag": "after_renovation_build_stable"
     },
     {
+      "variant": "AfterRenovationCancelOwnRoundSpaceDeliveries",
+      "phase": "after",
+      "tag": "after_renovation_cancel_own_round_space_deliveries"
+    },
+    {
       "variant": "AfterRenovationGain",
       "phase": "after",
       "tag": "after_renovation_gain"

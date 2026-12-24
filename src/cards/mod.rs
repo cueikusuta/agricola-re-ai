@@ -3479,6 +3479,16 @@ pub enum CardEffect {
     ReturningHomePaidFarmlandUse {
         cost: BTreeMap<Good, u32>,
     },
+    /// B076 天井 (Ceilings): the next time the owner renovates, remove every
+    /// delivery this card placed on future round spaces (the remaining
+    /// scheduled wood from its [`CardEffect::OnPlayPlaceOnRoundSpaces`]).
+    /// Fired from the same ClayConstruction After scan as
+    /// [`CardEffect::AfterRenovationGain`]; the handler removes only entries
+    /// whose `card_id` is this card, so other cards' scheduled deliveries on
+    /// the same rounds survive. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterRenovationCancelOwnRoundSpaceDeliveries,
     /// D076 生活保護 (Social Benefits): immediately after each harvest's
     /// feeding phase (before breeding), if the owner has no food
     /// (`supply.food == 0`), gain `gains` (printed: 1 wood and 1 clay).
@@ -4356,6 +4366,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // (`PendingKind::AfterWorkerPlaceStoneBuildFences`), so the
             // on-play projection intentionally does nothing here.
             CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => {}
+            // B076 天井: the cancellation belongs to the after-renovation
+            // dispatch, not to playing the card, so the on-play projection
+            // intentionally does nothing here.
+            CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
             CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => {}
             // B026 耕地の垣根: the optional Build Fences replacement is an
             // after-worker decision
