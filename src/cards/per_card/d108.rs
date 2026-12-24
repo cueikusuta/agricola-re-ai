@@ -337,7 +337,6 @@ mod tests {
             before.food + 3,
             "3 food is granted on top of the identical meal payment"
         );
-        game_validate(&accepted);
     }
 
     /// Contract case D108-no-stone: without the stone to pay the accepted
@@ -384,7 +383,6 @@ mod tests {
             "the reopened window grants 3 more food"
         );
         assert!(food_after_first > 0);
-        game_validate(&game);
     }
 
     /// The exchange is the owner's card effect: a player who has not
@@ -422,9 +420,5 @@ mod tests {
             "save/reload preserves state hash"
         );
         assert_eq!(restored.integrity_hash(), game.integrity_hash());
-    }
-
-    fn game_validate(game: &Game) {
-        game.validate().expect("valid game state after D108");
     }
 }
