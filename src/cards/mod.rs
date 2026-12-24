@@ -3489,6 +3489,28 @@ pub enum CardEffect {
     /// variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterRenovationCancelOwnRoundSpaceDeliveries,
+    /// D107 釣鐘鋳造師 (Bellfounder): at each round's returning-home phase,
+    /// while the owner holds at least 1 clay in their personal supply, they
+    /// MAY discard all of that clay to either gain `food_amount` food
+    /// (printed: 3) or gain `bonus_points` bonus points (printed: 1).
+    /// Scheduled by `returning_home::scheduled_round_end_effects` into a
+    /// `ReturningHomeOp::Choice` (once per round, decline allowed) at the
+    /// `RoundEnd` stage — the same optional-decision stage A029/D010 use,
+    /// because pausing optional choices inside the pre-harvest stages is
+    /// not yet wired. The discarded amount is the owner's supply clay
+    /// count read at scheduling time, when the queue executes immediately
+    /// afterwards; no RoundEnd sibling spends or grants clay, and the
+    /// pending decision blocks further supply changes before the choice
+    /// is answered. The printed discard-all is read over the personal
+    /// supply only: this occupation never stores goods on itself, and the
+    /// spec JSON keeps the on-card-storage scope noted as unresolved.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    ReturningHomeDiscardAllClayChoice {
+        food_amount: u32,
+        bonus_points: i32,
+    },
 }
 
 impl CardEffect {
@@ -4425,6 +4447,11 @@ pub(crate) fn apply_on_play_with_receipts(
             // scheduled_round_end_effects`), so the on-play projection
             // intentionally applies nothing here.
             CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => {}
+            // D107 釣鐘鋳造師: the optional discard-all-clay choice is
+            // scheduled and executed by the RoundEnd returning-home
+            // machinery (`returning_home::scheduled_round_end_effects`),
+            // so the on-play projection intentionally applies nothing here.
+            CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
