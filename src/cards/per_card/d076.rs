@@ -169,7 +169,7 @@ mod tests {
         assert_eq!(definition.kind, CardKind::MinorImprovement);
         assert_eq!(definition.cost, vec![(Good::Reed, 1)]);
         assert_eq!(definition.points, 0);
-        assert_eq!(definition.use_limit, None);
+        assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         assert_eq!(
             definition.effects,
@@ -262,7 +262,7 @@ mod tests {
             let Some(card) = set.definition(ID) else {
                 panic!("D076 must be dealt at {players} players");
             };
-            assert_eq!(card, card_definition());
+            assert_eq!(card, &card_definition());
         }
 
         // The built-in A/B 2-player preset deliberately excludes D-deck cards.
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(p0.supply.wood, 0, "no on-play wood");
         assert_eq!(p0.supply.clay, 0, "no on-play clay");
         assert_eq!(p0.supply.food, 0, "no on-play food");
-        assert_eq!(p0.played_cards, vec![ID]);
+        assert_eq!(p0.played_cards, vec![ID.to_owned()]);
         assert!(hand.is_empty());
 
         // Prerequisite is play-time only: playing occupations after D076 stays legal.
@@ -365,7 +365,7 @@ mod tests {
         )
         .expect("1 occ ok");
         assert_eq!(p1.supply.reed, 1);
-        assert_eq!(p1.played_cards, vec!["X1", ID]);
+        assert_eq!(p1.played_cards, vec!["X1".to_owned(), ID.to_owned()]);
 
         // 2 occupations + 1 reed -> rejected by MaximumOccupations(1).
         let mut p2 = Player::new(0, 0);
@@ -502,7 +502,8 @@ mod tests {
         owner_empty.supply.food = 0;
         owner_empty.supply.wood = 2;
         owner_empty.supply.clay = 1;
-        assert!(apply_post_feeding_reliefs(&mut [owner_empty.clone()], &defs).is_ok());
+        let mut single = [owner_empty.clone()];
+        assert!(apply_post_feeding_reliefs(&mut single, &defs).is_ok());
 
         let mut players = [
             owner_empty,
@@ -693,8 +694,9 @@ mod tests {
         owner.supply.wood = u32::MAX;
         owner.supply.clay = 5;
         let before = owner.clone();
-        let err = apply_post_feeding_reliefs(&mut [owner.clone()], &defs).unwrap_err();
-        assert_eq!(err, "card resource overflow");
+        let mut single = [owner.clone()];
+        let err = apply_post_feeding_reliefs(&mut single, &defs).unwrap_err();
+        assert_eq!(err.as_str(), "card resource overflow");
         let mut players = [owner];
         assert!(apply_post_feeding_reliefs(&mut players, &defs).is_err());
         assert_eq!(players[0], before, "no partial clay gain on wood overflow");
