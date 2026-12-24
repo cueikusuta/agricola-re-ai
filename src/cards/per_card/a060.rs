@@ -420,14 +420,20 @@ mod tests {
         diag("animal", &format!("legal={:?}", game.legal_anytime_actions(0)));
         assert_eq!(effect_indices(&game), vec![SHEEP_EFFECT]);
         let offered = game.legal_anytime_actions(0);
-        game.apply_free(0, offered[0].clone()).expect("sheep rate");
+        let sheep = game.apply_free(0, offered[0].clone());
+        diag("animal", &format!("sheep_apply={sheep:?}"));
+        diag("animal", &format!("pet_after={:?}", game.public.players[0].pet));
+        diag("animal", &format!("food_after={}", game.public.players[0].supply.food));
+        sheep.expect("sheep rate");
         assert_eq!(game.public.players[0].pet, None);
         assert_eq!(game.public.players[0].supply.food, 3);
 
         game.public.players[0].pet = Some(Animal::Cattle);
         assert_eq!(effect_indices(&game), vec![CATTLE_EFFECT]);
         let offered = game.legal_anytime_actions(0);
-        game.apply_free(0, offered[0].clone()).expect("cattle rate");
+        let cattle = game.apply_free(0, offered[0].clone());
+        diag("animal", &format!("cattle_apply={cattle:?}"));
+        cattle.expect("cattle rate");
         assert_eq!(game.public.players[0].pet, None);
         assert_eq!(game.public.players[0].supply.food, 8);
 
