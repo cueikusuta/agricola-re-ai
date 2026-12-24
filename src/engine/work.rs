@@ -1421,6 +1421,31 @@ impl Game {
                             crate::card_special_ops::ImprovementActionTier::MinorOnly,
                         )?;
                     }
+                    Detail::FamilyGrowthInsteadOfMinor => {
+                        // D021 男児希望 (Recruitment): the owner takes a Family
+                        // Growth action in place of the Minor Improvement.
+                        // The permission is derived live from the owner's
+                        // played cards (the D026/E024 `AllowMajorViaMinor`
+                        // treatment): a copy that is only in hand never
+                        // enables it, and no `Player` field is stored. The
+                        // printed 「家に空き部屋があるなら」 clause is the
+                        // family-growth gate's own empty-room test, which
+                        // rejects a full house before any state changes; the
+                        // Meeting Place keeps granting the start-player token
+                        // below, as it does for a played improvement.
+                        let played = self.public.players[id].played_cards.clone();
+                        if !crate::cards::minor_action_family_growth_substitute(
+                            &self.card_set,
+                            &played,
+                        ) {
+                            return Err(
+                                "Meeting Place family growth requires a played D021-style permission"
+                                    .into(),
+                            );
+                        }
+                        let round = self.public.round;
+                        grow(&mut self.public.players[id], true, round)?;
+                    }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
                     {
