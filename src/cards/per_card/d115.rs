@@ -22,7 +22,10 @@ use crate::cards::{CardDefinition, CardKind, PostPlayDestination};
 /// - each sow targets exactly 1 empty plowed field of the home farm
 ///   (「畑ちょうど1」) and uses normal sow rules through the canonical
 ///   `engine::sow`: 1 grain or vegetable seed paid from the personal supply,
-///   standard 3-grain / 2-vegetable stack;
+///   standard 3-grain / 2-vegetable stack. The empty-field check runs after
+///   births and E090 plows, so a field E090 plowed in the same breeding
+///   phase is a legal target (B072 pasture cells and E072 card-field slots
+///   stay excluded);
 /// - the sow is optional per newborn, so an empty `d115_sows` declines.
 ///
 /// The definition itself carries no `CardEffect`: the played card is detected
@@ -382,6 +385,59 @@ mod tests {
         };
         assert!(plan.apply(&mut p).is_err());
         assert_eq!(p, before);
+    }
+
+    /// The empty-plowed-field check reads the board AFTER the E090 plows:
+    /// a cell unplowed at the start of the breeding phase but plowed by E090
+    /// in the same phase is a legal D115 target. The plow still pays its
+    /// 1 food and the sow its 1 seed with the standard 3-grain stack, while
+    /// a cell E090 did NOT plow stays rejected (atomic plan).
+    #[test]
+    fn d115_sow_may_target_the_field_e090_plows_in_the_same_phase() {
+        let mut p = d115_player();
+        p.played_cards.push("E090".to_owned());
+        // Fields already sit on cells 0-2, so E090's deterministic first-fit
+        // plow lands on the unplowed cell 3 (adjacent to field cell 2).
+        assert!(matches!(p.farm[3].tile, Tile::Empty));
+        let plan = BreedingPlan {
+            births: two_gained_births(),
+            before_birth: None,
+            e090_plows: 1,
+            d115_sows: vec![sow(3, Crop::Grain)],
+        };
+        plan.apply(&mut p)
+            .expect("E090 plows cell 3 before the sow");
+        assert_eq!(p.supply.food, 3, "1 food paid for the E090 plow");
+        assert_eq!(p.supply.grain, 0, "1 grain seed paid for the D115 sow");
+        assert_eq!(
+            p.farm[3].tile,
+            Tile::Field {
+                crop: Some(Crop::Grain),
+                remaining: 3
+            },
+            "the E090-plowed field takes the standard 3-grain stack"
+        );
+        assert_eq!(p.animal_count(Animal::Sheep), 3);
+        assert_eq!(p.animal_count(Animal::Boar), 3);
+
+        // The check is still enforced after the plows: with a single E090
+        // plow landing on cell 3, cell 4 stays unplowed, so sowing it fails
+        // and leaves the player untouched.
+        let mut q = d115_player();
+        q.played_cards.push("E090".to_owned());
+        let before = q.clone();
+        let rejected = BreedingPlan {
+            births: two_gained_births(),
+            before_birth: None,
+            e090_plows: 1,
+            d115_sows: vec![sow(4, Crop::Grain)],
+        };
+        let err = rejected.apply(&mut q).unwrap_err();
+        assert!(
+            err.contains("d115_sow needs exactly 1 empty plowed field"),
+            "unexpected error: {err}"
+        );
+        assert_eq!(q, before, "failed plans are atomic");
     }
 
     // ---------------- serialization / game plumbing ----------------

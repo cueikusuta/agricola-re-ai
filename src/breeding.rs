@@ -59,7 +59,10 @@ pub struct BreedingPlan {
     /// not `Discard`) the owner may sow 1 crop onto exactly 1 empty plowed
     /// field under normal sow rules (`engine::sow` pays the 1 grain or
     /// vegetable seed from the personal supply and places the standard
-    /// 3-grain / 2-vegetable stack). One entry = one sow (one field);
+    /// 3-grain / 2-vegetable stack). The empty-plowed-field check runs on
+    /// the board AFTER births and E090 plows, so a field E090 plowed in the
+    /// same breeding phase is a legal target (B072 pasture cells and E072
+    /// card-field slots stay excluded). One entry = one sow (one field);
     /// discarded newborns grant nothing (Official Rules 2016 p.9, BGA bug
     /// #56462). Omitted from serialization while empty so legacy replays and
     /// `LOG_VERSION=5` saves stay byte-identical.
@@ -175,21 +178,6 @@ impl BreedingPlan {
             if self.d115_sows.len() > gained_newborns {
                 return Err("d115_sows exceeds the accommodated newborn animals gained".into());
             }
-            // 「畑ちょうど1」: each sow targets exactly 1 empty plowed field of
-            // the home farm — no B072 pasture cells or E072 card-field slots.
-            for sow in &self.d115_sows {
-                if sow.cell >= FARM_CELLS
-                    || !matches!(
-                        player.farm[sow.cell].tile,
-                        Tile::Field {
-                            crop: None,
-                            remaining: 0
-                        }
-                    )
-                {
-                    return Err("d115_sow needs exactly 1 empty plowed field".into());
-                }
-            }
         }
         let mut changed = player.clone();
         if let Some(arrange) = &self.before_birth {
@@ -226,11 +214,28 @@ impl BreedingPlan {
                 return Err("no valid field spot for e090 plow".into());
             }
         }
-        // D115 飼い葉の栽培人: the sows land after births and E090 plows, so a
-        // field plowed by E090 in the same breeding phase may be sown here.
-        // `engine::sow` re-checks emptiness, pays 1 seed per sow and places
-        // the standard 3-grain / 2-vegetable stack; a failure aborts before
-        // `*player = changed`, keeping the whole plan atomic.
+        // D115 飼い葉の栽培人: the sows land after births and E090 plows, so
+        // the「畑ちょうど1」empty-plowed-field check runs on the post-plow
+        // board (`changed`), not the phase-start farm: a field E090 plowed in
+        // this same breeding phase is a legal target. The check still
+        // rejects B072 pasture cells and E072 card-field slots (they hold no
+        // home-farm plowed field). `engine::sow` re-checks emptiness, pays 1
+        // seed per sow and places the standard 3-grain / 2-vegetable stack;
+        // a failure aborts before `*player = changed`, keeping the whole
+        // plan atomic.
+        for sow in &self.d115_sows {
+            if sow.cell >= FARM_CELLS
+                || !matches!(
+                    changed.farm[sow.cell].tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            {
+                return Err("d115_sow needs exactly 1 empty plowed field".into());
+            }
+        }
         if !self.d115_sows.is_empty() {
             crate::engine::sow(&mut changed, &self.d115_sows)?;
         }
