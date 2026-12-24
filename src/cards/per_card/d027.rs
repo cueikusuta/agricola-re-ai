@@ -197,14 +197,15 @@ mod tests {
             .get_by_external(CARD)
             .is_some());
         assert!(registry_card_definition(CARD).is_some());
+        // D027 is kept catalogued (eligible, points 1, MinimumOccupations(1)
+        // prerequisite) but out of new standard deals until the post-renovation
+        // swap is admitted to the regular pool
+        // (tests/unified_deal_pool.rs `d027_remains_catalogued...`).
         for players in 2..=4usize {
-            let set = card_set_for_game(players, true);
-            let card = set
-                .definition(CARD)
-                .unwrap_or_else(|| panic!("D027 must join the {players}-player pool"));
-            assert_eq!(card.kind, CardKind::MinorImprovement);
-            assert_eq!(card.cost, vec![(Good::Food, 1)]);
-            assert_eq!(card.points, 1);
+            assert!(
+                card_set_for_game(players, true).definition(CARD).is_none(),
+                "D027 must stay out of the {players}-player pool until wired"
+            );
         }
         let preset = crate::cards::verified_basic_card_set(2).expect("two-player preset");
         assert!(preset.definition(CARD).is_none());
@@ -216,7 +217,11 @@ mod tests {
     /// pattern). Every behaviour test below plays through the production
     /// dispatcher, pause and resume path.
     fn d027_game() -> Game {
-        let cards = card_set_for_game(2, true);
+        // D027 is catalogued but not dealt into new standard deals
+        // (tests/unified_deal_pool.rs), so re-add it to the 2p deal set for
+        // the swap-mechanism fixture.
+        let mut cards = card_set_for_game(2, true);
+        cards.definitions.push(card_definition());
         assert!(cards.definition(CARD).is_some());
         let mut occupations: Vec<String> = cards
             .definitions

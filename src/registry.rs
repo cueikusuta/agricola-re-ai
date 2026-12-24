@@ -157,6 +157,12 @@ impl RegisteredCard {
                     | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    // D027 再教育: kept in the catalog (eligible, points 1,
+                    // MinimumOccupations(1) prerequisite) but out of new
+                    // standard deals until the post-renovation swap is admitted
+                    // to the regular pool — see
+                    // tests/unified_deal_pool.rs `d027_remains_catalogued...`.
+                    | AfterTurnRetrainingSwapOffer
             )
         })
     }
