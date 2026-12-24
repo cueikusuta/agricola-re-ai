@@ -1278,6 +1278,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::Before,
             "on_play_unstarted_rounds_wood_and_fence",
         ),
+        CardEffect::CardActionSpace { .. } => {
+            EffectMeta::new(TriggerPhase::After, "card_action_space")
+        }
         CardEffect::HardCluster2Card { .. } => {
             EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
         }

@@ -245,6 +245,11 @@ pub struct MinorActionMajorOverride {
 pub struct CardActionSpaceRegistry {
     spaces: BTreeMap<String, CardActionSpace>,
     minor_action_major_overrides: Vec<MinorActionMajorOverride>,
+    /// Declarations from `CardEffect::CardActionSpace` use the ordinary typed
+    /// `Space` protocol. Legacy `register_space` callers retain their existing
+    /// `UseCardActionSpace` protocol. The default keeps old saves legacy-only.
+    #[serde(default)]
+    declared_spaces: BTreeMap<String, Space>,
 }
 
 fn add_good(supply: &mut Supply, good: Good, amount: u32) {
@@ -263,13 +268,72 @@ impl CardActionSpaceRegistry {
     }
 
     /// Registers a generic card-provided action space.
+    ///
+    /// A `CardSet` contains each card ID at most once, so there is one played
+    /// copy and one registry entry per ID. Re-registration updates the live
+    /// definition without resetting round occupancy or accumulation.
     pub fn register_space(&mut self, space: CardActionSpace) {
-        self.spaces.insert(space.card_id.clone(), space);
+        let card_id = space.card_id.clone();
+        self.declared_spaces.remove(&card_id);
+        if let Some(current) = self.spaces.get(&card_id) {
+            if current.owner_seat == space.owner_seat {
+                let mut updated = space;
+                updated.occupied_by = current.occupied_by;
+                updated.accumulated_goods = current.accumulated_goods;
+                self.spaces.insert(card_id, updated);
+                return;
+            }
+        }
+        self.spaces.insert(card_id, space);
+    }
+
+    /// Registers the shared declarative payload and its typed space identity.
+    #[allow(clippy::too_many_arguments)] // mirrors the CardActionSpace declaration fields
+    pub fn register_card_space(
+        &mut self,
+        card_id: &str,
+        owner_seat: usize,
+        space_id: Space,
+        access: SpaceAccess,
+        availability: SpaceAvailability,
+        non_owner_toll: Option<NonOwnerToll>,
+        effect: CardSpaceEffect,
+    ) {
+        self.register_space(CardActionSpace {
+            card_id: card_id.to_string(),
+            owner_seat,
+            access,
+            availability,
+            non_owner_toll,
+            effect,
+            accumulated_goods: 0,
+            occupied_by: None,
+        });
+        self.declared_spaces.insert(card_id.to_string(), space_id);
+        debug_assert_eq!(Space::from_card_action_space_id(card_id), Some(space_id));
+    }
+
+    /// Typed identity and currently registered typed spaces for engine
+    /// enumeration. Registry-only legacy cards deliberately return `None`.
+    pub fn space_for_card(&self, card_id: &str) -> Option<Space> {
+        self.declared_spaces.get(card_id).copied()
+    }
+
+    pub fn registered_spaces(&self) -> Vec<Space> {
+        self.declared_spaces
+            .values()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     /// Registers `A039` Chapel (礼拝所):
     /// Public action space; actor gains 3 bonus points; non-owner actors must first give 1 grain to owner.
     pub fn register_a039_chapel(&mut self, owner_seat: usize) {
+        // Legacy experimental A039 definitions keep the original
+        // UseCardActionSpace protocol. The declarative per-card definition calls
+        // `register_card_space` instead and opts into ordinary typed placement.
         self.register_space(CardActionSpace {
             card_id: "A039".to_string(),
             owner_seat,
@@ -421,6 +485,43 @@ impl CardActionSpaceRegistry {
         outcomes
     }
 
+    fn check_access(
+        space: &CardActionSpace,
+        actor_seat: usize,
+        board: &BoardOccupancySnapshot,
+    ) -> Result<(), SpaceUseBlockReason> {
+        if let Some(by_seat) = space.occupied_by {
+            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
+        }
+        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
+            return Err(SpaceUseBlockReason::OwnerOnly {
+                owner_seat: space.owner_seat,
+            });
+        }
+        if let SpaceAvailability::BothBoardSpacesOccupied { first, second } = space.availability {
+            if !board.is_occupied(first) || !board.is_occupied(second) {
+                return Err(SpaceUseBlockReason::RequiredBoardSpacesUnoccupied);
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks occupancy, access and availability without requiring the toll.
+    /// Enumeration and resume validation use this so an already-paid toll is
+    /// not charged or checked a second time.
+    pub fn can_enter_space(
+        &self,
+        card_id: &str,
+        actor_seat: usize,
+        board: &BoardOccupancySnapshot,
+    ) -> Result<(), SpaceUseBlockReason> {
+        let space = self
+            .spaces
+            .get(card_id)
+            .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
+        Self::check_access(space, actor_seat, board)
+    }
+
     /// Checks whether `actor_seat` can currently place a worker on `card_id`.
     pub fn can_use_space(
         &self,
@@ -433,23 +534,7 @@ impl CardActionSpaceRegistry {
             .spaces
             .get(card_id)
             .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
-
-        if let Some(by_seat) = space.occupied_by {
-            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
-        }
-
-        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
-            return Err(SpaceUseBlockReason::OwnerOnly {
-                owner_seat: space.owner_seat,
-            });
-        }
-
-        if let SpaceAvailability::BothBoardSpacesOccupied { first, second } = space.availability {
-            if !board.is_occupied(first) || !board.is_occupied(second) {
-                return Err(SpaceUseBlockReason::RequiredBoardSpacesUnoccupied);
-            }
-        }
-
+        Self::check_access(space, actor_seat, board)?;
         if actor_seat != space.owner_seat {
             if let Some(toll) = space.non_owner_toll {
                 let have = actor_supply.get(toll.good);
@@ -462,13 +547,14 @@ impl CardActionSpaceRegistry {
                 }
             }
         }
-
         Ok(())
     }
 
     /// Places a worker from `actor_seat` onto `card_id`, applying any non-owner toll and rewards.
     ///
-    /// `supplies` and `bonus_points` are indexed by seat.
+    /// `supplies` and `bonus_points` are indexed by seat. This legacy entry
+    /// point marks occupancy immediately; the typed engine path uses
+    /// [`Self::resolve_space`] and marks it at the ordinary worker commit.
     pub fn use_space(
         &mut self,
         card_id: &str,
@@ -476,6 +562,32 @@ impl CardActionSpaceRegistry {
         supplies: &mut [Supply],
         bonus_points: &mut [i32],
         board: &BoardOccupancySnapshot,
+    ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
+        self.use_space_impl(card_id, actor_seat, supplies, bonus_points, board, true)
+    }
+
+    /// Resolves a typed card-space payment and reward without marking the
+    /// worker occupied. The engine marks occupancy in the same commit as the
+    /// ordinary placement history.
+    pub(crate) fn resolve_space(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+        supplies: &mut [Supply],
+        bonus_points: &mut [i32],
+        board: &BoardOccupancySnapshot,
+    ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
+        self.use_space_impl(card_id, actor_seat, supplies, bonus_points, board, false)
+    }
+
+    fn use_space_impl(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+        supplies: &mut [Supply],
+        bonus_points: &mut [i32],
+        board: &BoardOccupancySnapshot,
+        mark_occupancy: bool,
     ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
         let actor_supply_ref = supplies
             .get(actor_seat)
@@ -504,7 +616,9 @@ impl CardActionSpaceRegistry {
             }
         }
 
-        space.occupied_by = Some(actor_seat);
+        if mark_occupancy {
+            space.occupied_by = Some(actor_seat);
+        }
 
         let mut resources_gained = Vec::new();
         let mut bonus_points_gained = 0;
@@ -538,6 +652,28 @@ impl CardActionSpaceRegistry {
             resources_gained,
             bonus_points_gained,
         })
+    }
+
+    /// Marks a resolved typed space occupied during the worker commit.
+    pub(crate) fn mark_space_occupied(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+    ) -> Result<(), SpaceUseBlockReason> {
+        let space = self
+            .spaces
+            .get_mut(card_id)
+            .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
+        if let Some(by_seat) = space.occupied_by {
+            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
+        }
+        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
+            return Err(SpaceUseBlockReason::OwnerOnly {
+                owner_seat: space.owner_seat,
+            });
+        }
+        space.occupied_by = Some(actor_seat);
+        Ok(())
     }
 }
 

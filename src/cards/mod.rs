@@ -3528,6 +3528,23 @@ pub enum CardEffect {
     /// printed 「〜できる」. Appended at the enum tail so existing variants'
     /// serialized representation is unaffected.
     AfterTurnRetrainingSwapOffer,
+    /// Declarative card-hosted action space shared by A039, B042 and D051.
+    ///
+    /// The engine registers this declaration when the card enters the played
+    /// area. Using the space is an ordinary worker action; this marker does
+    /// not grant a second on-play effect. Access, occupancy, non-owner toll
+    /// and fixed reward are shared by the card-action-space registry.
+    ///
+    /// Card-specific choice windows (such as B042's exchange) and D051's
+    /// just-before-return-home relocation are deliberately separate
+    /// mechanisms, not implied by this variant.
+    CardActionSpace {
+        space: Space,
+        access: crate::card_action_space_ops::SpaceAccess,
+        availability: crate::card_action_space_ops::SpaceAvailability,
+        non_owner_toll: Option<crate::card_action_space_ops::NonOwnerToll>,
+        effect: crate::card_action_space_ops::CardSpaceEffect,
+    },
     /// A131 工芸指南 (Craft Teacher): each time the owner builds one of
     /// `improvements` (printed: 大きい進歩の 家具製作所 (Joinery) / 製陶所
     /// (Pottery) / カゴ製作所 (Basketmaker's Workshop); ledger
@@ -3545,9 +3562,8 @@ pub enum CardEffect {
     /// 「〜出せる」 may), a confirmed play queues the follow-up offer while
     /// plays remain, and the accepted plays go through the canonical
     /// occupation-play helper at fee 0 (B028 林学教育's free-play shape).
-    /// Appended at the enum tail so existing serde variants, saved-game
-    /// bytes and `CardSet::content_hash` stay byte-identical for
-    /// unaffected cards.
+    /// Kept after the main-side tail variant so existing variants' serialized
+    /// representation is unaffected.
     AfterCraftMajorImprovementPlayOccupations {
         /// The major improvements whose build opens the free-play offer.
         improvements: Vec<Improvement>,
@@ -4287,6 +4303,9 @@ pub(crate) fn apply_on_play_with_receipts(
                 // Zone-move metadata: the engine play arm performs the hand
                 // pass after the play transaction; nothing to resolve here.
             }
+            // Card-hosted spaces are registered by the live engine's post-play
+            // hook, not by this hand-less on-play reward projection.
+            CardEffect::CardActionSpace { .. } => {}
             // C024 小麦畑のベッド: arm the one-shot next-harvest growth so
             // legacy on-play projections agree with the dispatcher handler;
             // the harvest route consumes it at the next harvest start.
