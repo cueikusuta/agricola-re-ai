@@ -39,6 +39,18 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     result = unittest.TextTestRunner(verbosity=2 if args.verbose else 1).run(suite)
+    if not result.wasSuccessful():
+        # DIAGNOSTIC (temporary): surface the failing test ids as a check
+        # annotation, because the sandbox cannot read the Actions log body.
+        details = []
+        for kind, (case, trace) in (
+            [("FAIL", item) for item in result.failures]
+            + [("ERROR", item) for item in result.errors]
+        ):
+            last = [line for line in trace.strip().splitlines() if line.strip()][-1]
+            details.append(f"{kind} {case.id()} :: {last}")
+        message = " | ".join(details)[:900]
+        print(f"::error title=python-unittest-failures::{message}", flush=True)
     return 0 if result.wasSuccessful() else 1
 
 
