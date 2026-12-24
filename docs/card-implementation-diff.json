@@ -7960,7 +7960,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "other"
+        "other",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -7968,12 +7969,17 @@
       "hooks_spec": [
         "after_improvement"
       ],
-      "players_code": null,
+      "players_code": [
+        3,
+        4
+      ],
       "players_spec": [
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumPlayers"
+      ],
       "registered_pools": [
         "verified_band_a_cards"
       ],
