@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 677,
-    "default_registry_cards": 664,
-    "code_definitions": 679,
+    "code_cards": 678,
+    "default_registry_cards": 665,
+    "code_definitions": 680,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 646,
+    "cards_with_findings": 647,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 633,
+    "cards_with_informational_findings_only": 634,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 258,
+      "effect-hook-differs-from-spec": 259,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 13,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 625,
+      "preliminary-says-unimplemented": 626,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -274,6 +274,7 @@
       "B116",
       "B117",
       "B119",
+      "B120",
       "B122",
       "B123",
       "B124",
@@ -16389,6 +16390,60 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B120",
+      "name_ja": "掃除屋",
+      "name_en": "Sweep",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_action_space_use"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b120"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b120.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -39906,6 +39961,7 @@
       "per_card_b091",
       "per_card_b101",
       "per_card_b119",
+      "per_card_b120",
       "per_card_b157",
       "per_card_b166",
       "per_card_b168",
