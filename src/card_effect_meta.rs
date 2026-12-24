@@ -888,6 +888,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::OnPlayFurrows => EffectMeta::new(TriggerPhase::After, "on_play_furrows"),
         CardEffect::OnPlayGain { .. } => EffectMeta::new(TriggerPhase::Before, "on_play_gain"),
+        CardEffect::OnPlayGainBegging { .. } => {
+            EffectMeta::new(TriggerPhase::Before, "on_play_gain_begging")
+        }
         CardEffect::OnPlayGainAmountEqualRound { .. } => {
             EffectMeta::new(TriggerPhase::Before, "on_play_gain_amount_equal_round")
         }
@@ -1178,6 +1181,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             TriggerPhase::After,
             "returning_home_play_occupation_if_lessons_empty",
         ),
+        CardEffect::HarvestStartFreeOccupation => {
+            EffectMeta::new(TriggerPhase::After, "harvest_start_free_occupation")
+        }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
         }
