@@ -59,7 +59,6 @@ impl Player {
             e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
-            hand_size: 0,
             prohibit_hand_discard: false,
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,
