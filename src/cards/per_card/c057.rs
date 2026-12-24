@@ -476,7 +476,3 @@ mod tests {
         assert_eq!(game.public.players[0].supply.food, 0);
     }
 }
-.is_err());
-        assert_eq!(game.public.players[0].supply.food, 0);
-    }
-}

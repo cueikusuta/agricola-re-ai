@@ -1534,18 +1534,17 @@ impl Game {
                             return Err("field index out of range for vegetable discard".into());
                         }
                         let p = &mut self.public.players[id];
-                        let mut count = match p.farm[*field].tile {
-                            Tile::Field {
-                                crop: Some(Crop::Vegetable),
-                                remaining,
-                            } if remaining >= *min_stack => u32::from(remaining),
-                            _ => {
-                                return Err(
+                        let mut count =
+                            match p.farm[*field].tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= *min_stack => u32::from(remaining),
+                                _ => return Err(
                                     "C057 Crudite requires a vegetable field stack of at least 2"
                                         .into(),
-                                )
-                            }
-                        };
+                                ),
+                            };
                         crate::anytime_free_action_ops::apply_crudite_field_discard(
                             &mut p.supply,
                             &mut count,
