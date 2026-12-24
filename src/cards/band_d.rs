@@ -222,25 +222,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D108 石工 (Stonecutter): once per harvest feeding phase, may convert
-        // 1 stone into 3 food.
-        CardDefinition {
-            use_limit: None,
-            id: "D108".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                options: vec![FeedingExchangeOption {
-                    give: vec![(Good::Stone, 1)],
-                    take_field_grain: false,
-                    receive_food: 3,
-                    receive_points: 0,
-                    receive_animal: false,
-                }],
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // D047 教会墓地 (Churchyard): minor improvement, cost 1 stone + 1 reed,
         // prereq 10 cards in front (occupations + improvements), 1 pt. Place 2
         // food on each remaining round space; gain at those round starts.

@@ -3323,12 +3323,14 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d057_wholesale_market_and_d108_stonecutter_engine_and_feeding() {
+    fn d057_wholesale_market_engine_and_feeding() {
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
 
         let mut set = verified_basic_card_set(2).unwrap();
-        for cid in ["D057", "D108"] {
+        // D108 石工 moved to src/cards/per_card/d108.rs (Issue #3218); its
+        // definition and harvest-exchange coverage live there now.
+        for cid in ["D057"] {
             let def = verified_band_d_cards()
                 .into_iter()
                 .find(|c| c.id == cid)
@@ -3336,7 +3338,7 @@ mod verified_band_d_tests {
             set.definitions.push(def);
         }
         set.definitions
-            .sort_by_key(|card| !matches!(card.id.as_str(), "D057" | "D108"));
+            .sort_by_key(|card| !matches!(card.id.as_str(), "D057"));
         let mut hands = vec![Vec::new(); 2];
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut cards = set.definitions.iter().filter(|c| c.kind == kind);
@@ -3344,14 +3346,6 @@ mod verified_band_d_tests {
                 hand.extend(cards.by_ref().take(7).map(|c| c.id.clone()));
             }
         }
-        let d108 = set.definition("D108").unwrap();
-        assert!(d108.effects.iter().any(|e| matches!(
-            e,
-            CardEffect::HarvestFeedingOptionalExchange { options }
-                if options.len() == 1
-                    && options[0].give == vec![(Good::Stone, 1)]
-                    && options[0].receive_food == 3
-        )));
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
