@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 671,
-    "default_registry_cards": 659,
-    "code_definitions": 673,
+    "code_cards": 672,
+    "default_registry_cards": 660,
+    "code_definitions": 674,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 640,
+    "cards_with_findings": 641,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 627,
+    "cards_with_informational_findings_only": 628,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 253,
+      "effect-hook-differs-from-spec": 254,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 619,
+      "preliminary-says-unimplemented": 620,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -25752,7 +25752,8 @@
       "points_code": 0,
       "points_spec": 0,
       "hooks_code": [
-        "on_play"
+        "on_play",
+        "prerequisite"
       ],
       "effects_state": [
         "resolved"
@@ -25766,7 +25767,9 @@
         3,
         4
       ],
-      "requirements": [],
+      "requirements": [
+        "MinimumOccupations"
+      ],
       "registered_pools": [
         "verified_immediate_resource_cards"
       ],
