@@ -4641,6 +4641,89 @@ impl Game {
                 Ok(())
             }
             (
+                PendingKind::AfterWorkshopBuildFreeOccupations {
+                    source_card,
+                    trigger_improvement,
+                    max_count,
+                },
+                PendingResolution::AfterWorkshopBuildFreeOccupations { details },
+            ) => {
+                if details.is_empty() {
+                    // Declined: the printed 「〜出せる」 changes nothing.
+                    return Ok(());
+                }
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("A131 decision names an invalid player")?;
+                // Tamper/stale re-checks: the owner's own card must still be
+                // in play, the recorded trigger must be one of the printed
+                // workshops the definition watches, and the answer must stay
+                // within the printed play count.
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("A131 craft-teacher owner no longer holds the card".into());
+                }
+                if !matches!(
+                    trigger_improvement,
+                    crate::model::Improvement::Joinery
+                        | crate::model::Improvement::Pottery
+                        | crate::model::Improvement::Basketry
+                ) {
+                    return Err("A131 trigger is not one of the printed workshops".into());
+                }
+                if details.len() > *max_count as usize {
+                    return Err("too many free occupation plays for the A131 offer".into());
+                }
+                // Every accepted play executes against a snapshot and commits
+                // only when ALL steps succeeded (the B028 precedent): a
+                // rejected play rolls the earlier plays back, so a tampered
+                // answer never half-commits. Each play runs through the
+                // canonical occupation-play helper at fee 0 (the printed
+                // 「職業コストなし」; prerequisites and play executability are
+                // re-checked against the live state). Night-School Student
+                // precedent: a nested decision the play chain raised is not
+                // supported here; the caller's snapshot rollback makes the
+                // refusal atomic.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    for detail in details {
+                        let (card_id, chosen_option) = match detail {
+                            crate::engine::Detail::PlayOccupation { card_id } => {
+                                (card_id.clone(), None)
+                            }
+                            crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                                (card_id.clone(), Some(*option))
+                            }
+                            _ => {
+                                return Err("A131 resolution must be occupation-play details".into())
+                            }
+                        };
+                        self.play_occupation_with_fee(
+                            player_idx,
+                            &card_id,
+                            chosen_option,
+                            0,
+                            None,
+                            None,
+                        )?;
+                    }
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the A131 free occupation play is not supported"
+                                .into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                    return result;
+                }
+                Ok(())
+            }
+            (
                 PendingKind::BeforeWorkPhaseWorkerPlacement { options, .. },
                 PendingResolution::BeforeWorkPhaseWorkerPlacement { space },
             ) => {

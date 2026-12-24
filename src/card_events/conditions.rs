@@ -363,6 +363,17 @@ pub(super) fn effect_condition_holds(
         CardEffect::AfterImprovementGainPrintedCost => {
             trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
         }
+        // A131 工芸指南: the generic-scan half fires only when the
+        // clay-construction event's just-built improvement is one of the
+        // printed workshops (Joinery / Pottery / Basketmaker's Workshop).
+        // The scan runs for the actor's own cards only, so the owner is
+        // always the builder.
+        CardEffect::AfterImprovementBuiltPlayFreeOccupations { improvements, .. } => {
+            trigger.site == EventKind::ClayConstruction
+                && trigger
+                    .improvement
+                    .is_some_and(|built| improvements.contains(&built))
+        }
         CardEffect::AfterClayConstructionGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }

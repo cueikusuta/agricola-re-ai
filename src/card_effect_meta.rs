@@ -222,6 +222,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterImprovementGainPrintedCost => {
             EffectMeta::new(TriggerPhase::After, "after_improvement_gain_printed_cost")
         }
+        CardEffect::AfterImprovementBuiltPlayFreeOccupations { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_improvement_built_play_free_occupations",
+        ),
         CardEffect::AfterImprovementPlayedGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_improvement_played_gain")
         }
