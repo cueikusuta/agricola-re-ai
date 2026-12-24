@@ -212,7 +212,7 @@ mod tests {
         // Without wood in hand the empty card field keeps Sow unavailable,
         // and no wood sow target is offered.
         assert!(!can_sow(&p));
-        assert_eq!(wood_sow_cells(&p).collect::<Vec<_>>(), vec![cell]);
+        assert_eq!(wood_sow_cells(&p).collect::<Vec<_>>(), Vec::<usize>::new());
 
         // Only wood may be sown: a grain planting on the card-field cell is
         // rejected without paying anything.
@@ -230,6 +230,7 @@ mod tests {
         // stack of 3, addressed through the wood slot encoding.
         p.supply.wood = 1;
         assert!(can_sow(&p));
+        assert_eq!(wood_sow_cells(&p).collect::<Vec<_>>(), vec![cell]);
         let wood = Plant::wood(cell).expect("wood planting on the card field");
         let json = serde_json::to_value(&wood).unwrap();
         assert_eq!(json["crop"], "wood");
@@ -323,7 +324,6 @@ mod tests {
     #[test]
     fn e068_sown_field_yields_wood_and_grants_vegetable_on_the_last() {
         use crate::engine::{card_field_sow_cell, sow, Plant};
-        use crate::model::Game;
 
         let mut game = e068_game();
         {
