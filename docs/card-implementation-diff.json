@@ -28789,14 +28789,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d083"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d083.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -37997,6 +37997,7 @@
       "per_card_d039",
       "per_card_d045",
       "per_card_d050",
+      "per_card_d083",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
