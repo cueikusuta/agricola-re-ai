@@ -3782,6 +3782,30 @@ impl Game {
                 );
                 Ok(())
             }
+            // D027 再教育: `None` declines the printed 「〜できる」; a chosen
+            // position runs the pure exchange through
+            // `apply_retraining_major_swap` — the owned source returns to the
+            // market and the target leaves it, with no cost and no build
+            // hooks (`docs/rule-decisions.md` 2026-12-22 D080: the swap is
+            // 「建設」ではなく交換).
+            (
+                PendingKind::AfterTurnRetrainingSwapOffer { options, .. },
+                PendingResolution::AfterTurnRetrainingSwapOffer { option },
+            ) => {
+                let Some(position) = option else {
+                    return Ok(());
+                };
+                let swap = options
+                    .get(*position)
+                    .ok_or("invalid retraining swap index")?;
+                let player = &mut self.public.players[pending.player];
+                crate::anytime_free_action_ops::apply_retraining_major_swap(
+                    &mut player.improvements,
+                    &mut self.public.improvement_market,
+                    *swap,
+                )?;
+                Ok(())
+            }
             (
                 PendingKind::MajorOrMinorImprovementAction { options, .. },
                 PendingResolution::MajorOrMinorImprovementAction { option },
