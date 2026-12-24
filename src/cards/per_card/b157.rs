@@ -88,7 +88,7 @@ mod tests {
         CardSet, CommitBoundary, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, RoundSpacePayload};
+    use crate::model::{Animal, Config, Game, Good, Pasture, RoundSpacePayload};
 
     const CARD: &str = "B157";
     const SPEC: &str = include_str!(concat!(
@@ -305,6 +305,74 @@ mod tests {
                 assert_eq!(game.public.players[0].round_space_deliveries[&round].len(), 2);
             }
         }
+    }
+
+    /// Regression for Issue #3342: in a non-initial round, paying a boar from
+    /// a pasture reserves the next five round spaces (one food each), rather
+    /// than fixed rounds 3/5/7 or only the single round five spaces ahead.
+    #[test]
+    fn b157_regression_boar_paid_in_round_4_reserves_next_five_round_spaces() {
+        let mut game = setup();
+        while game.public.round < 4 {
+            game.start_round().expect("round starts cleanly");
+        }
+        game.public.active_player = 0;
+        game.public.players[0].supply.food = 0;
+        game.public.players[0].pastures.push(Pasture {
+            id: 0,
+            cells: vec![1],
+            animal: Some(Animal::Boar),
+            quantity: 2,
+        });
+
+        let action = game
+            .legal_anytime_actions(0)
+            .into_iter()
+            .find(|free| {
+                matches!(
+                    free,
+                    FreeAction::CardAnytime {
+                        card_id,
+                        payload:
+                            AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal },
+                        ..
+                    } if card_id == CARD && *animal == Animal::Boar
+                )
+            })
+            .expect("boar in the pasture enables the B157 anytime action");
+        game.apply_free(0, action)
+            .expect("paying the boar in round 4 succeeds");
+
+        assert_eq!(game.public.players[0].supply.food, 0, "food is not gained immediately");
+        assert_eq!(game.public.players[0].pastures[0].animal, Some(Animal::Boar));
+        assert_eq!(game.public.players[0].pastures[0].quantity, 1);
+        {
+            let deliveries = &game.public.players[0].round_space_deliveries;
+            assert_eq!(deliveries.keys().copied().collect::<Vec<_>>(), vec![5, 6, 7, 8, 9]);
+            for round in [5, 6, 7, 8, 9] {
+                assert_eq!(deliveries[&round].len(), 1, "round {round}");
+                assert_eq!(deliveries[&round][0].card_id, CARD);
+                assert_eq!(
+                    deliveries[&round][0].payload,
+                    RoundSpacePayload::Good {
+                        good: Good::Food,
+                        amount: 1,
+                    }
+                );
+            }
+        }
+
+        game.start_round().expect("round 5 starts cleanly");
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.players[0].supply.food, 1);
+        assert_eq!(
+            game.public.players[0]
+                .round_space_deliveries
+                .keys()
+                .copied()
+                .collect::<Vec<_>>(),
+            vec![6, 7, 8, 9]
+        );
     }
 
     #[test]
