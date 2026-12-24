@@ -118,7 +118,14 @@ def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
         closure = re.fullmatch(r"\s*\|card\|\s*(.*?)\s*", filter_body, re.DOTALL)
         if not closure:
             return None
-        for term in closure.group(1).split("&&"):
+        body = closure.group(1)
+        # rustfmt wraps longer filters in a closure block. The route grammar
+        # still contains only the same &&-joined id terms inside that block.
+        if body.startswith("{") or body.endswith("}"):
+            if not (body.startswith("{") and body.endswith("}")):
+                return None
+            body = body[1:-1]
+        for term in body.split("&&"):
             term = term.strip()
             prefix_match = PER_CARD_PREFIX_TERM.fullmatch(term)
             id_match = PER_CARD_ID_EXCLUSION_TERM.fullmatch(term)

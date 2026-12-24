@@ -343,9 +343,7 @@ impl Game {
                         "resume claims space {space:?} already applied, but it is not marked used"
                     ));
                 }
-            } else if !space_available
-                && !self.passive_shared_space_allowed(*player, space)
-            {
+            } else if !space_available && !self.passive_shared_space_allowed(*player, space) {
                 // A025/A026 shared entry: the target space is already in
                 // `used` (another player occupies it), so the availability
                 // filter cannot see it; the same passive gate the original

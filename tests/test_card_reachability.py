@@ -173,6 +173,33 @@ class ReachabilityFixtureTest(unittest.TestCase):
         )
         self.assertEqual(scan(_production(sources), {}, {})["ids"]["A099"]["state"], "orphan_definition")
 
+    def test_per_card_registration_supports_rustfmt_braced_filters(self):
+        registry = REGISTRY.replace("verified_band_x_cards", "verified_band_a_cards")
+        sources = {
+            "src/registry.rs": registry,
+            "src/cards/other.rs": OTHER,
+            "src/cards/band_a.rs": (
+                "pub fn verified_band_a_cards() -> Vec<CardDefinition> {\n"
+                "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()\n"
+                "        .into_iter()\n"
+                "        .filter(|card| {\n"
+                "            !card.id.starts_with('C')\n"
+                "                && card.id != \"D009\"\n"
+                "                && card.id != \"A039\"\n"
+                "        })).collect()\n"
+                "}\n"
+            ),
+            "src/cards/per_card/A099.rs": (
+                'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A099" }\n}'
+            ),
+            "src/cards/per_card/A039.rs": (
+                'fn card_definition() -> CardDefinition {\n    CardDefinition { id: "A039" }\n}'
+            ),
+        }
+        report = scan(_production(sources), {}, {})
+        self.assertEqual(report["ids"]["A099"]["state"], "defined")
+        self.assertEqual(report["ids"]["A039"]["state"], "orphan_definition")
+
     def test_per_card_registration_ignores_an_uncalled_registry_helper(self):
         sources = {
             "src/registry.rs": REGISTRY.replace(
