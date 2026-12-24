@@ -105,6 +105,14 @@ mod tests {
         }
     }
 
+    /// DIAGNOSTIC (temporary): relay the panic message itself as a check
+    /// annotation, because the Actions job log body cannot be read here.
+    fn capture_panics() {
+        std::panic::set_hook(Box::new(|info| {
+            println!("::error title=b075-panic::{info}");
+        }));
+    }
+
     /// Definition parity with the printed card, the spec and the test
     /// contract: minor improvement, 1 clay cost, occupation-1 prerequisite,
     /// 0 printed points, played_area post-play, and the mandatory wood-1
@@ -393,6 +401,7 @@ mod tests {
     #[test]
     fn b075_play_minor_credits_wood_before_paying_the_cost() {
         let _marker = FailMarker("b075_play_minor_credits_wood_before_paying_the_cost");
+        capture_panics();
         let mut game = scenario_game(0);
         game.public.players[0].supply.set(Good::Clay, 1);
         game.public.players[0].supply.set(Good::Wood, 0);
@@ -457,6 +466,7 @@ mod tests {
     #[test]
     fn b075_build_major_credits_wood_before_paying_the_cost() {
         let _marker = FailMarker("b075_build_major_credits_wood_before_paying_the_cost");
+        capture_panics();
         let mut game = scenario_game(0);
         reveal_round_card(&mut game, RoundCard::MajorImprovement);
         game.public.players[0].supply.set(Good::Clay, 1);
