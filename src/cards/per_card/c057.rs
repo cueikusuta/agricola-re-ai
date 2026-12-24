@@ -234,12 +234,11 @@ mod tests {
         // all_per_card_definitions(), and verified_band_c_cards() chains the
         // C-band files: the registered game set must contain C057 once at
         // every player count (spec eligibility 2/3/4 = yes).
-        let band_c: Vec<&str> = verified_band_c_cards()
+        let band_c_count = verified_band_c_cards()
             .iter()
-            .map(|card| card.id.as_str())
-            .filter(|id| *id == CARD)
-            .collect();
-        assert_eq!(band_c.len(), 1, "C057 joins the band-C pool exactly once");
+            .filter(|card| card.id == CARD)
+            .count();
+        assert_eq!(band_c_count, 1, "C057 joins the band-C pool exactly once");
         for players in 2..=4usize {
             let set = card_set_for_game(players, true);
             let card = set
