@@ -1066,7 +1066,8 @@ impl Game {
             apply_automatic_feeding_gains(player, &self.card_set.definitions);
         }
         self.apply_e132_feeding_choices(plans)?;
-        self.pay_feeding_costs(plans)
+        self.pay_feeding_costs(plans)?;
+        apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)
     }
 
     fn apply_e132_feeding_choices(&mut self, plans: &[FeedingPlan]) -> Result<()> {
@@ -1752,6 +1753,11 @@ impl Game {
             {
                 return Ok(());
             }
+            // D076 生活保護 (Social Benefits): immediately after the feeding
+            // phase completes (and before breeding), if the owner has no food
+            // (`supply.food == 0`), grant the card's printed relief goods.
+            // Skipped harvests (C108 居候) have no feeding phase for the owner.
+            apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)?;
             // E083 牧人の笛: judge the breeding-phase-start condition (an unfenced
             // stable without an animal) BEFORE births, at the printed timing. The
             // gained animals are placed AFTER the breeding plan applies (see
@@ -2386,6 +2392,54 @@ fn apply_automatic_feeding_gains(player: &mut Player, definitions: &[CardDefinit
             }
         }
     }
+}
+
+/// D076 生活保護 (Social Benefits): immediately after each player's harvest
+/// feeding phase (before breeding), if the owner has no food
+/// (`supply.food == 0`), grant each `(good, amount)` from
+/// `CardEffect::HarvestFeedingEndGainIfNoFood`.
+///
+/// Evaluated after feeding costs (including optional exchanges, extra crafting,
+/// E091 plow, and begging markers) settle, and before breeding. A harvest
+/// skipped by `C108 居候` (`c108_next_harvest_skip.armed`) has no feeding phase
+/// for that owner and never fires. Checked addition per good prevents silent
+/// overflow, matching `safe_gain`.
+pub(crate) fn apply_post_feeding_reliefs(
+    players: &mut [Player],
+    definitions: &[CardDefinition],
+) -> Result<()> {
+    if definitions.is_empty() {
+        return Ok(());
+    }
+    for player in players.iter_mut() {
+        if player.c108_next_harvest_skip.armed || player.supply.food != 0 {
+            continue;
+        }
+        let mut grants: Vec<(Good, u32)> = Vec::new();
+        for card_id in &player.played_cards {
+            let Some(card) = definitions.iter().find(|def| def.id == *card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                if let CardEffect::HarvestFeedingEndGainIfNoFood { gains } = effect {
+                    grants.extend(gains.iter().copied());
+                }
+            }
+        }
+        if grants.is_empty() {
+            continue;
+        }
+        let mut next_supply = player.supply.clone();
+        for (good, amount) in grants {
+            let next = next_supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("card resource overflow")?;
+            next_supply.set(good, next);
+        }
+        player.supply = next_supply;
+    }
+    Ok(())
 }
 
 /// Resolve the feeding-phase effects granted during this harvest: automatic

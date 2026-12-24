@@ -582,6 +582,7 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
         // E085 皮なめし職人 (Master Tanner): convert animal to food and check
         // card becomes room are executed by the engine's harvest step.
@@ -751,6 +752,7 @@ pub(super) fn effect_condition_holds(
         CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => {
             on_play_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
+        CardEffect::CardActionSpace { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. }
         | CardEffect::OtherPlayerInterruptCard { .. }
         | CardEffect::HardCluster2Card { .. } => {
@@ -1511,6 +1513,7 @@ fn harvest_condition_holds(
         CardEffect::HarvestBreedingOptionalBuy { .. } => false,
         CardEffect::HarvestFeedingGain { .. }
         | CardEffect::HarvestFeedingGainIfHouse { .. }
+        | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. } => false,
         CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => false,
         CardEffect::SpecialBreed { .. }
@@ -1985,6 +1988,7 @@ fn farm_and_other_condition_holds(
         CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => false,
         CardEffect::OtherPlayerReactionCard { .. } => false,
         CardEffect::OtherPlayerInterruptCard { .. } => false,
+        CardEffect::CardActionSpace { .. } => false,
         CardEffect::HardCluster2Card { .. } => trigger.site == EventKind::CardPlayed,
         CardEffect::AfterOccupationPlayOrderReward { .. } => false,
         CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => false,
