@@ -2,15 +2,15 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 657,
-    "default_registry_cards": 646,
-    "code_definitions": 659,
+    "code_cards": 659,
+    "default_registry_cards": 648,
+    "code_definitions": 661,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 626,
+    "cards_with_findings": 628,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 613,
+    "cards_with_informational_findings_only": 615,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 605,
+      "preliminary-says-unimplemented": 607,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -475,6 +475,7 @@
       "D066",
       "D067",
       "D068",
+      "D069",
       "D070",
       "D071",
       "D072",
@@ -531,6 +532,7 @@
       "D149",
       "D152",
       "D154",
+      "D155",
       "D157",
       "D160",
       "D161",
@@ -28713,6 +28715,69 @@
       }
     },
     {
+      "card_id": "D069",
+      "name_ja": "小温室",
+      "name_en": "Small Greenhouse",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d069"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D069.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D070",
       "name_ja": "わら肥料",
       "name_en": "Straw Manure",
@@ -31850,6 +31915,59 @@
       "implemented": true,
       "files": [
         "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D155",
+      "name_ja": "黒檀細工職人",
+      "name_en": "Ebonist",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d155"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d155.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38676,9 +38794,11 @@
       "per_card_d048",
       "per_card_d050",
       "per_card_d067",
+      "per_card_d069",
       "per_card_d083",
       "per_card_d087",
       "per_card_d107",
+      "per_card_d155",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
