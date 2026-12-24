@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 654,
-    "default_registry_cards": 643,
-    "code_definitions": 656,
+    "code_cards": 655,
+    "default_registry_cards": 644,
+    "code_definitions": 657,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 623,
+    "cards_with_findings": 624,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 610,
+    "cards_with_informational_findings_only": 611,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 243,
+      "effect-hook-differs-from-spec": 244,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 11,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 11,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 602,
+      "preliminary-says-unimplemented": 603,
       "spec-cost-not-comparable": 14,
       "spec-points-pending-official-source": 1
     },
@@ -498,6 +498,7 @@
       "D100",
       "D101",
       "D105",
+      "D107",
       "D108",
       "D109",
       "D110",
@@ -11345,14 +11346,14 @@
         "HasImprovementAnyOf"
       ],
       "registered_pools": [
-        "verified_band_b_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_b_cards"
+        "per_card_b031"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/B031.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -30008,6 +30009,60 @@
       }
     },
     {
+      "card_id": "D107",
+      "name_ja": "釣鐘鋳造師",
+      "name_en": "Bellfounder",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "round_end"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d107"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d107.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D108",
       "name_ja": "石工",
       "name_en": "Stone Carver",
@@ -38475,6 +38530,7 @@
       "per_card_b027",
       "per_card_b028",
       "per_card_b029",
+      "per_card_b031",
       "per_card_b032",
       "per_card_b035",
       "per_card_b043",
@@ -38508,6 +38564,7 @@
       "per_card_d067",
       "per_card_d076",
       "per_card_d083",
+      "per_card_d107",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
