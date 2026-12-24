@@ -141,6 +141,8 @@ impl CardSet {
                         // the neutral unit (same as A095/A115 above).
                         CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
                         CardEffect::OnPlayGain { amount, .. }
+                        // D097 無心する学生: begging markers taken on play.
+                        | CardEffect::OnPlayGainBegging { amount }
                         | CardEffect::AfterWorkerGain { amount, .. }
                         | CardEffect::AfterImprovementGainAnimalIfMajor { amount, .. }
                         | CardEffect::AfterBakeBreadGainIfAnimal { amount, .. }
@@ -389,6 +391,12 @@ impl CardSet {
                             amount, ..
                         } => *amount,
                         CardEffect::AfterRenovationGain { amount, .. } => *amount,
+                        // B168: the printed per-stabled-pasture animal gain
+                        // bounds the sanity check like the other per-unit
+                        // grants.
+                        CardEffect::AfterRenovationGainPerStabledPasture {
+                            animals_per_pasture,
+                        } => *animals_per_pasture,
                         CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange {
                             food, ..
                         } => *food,
@@ -489,6 +497,7 @@ impl CardSet {
                         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { amount, .. } => {
                             *amount
                         }
+                        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => 1,
                         CardEffect::HarvestStartGainAnimalByFencedStables => 1,
                         CardEffect::AfterAnyWorkerGainByCountIfNotActor {
                             base_amount: amount,
@@ -588,6 +597,10 @@ impl CardSet {
                         | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
                         | CardEffect::ReturningHomeCopyEffect { .. }
                         | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                        // D097 無心する学生: one free occupation play per
+                        // harvest — the returning-home resolver validates the
+                        // hand choice, so the per-effect ceiling is the unit.
+                        | CardEffect::HarvestStartFreeOccupation
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }

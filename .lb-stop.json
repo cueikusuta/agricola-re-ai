@@ -1,0 +1,10 @@
+{
+  "stop_reason": "ops_issue",
+  "recommended_action": "close_duplicate_prs",
+  "canonical_card": "",
+  "duplicate_prs": [
+    {"repo": "cueikusuta/agricola-re-ai", "number": 3283},
+    {"repo": "cueikusuta/agricola-re-ai", "number": 3240}
+  ],
+  "summary": "PR #3283 の固有意図（B091 鋤手助手: 「日雇い労働者」のアクションスペースを使うたびに追加で畑を1つ耕すことができる）は既に #3210（MERGED 2026-12-24）で main に統合済み。main には src/cards/per_card/b091.rs（台帳card_textを正とし PlowField / AfterWorkerSpaces[DayLaborer] で任意 Decline あり）、data/bga-card-specs/B091.json（bga_checked / unresolved_fields 空）、data/bga-card-tests/B091.json（B091-normal / not-triggered / decline）が存在する。atelier/rebuild-pr-3283 のツリーは main のマージベース（73637d6c2）と完全一致で固有差分ゼロ、#3283 の現行 main に対する差分も .lb-stop.json のみ。二重実装を避けるため追加実装は不要。#3283 と元の #3240 は #3210 により置き換え済みの重複PR。"
+}

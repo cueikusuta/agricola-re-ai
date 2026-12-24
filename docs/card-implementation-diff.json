@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 678,
-    "default_registry_cards": 663,
-    "code_definitions": 680,
+    "code_cards": 684,
+    "default_registry_cards": 669,
+    "code_definitions": 686,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 647,
+    "cards_with_findings": 653,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 634,
+    "cards_with_informational_findings_only": 640,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 258,
+      "effect-hook-differs-from-spec": 259,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 626,
+      "preliminary-says-unimplemented": 632,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -311,6 +311,7 @@
       "B165",
       "B166",
       "B167",
+      "B168",
       "C001",
       "C002",
       "C003",
@@ -447,6 +448,7 @@
       "D019",
       "D020",
       "D021",
+      "D023",
       "D024",
       "D025",
       "D026",
@@ -512,6 +514,7 @@
       "D092",
       "D095",
       "D096",
+      "D097",
       "D098",
       "D099",
       "D100",
@@ -537,6 +540,7 @@
       "D128",
       "D131",
       "D132",
+      "D133",
       "D135",
       "D136",
       "D138",
@@ -550,8 +554,10 @@
       "D148",
       "D149",
       "D152",
+      "D153",
       "D154",
       "D155",
+      "D156",
       "D157",
       "D160",
       "D161",
@@ -18588,6 +18594,58 @@
       }
     },
     {
+      "card_id": "B168",
+      "name_ja": "牧畜の達人",
+      "name_en": "Pasture Master",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_renovation"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "renovate"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b168"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b168.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C001",
       "name_ja": "オーバーホール",
       "name_en": "Overhaul",
@@ -26935,6 +26993,54 @@
       }
     },
     {
+      "card_id": "D023",
+      "name_ja": "開拓者の魂",
+      "name_en": "Pioneering Spirit",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d023"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d023.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D024",
       "name_ja": "兄弟愛",
       "name_en": "Brotherly Love",
@@ -30940,6 +31046,60 @@
       }
     },
     {
+      "card_id": "D097",
+      "name_ja": "無心する学生",
+      "name_en": "Begging Student",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_start",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d097"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d097.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D098",
       "name_ja": "交渉使節",
       "name_en": "Transactor",
@@ -32339,6 +32499,61 @@
       }
     },
     {
+      "card_id": "D133",
+      "name_ja": "ビール露店経営者",
+      "name_en": "Beer Tent Operator",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d133"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d133.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D135",
       "name_ja": "園芸事務長",
       "name_en": "Gardening Head Official",
@@ -33063,6 +33278,61 @@
       }
     },
     {
+      "card_id": "D153",
+      "name_ja": "裕福な男",
+      "name_en": "Wealthy Man",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "harvest_start",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "harvest_start"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_d_three_plus_player_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D154",
       "name_ja": "煙突掃除人",
       "name_en": "Chimney Sweep",
@@ -33153,6 +33423,58 @@
       "implemented": true,
       "files": [
         "src/cards/per_card/d155.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D156",
+      "name_ja": "小売業者",
+      "name_en": "Retail Dealer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d156"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d156.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -39971,6 +40293,7 @@
       "per_card_b120",
       "per_card_b157",
       "per_card_b166",
+      "per_card_b168",
       "per_card_c010",
       "per_card_c043",
       "per_card_c045",
@@ -39986,6 +40309,7 @@
       "per_card_d016",
       "per_card_d018",
       "per_card_d021",
+      "per_card_d023",
       "per_card_d024",
       "per_card_d027",
       "per_card_d028",
@@ -40005,13 +40329,16 @@
       "per_card_d083",
       "per_card_d087",
       "per_card_d096",
+      "per_card_d097",
       "per_card_d106",
       "per_card_d107",
       "per_card_d108",
       "per_card_d114",
       "per_card_d122",
+      "per_card_d133",
       "per_card_d147",
       "per_card_d155",
+      "per_card_d156",
       "per_card_d166",
       "per_card_e085",
       "per_card_e091",

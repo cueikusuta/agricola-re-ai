@@ -404,6 +404,9 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D153 裕福な男 (Wealthy Man): at the start of each harvest, if the card
+    /// owner has at least `harvest_index` (1 to 6) grain fields, gain 1 bonus point.
+    HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
     /// Unconditional resource gain at the start of each harvest (E061).
     HarvestStartGain {
         good: Good,
@@ -3596,6 +3599,49 @@ pub enum CardEffect {
     /// variants, saved-game bytes and `CardSet::content_hash` stay
     /// byte-identical for unaffected cards.
     AfterWoodDepositThresholdExchange,
+    /// B168 牧畜の達人 (Pasture Master): each time the owner renovates, gain
+    /// 1 additional animal of the species currently kept in each of the
+    /// owner's pastures that has a stable (printed 「改築するたびに、食料2を得る。
+    /// さらに、厩のある牧場1つにつき、そこで飼っている家畜を1頭ずつ追加で得る」,
+    /// ledger `data/bga-card-base-ledger.csv` row B168; the printed food-2
+    /// half is the existing [`CardEffect::AfterRenovationGain`]). The extra
+    /// animal is placed in the same stabled pasture it duplicates and is
+    /// bounded by that pasture's live capacity (the deterministic automatic
+    /// animal-gain convention shared with A083's after-fence sheep and the
+    /// pig-market overflow discard); a stabled pasture without animals grants
+    /// nothing, and unfenced stables are not pastures. Fired from the same
+    /// ClayConstruction After scan as [`CardEffect::AfterRenovationGain`].
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterRenovationGainPerStabledPasture {
+        animals_per_pasture: u32,
+    },
+    /// D097 無心する学生 (Begging Student): when this card is played, the
+    /// owner immediately takes `amount` begging marker(s) (printed: 1;
+    /// -3 points each at end-of-game scoring, Official Rules p.11 — a food
+    /// gain would be the wrong currency). Applied by both on-play
+    /// projections (`apply_on_play_with_receipts` and the dispatcher's
+    /// Before-phase handler), so the legacy projection and the live play
+    /// stay in agreement. Appended at the enum tail so existing variants'
+    /// serialized representation is unaffected.
+    OnPlayGainBegging {
+        /// Begging markers taken on play (printed: 1).
+        amount: u32,
+    },
+    /// D097 無心する学生 (Begging Student): at the start of EACH harvest
+    /// (畑フェイズ前, the engine's AfterReturningHome window) the owner MAY
+    /// play exactly one occupation from hand without paying the occupation
+    /// cost (spec `data/bga-card-specs/D097.json`: `grant_action
+    /// play_occupation`, `free_cost: true`, `hand_only`, frequency
+    /// `once_per_harvest`). Scheduled by
+    /// `returning_home::harvest_start_free_occupation_effects` and offered
+    /// through the shared `ReturningHomeOp::NightSchoolOccupation` op at
+    /// fee 0 (B028/D028 precedent: the headless path declines; accepting
+    /// runs the canonical `play_occupation_with_fee(..., 0, ...)` helper, so
+    /// the play still counts as an occupation played). Kept after the
+    /// main-side tail variants so existing variants' serialized
+    /// representation is unaffected.
+    HarvestStartFreeOccupation,
 }
 
 impl CardEffect {
@@ -3706,6 +3752,13 @@ pub(crate) fn apply_on_play_with_receipts(
                 if let Some((good, amount)) = options.first() {
                     credit(&mut after_gain, player, *good, *amount)?;
                 }
+            }
+            // D097 無心する学生: the begging marker is not a `Good`, so it
+            // bypasses the supply and the receipt sink (no grain settlement
+            // or family growth can follow it) — the counter is the whole
+            // effect (`score.rs` scores -3 points per marker).
+            CardEffect::OnPlayGainBegging { amount } => {
+                player.begging = player.begging.saturating_add(*amount);
             }
             CardEffect::OnPlayGainPerStored {
                 stored,
@@ -4549,6 +4602,12 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // D097 無心する学生: the per-harvest free occupation play is
+            // offered by the AfterReturningHome machinery
+            // (`returning_home::harvest_start_free_occupation_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartFreeOccupation => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
