@@ -2717,11 +2717,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a034"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a034.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38023,6 +38023,7 @@
       "per_card_a003",
       "per_card_a010",
       "per_card_a029",
+      "per_card_a034",
       "per_card_a036",
       "per_card_a053",
       "per_card_a058",
