@@ -29,8 +29,8 @@ pub use animals::place_animals;
 pub(crate) use animals::rearrange_animals;
 use animals::*;
 
-use crate::breeding::BreedingPlan;
 use crate::action_timing_ops::{apply_granted_action, GrantedTimingAction};
+use crate::breeding::BreedingPlan;
 use crate::card_events::{
     dispatch_play_with_accumulations, dispatch_play_with_accumulations_and_space,
 };
@@ -4565,12 +4565,10 @@ impl Game {
                         match condition {
                             crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
                                 let own_family = p.family;
-                                let others_more = self
-                                    .public
-                                    .players
-                                    .iter()
-                                    .enumerate()
-                                    .all(|(idx, other)| idx == player || other.family > own_family);
+                                let others_more =
+                                    self.public.players.iter().enumerate().all(|(idx, other)| {
+                                        idx == player || other.family > own_family
+                                    });
                                 if others_more && can_build_room_with_reed_discount(p, 0) {
                                     out.push(FreeAction::CardAnytime {
                                         card_id: card_id.clone(),

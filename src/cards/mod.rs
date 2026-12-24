@@ -2902,9 +2902,7 @@ pub enum AnytimeActionKind {
     },
     /// Grant a Build Room action without placing a person, paying normal cost
     /// for the current house material, when `condition` is satisfied (e.g., E014).
-    GrantBuildRoomWithoutPerson {
-        condition: GrantBuildRoomCondition,
-    },
+    GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
 }
 
 /// V10 anytime free-action specification attached to a card via
