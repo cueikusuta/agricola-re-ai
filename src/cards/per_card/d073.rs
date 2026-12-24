@@ -358,7 +358,6 @@ mod tests {
                 players: 2,
                 seed: 73,
                 additional_action_space_enabled: false,
-                ..Config::default()
             },
             CardSet { definitions },
             hands,
