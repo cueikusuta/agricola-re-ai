@@ -242,6 +242,19 @@ pub struct FeedingPlan {
     /// maps `card_id -> chosen option index`. Omitted entries decline.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spend_choices: BTreeMap<String, usize>,
+    /// D113 食料商人 (Food Merchant): during the harvest field phase the owner
+    /// may buy 1 vegetable for 3 food for each grain harvested from a field
+    /// (2 food for each grain that was the last grain on its field; discounted
+    /// slots are applied first). Carries how many vegetables to buy; 0 declines.
+    /// Executed in `harvest_fields_for_plans` through
+    /// `crate::post_action_purchase_ops::apply_d113_food_merchant_on_grain_harvest`
+    /// (no partial purchase: a request above the grain harvested from fields
+    /// or above the food on hand is rejected). Frozen with the other field-phase
+    /// choices in `continue_harvest_replan` (C070 shape). Skipped while 0
+    /// (the `is_zero_u32` pattern above) so saves and pending decisions keep
+    /// byte-identical JSON and their stamped `integrity_hash` still verifies.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub d113_vegetables: u32,
 }
 impl Default for FeedingPlan {
     fn default() -> Self {
@@ -277,6 +290,7 @@ impl Default for FeedingPlan {
             e132_exchange: false,
             e091_plow: false,
             spend_choices: BTreeMap::new(),
+            d113_vegetables: 0,
         }
     }
 }
@@ -773,6 +787,17 @@ impl Game {
                 }
             }
         }
+        // D113 食料商人 (Food Merchant): vegetable purchases require a played
+        // D113, checked up front like E112 so a rejected plan cannot mutate
+        // any farm before the field phase runs.
+        for (player, plan) in self.public.players.iter().zip(plans) {
+            if plan.d113_vegetables > 0
+                && (!player.played_cards.iter().any(|id| id == "D113")
+                    || self.card_set.definition("D113").is_none())
+            {
+                return Err("d113 vegetable buys require a played D113".into());
+            }
+        }
         for (player, plan) in self.public.players.iter_mut().zip(plans) {
             if player.c108_next_harvest_skip.armed || plan.d070_fields.is_empty() {
                 continue;
@@ -919,6 +944,8 @@ impl Game {
             let p = &mut self.public.players[p];
             let mut harvested_grain = 0;
             let mut d126_grain_receipts = 0;
+            let mut d113_field_grain: u32 = 0;
+            let mut d113_last_grain: u32 = 0;
             let retained = plans
                 .get(seat)
                 .map_or(&[][..], |plan| plan.e112_leave_crop_fields.as_slice());
@@ -967,8 +994,21 @@ impl Game {
                         } else {
                             Good::Vegetable
                         };
-                        p.supply.gain(good, u32::from(take));
-                        harvested_grain += u32::from(good == Good::Grain) * u32::from(take);
+                        let taken = u32::from(take);
+                        p.supply.gain(good, taken);
+                        harvested_grain += u32::from(good == Good::Grain) * taken;
+                        // D113 食料商人 counts grain taken off this field tile
+                        // (not E112 supply grain, which `continue`d above).
+                        // `take` honours E073's full harvest, so a scythe field
+                        // contributes every grain it gave up; `*remaining` is
+                        // still pre-decrement here, so `take == *remaining`
+                        // means this harvest empties the tile of grain.
+                        if good == Good::Grain {
+                            d113_field_grain += taken;
+                            if take == *remaining {
+                                d113_last_grain += 1;
+                            }
+                        }
                         // D126 畑の耕作者 (Field Cultivator): each time the
                         // owner harvests from a field tile, take the top good
                         // stacked on this card (LIFO: the last good pushed is
@@ -1053,6 +1093,43 @@ impl Game {
                 for _ in 0..conversions {
                     p.supply.pay(Good::Vegetable, 1)?;
                     p.supply.gain(Good::Food, 4);
+                }
+            }
+            // D113 食料商人 (Food Merchant): each grain harvested from a field
+            // this field phase allows the owner to buy 1 vegetable for 3 food,
+            // or 2 food when that grain was the field's last grain. Plan-driven
+            // via `FeedingPlan::d113_vegetables` (`FeedingPlan` is prepared
+            // before the field phase, like C070 above); 0 declines. `Field`
+            // covers both farm field tiles and card fields (cf.
+            // `Player::fields_with_last_crop`), while E112 retention (grain from
+            // general supply, token kept on the field), D126 stack tokens, and
+            // card dispatch bonuses are not grain harvested from a field.
+            // Runs after C070's optional food conversion above so the owner can
+            // apply field-phase gains and before feeding spends food.
+            if self.card_set.enabled() {
+                let wanted = plans.get(seat).map_or(0, |plan| plan.d113_vegetables);
+                if wanted > 0 {
+                    if !p.played_cards.iter().any(|id| id == "D113")
+                        || self.card_set.definition("D113").is_none()
+                    {
+                        return Err("d113 vegetable buys require a played D113".into());
+                    }
+                    let mut grain_from_fields = d113_field_grain;
+                    let mut last_grain_from_fields = d113_last_grain;
+                    for event in &card_field_events {
+                        if event.good == Good::Grain {
+                            grain_from_fields += event.amount;
+                            if event.removed_last_good {
+                                last_grain_from_fields += event.amount;
+                            }
+                        }
+                    }
+                    crate::post_action_purchase_ops::apply_d113_food_merchant_on_grain_harvest(
+                        grain_from_fields,
+                        last_grain_from_fields,
+                        wanted,
+                        &mut p.supply,
+                    )?;
                 }
             }
             harvested_grain += card_field_events
@@ -2023,6 +2100,7 @@ impl Game {
                     plan.validate()?;
                     if frozen.a118_wood_buys != plan.a118_wood_buys
                         || frozen.c070_cook != plan.c070_cook
+                        || frozen.d113_vegetables != plan.d113_vegetables
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.e112_leave_crop_fields != plan.e112_leave_crop_fields
                         || frozen.e073_full_harvest_field != plan.e073_full_harvest_field
