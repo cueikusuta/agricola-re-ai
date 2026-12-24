@@ -7,7 +7,7 @@
 // for 1 bonus point plus food scaled to the number of unfenced stables on the
 // farm (0/1/2/3/4 -> 1/2/3/4/5 food).
 use crate::cards::*;
-use crate::model::{Cell, Good, Player, Tile};
+use crate::model::Player;
 
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
@@ -53,7 +53,7 @@ mod tests {
     use super::*;
     use crate::cards::verified_basic_card_set;
     use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Config, Game};
+    use crate::model::{Cell, Config, Game, Good, Tile};
 
     fn player_with_stables(stable_count: usize, grain: u32) -> Player {
         let mut p = Player::new(0, 0);
@@ -149,6 +149,9 @@ mod tests {
         game.public.players[0].played_cards.push("C101".to_owned());
         game.public.active_player = 0;
         game.public.players[0].supply.set(Good::Grain, 2);
+        // Game::with_cards seeds starting food (2 for the start player, 3 for
+        // the others); zero it so the post-trade food assertion is deterministic.
+        game.public.players[0].supply.set(Good::Food, 0);
         for cell in game.public.players[0].farm.iter_mut().take(2) {
             cell.tile = Tile::Empty;
             cell.stable = true;
