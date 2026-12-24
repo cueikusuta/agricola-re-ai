@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 671,
-    "default_registry_cards": 659,
-    "code_definitions": 673,
+    "code_cards": 673,
+    "default_registry_cards": 661,
+    "code_definitions": 675,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 640,
+    "cards_with_findings": 642,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 627,
+    "cards_with_informational_findings_only": 629,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 253,
+      "effect-hook-differs-from-spec": 254,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 619,
+      "preliminary-says-unimplemented": 621,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -546,6 +546,7 @@
       "D152",
       "D154",
       "D155",
+      "D156",
       "D157",
       "D160",
       "D161",
@@ -32808,6 +32809,58 @@
       }
     },
     {
+      "card_id": "D156",
+      "name_ja": "小売業者",
+      "name_en": "Retail Dealer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d156"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d156.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D157",
       "name_ja": "パーティー主催者",
       "name_en": "Party Organizer",
@@ -39645,6 +39698,7 @@
       "per_card_d108",
       "per_card_d147",
       "per_card_d155",
+      "per_card_d156",
       "per_card_d166",
       "per_card_e085",
       "per_card_e091",
