@@ -2463,11 +2463,13 @@ impl Session {
                 {
                     json!({"type":"night_school_paper_maker", "decision_id":pending.id})
                 },
-                PendingKind::Custom { .. }
-                    if pending.player == 0 && crate::returning_home::is_night_school_offer(pending) =>
+                PendingKind::Custom { source_card, .. }
+                    if pending.player == 0 && (crate::returning_home::is_night_school_offer(pending)
+                        || crate::returning_home::is_d097_free_occupation_offer(pending)) =>
                 {
                     json!({
                         "type": "night_school",
+                        "source_card": source_card,
                         "decision_id": pending.id,
                         "options": crate::returning_home::night_school_choices(pending).unwrap_or_default(),
                     })
@@ -4919,9 +4921,18 @@ impl Session {
             *self = next;
             return Ok(());
         }
-        if crate::returning_home::is_night_school_offer(pending) {
+        if crate::returning_home::is_night_school_offer(pending)
+            || crate::returning_home::is_d097_free_occupation_offer(pending)
+        {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
-                return Err("現在の夜学生の選択ではありません。".into());
+                return Err(
+                    if crate::returning_home::is_d097_free_occupation_offer(pending) {
+                        "現在の無心する学生の選択ではありません。"
+                    } else {
+                        "現在の夜学生の選択ではありません。"
+                    }
+                    .into(),
+                );
             }
             let option = input
                 .get("occupation")

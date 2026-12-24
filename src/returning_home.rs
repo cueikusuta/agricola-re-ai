@@ -1345,7 +1345,7 @@ pub(crate) fn is_ale_benches_offer(pending: &PendingDecision) -> bool {
 pub(crate) fn night_school_choices(
     pending: &PendingDecision,
 ) -> Option<Vec<NightSchoolOccupationChoice>> {
-    if !is_night_school_offer(pending) {
+    if !is_night_school_offer(pending) && !is_d097_free_occupation_offer(pending) {
         return None;
     }
     let effect: ScheduledHomeEffect =

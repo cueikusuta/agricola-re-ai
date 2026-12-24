@@ -1186,7 +1186,7 @@ if(decision.type==="e152_minor"){
    $("actions").append(b);
   }
  }else if(decision.type==="night_school"){
-  $("notice").textContent="夜学生：食料1で職業を1枚出すか、辞退してください。";
+  $("notice").textContent=decision.source_card==="D097"?"無心する学生：職業コストなしで職業を1枚出すか、辞退してください。":"夜学生：食料1で職業を1枚出すか、辞退してください。";
   for(const [occupation,choice] of decision.options.entries()){
    const b=document.createElement("button");b.type="button";
    b.textContent=cardLabel(choice.card_id)+(choice.good?"（"+choice.good+"）":"");

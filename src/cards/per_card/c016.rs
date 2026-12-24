@@ -596,7 +596,9 @@ mod tests {
     #[test]
     fn c016_all_field_adjacent_edges_can_be_built_without_wood() {
         let mut game = game_with_c016_in_hand(0);
-        for cell in [2, 6, 8] {
+        // The four neighboring fields must themselves form one connected
+        // region: 2-1-6-11-12-13-8, without using the proposed pasture at 7.
+        for cell in [1, 2, 6, 8, 11, 13] {
             game.public.players[0].farm[cell].tile = Tile::Field {
                 crop: None,
                 remaining: 0,

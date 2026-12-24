@@ -620,7 +620,7 @@ impl Game {
                 };
                 let manual_harvest = pending.context["night_school_manual"] == true
                     || answer.is_some_and(|payload| payload["manual_harvest"] == true);
-                let source = if night_school {
+                let source = if night_school || d097_free {
                     answer
                         .filter(|payload| payload["action"] == "choose_option")
                         .and_then(|payload| payload["index"].as_u64())
@@ -640,7 +640,7 @@ impl Game {
                 };
 
                 let result = (|| {
-                    if night_school || paper_maker {
+                    if night_school || d097_free || paper_maker {
                         let child = if let Some(mut child) = self.pending.take() {
                             if !child.is_b109_occupation_offer() {
                                 return Err(
