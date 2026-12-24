@@ -2718,11 +2718,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a034"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a034.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -12001,14 +12001,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_b_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_b_cards"
+        "per_card_b043"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_b.rs"
+        "src/cards/per_card/B043.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -28927,14 +28927,14 @@
       ],
       "requirements": [],
       "registered_pools": [
-        "verified_band_d_cards"
+        "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_d_cards"
+        "per_card_d083"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_d.rs"
+        "src/cards/per_card/d083.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38091,6 +38091,7 @@
       "per_card_a003",
       "per_card_a010",
       "per_card_a029",
+      "per_card_a034",
       "per_card_a036",
       "per_card_a053",
       "per_card_a058",
@@ -38115,6 +38116,7 @@
       "per_card_b029",
       "per_card_b032",
       "per_card_b035",
+      "per_card_b043",
       "per_card_b044",
       "per_card_b046",
       "per_card_b065",
@@ -38138,6 +38140,7 @@
       "per_card_d045",
       "per_card_d050",
       "per_card_d076",
+      "per_card_d083",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
