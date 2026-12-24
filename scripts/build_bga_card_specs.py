@@ -3628,12 +3628,14 @@ CARDS = {
                    cond=[cond("room_count", n=4)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Requires 2 major improvements. Four physical rooms can hold five people.",
+        "notes": "Requires 2 major improvements. Exactly four physical rooms can hold five people; a fifth room already houses five, so the card does not create a sixth place. The room_count {n: 4} predicate is the exact-count spelling (cf. A013/C123 'exactly 2 rooms'; '>=' is spelled {min} as in D087), and the ledger card_text states the resulting capacity, not rooms+1. Sources checked 2026-12-23: ledger card_text and BGA wiki ?p=3079 (same Japanese text); Unofficial Compendium v4.1 (English: 'Once you have 4 rooms, your house can hold 5 people'). Decision recorded in docs/rule-decisions.md (C010, Issue #2014; housing vocab U-1).",
         "tests": [
             case("C010-normal", {"rooms": 4, "major_improvements": 2},
                  {"play": "C010"}, {"housing_capacity": 5}),
             case("C010-not-triggered", {"rooms": 3, "major_improvements": 2},
                  {"play": "C010"}, {"housing_capacity": 3}),
+            case("C010-five-rooms", {"rooms": 5, "major_improvements": 2},
+                 {"play": "C010"}, {"housing_capacity": 5}),
         ],
     },
     "C011": {
