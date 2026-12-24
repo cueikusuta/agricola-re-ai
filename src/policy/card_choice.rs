@@ -1659,12 +1659,15 @@ fn preferred_card(
         .filter_map(|id| {
             let card = set.definition(id)?;
             let mut grown;
-            let player = if after_family_growth
-                && card
-                    .effects
-                    .iter()
-                    .any(|e| matches!(e, crate::cards::CardEffect::PlayCostPerFamilyMember { .. }))
-            {
+            // The engine resolves a family growth BEFORE paying and playing
+            // the follow-up minor (the family-growth work flow calls grow()
+            // and only then pay_for_card_play), so every playability check at
+            // these spaces must use the post-growth state. The family-scaled
+            // cost projection (B036) needs the +1 family member, and a
+            // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
+            // would otherwise pass here with the pre-growth family and fail
+            // in the engine after the growth fills the last room.
+            let player = if after_family_growth {
                 grown = player.clone();
                 grown.family = grown.family.checked_add(1)?;
                 &grown

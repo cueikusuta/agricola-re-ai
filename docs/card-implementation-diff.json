@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 666,
-    "default_registry_cards": 654,
-    "code_definitions": 668,
+    "code_cards": 668,
+    "default_registry_cards": 656,
+    "code_definitions": 670,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 635,
+    "cards_with_findings": 637,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 622,
+    "cards_with_informational_findings_only": 624,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 249,
+      "effect-hook-differs-from-spec": 250,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 12,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 614,
+      "preliminary-says-unimplemented": 616,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -442,6 +442,7 @@
       "D018",
       "D019",
       "D020",
+      "D021",
       "D025",
       "D026",
       "D027",
@@ -461,6 +462,7 @@
       "D041",
       "D042",
       "D043",
+      "D044",
       "D045",
       "D046",
       "D047",
@@ -26608,6 +26610,73 @@
       }
     },
     {
+      "card_id": "D021",
+      "name_ja": "男児希望",
+      "name_en": "Recruitment",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_improvement_declined"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "HasEmptyRoom"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d021"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d021.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D025",
       "name_ja": "魔女の踊り場",
       "name_en": "Witch's Dance Floor",
@@ -27844,6 +27913,78 @@
         "informational": [
           "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D044",
+      "name_ja": "森の井戸",
+      "name_en": "Forest Well",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "food",
+          "amount": 1
+        },
+        {
+          "good": "stone",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "on_play",
+        "prerequisite",
+        "round_start"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": null,
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d044"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d044.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -39235,11 +39376,13 @@
       "per_card_d013",
       "per_card_d016",
       "per_card_d018",
+      "per_card_d021",
       "per_card_d027",
       "per_card_d028",
       "per_card_d031",
       "per_card_d036",
       "per_card_d039",
+      "per_card_d044",
       "per_card_d045",
       "per_card_d048",
       "per_card_d050",
