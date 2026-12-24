@@ -1325,27 +1325,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D056 屠畜場 (Fatstock Stretcher): cost 1 wood, 0 printed points, no
-        // prerequisite. Whenever the owner converts a sheep or wild boar into
-        // food using a cooking improvement (the bowl-icon fireplace / cooking
-        // hearth set), gain 1 additional food per converted animal. The
-        // engine's cooking conversion routes are the anytime cook
-        // (`FreeAction::CookAnimal`), cooking while accommodating market or
-        // card animals (`place_animals` with `plan.cook`), and the harvest
-        // feeding slaughter (`feed_animals`); all three require a cooking
-        // improvement, and the grant is applied at those sites via
-        // `d_round_and_cooking_ops` (same engine-level pattern as D036), so
-        // the printed definition carries no vocabulary effect. Discarding an
-        // animal without a cooking improvement never triggers.
-        CardDefinition {
-            use_limit: None,
-            id: "D056".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // D056 屠畜場 (Fatstock Stretcher) moved to src/cards/per_card/d056.rs
+        // (Issue #3113): a second `id: "D056"` literal here would be a
+        // duplicate definition site that scripts/audit_card_reachability.py
+        // --check rejects. The printed effect stays engine-level — the
+        // cooking-conversion grant in d_round_and_cooking_ops — so the
+        // per-card definition carries `effects: vec![]` exactly as this
+        // literal did (same engine-level pattern as D014/D036). The
+        // per-card definition rejoins this band's output through the
+        // exact-id chain at the end of verified_band_d_cards(): protected
+        // tests/d056_slaughterhouse.rs builds its play-contract set from
+        // this function, so band D keeps owning D056, and
+        // verified_band_a_cards() drops the id by exact id so the default
+        // registry keeps registering the card exactly once.
         // D141 種屋 (Seed Seller): no cost, 0 points. On play, gain 1 grain
         // D144 水辺の労働者 (Water Worker): no cost, 0 points. Each use of
         // 漁 (Fishing), 葦原 (Reed Bank), 日雇い労働者 (Day Laborer), or
@@ -1792,6 +1784,19 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         // all accumulated wood on the card is discarded when a Quarry is newly revealed.
         card("D116", CardKind::Occupation, vec![], vec![]),
     ]
+    // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
+    // join the band-D output here: D056 屠畜場 lives in its own file since
+    // Issue #3113. Only D056 is chained — every other protected consumer of
+    // this function must keep seeing exactly today's card list — and
+    // verified_band_a_cards() drops the id by exact id, so the registered
+    // pools collect the card exactly once.
+    .into_iter()
+    .chain(
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .filter(|card| card.id == "D056"),
+    )
+    .collect()
 }
 
 /// Player-count-restricted D deck. D141 remains in the base band only.

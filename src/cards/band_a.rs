@@ -1987,7 +1987,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // reachability their pre-migration presets-only definitions had — so the
     // band-A output — and with it the default registry deal pool — keeps its
     // composition (registering A036 reshuffled the seeded ch03 test deals and
-    // broke protected fixtures). Every other non-A
+    // broke protected fixtures). Since Issue #3113 (D056 屠畜場) the chain
+    // also drops D056 by exact id: band D chains that per-card file itself
+    // (protected tests/d056_slaughterhouse.rs builds its play-contract set
+    // from verified_band_d_cards()), so collecting it here would put the id
+    // in two registered arrays at once. Every other non-A
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1996,7 +2000,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
+            .filter(|card| {
+                !card.id.starts_with('C')
+                    && card.id != "D009"
+                    && card.id != "A036"
+                    && card.id != "D056"
+            }),
     )
     .collect()
 }
