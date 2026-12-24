@@ -2,6 +2,9 @@
 //! Split from `src/engine.rs` with no behavior changes.
 
 use super::*;
+use crate::cards::per_card_generated::c050;
+use crate::cards::per_card_generated::c101;
+use crate::cards::{AnytimeActionKind, AnytimeExchange};
 use crate::pending::{Continuation, PendingDecision, PendingKind};
 
 impl Game {
@@ -178,6 +181,27 @@ impl Game {
                                     });
                                 }
                             }
+                        }
+                    }
+                    AnytimeActionKind::FarmExchange(exchange) => {
+                        let choices = match exchange {
+                            AnytimeExchange::StableYard { receive_animals } => {
+                                c050::choices(p, receive_animals, &self.card_set.definitions)
+                            }
+                            AnytimeExchange::StallHolder => {
+                                if p.supply.grain >= 2 {
+                                    vec![AnytimePayload::Simple]
+                                } else {
+                                    Vec::new()
+                                }
+                            }
+                        };
+                        for payload in choices {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload,
+                            });
                         }
                     }
                     crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
@@ -465,6 +489,48 @@ impl Game {
                                         effect_index,
                                         payload: AnytimePayload::FieldGrainToVegetable { field },
                                     });
+                                }
+                            }
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::DiscardTopFieldVegetable {
+                        min_stack,
+                        food_gain,
+                    } => {
+                        // C057 Crudite prints exactly min_stack 2 / food_gain 4;
+                        // any other parameters stay fail-closed (no legal move
+                        // is enumerated), mirroring the C069 replacement arm.
+                        if *min_stack == 2 && *food_gain == 4 {
+                            for (field, cell) in p.farm.iter().enumerate() {
+                                if matches!(
+                                    cell.tile,
+                                    Tile::Field {
+                                        crop: Some(Crop::Vegetable),
+                                        remaining
+                                    } if remaining >= *min_stack
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::FieldVegetableDiscard { field },
+                                    });
+                                }
+                            }
+                            for card_field in &p.card_fields {
+                                for (slot, planting) in card_field.slots.iter().enumerate() {
+                                    if planting.as_ref().is_some_and(|s| {
+                                        s.crop.as_crop() == Some(Crop::Vegetable)
+                                            && s.remaining >= *min_stack
+                                    }) {
+                                        out.push(FreeAction::CardAnytime {
+                                            card_id: card_id.clone(),
+                                            effect_index,
+                                            payload: AnytimePayload::CardFieldVegetableDiscard {
+                                                card_id: card_field.spec.card_id.clone(),
+                                                slot,
+                                            },
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -960,6 +1026,20 @@ impl Game {
                 }
                 p.farm[*site].tile = Tile::Room;
                 take_clay_from_cells(p, cells);
+            }
+            AnytimeActionKind::FarmExchange(exchange) => {
+                let p = &mut self.public.players[id];
+                match (exchange, payload) {
+                    (AnytimeExchange::StableYard { receive_animals }, _) => {
+                        c050::apply(p, receive_animals, payload, &self.card_set.definitions)?;
+                    }
+                    (AnytimeExchange::StallHolder, AnytimePayload::Simple) => {
+                        c101::apply(p)?;
+                    }
+                    (AnytimeExchange::StallHolder, _) => {
+                        return Err("invalid farm exchange payload".into());
+                    }
+                }
             }
             crate::cards::AnytimeActionKind::ExchangeFarmAnimal(rule) => {
                 let AnytimePayload::FarmAnimalExchange(choice) = payload else {
@@ -1516,6 +1596,78 @@ impl Game {
                     is_own_turn,
                     crate::field_crop_batch2_ops::AnytimeFieldActionPolicy::AnytimeFreeAction,
                 )?;
+            }
+            crate::cards::AnytimeActionKind::DiscardTopFieldVegetable {
+                min_stack,
+                food_gain,
+            } => {
+                // C057 Crudite prints exactly min_stack 2 / food_gain 4; any
+                // other parameters are refused before any state changes.
+                if *min_stack != 2 || *food_gain != 4 {
+                    return Err("unsupported crudite discard parameters".into());
+                }
+                match payload {
+                    AnytimePayload::FieldVegetableDiscard { field } => {
+                        if *field >= FARM_CELLS {
+                            return Err("field index out of range for vegetable discard".into());
+                        }
+                        let p = &mut self.public.players[id];
+                        let mut count =
+                            match p.farm[*field].tile {
+                                Tile::Field {
+                                    crop: Some(Crop::Vegetable),
+                                    remaining,
+                                } if remaining >= *min_stack => u32::from(remaining),
+                                _ => return Err(
+                                    "C057 Crudite requires a vegetable field stack of at least 2"
+                                        .into(),
+                                ),
+                            };
+                        crate::anytime_free_action_ops::apply_crudite_field_discard(
+                            &mut p.supply,
+                            &mut count,
+                        )?;
+                        let remaining = u8::try_from(count)
+                            .map_err(|_| "vegetable stack overflow".to_string())?;
+                        p.farm[*field].tile = Tile::Field {
+                            crop: Some(Crop::Vegetable),
+                            remaining,
+                        };
+                    }
+                    AnytimePayload::CardFieldVegetableDiscard {
+                        card_id: field_card_id,
+                        slot,
+                    } => {
+                        let p = &mut self.public.players[id];
+                        let eligible = p.card_fields.iter().any(|card_field| {
+                            card_field.spec.card_id == *field_card_id
+                                && card_field.slots.get(*slot).is_some_and(|planting| {
+                                    planting.as_ref().is_some_and(|s| {
+                                        s.crop.as_crop() == Some(Crop::Vegetable)
+                                            && s.remaining >= *min_stack
+                                    })
+                                })
+                        });
+                        if !eligible {
+                            return Err(
+                                "C057 Crudite requires a vegetable card-field stack of at least 2"
+                                    .into(),
+                            );
+                        }
+                        crate::card_field::remove_from_card_field(
+                            p,
+                            field_card_id,
+                            *slot,
+                            1,
+                            crate::card_field::CardFieldRemovalCause::CardEffect,
+                        )?;
+                        p.supply.set(
+                            Good::Food,
+                            p.supply.get(Good::Food).saturating_add(*food_gain),
+                        );
+                    }
+                    _ => return Err("expected crudite field vegetable discard payload".into()),
+                }
             }
             crate::cards::AnytimeActionKind::RenovateClayToStone => {
                 if !matches!(payload, AnytimePayload::Simple) {
