@@ -271,7 +271,7 @@ mod tests {
         let mut p = Player::new(0, 0);
         assert!(can_play(
             &set,
-            &set.definition(CARD).expect("D122 defined"),
+            set.definition(CARD).expect("D122 defined"),
             &p,
             2,
             0
