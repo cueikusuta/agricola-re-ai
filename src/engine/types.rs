@@ -604,6 +604,14 @@ pub enum AnytimePayload {
         count: u8,
         cells: Vec<usize>,
     },
+    /// C050 厩の庭 (Stable Yard): which boar location pays, plus the explicit
+    /// sheep payment and cattle housing choice. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay identical.
+    StableYard {
+        boar: AnimalLocation,
+        sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
