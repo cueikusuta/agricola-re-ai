@@ -71,16 +71,23 @@ mod tests {
     use super::card_definition;
     use crate::card_events::dispatch_play;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, CardEffect, CardKind, CardRequirement,
+        all_per_card_definitions, card_set_for_game, play, CardEffect, CardKind, CardRequirement,
         CardSet, PostPlayDestination, RoundSpaceTargets,
     };
     use crate::d_round_and_cooking_ops::small_greenhouse_rounds;
     use crate::model::{Good, Player, RoundSpacePayload};
     use std::collections::{BTreeMap, BTreeSet};
 
+    /// The placement set: the printed 職業1 prerequisite is a play gate (it is
+    /// checked by the play path, see `d069_play_is_refused_without_an_occupation`),
+    /// so the placement tests drop that one effect and exercise the placement alone.
     fn d069_set() -> CardSet {
+        let mut definition = card_definition();
+        definition
+            .effects
+            .retain(|effect| !matches!(effect, CardEffect::Prerequisite { .. }));
         CardSet {
-            definitions: vec![card_definition()],
+            definitions: vec![definition],
         }
     }
 
@@ -232,15 +239,20 @@ mod tests {
         assert!(q.round_space_deliveries.is_empty(), "15 and 18 are beyond the game");
     }
 
-    // The printed 職業1 prerequisite is a play gate, enforced by the legacy
-    // play projection, not by the placement itself.
+    // The printed 職業1 prerequisite is a play gate: with wood 2 in stock but no
+    // occupation, the legacy play projection refuses the card (D027 pattern).
     #[test]
-    fn d069_definition_carries_the_occupation_prerequisite() {
-        assert!(card_definition().effects.iter().any(|effect| matches!(
-            effect,
-            CardEffect::Prerequisite {
-                rule: CardRequirement::MinimumOccupations(1),
-            }
-        )));
+    fn d069_play_is_refused_without_an_occupation() {
+        let set = CardSet {
+            definitions: vec![card_definition()],
+        };
+        let mut hand = vec!["D069".to_string()];
+        let mut player = Player::new(0, 0);
+        player.supply.wood = 2; // enough for the printed cost
+        let before = player.clone();
+        let kind = CardKind::MinorImprovement;
+        let played = play(&set, &mut hand, &mut player, "D069", kind, 0, 0);
+        assert!(played.is_err(), "職業1 is required");
+        assert_eq!(player, before);
     }
 }
