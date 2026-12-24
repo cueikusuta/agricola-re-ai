@@ -541,6 +541,7 @@ impl CardRegistryBuilder {
                     EventKind::RoundEnd
                 }
                 crate::cards::CardEffect::HarvestStartGainIfFields { .. }
+                | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                 | crate::cards::CardEffect::HarvestStartGain { .. }
                 | crate::cards::CardEffect::HarvestStartGainAnimalByFencedStables
                 | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => {
@@ -1753,6 +1754,7 @@ impl CardRegistryBuilder {
                         }
                         | crate::cards::CardEffect::HarvestStartBuyAnimalPerPasture { .. }
                         | crate::cards::CardEffect::HarvestStartBasketCarrierPurchase { .. }
+                        | crate::cards::CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
                         | crate::cards::CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. }
                         | crate::cards::CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {
                             ..

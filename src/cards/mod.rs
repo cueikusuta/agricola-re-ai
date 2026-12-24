@@ -404,6 +404,9 @@ pub enum CardEffect {
         good: Good,
         amount: u32,
     },
+    /// D153 裕福な男 (Wealthy Man): at the start of each harvest, if the card
+    /// owner has at least `harvest_index` (1 to 6) grain fields, gain 1 bonus point.
+    HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
     /// Unconditional resource gain at the start of each harvest (E061).
     HarvestStartGain {
         good: Good,

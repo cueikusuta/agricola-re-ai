@@ -2043,6 +2043,15 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
+        CardDefinition {
+            id: "D153".to_owned(),
+            use_limit: None,
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
     ]
 }
 

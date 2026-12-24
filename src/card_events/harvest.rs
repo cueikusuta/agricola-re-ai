@@ -50,6 +50,37 @@ pub(super) fn handle_harvest_start_gain_if_fields(
     Ok(EffectResult::Resolved)
 }
 
+// D153: at the start of the 1st/2nd/.../6th harvest, gain 1 bonus point
+// if at least 1/2/.../6 grain fields exist.
+pub(super) fn handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index(
+    ctx: &mut DispatchContext<'_>,
+) -> Result<EffectResult, String> {
+    let harvest_idx = crate::harvest::harvest_index_for_round(ctx.round)
+        .ok_or("HarvestStart trigger on non-harvest round")?;
+    // harvest_idx is 0-indexed (0 for round 4, ..., 5 for round 14)
+    let threshold = (harvest_idx + 1) as u8;
+
+    let p = &mut ctx.player;
+    let field_count = p
+        .farm
+        .iter()
+        .filter(|cell| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 1..,
+                }
+            )
+        })
+        .count() as u8;
+
+    if field_count >= threshold {
+        p.bonus_points += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 // D065 麦ふるい (Grain Sieve): during the harvest field phase, if the grain
 // gained THIS field phase (pre-harvest equal to the number of grain fields
 // with a growing crop) is at least `threshold`, gain `amount` of `good`.

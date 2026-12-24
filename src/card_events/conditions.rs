@@ -312,6 +312,7 @@ pub(super) fn effect_condition_holds(
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestStartGainIfFields { .. }
+        | CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
         | CardEffect::HarvestStartGain { .. }
         | CardEffect::HarvestStartGainAnimalByFencedStables
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => {
@@ -1459,6 +1460,7 @@ fn harvest_condition_holds(
     let round = ctx.round;
     match effect {
         CardEffect::HarvestStartGainIfFields { .. }
+        | CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
         | CardEffect::HarvestStartGain { .. }
         | CardEffect::HarvestStartGainAnimalByFencedStables => {
             trigger.site == EventKind::Harvest

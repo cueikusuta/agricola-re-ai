@@ -346,6 +346,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterHarvestOptionalPurchase
         | CardEffect::HarvestFieldOptionalExchange { .. }
         | CardEffect::HarvestStartGainIfFields { .. }
+        | CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex
         | CardEffect::HarvestStartGain { .. }
         | CardEffect::HarvestStartGainAnimalByFencedStables
         | CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. }
@@ -2272,6 +2273,9 @@ fn resolve_harvest_and_sow(
             *amount,
             trigger_data,
         )?,
+        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => {
+            crate::card_events::harvest::handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index(ctx)?
+        }
         CardEffect::HarvestStartGain { good, amount } => {
             handle_harvest_start_gain(ctx, good, *amount)?
         }
