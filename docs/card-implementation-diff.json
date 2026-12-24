@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 685,
-    "default_registry_cards": 670,
-    "code_definitions": 687,
+    "code_cards": 688,
+    "default_registry_cards": 673,
+    "code_definitions": 690,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 654,
+    "cards_with_findings": 657,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 641,
+    "cards_with_informational_findings_only": 644,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 260,
+      "effect-hook-differs-from-spec": 262,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 633,
+      "preliminary-says-unimplemented": 636,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -250,6 +250,7 @@
       "B080",
       "B081",
       "B082",
+      "B083",
       "B084",
       "B086",
       "B089",
@@ -14799,6 +14800,70 @@
       "implemented": true,
       "files": [
         "src/cards/band_b.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "B083",
+      "name_ja": "泥溜り",
+      "name_en": "Muddy Puddles",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b083"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b083.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -40454,6 +40519,7 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b083",
       "per_card_b084",
       "per_card_b091",
       "per_card_b101",
