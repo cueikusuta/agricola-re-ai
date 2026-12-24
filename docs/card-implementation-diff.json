@@ -4437,11 +4437,11 @@
         "verified_band_a_cards"
       ],
       "enclosing_functions": [
-        "verified_band_a_cards"
+        "per_card_a064"
       ],
       "implemented": true,
       "files": [
-        "src/cards/band_a.rs"
+        "src/cards/per_card/a064.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38028,6 +38028,7 @@
       "per_card_a058",
       "per_card_a059",
       "per_card_a061",
+      "per_card_a064",
       "per_card_a070",
       "per_card_a071",
       "per_card_a072",
