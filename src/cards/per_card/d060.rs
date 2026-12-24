@@ -386,6 +386,7 @@ mod tests {
         let owner = game.public.active_player;
         let other = 1;
         game.public.players[owner].supply.set(Good::Clay, 3);
+        game.public.players[owner].supply.set(Good::Food, 0);
         game.public.players[other].supply.set(Good::Clay, 3);
 
         let simple = conversion(AnytimePayload::Quantity(1));
