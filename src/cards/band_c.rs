@@ -1293,6 +1293,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C140 包装の達人 (Packaging Artist): 3-4p occupation, no cost, 0 points.
+        // On play, immediately gain 1 grain and register a persistent
+        // alternative-action rule letting the owner take a Bake Bread action
+        // instead of a Minor Improvement action (optional; may decline).
+        CardDefinition {
+            use_limit: None,
+            id: "C140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C095 カゴ編み (Basket Weaver): occupation, no cost, 0 points.
         // On play, build the Basketmaker's Workshop from the public market for
         // the card's fixed 1 stone + 1 reed cost (not its normal 2+2 cost).
