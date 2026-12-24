@@ -176,8 +176,8 @@ mod tests {
     /// Contract C016-normal at the engine level: with a field tile at cell
     /// 12, fencing cells 13/14 builds 6 segments, the segment bordering the
     /// field is free, so 5 wood is paid; the flag is consumed, and a second
-    /// fencing action (cell 7, also bordering the field at 12) pays full
-    /// price for all 4 of its segments.
+    /// fencing action (cells 7/8, where cell 7 also borders the field at
+    /// 12) pays full price for all 5 of its new segments.
     #[test]
     fn c016_field_adjacent_fences_are_free_once() {
         let mut player = Player::new(0, 0);
@@ -199,13 +199,13 @@ mod tests {
         assert_eq!(player.fences.len(), 6);
         assert!(!player.free_field_fences_once, "flag is consumed");
 
-        build_pastures_with_plan(&mut player, &[vec![7]], None, None)
-            .expect("fencing 7 should succeed");
+        build_pastures_with_plan(&mut player, &[vec![7, 8]], None, None)
+            .expect("fencing 7/8 should succeed");
         assert_eq!(
-            player.supply.wood, 11,
-            "one-shot: the second fencing pays for all 4 segments"
+            player.supply.wood, 10,
+            "one-shot: the second fencing pays for all 5 new segments"
         );
-        assert_eq!(player.fences.len(), 10);
+        assert_eq!(player.fences.len(), 11);
     }
 
     /// Contract C016-zero-adjacent: with no field tile on the farm, the
