@@ -142,6 +142,108 @@ mod tests {
         .expect("E131 scenario game setup")
     }
 
+    /// A history-focused scenario keeps the ordinary seven-card hands, but
+    /// makes every occupation except the selected probe unavailable unless
+    /// its printed test prerequisite is met. The optional transport is a
+    /// test-only use of the existing free-occupation-play effect; it lets a
+    /// real second AfterWorker pause play E131 during resume.
+    fn history_game(players: usize, seed: u64, transport: bool) -> Game {
+        let free_occ_effect = transport.then(|| CardEffect::AfterWorkerForestReturnToPlayFreeOcc {
+            card_id: FREE_OCC.to_owned(),
+            space: Space::TravelingPlayers,
+            give_good: Good::Wood,
+            give_amount: 2,
+        });
+        history_game_with_paid_space(players, seed, Space::Forest, free_occ_effect)
+    }
+
+    fn history_game_with_paid_space(
+        players: usize,
+        seed: u64,
+        paid_space: Space,
+        free_occ_effect: Option<CardEffect>,
+    ) -> Game {
+        history_game_with_paid_space_and_paid_effect(
+            players,
+            seed,
+            paid_space,
+            free_occ_effect,
+            None,
+        )
+    }
+
+    fn history_game_with_paid_space_and_paid_effect(
+        players: usize,
+        seed: u64,
+        paid_space: Space,
+        free_occ_effect: Option<CardEffect>,
+        paid_effect: Option<CardEffect>,
+    ) -> Game {
+        let base = e131_game(players, seed);
+        let hands = base.cards.hands.clone();
+        let mut set = base.card_set.as_ref().card_set().clone();
+        for card in &mut set.definitions {
+            if card.kind != CardKind::Occupation || card.id == "E131" {
+                continue;
+            }
+            let id = card.id.clone();
+            card.cost.clear();
+            card.effects = if id == PAID_OCC {
+                let mut effects = paid_effect.map_or_else(Vec::new, |effect| vec![effect]);
+                effects.push(CardEffect::Prerequisite {
+                    rule: CardRequirement::WorkerOnSpace(paid_space),
+                });
+                effects
+            } else if id == FREE_OCC {
+                if let Some(effect) = free_occ_effect.clone() {
+                    vec![effect]
+                } else {
+                    vec![CardEffect::Prerequisite {
+                        rule: CardRequirement::WorkerOnSpace(Space::GrainUtilization),
+                    }]
+                }
+            } else {
+                vec![CardEffect::Prerequisite {
+                    rule: CardRequirement::WorkerOnSpace(Space::GrainUtilization),
+                }]
+            };
+        }
+        Game::with_cards_and_hands_with_start_player(
+            base.config.clone(),
+            set,
+            hands,
+            base.public.start_player,
+        )
+        .expect("E131 history scenario setup")
+    }
+
+    fn chosen_order_game(seed: u64) -> Game {
+        history_game_with_paid_space(
+            4,
+            seed,
+            Space::Forest,
+            Some(CardEffect::AfterWorkerGain {
+                space: Space::TravelingPlayers,
+                good: Good::Wood,
+                amount: 1,
+            }),
+        )
+    }
+
+    fn ready_history_game(players: usize, seed: u64) -> Game {
+        let mut game = history_game(players, seed, false);
+        game.public.players[0].supply.food = 20;
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E131".to_owned(),
+            },
+        })
+        .expect("E131 can be played in the history scenario");
+        assert!(!game.has_pending());
+        game
+    }
+
     fn give_played_card(game: &mut Game, player: usize, card_id: &str) {
         let points = game
             .card_set
@@ -467,6 +569,308 @@ mod tests {
         );
         assert!(!game.has_pending());
         assert!(game.cards.hands[0].iter().any(|id| id == PAID_OCC));
+    }
+
+    #[test]
+    fn e131_first_pause_validates_trigger_space_prerequisite() {
+        let mut game = history_game_with_paid_space(4, 112, Space::TravelingPlayers, None);
+        give_played_card(&mut game, 0, "E131");
+        game.public.players[0].supply.food = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+        assert!(!game.public.used_by_player[0].contains(&Space::TravelingPlayers));
+
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&game, Space::TravelingPlayers);
+        assert!(!game.public.used_by_player[0].contains(&Space::TravelingPlayers));
+        assert_eq!(game.public.workers_placed[0], 1);
+        let food_before = game.public.players[0].supply.food;
+
+        assert_eq!(
+            resolve(
+                &mut game,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        // The history fixture clears synthetic printed costs; E131 still adds one.
+        assert_eq!(game.public.players[0].supply.food, food_before - 1);
+        assert!(game.public.used_by_player[0].contains(&Space::TravelingPlayers));
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == PAID_OCC));
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e131_missing_later_history_fails_closed() {
+        let mut game = history_game_with_paid_space(4, 116, Space::TravelingPlayers, None);
+        give_played_card(&mut game, 0, "E131");
+        game.public.players[0].supply.food = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+        assert_eq!(game.public.workers_placed[0], 1);
+
+        // Simulate a legacy sparse save after the first placement. The current
+        // in-flight space must not be mistaken for the whole owner history.
+        game.public.used_by_player.clear();
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Completed
+        ));
+        assert!(!game.has_pending());
+        assert_eq!(game.public.workers_placed[0], 2);
+    }
+
+    #[test]
+    fn e131_first_resume_allows_an_earlier_visit_to_the_same_space() {
+        let mut game = history_game_with_paid_space(4, 115, Space::TravelingPlayers, None);
+        give_played_card(&mut game, 0, "E131");
+        game.public.players[0].supply.food = 20;
+        // This earlier legal visit is unrelated to the current worker's commit.
+        apply_plain(&mut game, Space::TravelingPlayers, Detail::None);
+        assert!(game.public.used_by_player[0].contains(&Space::TravelingPlayers));
+
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&game, Space::TravelingPlayers);
+        assert_eq!(game.public.workers_placed[0], 1);
+
+        assert_eq!(
+            resolve(
+                &mut game,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == PAID_OCC));
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e131_offer_history_excludes_opponent_only_spaces() {
+        let mut game = ready_history_game(4, 109);
+        advance_to_owner_second(&mut game, 4);
+        assert!(game.public.used.contains(&Space::Forest));
+        assert!(!game.public.used_by_player[0].contains(&Space::Forest));
+
+        assert!(matches!(
+            game.apply_with_decisions(Action {
+                space: Space::TravelingPlayers,
+                detail: Detail::None,
+            })
+            .expect("owner history controls the offer"),
+            Transition::Completed
+        ));
+        assert!(!game.has_pending());
+        assert!(game.cards.hands[0].iter().any(|id| id == PAID_OCC));
+    }
+
+    #[test]
+    fn e131_offer_history_includes_owner_spaces() {
+        let mut game = history_game(4, 110, false);
+        give_played_card(&mut game, 0, "E131");
+        game.public.players[0].supply.food = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+        assert!(game.public.used_by_player[0].contains(&Space::Forest));
+
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&game, Space::TravelingPlayers);
+        let food_before = game.public.players[0].supply.food;
+        assert_eq!(
+            resolve(
+                &mut game,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[0].supply.food, food_before - 1);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == PAID_OCC));
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e131_chosen_order_resume_preserves_owner_history_and_remaining_effects() {
+        let mut game = chosen_order_game(113);
+        give_played_card(&mut game, 0, "E131");
+        give_played_card(&mut game, 0, FREE_OCC);
+        game.public.players[0].supply.food = 20;
+        game.public.players[0].supply.wood = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        let chosen_order = {
+            let pending = game.pending.as_ref().expect("chosen-order pause");
+            let PendingKind::ChooseTriggerOrder { triggers, .. } = &pending.kind else {
+                panic!("expected ChooseTriggerOrder, got {:?}", pending.kind);
+            };
+            assert_eq!(triggers.len(), 2);
+            let e131 = triggers
+                .iter()
+                .position(|(card_id, _, _)| card_id == "E131")
+                .expect("E131 is one of the triggers");
+            let gain = triggers
+                .iter()
+                .position(|(card_id, _, _)| card_id == FREE_OCC)
+                .expect("the synthetic gain is the other trigger");
+            vec![e131, gain]
+        };
+
+        let saved = serde_json::to_string(&game).expect("serialize chosen-order pause");
+        let mut restored: Game =
+            serde_json::from_str(&saved).expect("restore chosen-order pause");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert!(matches!(
+            restored
+                .resolve_pending_and_resume(PendingResolution::ChooseTriggerOrder {
+                    chosen_order,
+                })
+                .expect("chosen order resumes to the E131 offer"),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&restored, Space::TravelingPlayers);
+        assert_eq!(restored.public.workers_placed[0], 1);
+        let food_before = restored.public.players[0].supply.food;
+        let wood_before = restored.public.players[0].supply.wood;
+
+        assert_eq!(
+            resolve(
+                &mut restored,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        assert_eq!(restored.public.players[0].supply.food, food_before - 1);
+        assert_eq!(restored.public.players[0].supply.wood, wood_before + 1);
+        assert_eq!(restored.public.workers_placed[0], 2);
+        assert!(restored.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == PAID_OCC));
+        assert!(!restored.has_pending());
+    }
+
+    #[test]
+    fn e131_new_occupation_sees_committed_and_in_flight_accumulation_spaces() {
+        let mut game = history_game_with_paid_space_and_paid_effect(
+            4,
+            114,
+            Space::Forest,
+            None,
+            Some(CardEffect::OnPlayGainWoodPerAccumulationSpace),
+        );
+        give_played_card(&mut game, 0, "E131");
+        game.public.players[0].supply.food = 20;
+        game.public.players[0].supply.wood = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&game, Space::TravelingPlayers);
+        let food_before = game.public.players[0].supply.food;
+        let wood_before = game.public.players[0].supply.wood;
+
+        // The new occupation's own on-play effect is the visibility check:
+        // Forest is already committed, Traveling Players is still only in the
+        // pending action. Distinct accumulation spaces must both contribute.
+        assert_eq!(
+            resolve(
+                &mut game,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        assert_eq!(game.public.players[0].supply.wood, wood_before + 2);
+        assert_eq!(game.public.players[0].supply.food, food_before - 1);
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e131_second_pause_preserves_last_worker_and_owner_history() {
+        let mut game = history_game(4, 111, true);
+        give_played_card(&mut game, 0, FREE_OCC);
+        game.public.players[0].supply.food = 20;
+        game.public.players[0].supply.wood = 20;
+        apply_plain(&mut game, Space::Forest, Detail::None);
+
+        // The transport offer is the first interactive pause. Accepting it
+        // plays E131 from hand; the first resume segment commits the worker.
+        assert!(matches!(
+            last_person_action(&mut game, 4, Space::TravelingPlayers, Detail::None),
+            Transition::Paused(_)
+        ));
+        assert!(matches!(
+            &game.pending.as_ref().expect("transport pause").kind,
+            PendingKind::Custom { source_card, .. } if source_card == FREE_OCC
+        ));
+        assert!(matches!(
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": true, "card_id": "E131"}),
+            })
+            .expect("transport resolution resumes the worker"),
+            Transition::Paused(_)
+        ));
+        assert_e131_offer(&game, Space::TravelingPlayers);
+        assert_eq!(game.public.workers_placed[0], 2);
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == "E131"));
+
+        // Save at the second pause, then resolve through the already-applied
+        // segment. The worker must not be committed a second time.
+        let saved = serde_json::to_string(&game).expect("serialize second E131 pause");
+        let mut restored: Game = serde_json::from_str(&saved).expect("restore second E131 pause");
+        assert_eq!(restored.state_hash(), game.state_hash());
+        assert_e131_offer(&restored, Space::TravelingPlayers);
+        let food_before = restored.public.players[0].supply.food;
+        let workers_before = restored.public.workers_placed.clone();
+        assert_eq!(
+            resolve(
+                &mut restored,
+                Some(Detail::PlayOccupation {
+                    card_id: PAID_OCC.to_owned(),
+                }),
+            ),
+            Transition::Completed
+        );
+        assert_eq!(restored.public.players[0].supply.food, food_before - 1);
+        assert_eq!(restored.public.workers_placed, workers_before);
+        assert!(restored.public.players[0]
+            .played_cards
+            .iter()
+            .any(|id| id == PAID_OCC));
+        assert!(!restored.has_pending());
     }
 
     #[test]
