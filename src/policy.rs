@@ -371,14 +371,12 @@ pub(super) fn card_play_detail(
             });
         }
     }
-    let play_context =
-        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let mut supply = crate::cards::projected_card_supply(
         &obs.card_definitions,
         card,
         player,
         fee,
-        play_context,
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -564,8 +562,16 @@ fn choice_index(
     best
 }
 
-impl DetailPolicy for SimpleDetails {
-    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+impl SimpleDetails {
+    /// Same as [`DetailPolicy::produce`], reusing a caller-owned `CardSet` when
+    /// available so search rollouts and tactical evaluators never deep-clone
+    /// `obs.card_definitions` per candidate space.
+    pub(crate) fn produce_with_card_set(
+        &self,
+        obs: &Observation,
+        space: Space,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
         if space.is_card_action_space() {
             let card_id = space.card_action_space_id()?;
             if obs.public.used.contains(&space)
@@ -603,16 +609,28 @@ impl DetailPolicy for SimpleDetails {
             crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
         };
         let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(
-            &obs.card_definitions,
-            &obs.public,
-            obs.player_id,
-        );
-        let card_set = crate::cards::CardSet {
-            definitions: obs.card_definitions.clone(),
-        };
+        let play_context = crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
+        let mut owned_card_set: Option<crate::cards::CardSet> = None;
+        fn resolve_card_set<'a>(
+            shared_card_set: Option<&'a crate::cards::CardSet>,
+            owned: &'a mut Option<crate::cards::CardSet>,
+            obs: &Observation,
+        ) -> &'a crate::cards::CardSet {
+            if let Some(shared) = shared_card_set {
+                debug_assert_eq!(shared.definitions, obs.card_definitions);
+                shared
+            } else {
+                owned.get_or_insert_with(|| crate::cards::CardSet {
+                    definitions: obs.card_definitions.clone(),
+                })
+            }
+        }
         let detail = match space {
             Space::Lessons | Space::ExtraLessons => {
+                if obs.hand.is_empty() {
+                    return None;
+                }
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                 let count = p
                     .played_cards
                     .iter()
@@ -637,7 +655,7 @@ impl DetailPolicy for SimpleDetails {
                             card.id == **id
                                 && card.kind == crate::cards::CardKind::Occupation
                                 && crate::cards::can_play_in_context(
-                                    &card_set,
+                                    card_set,
                                     card,
                                     p,
                                     play_context,
@@ -673,7 +691,8 @@ impl DetailPolicy for SimpleDetails {
                 use crate::d023_pioneering_spirit_ops::PioneeringSpiritMode;
                 match crate::d023_pioneering_spirit_ops::mode_for_round(obs.public.round) {
                     PioneeringSpiritMode::Renovate => {
-                        crate::engine::work_renovation_quotes(p, &card_set).first()?;
+                        let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                        crate::engine::work_renovation_quotes(p, card_set).first()?;
                         let ordinary = Detail::Renovate {
                             bonus_improvement: None,
                             instant_bake: 0,
@@ -693,7 +712,7 @@ impl DetailPolicy for SimpleDetails {
                             // emitting a bare Renovate the engine would
                             // reject with "not enough resources for this
                             // renovation target or payment".
-                            crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                            crate::engine::action_renovation_payment(p, None, Some(card_set))?;
                             Detail::WithConstructionPayment {
                                 detail: Box::new(ordinary),
                                 payment: crate::engine::ConstructionPayment::Renovation,
@@ -804,7 +823,7 @@ impl DetailPolicy for SimpleDetails {
                     let guaranteed_grain = p
                         .played_cards
                         .iter()
-                        .filter_map(|id| card_set.definition(id))
+                        .filter_map(|id| obs.card_definitions.iter().find(|c| c.id == *id))
                         .flat_map(|card| &card.effects)
                         .filter_map(|effect| match effect {
                             crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
@@ -891,6 +910,10 @@ impl DetailPolicy for SimpleDetails {
                         instant_bake: 0,
                     }
                 } else {
+                    if obs.hand.is_empty() {
+                        return None;
+                    }
+                    let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                     let card_id = obs
                         .hand
                         .iter()
@@ -899,7 +922,7 @@ impl DetailPolicy for SimpleDetails {
                                 card.id == **id
                                     && card.kind == crate::cards::CardKind::MinorImprovement
                                     && crate::cards::can_play_in_context(
-                                        &card_set,
+                                        card_set,
                                         card,
                                         p,
                                         play_context,
@@ -920,7 +943,8 @@ impl DetailPolicy for SimpleDetails {
                 if crate::engine::action_renovation_payment(p, None, None).is_some() {
                     ordinary
                 } else {
-                    crate::engine::action_renovation_payment(p, None, Some(&card_set))?;
+                    let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                    crate::engine::action_renovation_payment(p, None, Some(card_set))?;
                     Detail::WithConstructionPayment {
                         detail: Box::new(ordinary),
                         payment: crate::engine::ConstructionPayment::Renovation,
@@ -944,5 +968,11 @@ impl DetailPolicy for SimpleDetails {
             Space::AnimalMarket => Detail::Animals(animal_plan(p, Animal::Sheep, 1)),
         };
         Some(Action { space, detail })
+    }
+}
+
+impl DetailPolicy for SimpleDetails {
+    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+        self.produce_with_card_set(obs, space, None)
     }
 }

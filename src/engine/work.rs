@@ -247,8 +247,7 @@ impl Game {
                             self.public.round,
                             rounds,
                         )?;
-                        let original =
-                            std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                        let original = self.replace_card_set(temporary);
                         let nested = crate::model::RoundSpaceDelivery {
                             card_id: delivery.card_id.clone(),
                             payload: RoundSpacePayload::Marker,
@@ -406,7 +405,7 @@ impl Game {
     fn dispatch_granted_sow_effects(&mut self, player: usize, detail: &Detail) -> Result<()> {
         // Rich-payload effects remain post-sow. A065's seed grant is applied
         // directly at the sow payment boundary in `execute_work_with_substitution`.
-        let mut sow_cards = (*self.card_set).clone();
+        let mut sow_cards = self.card_set.card_set().clone();
         for card in &mut sow_cards.definitions {
             card.effects.retain(|effect| {
                 matches!(
@@ -763,7 +762,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
-            action.space,
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space),
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
@@ -1022,8 +1021,13 @@ impl Game {
         Ok(())
     }
 
-    /// Execute a card-provided action space (A039, A162, D116, E161).
-    fn execute_card_action_space(&mut self, actor_seat: usize, card_id: &str) -> Result<()> {
+    /// Execute a card-provided action space.
+    fn execute_card_action_space(
+        &mut self,
+        actor_seat: usize,
+        card_id: &str,
+        choice: Option<usize>,
+    ) -> Result<()> {
         use crate::card_action_space_ops::BoardOccupancySnapshot;
 
         // Build the board occupancy snapshot for A162's conditional availability.
@@ -1069,12 +1073,13 @@ impl Game {
         // ordinary worker commit. Legacy registry-only spaces keep use_space's
         // original immediate-occupancy behavior.
         let outcome = if typed_space.is_some() {
-            self.public.card_action_spaces.resolve_space(
+            self.public.card_action_spaces.resolve_space_with_choice(
                 card_id,
                 actor_seat,
                 &mut supplies,
                 &mut bonus_points,
                 &board,
+                choice,
             )
         } else {
             self.public.card_action_spaces.use_space(
@@ -1230,16 +1235,15 @@ impl Game {
         card_id: &str,
         food_cost: u32,
     ) -> Result<()> {
-        let cards_in_front = crate::cards::max_cards_in_front_any_player(
-            &self.card_set.definitions,
-            &self.public.players,
-        );
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
         )
         .with_card_counters(self.public.card_accumulations.get(&player))
-        .with_max_cards_in_front(Some(cards_in_front));
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
         crate::cards::pay_replacement_food_cost(
             &self.card_set,
             &mut self.cards.hands[player],
@@ -1277,16 +1281,15 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         cost_option: Option<usize>,
     ) -> Result<()> {
-        let cards_in_front = crate::cards::max_cards_in_front_any_player(
-            &self.card_set.definitions,
-            &self.public.players,
-        );
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
         )
         .with_card_counters(self.public.card_accumulations.get(&player))
-        .with_max_cards_in_front(Some(cards_in_front));
+        .with_max_cards_in_front(Some(crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        )));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
@@ -1340,6 +1343,9 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
+        if detail.card_space_choice().is_some() && !space.is_card_action_space() {
+            return Err("exchange requires a card space".into());
+        }
         // Handle card action spaces before space-specific logic. A typed space
         // never falls through to an unrelated board-space implementation.
         if let Detail::UseCardActionSpace { card_id } = detail {
@@ -1354,18 +1360,17 @@ impl Game {
                         "card action space {card_id} requires {registered:?}, not {space:?}"
                     ));
                 }
-                return self.execute_card_action_space(id, card_id);
             }
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, None);
         }
         if space.is_card_action_space() {
             let card_id = match detail {
-                Detail::None => space
+                Detail::None | Detail::CardActionSpaceChoice { .. } => space
                     .card_action_space_id()
                     .expect("typed card space has a card ID"),
-                _ => return Err("card action spaces require Detail::None".into()),
+                _ => return Err("invalid card space detail".into()),
             };
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, detail.card_space_choice());
         }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -1380,7 +1385,7 @@ impl Game {
                 },
                 _ => return Err("field choice is not valid at this action".into()),
             };
-            let mut temporary = (*self.card_set).clone();
+            let mut temporary = self.card_set.card_set().clone();
             let card = temporary
                 .definitions
                 .iter_mut()
@@ -1400,7 +1405,7 @@ impl Game {
                 return Err("too many fields chosen".into());
             }
             *chosen = Some(cells.clone());
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let result = self.execute_work_with_substitution(
                 id,
                 space,
@@ -1433,8 +1438,7 @@ impl Game {
             {
                 let temporary =
                     selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
-                let original =
-                    std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                let original = self.replace_card_set(temporary);
                 let result = self.execute_work_with_substitution(
                     id,
                     space,
@@ -1456,7 +1460,7 @@ impl Game {
             }
             let temporary =
                 selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
@@ -1492,7 +1496,7 @@ impl Game {
             };
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let result = self.execute_work_with_substitution(
                 id,
                 space,
@@ -1958,6 +1962,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -1996,6 +2007,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyWithMode {
                         improvement,
@@ -2035,6 +2053,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2170,6 +2195,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &imp.cost(),
+                        )?;
                     }
                 }
                 _ => return Err("Hardworking Man (D127) rejects this detail".into()),
@@ -2825,6 +2857,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -2858,6 +2897,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -2892,6 +2938,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {
@@ -2942,6 +2995,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &i.cost(),
+                        )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -3001,6 +3061,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()
@@ -3212,9 +3279,9 @@ mod b024_tests {
         assert_eq!(g.available_spaces(), vec![Space::SheepMarket]);
         let mut shared = g.clone();
         if shared.card_set.definition("B151").is_none() {
-            std::sync::Arc::make_mut(&mut shared.card_set)
-                .definitions
-                .push(card_definition("B151").unwrap());
+            let mut set = shared.card_set.card_set().clone();
+            set.definitions.push(card_definition("B151").unwrap());
+            shared.replace_card_set(set);
         }
         shared.public.players[0].played_cards.push("B151".into());
         assert!(shared.little_peasant_active(0));
