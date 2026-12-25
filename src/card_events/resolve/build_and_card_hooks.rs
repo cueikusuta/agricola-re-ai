@@ -198,7 +198,8 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
-        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
                 effect

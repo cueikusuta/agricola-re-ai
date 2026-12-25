@@ -1,0 +1,447 @@
+// D134 牡蠣食べ (Oyster Eater) - per-card definition (Issue #3516).
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
+//
+// Printed effect (source of truth: data/bga-card-base-ledger.csv row D134
+// `card_text`, paraphrased here in my own words): each time the 「漁」
+// (Fishing) accumulation space is used, the owner gains 1 bonus point; in
+// exchange the owner must skip placing the next person that round, and that
+// person may be placed on a later turn in the same round. The trigger is ANY
+// player's Fishing use (the owner's own use included): the BGA wiki card
+// page https://agricola.cloudfree.jp/?p=2787 (third-party wiki, unofficial,
+// checked 2026-11-14 per data/bga-card-specs/D134.json) and the BGA forum
+// thread https://forum.boardgamearena.com/viewtopic.php?t=33519 (unofficial)
+// both state the Fishing-use trigger; the skip half says only "your next
+// person", i.e. the owner's. The BGA forum follow-up about another skip
+// card (D053 Tea House) does not engage D134, so the two skips are read as
+// independent duties. Whether the bonus point is still paid when the owner
+// has no person left to place that round stays unresolved in the spec JSON.
+//
+// Identity (ledger row + data/bga-card-specs/D134.json): occupation, no play
+// cost, no printed prerequisite (`play.prerequisites` is `[]`), 0 printed
+// points, `post_play = played_area`. NOT printed at 2 players (ledger/spec
+// `eligible_2: no`, `eligible_3/4: yes`; Consul Dirigens eligibility), declared
+// as the leading `Prerequisite { MinimumPlayers(3) }` exactly like D133 -
+// the deal pool takes player-count eligibility from the ledger columns and
+// the prerequisite records the same rule on the definition itself. (The
+// spec JSON's claim that the Fishing space does not exist at 2 players is
+// wrong for this engine: `Space::BASE` includes Fishing at every count, so
+// the gate comes only from the printed card-pool eligibility.)
+//
+// Implemented half: the bonus point rides the new
+// `CardEffect::AfterAnyWorkerBonusPoints { space: Space::Fishing, amount: 1 }`
+// vocabulary (enum-tail variant, so existing serde variants, saved-game
+// bytes and `CardSet::content_hash` for unaffected cards stay identical),
+// resolved by the existing all-players after-worker scan
+// `dispatch_after_worker_any_player` after the actor's own effects - the
+// same position `AfterAnyWorkerGain` takes. The generic phase scan no-ops
+// this variant, so the owner earns the point exactly once per Fishing use,
+// whichever seat used Fishing. A non-owner's Fishing use never pays the
+// actor, only the D134 owner.
+//
+// NOT implemented: the companion duty to skip the next person placement
+// this round. The live work phase never consults a deferral -
+// `worker_placement_ops::TurnOrderException::DeferredSkip` and
+// `turn_flow_ops::apply_skip_next_placement` exist as helpers but no engine
+// code registers or consumes them - and the same gap is why D053's skip is
+// still unresolved. Wiring the skip needs work-phase turn-order machinery
+// (a separate engine task), so the duty stays in
+// `data/bga-card-specs/D134.json` `review.unresolved_fields` and is never
+// faked here: the bonus point currently has no printed cost.
+//
+// Spec: data/bga-card-specs/D134.json (`review.status = needs_resolution`,
+// test cases `D134-opponent-uses-fishing-gain-point`,
+// `D134-skip-next-placement`, `D134-multiple-fishing-combo`); contract:
+// data/bga-card-tests/D134.json. The spec keeps `status: needs_resolution`
+// and the ledger and spec both keep `implementation_status: not_started` -
+// they must agree (`scripts/validate_bga_card_specs.py`), so the status
+// flip stays with the batch step that owns the ledger CSV (D011/D133
+// precedent). This PR therefore implements the bonus-point half exactly and
+// leaves the skip half tracked as unresolved; the card is NOT declared
+// fully implemented.
+//
+// Registered through build.rs's per-card collector: `verified_band_a_cards`
+// appends `all_per_card_definitions()`, so D134 joins the default registry
+// and the 3-/4-player deal pools without touching any band file.
+
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
+use crate::model::Space;
+
+/// Returns the CardDefinition for D134 牡蠣食べ (Oyster Eater).
+///
+/// Occupation, no cost, 0 printed points; the leading `MinimumPlayers(3)`
+/// prerequisite records the ledger's 2-player ineligibility. Whenever ANY
+/// player uses the Fishing space, the owner gains 1 bonus point - see the
+/// file header for the unresolved skip duty and the sources.
+pub fn card_definition() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "D134".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3),
+            },
+            CardEffect::AfterAnyWorkerBonusPoints {
+                space: Space::Fishing,
+                amount: 1,
+            },
+        ],
+        post_play: PostPlayDestination::PlayedArea,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_definition;
+    use crate::cards::{
+        all_per_card_definitions, can_play, card_set_for_game, default_registry, play,
+        CardDefinition, CardEffect, CardKind, CardRequirement, CardSet, PostPlayDestination,
+    };
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Player, Space};
+
+    const CARD: &str = "D134";
+    const SPEC: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-specs/D134.json"
+    ));
+    const TESTS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/data/bga-card-tests/D134.json"
+    ));
+
+    // ---------------- definition / spec / contract ----------------
+
+    #[test]
+    fn d134_definition_matches_the_spec_and_contract() {
+        let definition = card_definition();
+        assert_eq!(definition.id, CARD);
+        assert_eq!(definition.kind, CardKind::Occupation);
+        assert_eq!(definition.cost, vec![], "the occupation is free to play");
+        assert_eq!(definition.points, 0);
+        assert!(definition.use_limit.is_none());
+        assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
+        match definition.effects.as_slice() {
+            [
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::AfterAnyWorkerBonusPoints { space, amount },
+            ] => {
+                assert_eq!(*space, Space::Fishing, "printed: the 「漁」 space");
+                assert_eq!(*amount, 1, "printed: 1 bonus point per Fishing use");
+            }
+            other => panic!("unexpected D134 effects: {other:?}"),
+        }
+
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("D134 spec JSON");
+        assert_eq!(spec["identity"]["kind"], "occupation");
+        assert_eq!(spec["identity"]["name_en"], "Oyster Eater");
+        assert_eq!(spec["play"]["action"], "occupation");
+        assert_eq!(spec["play"]["cost"], serde_json::json!([]));
+        assert_eq!(spec["play"]["prerequisites"], serde_json::json!([]));
+        assert_eq!(spec["play"]["printed_points"], 0);
+        assert_eq!(
+            spec["bga"]["eligibility"],
+            serde_json::json!({"2": "no", "3": "yes", "4": "yes"})
+        );
+        assert_eq!(spec["post_play"]["destination"], "played_area");
+        // The card stays needs_resolution with the skip duty open: this test
+        // pins that the unresolved record is present, not assumed away.
+        assert_eq!(spec["review"]["status"], "needs_resolution");
+        let unresolved: Vec<&str> = spec["review"]["unresolved_fields"]
+            .as_array()
+            .expect("unresolved fields")
+            .iter()
+            .map(|field| field.as_str().expect("unresolved field"))
+            .collect();
+        assert!(
+            unresolved
+                .iter()
+                .any(|field| field.contains("skip")),
+            "the skip duty must stay recorded as unresolved: {unresolved:?}"
+        );
+
+        let tests: serde_json::Value = serde_json::from_str(TESTS).expect("D134 contract");
+        let contract: Vec<&str> = tests["cases"]
+            .as_array()
+            .expect("contract cases")
+            .iter()
+            .map(|case| case["id"].as_str().expect("case id"))
+            .collect();
+        let spec_ids: Vec<&str> = spec["review"]["test_case_ids"]
+            .as_array()
+            .expect("ids")
+            .iter()
+            .map(|id| id.as_str().expect("case id"))
+            .collect();
+        assert_eq!(contract, spec_ids, "spec ids must match the contract");
+        assert_eq!(
+            contract,
+            vec![
+                "D134-opponent-uses-fishing-gain-point",
+                "D134-skip-next-placement",
+                "D134-multiple-fishing-combo",
+            ],
+            "all three printed contract cases must stay"
+        );
+    }
+
+    // ---------------- auto-registration / pool ----------------
+
+    #[test]
+    fn d134_is_collected_into_the_generated_per_card_registration() {
+        // build.rs collects src/cards/per_card/*.rs into
+        // all_per_card_definitions(), which verified_band_a_cards() chains:
+        // exactly one D134 reaches the default registry and the 3-/4-player
+        // deal pools, while the printed 2-player ineligibility keeps it out
+        // of the 2-player pool.
+        assert_eq!(
+            all_per_card_definitions()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
+        assert_eq!(
+            all_per_card_definitions()
+                .into_iter()
+                .find(|card| card.id == CARD)
+                .expect("D134 in the per-card collector"),
+            card_definition()
+        );
+        let registry = default_registry();
+        let entry = registry
+            .get_by_external(CARD)
+            .expect("D134 in default registry");
+        use crate::card_pool::Eligibility;
+        assert_eq!(entry.review.eligible_at_2, Eligibility::No);
+        assert_eq!(entry.review.eligible_at_3, Eligibility::Yes);
+        assert_eq!(entry.review.eligible_at_4, Eligibility::Yes);
+        assert_eq!(
+            entry.to_card_definition(),
+            card_definition(),
+            "the registry keeps the printed definition"
+        );
+        assert!(card_set_for_game(3, true).definition(CARD).is_some());
+        assert!(card_set_for_game(4, true).definition(CARD).is_some());
+        assert!(card_set_for_game(2, true).definition(CARD).is_none());
+    }
+
+    // ---------------- play path ----------------
+
+    #[test]
+    fn d134_plays_for_no_cost_and_stays_in_the_played_area() {
+        let definition = card_definition();
+        let set = CardSet {
+            definitions: vec![definition.clone()],
+        };
+        let mut player = Player::new(0, 0);
+        assert!(can_play(&set, &definition, &player, 1, 0));
+
+        let mut hand = vec![CARD.to_owned()];
+        play(
+            &set,
+            &mut hand,
+            &mut player,
+            CARD,
+            CardKind::Occupation,
+            1,
+            0,
+        )
+        .expect("playing D134 succeeds");
+        assert!(hand.is_empty());
+        assert_eq!(player.played_cards, vec![CARD]);
+        assert_eq!(player.card_points, 0, "playing the card itself pays no point");
+    }
+
+    // ---------------- real-engine behaviour ----------------
+
+    /// A three-player game with D134 optionally in seat 0's played area (the
+    /// printed eligibility starts at 3 players). The set is padded with inert
+    /// cards so `CardSet::validate` and the deal stay deterministic; seat 0
+    /// receives a Lessons occupation route is NOT used - the card is placed
+    /// directly into the played area (D133 fixture shape) because this test
+    /// isolates the Fishing trigger, not the meta action that plays it.
+    fn setup(owned: bool) -> Game {
+        let mut definitions = vec![card_definition()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            for i in 0..28 {
+                definitions.push(CardDefinition {
+                    id: format!("PAD_{kind:?}_{i}"),
+                    kind,
+                    cost: vec![],
+                    points: 0,
+                    effects: vec![],
+                    use_limit: None,
+                    post_play: PostPlayDestination::PlayedArea,
+                });
+            }
+        }
+        let mut game = Game::with_cards(
+            Config {
+                players: 3,
+                seed: 134,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+        )
+        .expect("3p D134 game setup");
+        for hand in &mut game.cards.hands {
+            hand.retain(|id| id != CARD);
+        }
+        game.cards.undealt.retain(|id| id != CARD);
+        if owned {
+            game.public.players[0].played_cards.push(CARD.into());
+        }
+        game
+    }
+
+    fn place(game: &mut Game, seat: usize, space: Space) {
+        assert_eq!(game.public.active_player, seat, "seat {seat} must move");
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .expect("the placement must be legal");
+    }
+
+    /// The D134 owner uses Fishing themselves (round 1, seat 0 starts):
+    /// +1 card_point, and the Fishing payout still lands in the supply.
+    #[test]
+    fn d134_owner_using_fishing_gains_one_bonus_point() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        let food_before = game.public.players[0].supply.food;
+        let points_before = game.public.players[0].card_points;
+
+        place(&mut game, 0, Space::Fishing);
+
+        let owner = &game.public.players[0];
+        assert_eq!(
+            owner.card_points,
+            points_before + 1,
+            "the owner's Fishing use pays the printed bonus point"
+        );
+        assert_eq!(
+            owner.supply.food,
+            food_before + 1,
+            "the round-1 Fishing payout (1 food) still lands"
+        );
+        game.validate().expect("state stays valid");
+    }
+
+    /// Contract case D134-opponent-uses-fishing-gain-point: ANOTHER seat's
+    /// Fishing use pays the D134 owner (seat 0) and nobody else; the actor
+    /// gains only the Fishing payout, no point.
+    #[test]
+    fn d134_opponent_using_fishing_pays_the_owner_not_the_actor() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        let owner_before = game.public.players[0].card_points;
+        let actor_before = game.public.players[1].card_points;
+
+        place(&mut game, 0, Space::DayLaborer);
+        place(&mut game, 1, Space::Fishing);
+
+        assert_eq!(
+            game.public.players[0].card_points,
+            owner_before + 1,
+            "an opponent's Fishing use pays the owner 1 bonus point"
+        );
+        assert_eq!(
+            game.public.players[1].card_points,
+            actor_before,
+            "the Fishing user gains no bonus point"
+        );
+        assert!(game.public.players[1].supply.food >= 1, "round-1 Fishing pays 1 food");
+        game.validate().expect("state stays valid");
+    }
+
+    /// A non-Fishing use (any seat, any space) pays nothing: the trigger is
+    /// the printed Fishing space only.
+    #[test]
+    fn d134_non_fishing_use_pays_nothing() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        let before = game.public.players[0].card_points;
+
+        place(&mut game, 0, Space::DayLaborer);
+        place(&mut game, 1, Space::Forest);
+
+        assert_eq!(
+            game.public.players[0].card_points,
+            before,
+            "only the Fishing space triggers the printed point"
+        );
+    }
+
+    /// Contract case D134-multiple-fishing-combo: each Fishing use in the
+    /// round pays its own point (two uses across two rounds, one per seat,
+    /// both credit the owner). The printed skip duty is tracked separately
+    /// in the spec JSON and is not asserted here.
+    #[test]
+    fn d134_each_fishing_use_pays_its_own_point_across_rounds() {
+        let mut game = setup(true);
+        game.start_round().expect("round 1 must start");
+        place(&mut game, 0, Space::Fishing);
+        assert_eq!(game.public.players[0].card_points, 1);
+
+        // Finish round 1 (2 workers per seat in a 3p round 1: seats 1 and 2
+        // still owe one placement each, seat 0 owes its second). Fishing
+        // re-accumulates next round, so the second use lands in round 2.
+        place(&mut game, 1, Space::DayLaborer);
+        place(&mut game, 2, Space::GrainSeeds);
+        place(&mut game, 0, Space::Farmland);
+        place(&mut game, 1, Space::Forest);
+        place(&mut game, 2, Space::ReedBank);
+        assert_eq!(game.public.round, 2, "round 1 ends and round 2 opens");
+        assert_eq!(game.public.active_player, 0);
+
+        place(&mut game, 0, Space::DayLaborer);
+        place(&mut game, 1, Space::Fishing);
+        assert_eq!(
+            game.public.players[0].card_points,
+            2,
+            "the second Fishing use pays a second printed point"
+        );
+        assert_eq!(game.public.players[2].card_points, 0);
+    }
+
+    /// The point is the owner's card effect: without D134 in play, Fishing
+    /// uses pay nobody a point.
+    #[test]
+    fn d134_fishing_without_ownership_pays_no_point() {
+        let mut game = setup(false);
+        game.start_round().expect("round 1 must start");
+
+        place(&mut game, 0, Space::Fishing);
+
+        assert_eq!(game.public.players[0].card_points, 0, "no card, no point");
+        assert_eq!(game.public.players[1].card_points, 0);
+        assert_eq!(game.public.players[2].card_points, 0);
+    }
+
+    #[test]
+    fn d134_game_save_and_reload_round_trips() {
+        let set = card_set_for_game(3, true);
+        assert!(set.definition(CARD).is_some());
+        let game = Game::with_cards(
+            Config {
+                players: 3,
+                seed: 134,
+                additional_action_space_enabled: false,
+            },
+            set,
+        )
+        .expect("game with cards");
+        let before = game.state_hash();
+        let saved = game.save_json().expect("save");
+        let restored: Game = serde_json::from_str(&saved).expect("deserialize");
+        assert_eq!(restored.state_hash(), before, "save/reload preserves state hash");
+        assert_eq!(restored.integrity_hash(), game.integrity_hash());
+    }
+}
