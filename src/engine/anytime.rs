@@ -622,10 +622,61 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::TakeTopFromCardStack { cost } => {
+                        // B083 泥溜り: the stack order fixes the item, so there is
+                        // exactly one canonical action per card. The printed cost
+                        // must be affordable and the top item receivable: a good
+                        // always is, an animal only while the farm can house it
+                        // without discarding (same helper the executor uses).
+                        if !cost.iter().all(|(good, amt)| p.supply.get(*good) >= *amt) {
+                            continue;
+                        }
+                        let Some(top) = self.card_stack_top(player, card_id) else {
+                            continue;
+                        };
+                        let can_receive = match &top {
+                            crate::card_stack::CardStackToken::Good(_) => true,
+                            crate::card_stack::CardStackToken::Animal(animal) => {
+                                crate::card_events::auto_animal_plan(p, *animal, 1).discard == 0
+                            }
+                            // A marker is a placeholder token, never a takeable
+                            // good: no stacked card offers one through this arm.
+                            crate::card_stack::CardStackToken::Marker => false,
+                        };
+                        if can_receive {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                 }
             }
         }
         out
+    }
+
+    /// The top item of `card_id`'s own ordered stack for `player`, or `None` when
+    /// the card has no stack, holds a foreign (multiset) stack, or is empty.
+    /// Shared by the probe and the executor of
+    /// [`crate::cards::AnytimeActionKind::TakeTopFromCardStack`] (B083 泥溜り) so
+    /// the two legality readings cannot drift apart.
+    fn card_stack_top(
+        &self,
+        player: usize,
+        card_id: &str,
+    ) -> Option<crate::card_stack::CardStackToken> {
+        let stacks = &self.public.card_stacks;
+        let key = crate::card_stack::CardStackKey {
+            player,
+            card_id: card_id.to_string(),
+        };
+        let stack = stacks.get(&key)?;
+        if stack.mode() != crate::card_stack::CardStackMode::Stack {
+            return None;
+        }
+        stack.peek().ok().cloned()
     }
 
     fn anytime_frequency_available(
@@ -1898,6 +1949,84 @@ impl Game {
                         1,
                         crate::trigger_phase::GainSource::CardEffect,
                     )?;
+                }
+            }
+            crate::cards::AnytimeActionKind::TakeTopFromCardStack { cost } => {
+                // B083 泥溜り (Muddy Puddles): pay the printed cost, then move the
+                // single top item of this card's own LIFO stack to the owner. The
+                // payload is `Simple` because the stack order leaves nothing to
+                // choose. Every rejection happens before the first mutation, and
+                // the caller runs this on a clone, so a refused take never pays.
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected a simple payload for a card-stack take".into());
+                }
+                let Some(top) = self.card_stack_top(id, card_id) else {
+                    return Err(format!("card {card_id} has no stacked item to take"));
+                };
+                let p = &mut self.public.players[id];
+                for &(good, amt) in cost {
+                    if p.supply.get(good) < amt {
+                        return Err(format!("insufficient {good:?} for a card-stack take"));
+                    }
+                }
+                // An animal needs a home. `auto_animal_plan` fills an existing
+                // pasture of that species, then an empty unfenced stable, then the
+                // pet slot, and counts the rest as discarded: a discard means the
+                // farm cannot hold the item, so the take is refused rather than
+                // silently burning the printed cost.
+                if let crate::card_stack::CardStackToken::Animal(animal) = &top {
+                    let plan = crate::card_events::auto_animal_plan(p, *animal, 1);
+                    if plan.discard != 0 {
+                        return Err(format!("the farm has no room for the stacked {animal:?}"));
+                    }
+                }
+                for &(good, amt) in cost {
+                    p.supply.pay(good, amt)?;
+                }
+                let key = crate::card_stack::CardStackKey {
+                    player: id,
+                    card_id: card_id.to_string(),
+                };
+                let popped = self
+                    .public
+                    .card_stacks
+                    .get_mut(&key)
+                    .and_then(|stack| stack.pop().ok());
+                if popped.as_ref() != Some(&top) {
+                    return Err("card-stack take found no matching top item".into());
+                }
+                // The state validator rejects empty `card_stacks` entries, so the
+                // last item removes the registry entry (the C081 multiset pattern).
+                let stack = self.public.card_stacks.get(&key);
+                let emptied = stack.is_some_and(|stack| stack.is_empty());
+                if emptied {
+                    self.public.card_stacks.remove(&key);
+                }
+                match top {
+                    crate::card_stack::CardStackToken::Good(good) => {
+                        p.supply.gain(good, 1);
+                        // A102 小売人 (Grocer) stacks grain among its goods: a
+                        // bought grain entering the supply is a card-effect
+                        // grain receipt, same as the anytime counter purchase
+                        // above.
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
+                    }
+                    crate::card_stack::CardStackToken::Animal(animal) => {
+                        let plan = crate::card_events::auto_animal_plan(p, animal, 1);
+                        place_animals(p, &plan, 1, &self.card_set.definitions)?;
+                    }
+                    crate::card_stack::CardStackToken::Marker => {
+                        return Err("a card-stack marker cannot be taken".into());
+                    }
                 }
             }
         }
