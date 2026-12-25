@@ -737,9 +737,21 @@ impl Game {
                         e156_interrupt_before,
                     )?;
                     if let Transition::Paused(p) = transition {
-                        return Err(format!(
-                            "resume encountered an Interrupt-phase pause, which the resume contract declines by design: {p:?}"
-                        ));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
                 crate::pending::ChainStep::AfterWorker => {
@@ -892,9 +904,21 @@ impl Game {
                         )?
                     };
                     if let Transition::Paused(p) = transition {
-                        return Err(format!(
-                            "resume encountered an Interrupt-phase pause, which the resume contract declines by design: {p:?}"
-                        ));
+                        next.public.players = players;
+                        next.cards = cards;
+                        next.public.improvement_market = improvement_market;
+                        next.delayed_well = delayed_well;
+                        next.public.well_food_schedule = well_food_schedule;
+                        next.event_budget = event_budget;
+                        next.public.card_uses = card_uses;
+                        next.public.card_uses_game = card_uses_game;
+                        return self.commit_second_pause(
+                            next,
+                            p.as_ref(),
+                            player,
+                            step,
+                            &completion,
+                        );
                     }
                 }
             }
