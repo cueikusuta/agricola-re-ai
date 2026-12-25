@@ -16,13 +16,13 @@ python3 scripts/card_impl_diff.py
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 724 |
-| 同・定義の総数（人数別バリアントを含む） | 726 |
-| 既定レジストリに登録されたID | 712 |
+| `src/cards/*.rs` が定義するカードID | 725 |
+| 同・定義の総数（人数別バリアントを含む） | 727 |
+| 既定レジストリに登録されたID | 713 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 693 |
+| 差分が1件以上あるカード | 694 |
 | うち**重い差分**（下記3節） | 13 |
-| 情報提供の差分だけのカード | 679 |
+| 情報提供の差分だけのカード | 680 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -33,7 +33,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 672 件
+- コードにあるが一次台帳が未実装と主張するID: 673 件
 - `build_default_registry()` に未接続のID: A036, A039, B149, C035, C117, C132, D009, D024, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -74,7 +74,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 672 |
+| `preliminary-says-unimplemented` | 情報提供 | 673 |
 | `spec-cost-not-comparable` | 情報提供 | 19 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -599,6 +599,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D019 | 粉砕鋤 | Pulverizer Plow | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | other, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D020 | 折り返し鋤 | Turnwrest Plow | minor_improvement/minor_improvement/minor_improvement | wood3/wood3 | 0/0 | after_worker_space, on_play, prerequisite/after_worker_space, on_play | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D021 | 男児希望 | Recruitment | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | passive, prerequisite/after_improvement_declined | 未記録/2, 3, 4 | resolved | d021.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D022 | 労働許可証 | Work Permit | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | d022.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D023 | 開拓者の魂 | Pioneering Spirit | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | （なし）/未記録 | 未記録/2, 3, 4 | empty | d023.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D024 | 兄弟愛 | Brotherly Love | minor_improvement/minor_improvement/minor_improvement | food1/food1 | 0/0 | （なし）/your_turn_in_work_phase | 未記録/2, 3, 4 | empty | d024.rs; 未登録=per_card_d024 | `preliminary-says-unimplemented`, `not-in-default-registry`, `effect-wired-outside-definition` |
 | D025 | 魔女の踊り場 | Witch's Dance Floor | multi_type/multi_type/multi_type | 0/0 | 0/未記録 | （なし）/未記録 | 未記録/2, 3, 4 | empty | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `spec-points-pending-official-source` |
