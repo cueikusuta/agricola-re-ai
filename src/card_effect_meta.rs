@@ -1688,7 +1688,7 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         ),
         CardEffect::AfterAnyTakeAccumulationCountGain { .. } => row(
             TriggerPhase::After,
-            "after_take_from_accumulation",
+            "after_any_take_accumulation_count_gain",
             &[WorkerPlaced],
         ),
         CardEffect::HarvestFeedingGainIfHouse { .. } => {

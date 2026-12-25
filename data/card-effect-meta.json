@@ -27,6 +27,11 @@
       "tag": "after_any_player_renovation_to_house_gain_per_room"
     },
     {
+      "variant": "AfterAnyTakeAccumulationCountGain",
+      "phase": "after",
+      "tag": "after_any_take_accumulation_count_gain"
+    },
+    {
       "variant": "AfterAnyTakeGainFromCardStack",
       "phase": "after",
       "tag": "after_any_take_gain_from_card_stack"

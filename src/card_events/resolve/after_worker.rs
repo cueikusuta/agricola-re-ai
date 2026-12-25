@@ -530,7 +530,8 @@ pub(super) fn resolve_after_worker(
         // (`dispatch_after_any_take_card_stacks`); the generic after-worker
         // resolver only no-ops it.
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
-        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
