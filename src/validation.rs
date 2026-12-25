@@ -1100,7 +1100,7 @@ pub fn check_replay(game: &Game) -> Result<(), String> {
     // Gate 2: replaying the recorded event log must reproduce the state.
     let replayed = Game::replay_with_setup_and_start_player_inner(
         game.config.clone(),
-        (*game.card_set).clone(),
+        game.card_set.card_set().clone(),
         game.log.initial_hands.clone(),
         game.log.initial_start_player_override,
         &game.log.events,
