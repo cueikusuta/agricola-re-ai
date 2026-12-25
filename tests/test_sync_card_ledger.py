@@ -9,7 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.card_impl_diff import collect_per_card_sources, collect_sources, index_cards  # noqa: E402
+from scripts.card_impl_diff import collect_per_card_sources, index_cards  # noqa: E402
+from scripts.card_impl_diff import collect_sources  # noqa: E402
 from scripts.sync_card_ledger import (  # noqa: E402
     REGISTRY_RS,
     derive_status,
@@ -121,16 +122,6 @@ class DeriveStatusTest(unittest.TestCase):
         d = definition(in_default_registry=False)
         self.assertEqual(derive_status("A001", [d], self.rule, {"A001"}), "in_progress")
 
-    def test_unwired_is_in_progress_even_with_owning_test(self):
-        d = definition(variants=["OtherPlayerInterruptCard"])
-        self.assertEqual(derive_status("A142", [d], self.rule, {"A142"}), "in_progress")
-
-    def test_dispatchable_with_owning_test_is_tested(self):
-        self.assertEqual(derive_status("A001", [definition()], self.rule, {"A001"}), "tested")
-
-    def test_dispatchable_without_owning_test_is_implemented(self):
-        self.assertEqual(derive_status("A001", [definition()], self.rule, set()), "implemented")
-
     def test_band_d_disjunction_preserves_tested_d056(self):
         sources = collect_per_card_sources(ROOT / "src/cards/per_card")
         sources["src/cards/band_d.rs"] = """\
@@ -156,6 +147,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
         self.assertEqual(derive_status("D056", by_card["D056"], rule, evidence), "tested")
         self.assertEqual(by_card["D114"][0]["registered_pools"], ["verified_band_d_cards"])
         self.assertEqual(derive_status("D114", by_card["D114"], rule, evidence), "tested")
+
+    def test_unwired_is_in_progress_even_with_owning_test(self):
+        d = definition(variants=["OtherPlayerInterruptCard"])
+        self.assertEqual(derive_status("A142", [d], self.rule, {"A142"}), "in_progress")
+
+    def test_dispatchable_with_owning_test_is_tested(self):
+        self.assertEqual(derive_status("A001", [definition()], self.rule, {"A001"}), "tested")
+
+    def test_dispatchable_without_owning_test_is_implemented(self):
+        self.assertEqual(derive_status("A001", [definition()], self.rule, set()), "implemented")
 
 
 if __name__ == "__main__":
