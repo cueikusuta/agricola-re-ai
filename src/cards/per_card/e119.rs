@@ -183,7 +183,7 @@ mod tests {
             &mut 64,
             &mut BTreeMap::new(),
             &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
+            &BTreeMap::new(),
             &mut None,
             &[],
         )
