@@ -46,11 +46,16 @@
 //   is re-read at every capacity query; it is not a one-time grant.
 //
 // Registration: build.rs auto-collects this file into
-// `all_per_card_definitions()`; D085 matches no C-deck prefix and none of
-// the exact-id exclusions in `verified_band_a_cards()`, so it joins the
-// default registry deal pool exactly once. It was never listed in a band
-// file, and this change adds none (band files are outside this Issue's
-// scope).
+// `all_per_card_definitions()` exactly once, and the engine wiring above
+// is live for any card set that includes the definition. D085 is
+// deliberately kept OUT of the default-registry deal pools by an
+// exact-id exclusion in `verified_band_a_cards()` (the D024 shape):
+// registering it reshuffles the protected seeded deals, and the
+// paired_eval seed-778 full game then reaches an unrelated
+// pending-decision pause on a MajorImprovement policy action in the
+// policy runner. Pool registration is a follow-up once that seeded path
+// is fixed; the scenario tests below therefore add the definition to
+// their fixture set explicitly.
 //
 // Spec: data/bga-card-specs/D085.json — `review.status` stays
 // `needs_resolution` because the recorded unresolved fields are the
@@ -206,6 +211,11 @@ mod tests {
                 definition.points = 0;
             }
         }
+        // D085 stays out of the default deal pools (see the file header),
+        // so the fixture set adds its definition explicitly.
+        if !definitions.iter().any(|card| card.id == ID) {
+            definitions.push(card_definition());
+        }
         assert_eq!(
             definitions
                 .iter()
@@ -247,8 +257,8 @@ mod tests {
     /// Definition parity with the printed card, the spec and the test
     /// contract: occupation, no cost, no prerequisite, 0 printed points,
     /// played area, no CardEffect (the slot is live capacity state), and
-    /// exactly one auto-collected registration reaching the 2-4 player
-    /// pools but not the A/B basic preset (D-deck card).
+    /// exactly one auto-collected registration that stays out of the
+    /// default deal pools (the D024 shape; see the file header).
     #[test]
     fn d085_definition_matches_the_printed_card() {
         let definition = card_definition();
@@ -308,18 +318,15 @@ mod tests {
         let preset = verified_basic_card_set(2).expect("two-player base set");
         assert!(preset.definition(ID).is_none());
         for players in 2..=4usize {
-            let set = card_set_for_game(players, true);
-            let card = set
-                .definition(ID)
-                .unwrap_or_else(|| panic!("D085 must join the {players}-player pool"));
-            assert_eq!(card.kind, CardKind::Occupation);
-            assert!(card.cost.is_empty());
-            assert_eq!(card.points, 0);
+            assert!(
+                card_set_for_game(players, true).definition(ID).is_none(),
+                "{players}-player default pool keeps its seeded composition"
+            );
         }
         assert!(crate::registry::build_default_registry()
             .expect("default registry builds")
             .get_by_external(ID)
-            .is_some());
+            .is_none());
     }
 
     /// D085-5-occupations-no-slot + D085-6-occupations-grant-slot +
@@ -347,7 +354,7 @@ mod tests {
 
         reveal_family_growth_with_room(&mut game);
         assert_eq!(game.effective_housing_capacity(0), 2);
-        assert!(!game.available_spaces().contains(&Space::FamilyGrowthWithRoom));
+        assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
         let mut rejected = game.clone();
         assert!(rejected.apply(work(Space::FamilyGrowthWithRoom)).is_err());
         assert_eq!(rejected.public, game.public);
@@ -360,7 +367,7 @@ mod tests {
         assert_eq!(game.d085_residence_slots(player), 1);
         assert_eq!(game.effective_housing_capacity(0), 3, "living capacity 3 with 2 house rooms");
         assert_eq!(game.effective_housing_capacity(1), 2);
-        assert!(game.available_spaces().contains(&Space::FamilyGrowthWithRoom));
+        assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
 
         // Six occupations without D085 itself grant nothing.
         let mut without_d085 = game.clone();
@@ -400,7 +407,7 @@ mod tests {
         assert_eq!(game.effective_housing_capacity(0), 2);
 
         reveal_family_growth_with_room(&mut game);
-        assert!(!game.available_spaces().contains(&Space::FamilyGrowthWithRoom));
+        assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
         let mut rejected = game.clone();
         assert!(rejected.apply(work(Space::FamilyGrowthWithRoom)).is_err());
         assert_eq!(rejected.public, game.public);
@@ -411,7 +418,7 @@ mod tests {
         assert_eq!(game.d085_residence_slots(player), 1);
         assert_eq!(game.effective_housing_capacity(0), 3);
         assert_eq!(player.rooms(), 2);
-        assert!(game.available_spaces().contains(&Space::FamilyGrowthWithRoom));
+        assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
 
         game.apply(work(Space::FamilyGrowthWithRoom)).unwrap();
         assert_eq!(game.public.players[0].family, 3);
