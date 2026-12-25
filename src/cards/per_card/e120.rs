@@ -325,11 +325,11 @@ mod tests {
         for (index, round) in (2..=7).enumerate() {
             collect_round(&mut player, round);
             assert!(!player.round_space_deliveries.contains_key(&round));
-            assert_eq!(player.supply.wood, (index as u32 + 2) / 2);
-            assert_eq!(player.supply.clay, (index as u32 + 1) / 2);
+            assert_eq!(player.supply.wood, index as u32 / 2 + 1);
+            assert_eq!(player.supply.clay, (index as u32).div_ceil(2));
             collect_round(&mut player, round);
-            assert_eq!(player.supply.wood, (index as u32 + 2) / 2);
-            assert_eq!(player.supply.clay, (index as u32 + 1) / 2);
+            assert_eq!(player.supply.wood, index as u32 / 2 + 1);
+            assert_eq!(player.supply.clay, (index as u32).div_ceil(2));
         }
         collect_round(&mut player, 8);
         assert_eq!((player.supply.wood, player.supply.clay), (3, 3));
@@ -402,8 +402,8 @@ mod tests {
         for (index, round) in (2..=8).enumerate() {
             game.start_round().expect("open E120 delivery round");
             assert_eq!(game.public.round, round);
-            assert_eq!(game.public.players[0].supply.wood, (index as u32 + 2).min(6) / 2);
-            assert_eq!(game.public.players[0].supply.clay, (index as u32 + 1).min(6) / 2);
+            assert_eq!(game.public.players[0].supply.wood, (index as u32 / 2 + 1).min(3));
+            assert_eq!(game.public.players[0].supply.clay, (index as u32).div_ceil(2).min(3));
             assert_eq!(game.public.players[1].supply.wood, 0);
             assert_eq!(game.public.players[1].supply.clay, 0);
         }
