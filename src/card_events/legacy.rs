@@ -238,6 +238,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ConstructionReedForWood
                 | crate::cards::PassiveRule::OrderedPlowPair
                 | crate::cards::PassiveRule::CarpentersHammer
+                | crate::cards::PassiveRule::MinorBakingSlot(_)
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
                 // D021 男児希望: read live from the played card definitions by
