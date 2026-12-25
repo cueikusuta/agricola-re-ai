@@ -90,6 +90,7 @@ pub fn card_definition() -> CardDefinition {
                         (Good::Grain, ResourceAmount::Fixed(1)),
                     ],
                     gain_animal: None,
+                    gain_animals: Vec::new(),
                     gain_points: 0,
                 }],
                 optional: true,
