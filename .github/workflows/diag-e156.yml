@@ -5,7 +5,7 @@ on:
     branches: [arena/084c7ba2-agricola-re-ai]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   diag:
@@ -13,20 +13,30 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - name: cargo check, tee log, always succeed
-        id: check
-        continue-on-error: true
+      - name: Run cargo check and capture everything
         shell: bash
         run: |
-          set -o pipefail
-          cargo check --locked --all-targets --all-features 2>&1 | tee /tmp/check.log
-          echo "exit=$?" >> /tmp/exit.txt
-      - name: Upload cargo check log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cargo-check-log
-          path: |
-            /tmp/check.log
-            /tmp/exit.txt
-          retention-days: 1
+          {
+            echo "=== toolchain ==="
+            cargo --version
+            rustc --version
+            echo "=== cargo check ==="
+            cargo check --locked --all-targets --all-features 2>&1
+            echo "=== cargo check exit code: $? ==="
+          } > /tmp/diag-check.log 2>&1
+          wc -c /tmp/diag-check.log
+          tail -n 20 /tmp/diag-check.log
+      - name: Push log to a throwaway branch
+        shell: bash
+        run: |
+          set -e
+          BRANCH="diag-e156-log-${GITHUB_RUN_ID}"
+          git config user.name "arena-diag-bot"
+          git config user.email "arena-diag-bot@users.noreply.github.com"
+          git checkout --orphan "$BRANCH"
+          git rm -rf --cached . > /dev/null 2>&1 || true
+          rm -f diag-cargo-check-log.txt
+          cp /tmp/diag-check.log diag-cargo-check-log.txt
+          git add diag-cargo-check-log.txt
+          git commit -m "diag: cargo check log for run ${GITHUB_RUN_ID}"
+          git push origin "$BRANCH"
