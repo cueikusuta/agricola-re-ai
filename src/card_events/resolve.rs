@@ -148,6 +148,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+        | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

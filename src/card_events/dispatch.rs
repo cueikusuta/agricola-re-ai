@@ -559,50 +559,32 @@ pub fn dispatch_after_sow_with_payload(
     Ok(Transition::Completed)
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn dispatch_work_phase_start_with_accumulations(
-    card_set: &CardSet,
-    players: &mut [Player],
-    card_accumulations: &mut BTreeMap<usize, BTreeMap<String, BTreeMap<Good, u32>>>,
-    cards: &mut crate::cards::CardState,
-    improvement_market: &mut Vec<crate::model::Improvement>,
-    delayed_well: &mut BTreeMap<u8, Vec<usize>>,
-    round: u8,
-    used_spaces: &std::collections::BTreeSet<Space>,
-    accumulations: &mut std::collections::BTreeMap<Space, u32>,
-    space_extra_goods: &mut std::collections::BTreeMap<
-        Space,
-        std::collections::BTreeMap<Good, u32>,
-    >,
-    event_budget: &mut u32,
-    card_uses: &mut BTreeMap<String, u32>,
-    card_uses_game: &mut BTreeMap<String, u32>,
-    card_use_limits: &BTreeMap<String, u32>,
-    pending: &mut Option<PendingDecision>,
+// Each boundary owns its player snapshot, phase order and pause handling.
+// The public board inputs stay constant across all seats at that boundary.
+fn boundary_trigger(
+    site: EventKind,
+    used_spaces: &BTreeSet<Space>,
     revealed_round_cards: &[crate::model::RoundCard],
-) -> Result<Transition, String> {
-    // Main keeps the caller-provided `space_extra_goods` visible here (B081's
-    // dedicated pass lives in `dispatch_work_phase_start_with_board_spaces`),
-    // so delegate with the reference instead of a throwaway empty map.
-    dispatch_work_phase_start_with_board_spaces(
-        card_set,
-        players,
-        card_accumulations,
-        cards,
-        improvement_market,
-        delayed_well,
-        round,
-        used_spaces,
-        accumulations,
-        space_extra_goods,
-        event_budget,
-        card_uses,
-        card_uses_game,
-        card_use_limits,
-        pending,
-        revealed_round_cards,
-    )
+) -> PhaseTriggerData {
+    PhaseTriggerData {
+        space: None,
+        improvement: None,
+        baked: false,
+        previous_player: None,
+        used_spaces: used_spaces.clone(),
+        site,
+        event_kind: site,
+        revealed_round_cards: revealed_round_cards.to_vec(),
+        c066_take_food_instead: false,
+        sow_detail: None,
+        worker_gain: None,
+        all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
+    }
 }
+
+// Keep both public names for callers that pass the same board maps.
+pub use dispatch_work_phase_start_with_board_spaces as dispatch_work_phase_start_with_accumulations;
 
 #[allow(clippy::too_many_arguments)]
 pub fn dispatch_work_phase_start_with_board_spaces(
@@ -691,8 +673,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
     }
     let all_players = players.to_vec();
     let actor = all_players[0].id;
-    let player_count = players.len();
-    let _player_count = players.len();
+    let trigger = boundary_trigger(EventKind::WorkPhaseStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
             card_set,
@@ -722,21 +703,6 @@ pub fn dispatch_work_phase_start_with_board_spaces(
             animal_accumulations_mut: None,
             space_extra_goods: Some(space_extra_goods),
             player_count,
-        };
-        let trigger = PhaseTriggerData {
-            space: None,
-            improvement: None,
-            baked: false,
-            previous_player: None,
-            used_spaces: used_spaces.clone(),
-            site: EventKind::WorkPhaseStart,
-            event_kind: EventKind::WorkPhaseStart,
-            revealed_round_cards: revealed_round_cards.to_vec(),
-            c066_take_food_instead: false,
-            sow_detail: None,
-            worker_gain: None,
-            all_accumulated_animals_accommodated: false,
-            worker_is_last: false,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -816,30 +782,12 @@ pub fn dispatch_work_phase_end_with_accumulations(
     pending: &mut Option<PendingDecision>,
 ) -> Result<Transition, String> {
     let all_players = players.to_vec();
-    let trigger = PhaseTriggerData {
-        space: None,
-        improvement: None,
-        baked: false,
-        previous_player: None,
-        used_spaces: used_spaces.clone(),
-        site: EventKind::WorkPhaseEnd,
-        event_kind: EventKind::WorkPhaseEnd,
-        revealed_round_cards: Vec::new(),
-        c066_take_food_instead: false,
-        sow_detail: None,
-        worker_gain: None,
-        all_accumulated_animals_accommodated: false,
-        worker_is_last: false,
-    };
-    // The context borrows several `players` fields at once (`player` plus the
-    // `all_players` snapshot below), so an indexed loop is the only shape the
-    // borrow checker accepts here.
-    #[allow(clippy::needless_range_loop)]
-    for player in 0..players.len() {
-        let _player_count = players.len();
+    let trigger = boundary_trigger(EventKind::WorkPhaseEnd, used_spaces, &[]);
+    let player_count = players.len();
+    for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
             card_set,
-            player: &mut players[player],
+            player: p_ref,
             card_accumulations,
             cards,
             improvement_market,
@@ -864,7 +812,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: _player_count,
+            player_count,
         };
         resolve_phase(
             &mut ctx,
@@ -944,7 +892,8 @@ pub fn dispatch_start_round_with_accumulations(
     let all_players = players.to_vec();
     // Get actor (start player) ID before the loop to avoid borrow checker issues
     let actor = all_players[0].id;
-    let _player_count = players.len();
+    let player_count = players.len();
+    let trigger = boundary_trigger(EventKind::RoundStart, used_spaces, revealed_round_cards);
     for (player, p_ref) in players.iter_mut().enumerate() {
         let mut ctx = DispatchContext {
             card_set,
@@ -973,23 +922,7 @@ pub fn dispatch_start_round_with_accumulations(
             worker_ordinal: 0,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: _player_count,
-        };
-
-        let trigger = PhaseTriggerData {
-            space: None,
-            improvement: None,
-            baked: false,
-            previous_player: None,
-            used_spaces: used_spaces.clone(),
-            site: EventKind::RoundStart,
-            event_kind: EventKind::RoundStart,
-            revealed_round_cards: revealed_round_cards.to_vec(),
-            c066_take_food_instead: false,
-            sow_detail: None,
-            worker_gain: None,
-            all_accumulated_animals_accommodated: false,
-            worker_is_last: false,
+            player_count,
         };
 
         resolve_phase(
@@ -1417,4 +1350,96 @@ pub fn dispatch_before_work_step(
         }
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod boundary_trigger_tests {
+    use super::*;
+    use crate::model::{Config, Game, RoundCard};
+
+    #[test]
+    fn work_end_grain_is_available_after_the_next_round_reveal() {
+        let mut game = Game::with_cards(
+            Config {
+                players: 4,
+                seed: 42,
+                additional_action_space_enabled: false,
+            },
+            crate::cards::card_set_for_game(4, true),
+        )
+        .unwrap();
+        while game.hidden_round_deck.last() != Some(&RoundCard::WesternQuarry) {
+            game.start_round().unwrap();
+        }
+        // Leave the owner no hand minor to play from A096's optional offer.
+        game.cards.undealt.append(&mut game.cards.hands[2]);
+        let played = ["B160", "A096", "A076"];
+        let unplayed = |id: &String| !played.contains(&id.as_str());
+        for hand in &mut game.cards.hands {
+            hand.retain(unplayed);
+        }
+        game.cards.undealt.retain(unplayed);
+        game.public.players[2].played_cards = played.map(String::from).to_vec();
+        game.public.players[2].supply.clay = 1;
+        game.cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+            .unwrap();
+        game.public.used = BTreeSet::from([Space::Forest, Space::ClayPit, Space::ReedBank]);
+
+        // B160 sees the completed round's spaces. The opening effects wait.
+        dispatch_work_phase_end(
+            &game.card_set,
+            &mut game.cards,
+            &mut game.public.players,
+            &mut game.public.improvement_market,
+            &mut game.delayed_well,
+            game.public.round,
+            &game.public.used,
+            &mut game.event_budget,
+            &mut game.public.card_uses,
+            &mut game.public.card_uses_game,
+            &game.card_use_limits,
+            &mut game.pending,
+        )
+        .unwrap();
+        let stock = &game.public.players[2].supply;
+        assert_eq!((stock.grain, stock.wood, stock.clay), (1, 0, 1));
+
+        // A096 sees the new reveal. Only A076's clay counts as work-phase income.
+        game.start_round().unwrap();
+        let stock = &game.public.players[2].supply;
+        assert_eq!((stock.grain, stock.wood, stock.clay), (0, 1, 3));
+        assert_eq!(stock.work_phase_building_resources_gained(), 2);
+        let other = &game.public.players[0].supply;
+        assert_eq!((other.grain, other.wood, other.clay), (0, 0, 0));
+        assert!(game.pending.is_none());
+    }
+
+    #[test]
+    fn boundary_trigger_keeps_the_site_and_owns_its_snapshot() {
+        for site in [
+            EventKind::RoundStart,
+            EventKind::WorkPhaseStart,
+            EventKind::WorkPhaseEnd,
+        ] {
+            let mut used = BTreeSet::from([Space::Forest]);
+            let mut revealed = vec![RoundCard::Fencing];
+            let trigger = boundary_trigger(site, &used, &revealed);
+            used.clear();
+            revealed.clear();
+            assert_eq!(trigger.site, site);
+            assert_eq!(trigger.event_kind, site);
+            assert_eq!(trigger.used_spaces, BTreeSet::from([Space::Forest]));
+            assert_eq!(trigger.revealed_round_cards, vec![RoundCard::Fencing]);
+            assert!(trigger.space.is_none());
+            assert!(trigger.improvement.is_none());
+            assert!(!trigger.baked);
+            assert!(trigger.previous_player.is_none());
+            assert!(!trigger.c066_take_food_instead);
+            assert!(trigger.sow_detail.is_none());
+            assert!(trigger.worker_gain.is_none());
+            assert!(!trigger.all_accumulated_animals_accommodated);
+            assert!(!trigger.worker_is_last);
+        }
+    }
 }

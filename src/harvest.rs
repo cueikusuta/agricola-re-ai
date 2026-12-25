@@ -1248,6 +1248,15 @@ impl Game {
         }
         self.apply_e132_feeding_choices(plans)?;
         self.pay_feeding_costs(plans)?;
+        // C041 農産店: the same post-feeding window as the live path above.
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                plans,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+            )?;
+        }
         apply_post_feeding_reliefs(&mut self.public.players, &self.card_set.definitions)
     }
 
@@ -1933,6 +1942,20 @@ impl Game {
                 )?
             {
                 return Ok(());
+            }
+            // C041 農産店 (Farm Store): the owner's optional exchange of exactly 1
+            // food for 2 different building resources or 1 vegetable, printed as
+            // 「収穫の食料供給フェイズの後に」. It runs in this window, after the
+            // meal payment, so only leftover food can be exchanged. Plan-driven
+            // via `FeedingPlan::spend_choices`; a declined or unaffordable choice
+            // resolves to nothing.
+            if self.card_set.enabled() {
+                execute_harvest_spend_resources(
+                    &mut self.public.players,
+                    feeding,
+                    &self.card_set,
+                    crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                )?;
             }
             // D076 生活保護 (Social Benefits): immediately after the feeding
             // phase completes (and before breeding), if the owner has no food
@@ -2962,6 +2985,15 @@ fn execute_harvest_spend_resources(
                 continue;
             }
             for (player_index, plan) in plans.iter().enumerate() {
+                // C108 居候: the owner skips the whole harvest (field,
+                // feeding, and breeding phases), so no harvest spend-choice
+                // resolves for them - matching every sibling feeding-phase
+                // handler. Without this the post-feeding C041 exchange (and
+                // the pre-feeding D133/D155 exchanges) would fire for a
+                // player who has no feeding phase this harvest.
+                if players[player_index].c108_next_harvest_skip.armed {
+                    continue;
+                }
                 if !players[player_index].played_cards.contains(&definition.id) {
                     continue;
                 }

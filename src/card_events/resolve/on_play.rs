@@ -167,6 +167,14 @@ pub(super) fn resolve_on_play(
             *give_amount,
             trigger_data,
         )?,
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { card_id, spaces } => {
+            handle_after_worker_space_extra_accumulation_placement(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences {
             card_id,
             spaces,

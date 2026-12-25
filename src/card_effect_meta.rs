@@ -111,7 +111,8 @@ fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind]
         SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
         SpendResourceTrigger::HarvestStart
         | SpendResourceTrigger::HarvestFieldPhase
-        | SpendResourceTrigger::HarvestFeeding => &[],
+        | SpendResourceTrigger::HarvestFeeding
+        | SpendResourceTrigger::HarvestAfterFeeding => &[],
     }
 }
 
@@ -1755,6 +1756,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_other_and_extra_worker",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_extra_accumulation_placement",
             &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => row(

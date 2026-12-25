@@ -251,6 +251,10 @@ pub(super) fn effect_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| pair.other_of(s).is_some())
         }
+        CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && trigger.space.is_some_and(|s| spaces.contains(&s))
+        }
         CardEffect::AfterWorkerSpacePlaceAndBuildFences { spaces, .. } => {
             trigger.site == EventKind::WorkerPlaced
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
@@ -2062,7 +2066,8 @@ fn farm_and_other_condition_holds(
             // Harvest triggers are executed plan-driven in src/harvest.rs.
             crate::cards::SpendResourceTrigger::HarvestStart
             | crate::cards::SpendResourceTrigger::HarvestFieldPhase
-            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+            | crate::cards::SpendResourceTrigger::HarvestFeeding
+            | crate::cards::SpendResourceTrigger::HarvestAfterFeeding => false,
         },
         _ => unreachable!("unexpected effect variant in farm_and_other_condition_holds"),
     }
