@@ -148,7 +148,12 @@ impl RegisteredCard {
             // The typed oven capability and allocation kernel exist, but the
             // ordinary work/granted on-play routes are not yet complete.
             // Keep these definitions catalog-visible and out of normal deals.
-            if matches!(effect, Passive { rule: crate::cards::PassiveRule::MinorBakingSlot(_) }) {
+            if matches!(
+                effect,
+                Passive {
+                    rule: crate::cards::PassiveRule::MinorBakingSlot(_)
+                }
+            ) {
                 return true;
             }
             if let Passive {
