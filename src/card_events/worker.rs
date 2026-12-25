@@ -3203,7 +3203,9 @@ pub(super) fn handle_grant_action_after_space(
         return Ok(EffectResult::Resolved);
     }
     let can_perform = match action {
-        GrantedActionKind::BakeBread => crate::engine::can_bake_registered(ctx.card_set, ctx.player),
+        GrantedActionKind::BakeBread => {
+            crate::engine::can_bake_registered(ctx.card_set, ctx.player)
+        }
         GrantedActionKind::Sow => {
             let has_empty_field = ctx.player.farm.iter().any(|cell| {
                 matches!(
