@@ -1428,6 +1428,18 @@ pub struct PublicState {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consecutive_bonus_remaining: Vec<u8>,
     pub additional_action_space_enabled: bool,
+    /// D085 読書家 (Reader): whether this game uses a draft variant for card
+    /// selection. The printed threshold is 6 played occupations in a
+    /// non-draft random-hand game but 7 when a draft variant is used
+    /// (BGA's simplified Keep 7 out of 10 counts as draft variant, BGA bug
+    /// #195340). Set at game construction from the selection mode
+    /// (`Game::with_cards_and_hands*` are drafted-hand entries and default
+    /// to `true`; `draft_game::start_game_from_draft` overrides it from the
+    /// `DraftMode`, where `Deal7` is the non-draft random deal). Excluded
+    /// from `PublicStateHashMaterialV5` so v5 state hashes stay identical;
+    /// `serde(default)` + skip-when-false keeps pre-D085 saves byte-identical.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub draft_variant_enabled: bool,
     pub finished: bool,
     /// Public mirror of `Game::delayed_well` (Finding A, PR #265): which
     /// player receives one food at which future round from a Well purchase.
@@ -1966,12 +1978,15 @@ impl Game {
         let card_set = card_set.projected_for_players(config.players)?;
         card_set.validate(config.players)?;
         let cards = CardState::deal(&card_set, config.seed, config.players);
+        // A seed-based random deal is the non-draft random hand (D085
+        // threshold 6; BGA bug #195340).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             None,
             None,
+            false,
         )
     }
     /// Start a game from explicit, already-drafted hands instead of the random
@@ -1996,12 +2011,17 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands, so the draft-variant reading
+        // (D085 threshold 7) applies unless the draft bridge overrides it
+        // for a non-draft selection mode (`Deal7`, see
+        // `draft_game::start_game_from_draft`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             None,
+            true,
         )
     }
     /// Reuse a start player selected and announced *before* drafting. The
@@ -2024,12 +2044,14 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
+        // Explicit hands are drafted hands (see `with_cards_and_hands`).
         Self::from_card_state(
             config,
             Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             Some(start_player),
+            true,
         )
     }
 
@@ -2049,6 +2071,7 @@ impl Game {
         cards: CardState,
         initial_hands: Option<Vec<Vec<String>>>,
         initial_start_player_override: Option<usize>,
+        draft_variant_enabled: bool,
     ) -> Result<Self, String> {
         let round_seed = config.seed ^ 0x38DB_3BE3_DF45_3FAF;
         let action_seed = config.seed ^ 0x6A09_E667_F3BC_C909;
@@ -2097,6 +2120,7 @@ impl Game {
             temporary_workers: BTreeMap::new(),
             consecutive_bonus_remaining: Vec::new(),
             additional_action_space_enabled: config.additional_action_space_enabled,
+            draft_variant_enabled,
             finished: false,
             well_food_schedule: BTreeMap::new(),
             card_uses: BTreeMap::new(),
@@ -2840,6 +2864,7 @@ impl Game {
                     cards,
                     Some(hands),
                     Some(starter),
+                    result.public.draft_variant_enabled,
                 )?
             }
             (Some(hands), None) => {
@@ -2853,6 +2878,7 @@ impl Game {
                     cards,
                     Some(hands),
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, None) => {
@@ -2864,6 +2890,7 @@ impl Game {
                     cards,
                     None,
                     None,
+                    result.public.draft_variant_enabled,
                 )?
             }
             (None, Some(_)) => return Err("start player override requires draft hands".into()),
