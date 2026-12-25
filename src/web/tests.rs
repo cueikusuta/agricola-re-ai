@@ -511,6 +511,13 @@ fn a029_web_home_choice_feeds_the_other_seat_before_the_r4_harvest() {
         } else {
             session.advance_cpu().unwrap();
         }
+        eprintln!(
+            "DIAG round={} workers_returned={} pending={:?} stages={:?}",
+            session.game.public.round,
+            session.game.public.returning_home.workers_returned,
+            session.game.pending().map(|p| p.kind.clone()),
+            session.game.public.returning_home.completed_stages
+        );
         assert_eq!(session.game.public.round, 4);
         assert!(session.game.public.returning_home.workers_returned);
         let choice = session.view()["decision"].clone();
