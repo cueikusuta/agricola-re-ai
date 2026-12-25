@@ -268,6 +268,15 @@ ENGINE_WIRED_EFFECTS = {
         "selected standing grain field and grants 1 grain from the general "
         "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E073": (
+        "the owner's single-field full harvest rides "
+        "FeedingPlan::e073_full_harvest_field, validated in "
+        "harvest_fields_with_plan and applied by the field-phase yield loop in "
+        "harvest_fields_for_plans, which takes ALL standing crops from the one "
+        "chosen planted field while every other field keeps the normal "
+        "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
+        "e073_* tests)"
+    ),
     "E092": (
         "Game::can_grow_on_room_space admits the room-less growth through "
         "field_doctor_allows, and execute_growth_checked_worker spends the "
