@@ -256,14 +256,14 @@ mod tests {
             other => panic!("unexpected scheduled op: {other:?}"),
         }
 
-        // C092-no-empty-room: rooms equal family -> nothing is scheduled.
+        // C092-no-empty-room: the scheduler itself stays silent about room
+        // capacity — the executor skips the offer while the house is full
+        // (returning_home's OptionalPayment gate, covered end-to-end by
+        // c092_without_an_empty_room_never_pauses).
         let mut game = game_with_c092(false, 3);
         game.public.round = 4;
         assert_eq!(game.public.players[0].rooms(), 2);
-        assert!(
-            harvest_start_optional_family_growth_effects(&game).is_empty(),
-            "an empty room is required for the offer to exist"
-        );
+        assert_eq!(harvest_start_optional_family_growth_effects(&game).len(), 1);
 
         // Affordability is judged at execution time: an empty room with no
         // food still schedules, but the queue skips it without pausing.
