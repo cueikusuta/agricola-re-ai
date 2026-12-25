@@ -1022,8 +1022,8 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
         ),
         // A122 鍋パン作り moved to src/cards/per_card/a122.rs (Issue #3223):
         // build.rs auto-collects the file into all_per_card_definitions(),
-        // verified_band_a_cards' per-card chain carries it into the default
-        // registry, and the lookup below reuses that same definition here so
+        // the lookup below reuses that same definition here (verified_band_a
+        // excludes A122, as noted there), so
         // this pool keeps NO second `id:` literal (a duplicate definition
         // site fails scripts/audit_card_reachability.py --check). The pool
         // must keep carrying A122 because verified_basic_card_set (the
