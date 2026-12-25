@@ -1190,6 +1190,24 @@ pub fn dispatch_play_with_board_spaces<'a>(
                 building_resources_converted_to_food_by_improvement(improvement),
                 None,
             );
+            // E156 粘土坑所有者: an on-play major build (A027 窯置き場,
+            // C095 雑貨屋) is a 「建設」 for other players' Claypit Owner.
+            trigger_claypit_owner_improvement(player, players, &improvement.cost())?;
+        }
+    }
+    // E156 粘土坑所有者 (Claypit Owner): playing a minor (or multi-type)
+    // improvement whose PRINTED cost includes clay is a 「進歩を出す」
+    // event for every OTHER seat holding E156 — the actor's own copy
+    // never fires for the actor. Major improvements never ride this
+    // branch (they do not enter `played_cards`); they trigger from the
+    // shared build hook instead.
+    if let Some(new_card) = card_set.definition(new_card_id) {
+        if matches!(
+            new_card.kind,
+            crate::cards::CardKind::MinorImprovement | crate::cards::CardKind::MultiType
+        ) {
+            let printed_cost = crate::cards::printed_minor_improvement_cost(new_card, round);
+            trigger_claypit_owner_improvement(player, players, &printed_cost)?;
         }
     }
     Ok(())
