@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import re
@@ -351,6 +352,104 @@ def generated_commit_self_test() -> None:
     assert not status_only_spec(spec_before, spec_before)
 
 
+_LEGACY_PR_HEADER = (
+    "台帳（data/bga-card-base-ledger.csv）の implementation_status を、main のコード実態"
+    "（定義・登録・配線・シナリオテスト証拠）から機械同期したPRです。生成は scripts/sync_card_ledger.py、"
+    "起動は .github/workflows/ledger-sync.yml です。"
+)
+_SYNC_PR_HEADER = (
+    "台帳（data/bga-card-base-ledger.csv）の implementation_status を保守的な受入ポリシーで"
+    "同期したPRです。生成は scripts/sync_card_ledger.py、起動は .github/workflows/ledger-sync.yml です。"
+)
+_PR_EVIDENCE_LINE = (
+    "Static diagnosis only. New tested claims require an independently checked actual runtime/test "
+    "result at its exact accepted source head."
+)
+_PR_REPORT_LINE = re.compile(
+    r"(?:定義あり \d+ / 登録済み \d+ / 配布可能 \d+"
+    r"|静的診断: 定義あり \d+ / 登録候補 \d+ / 配布候補 \d+（runtime未確認）"
+    r"|受入要確認: \d+件（静的診断はtested昇格の証拠にしない）"
+    r"|  要確認 [A-E][0-9]{3}: static=[a-z_]+ reason=[a-z_]+"
+    r"|同期後の状態: (?:[a-z_]+ \d+)(?:, [a-z_]+ \d+)*"
+    r"|台帳の遷移:|  [a-z_]+ -> [a-z_]+: \d+"
+    r"|台帳の遷移なし（台帳は実態と一致）"
+    r"|仕様JSONの更新: \d+件"
+    r"|/home/runner/work/agricola-re-ai/agricola-re-ai/data/bga-card-base-ledger\.csv を更新した（\d+行）"
+    r"|仕様JSONを更新した（\d+件）)"
+)
+
+
+def generated_pr_body_is_safe(text: str) -> bool:
+    """Only regenerate a known machine-owned body, never free-form notes.
+
+    Checksum-tagged bodies detect incidental edits; the checksum is not authentication.
+    Older body formats have no digest; accept their exact header/metadata and
+    restrictive emitted report grammar, not arbitrary prose or attachments.
+    """
+    core = text.rstrip("\n")
+    signature = re.search(r"\n\n<!-- ledger-sync generated sha256=([0-9a-f]{64}) -->\Z", core)
+    if signature is not None:
+        payload = core[:signature.start()]
+        return (
+            payload.startswith(_SYNC_PR_HEADER + "\n\n")
+            and hashlib.sha256(payload.encode("utf-8")).hexdigest() == signature.group(1)
+        )
+
+    lines = core.split("\n")
+    if not lines or lines[0] != _LEGACY_PR_HEADER:
+        return False
+    if len(lines) >= 5 and lines[1:3] == ["", "```"] and lines[-1] == "```":
+        report = lines[3:-1]
+    elif (
+        len(lines) >= 9
+        and lines[1] == ""
+        and re.fullmatch(r"Source main: [0-9a-f]{40}", lines[2])
+        and re.fullmatch(r"Generated PR head: [0-9a-f]{40}", lines[3])
+        and lines[4:7] == [_PR_EVIDENCE_LINE, "", "~~~"]
+        and lines[-1] == "~~~"
+    ):
+        report = lines[7:-1]
+    else:
+        return False
+    return (
+        bool(report)
+        and any(line.startswith("同期後の状態: ") for line in report)
+        and any(line.startswith("仕様JSONの更新: ") for line in report)
+        and all(_PR_REPORT_LINE.fullmatch(line) for line in report)
+    )
+
+
+def generated_pr_body_has_head(text: str, expected_sha: str) -> bool:
+    return (
+        generated_pr_body_is_safe(text)
+        and re.fullmatch(r"[0-9a-f]{40}", expected_sha) is not None
+        and re.findall(r"^Generated PR head: ([0-9a-f]{40})$", text, re.MULTILINE) == [expected_sha]
+    )
+
+
+def sign_generated_pr_body(path: Path) -> None:
+    core = path.read_text(encoding="utf-8").rstrip("\n")
+    digest = hashlib.sha256(core.encode("utf-8")).hexdigest()
+    path.write_text(core + f"\n\n<!-- ledger-sync generated sha256={digest} -->\n", encoding="utf-8")
+
+
+def generated_pr_body_self_test() -> None:
+    old = _LEGACY_PR_HEADER + "\n\n```\n定義あり 725 / 登録済み 713 / 配布可能 707\n同期後の状態: tested 691\n仕様JSONの更新: 123件\n```"
+    assert generated_pr_body_is_safe(old)
+    assert not generated_pr_body_is_safe(old + "\n\nmanual note")
+    assert not generated_pr_body_is_safe(old.replace("tested 691", "tested 691; manual"))
+    signed = _SYNC_PR_HEADER + "\n\nnew generated content"
+    digest = hashlib.sha256(signed.encode()).hexdigest()
+    signed += f"\n\n<!-- ledger-sync generated sha256={digest} -->"
+    assert generated_pr_body_is_safe(signed)
+    assert not generated_pr_body_is_safe(signed.replace("new generated", "manual"))
+    assert not generated_pr_body_has_head(old, "a" * 40)
+    with_head = _SYNC_PR_HEADER + "\n\nGenerated PR head: " + "a" * 40
+    with_head += f"\n\n<!-- ledger-sync generated sha256={hashlib.sha256(with_head.encode()).hexdigest()} -->"
+    assert generated_pr_body_has_head(with_head, "a" * 40)
+    assert not generated_pr_body_has_head(with_head, "b" * 40)
+
+
 def load_spec_statuses() -> dict[str, tuple[Path, bytes, str]]:
     """card_id -> (path, raw_bytes, current_status)。改行コードを保つためバイトで持つ。"""
     specs: dict[str, tuple[Path, bytes, str]] = {}
@@ -493,7 +592,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", action="store_true", help="内訳と変更カードを表示するだけ")
     parser.add_argument("--self-test", action="store_true", help="保守的受入ポリシーの対照")
     parser.add_argument("--verify-generated-commit", metavar="SHA", help="既存同期commitがstatus-onlyであることを確認")
+    parser.add_argument("--verify-generated-pr-body", type=Path, metavar="FILE", help="既存PR本文が生成済みで人手追記なしと確認")
+    parser.add_argument("--sign-generated-pr-body", type=Path, metavar="FILE", help="新しい生成本文に内容digestを付す")
+    parser.add_argument("--generated-pr-body-head", nargs=2, metavar=("FILE", "SHA"), help="生成本文が既に期待headを示すか確認")
     args = parser.parse_args(argv)
+    if args.verify_generated_pr_body is not None:
+        if not generated_pr_body_is_safe(args.verify_generated_pr_body.read_text(encoding="utf-8")):
+            print("existing PR body is not a known generated body; preserve it", file=sys.stderr)
+            return 2
+        return 0
+    if args.sign_generated_pr_body is not None:
+        sign_generated_pr_body(args.sign_generated_pr_body)
+        return 0
+    if args.generated_pr_body_head is not None:
+        path, expected_sha = args.generated_pr_body_head
+        return 0 if generated_pr_body_has_head(Path(path).read_text(encoding="utf-8"), expected_sha) else 1
     if args.verify_generated_commit:
         if args.check or args.report or args.self_test:
             parser.error("--verify-generated-commit cannot be combined with sync options")
@@ -507,6 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.self_test:
         acceptance_self_test()
         generated_commit_self_test()
+        generated_pr_body_self_test()
         print("acceptance policy self-test: OK")
         return 0
     return sync(check=args.check, report_only=args.report)
