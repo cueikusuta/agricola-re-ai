@@ -77,15 +77,17 @@ mod tests {
     // with a `family`-person household and reeds to pay the printed cost.
     fn opening(family: u8) -> Game {
         let mut game = draft(CARD, 2);
-        let player = &mut game.public.players[0];
-        if !player.hand.iter().any(|id| id == CARD) {
-            let pos = player
-                .hand
-                .iter()
-                .position(|id| id == CARD)
-                .expect("draft deals C022 to seat 0");
-            player.hand.swap(0, pos);
+        {
+            let hand = &mut game.cards.hands[0];
+            if !hand.iter().any(|id| id == CARD) {
+                let pos = hand
+                    .iter()
+                    .position(|id| id == CARD)
+                    .expect("draft deals C022 to seat 0");
+                hand.swap(0, pos);
+            }
         }
+        let player = &mut game.public.players[0];
         player.family = family;
         player.supply.reed = player.supply.reed.max(3);
         game.public.work_quota[0] = family;
