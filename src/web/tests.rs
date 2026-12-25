@@ -72,83 +72,6 @@ fn assert_a129_session_replay(session: &mut Session) {
     assert_eq!(replay.public, session.game.public);
 }
 
-use super::*;
-use crate::evaluation::EvaluationPolicy;
-
-#[test]
-
-fn a129_web_game(with_b145: bool) -> Game {
-    use crate::cards::{card_set_for_game, CardKind};
-
-    let config = Config {
-        players: 3,
-        seed: 129,
-        additional_action_space_enabled: false,
-    };
-    let set = card_set_for_game(3, true);
-    let named = if with_b145 {
-        &["A129", "B145"][..]
-    } else {
-        &["A129"][..]
-    };
-    let mut hands = vec![
-        named.iter().map(|id| (*id).to_owned()).collect(),
-        Vec::new(),
-        Vec::new(),
-    ];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut cards = set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == kind && !named.contains(&c.id.as_str()));
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let take = if seat == 0 && kind == CardKind::Occupation {
-                7 - named.len()
-            } else {
-                7
-            };
-            hand.extend(cards.by_ref().take(take).map(|card| card.id.clone()));
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(config, set, hands, 0).unwrap()
-}
-
-fn a129_use_space(game: &mut Game, seat: usize, space: Space, detail: Detail) {
-    assert_eq!(game.public.active_player, seat);
-    game.apply(Action { space, detail }).unwrap();
-}
-
-fn a129_first_round(game: &mut Game) {
-    a129_use_space(
-        game,
-        0,
-        Space::Lessons,
-        Detail::PlayOccupation {
-            card_id: "A129".into(),
-        },
-    );
-    a129_use_space(game, 1, Space::Fishing, Detail::None);
-    a129_use_space(game, 2, Space::Forest, Detail::None);
-    a129_use_space(game, 0, Space::Grove, Detail::None);
-    a129_use_space(game, 1, Space::DayLaborer, Detail::None);
-    a129_use_space(game, 2, Space::MeetingPlace, Detail::None);
-    assert_eq!(game.public.round, 2);
-}
-
-fn assert_a129_session_replay(session: &mut Session) {
-    let saved = session.export_save().unwrap();
-    session.import_save(&saved).unwrap();
-    let replay = Game::replay_with_setup_and_start_player(
-        session.game.config.clone(),
-        (*session.game.card_set).clone(),
-        session.game.log.initial_hands.clone(),
-        session.game.log.initial_start_player_override,
-        &session.game.log.events,
-    )
-    .unwrap();
-    assert_eq!(replay.public, session.game.public);
-}
-
 #[test]
 fn a129_web_can_accept_or_decline_after_either_work_space() {
     use crate::model::Good;
@@ -297,6 +220,7 @@ fn a129_web_room_payment_can_substitute_wood_for_reed_after_grain_seeds() {
     assert_a129_session_replay(&mut session);
 }
 
+#[test]
 fn e152_web_accepts_only_the_current_owners_offer() {
     let game = crate::cards::per_card_generated::e152::tests::opening(0, 1);
     let mut session = Session::new(game.config.clone()).unwrap();
