@@ -320,13 +320,22 @@ mod tests {
         let food_before = game.public.players[0].supply.food;
         let points_before = game.public.players[0].bonus_points;
 
-        let fillers = [Space::DayLaborer, Space::GrainSeeds];
-        let mut filler = fillers.iter();
+        let fillers = [
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::ReedBank,
+        ];
         while game.public.active_player != 0 {
-            let space = *filler.next().expect("a filler space per placement");
+            let available = game.available_spaces();
+            let space = *fillers
+                .iter()
+                .find(|s| available.contains(s))
+                .expect("a filler space still available");
             let active = game.public.active_player;
             place(&mut game, active, space);
         }
+        let food_before = game.public.players[0].supply.food;
         place(&mut game, 0, Space::Fishing);
 
         let owner = &game.public.players[0];
@@ -354,14 +363,21 @@ mod tests {
         game.start_round().expect("round 1 must start");
         let owner_before = game.public.players[0].bonus_points;
 
-        let fillers = [Space::DayLaborer, Space::Forest];
-        let mut filler = fillers.iter();
+        let fillers = [Space::DayLaborer, Space::Forest, Space::GrainSeeds, Space::ReedBank];
         while game.public.active_player != 0 {
-            let space = *filler.next().expect("a filler space per placement");
+            let available = game.available_spaces();
+            let space = *fillers
+                .iter()
+                .find(|s| available.contains(s))
+                .expect("a filler space still available");
             let active = game.public.active_player;
             place(&mut game, active, space);
         }
-        place(&mut game, 0, Space::DayLaborer);
+        let owner_space = *fillers
+            .iter()
+            .find(|s| game.available_spaces().contains(s))
+            .expect("a filler space still available");
+        place(&mut game, 0, owner_space);
         let actor = game.public.active_player;
         assert_ne!(actor, 0, "the next mover is an opponent");
         let actor_before = game.public.players[actor].bonus_points;
@@ -433,9 +449,12 @@ mod tests {
             Space::ReedBank,
             Space::ClayPit,
         ];
-        let mut filler = filler_spaces.iter();
         while game.public.round == 1 {
-            let space = *filler.next().expect("a filler space per placement");
+            let available = game.available_spaces();
+            let space = *filler_spaces
+                .iter()
+                .find(|s| available.contains(s))
+                .expect("a filler space still available");
             let active = game.public.active_player;
             place(&mut game, active, space);
         }
