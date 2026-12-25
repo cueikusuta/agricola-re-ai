@@ -58,9 +58,9 @@ mod tests {
         all_per_card_definitions, can_play, card_set_for_game, verified_band_c_cards,
     };
     use crate::engine::action_grant_tests::draft;
-    use crate::engine::{Action, Detail, Transition};
+    use crate::engine::{Action, Detail};
     use crate::model::{Game, Space};
-    use crate::pending::{PendingKind, PendingResolution};
+    use crate::pending::{PendingKind, PendingResolution, Transition};
     use serde_json::json;
 
     const CARD: &str = "C022";

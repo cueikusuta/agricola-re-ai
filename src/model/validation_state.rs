@@ -143,10 +143,14 @@ pub fn validate_search_public(
                 .count()
         };
         let finished_ok = public.round == 14
-            && public.workers_placed.iter().enumerate().all(|(seat, &placed)| {
-                usize::from(placed) + returned(seat)
-                    == usize::from(public.work_quota.get(seat).copied().unwrap_or(0))
-            });
+            && public
+                .workers_placed
+                .iter()
+                .enumerate()
+                .all(|(seat, &placed)| {
+                    usize::from(placed) + returned(seat)
+                        == usize::from(public.work_quota.get(seat).copied().unwrap_or(0))
+                });
         if !finished_ok {
             return Err("game ended before all workers were placed".into());
         }

@@ -1270,12 +1270,16 @@ impl Game {
                 .iter()
                 .find(|record| record.player == player && record.player_ordinal == 1);
             let offer_from_space: Option<Option<Space>> = match first {
-                Some(record) if record.status == crate::worker_relocation::PlacementStatus::Active => record
-                    .occupied_spaces()
-                    .first()
-                    .copied()
-                    .filter(|space| *space != Space::MeetingPlace)
-                    .map(Some),
+                Some(record)
+                    if record.status == crate::worker_relocation::PlacementStatus::Active =>
+                {
+                    record
+                        .occupied_spaces()
+                        .first()
+                        .copied()
+                        .filter(|space| *space != Space::MeetingPlace)
+                        .map(Some)
+                }
                 Some(_) => None,
                 None => Some(None),
             };
@@ -1539,8 +1543,7 @@ impl Game {
         // this commit; the just-committed worker is the first person
         // placed this work phase, so move them onto the card now (the
         // origin space is vacated) and grant the immediate extra turn.
-        let c022_marker =
-            crate::cards::per_card_generated::c022::after_commit_marker(player);
+        let c022_marker = crate::cards::per_card_generated::c022::after_commit_marker(player);
         if self.public.card_uses.remove(&c022_marker).is_some()
             && space != Space::MeetingPlace
             && crate::worker_relocation::retrieve_worker_mid_round(
@@ -1550,12 +1553,8 @@ impl Game {
                 crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
             )
             .is_ok()
-            && crate::worker_relocation::place_worker_on_card(
-                &mut self.public,
-                player,
-                "C022",
-            )
-            .is_ok()
+            && crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")
+                .is_ok()
         {
             self.immediate_extra_worker_player = Some(player);
         }

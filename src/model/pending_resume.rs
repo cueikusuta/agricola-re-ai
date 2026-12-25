@@ -659,11 +659,7 @@ impl Game {
                     space,
                     crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
                 )?;
-                crate::worker_relocation::place_worker_on_card(
-                    &mut self.public,
-                    player,
-                    "C022",
-                )?;
+                crate::worker_relocation::place_worker_on_card(&mut self.public, player, "C022")?;
                 self.immediate_extra_worker_player = Some(player);
                 Ok(())
             }
