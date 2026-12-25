@@ -10,11 +10,12 @@
 //! and search inputs come strictly from [`Observation`] and optional per-viewer
 //! [`DraftHistoryEvent`] records.
 
-use crate::cards::{CardKind, CardSet, CardState};
+use crate::cards::{CardKind, CardSet, CardState, IndexedCardSet};
 use crate::draft::DraftHistoryEvent;
 use crate::evaluation::{action_value_with_details, evaluate_player, WeightedEvaluationPolicy};
 use crate::mcts::{
-    rollout, short_hand_kind_counts, unshortened_hand_kind_counts, INITIAL_HAND_PER_KIND,
+    finish_sampled_cards, played_kind_counts, rollout, short_hand_kind_counts,
+    unshortened_hand_kind_counts, INITIAL_HAND_PER_KIND,
 };
 use crate::mcts_puct::LeafMode;
 use crate::model::{
@@ -479,7 +480,7 @@ impl DeterminizationSampler {
             ai: ChaCha8Rng::seed_from_u64(action_seed),
         };
 
-        let card_set = Arc::new(set);
+        let card_set = Arc::new(IndexedCardSet::new(set));
         let delayed_well = obs.public.well_food_schedule.clone();
         let card_use_limits = obs
             .card_definitions
@@ -566,25 +567,18 @@ impl DeterminizationSampler {
         }
 
         if obs.discard_counts.iter().any(|&count| count != 0) {
-            let cards = self.sample_cards_with_discards(obs, belief, &set, rng)?;
-            cards.validate_in_game(&set, &obs.public.players)?;
+            let mut cards = self.sample_cards_with_discards(obs, belief, &set, rng)?;
+            finish_sampled_cards(&mut cards, &set, obs)?;
             return Ok((set, cards));
         }
 
         // Keep the no-discard path, including RNG consumption, unchanged.
-        let mut played_per_kind = vec![[0usize; 2]; players];
-        for (seat, player) in obs.public.players.iter().enumerate() {
-            for id in &player.played_cards {
-                if let Some(def) = set.definition(id) {
-                    match def.kind {
-                        CardKind::Occupation => played_per_kind[seat][0] += 1,
-                        CardKind::MinorImprovement => played_per_kind[seat][1] += 1,
-                        // MultiType (D025): fail-closed, see mcts::sample_private_cards.
-                        CardKind::MultiType => {}
-                    }
-                }
-            }
-        }
+        let played_per_kind: Vec<_> = obs
+            .public
+            .players
+            .iter()
+            .map(|p| played_kind_counts(&set, &p.played_cards))
+            .collect();
 
         let mut pool_occ = belief.unknown_occupations.clone();
         let mut pool_minor = belief.unknown_minors.clone();
@@ -652,12 +646,12 @@ impl DeterminizationSampler {
             }
         }
 
-        let cards = CardState {
+        let mut cards = CardState {
             hands,
             undealt,
             ..CardState::default()
         };
-        cards.validate_in_game(&set, &obs.public.players)?;
+        finish_sampled_cards(&mut cards, &set, obs)?;
         Ok((set, cards))
     }
 
@@ -718,15 +712,7 @@ impl DeterminizationSampler {
             let hand = obs.hand_counts[seat];
             let discarded = obs.discard_counts[seat];
             let total = hand + discarded; // The checked aggregate above bounds this sum.
-            let played_occ = public
-                .played_cards
-                .iter()
-                .filter(|id| {
-                    set.definition(id)
-                        .is_some_and(|def| def.kind == CardKind::Occupation)
-                })
-                .count();
-            let played_minor = public.played_cards.len() - played_occ;
+            let [played_occ, played_minor] = played_kind_counts(set, &public.played_cards);
             let expected_occ = INITIAL_HAND_PER_KIND.saturating_sub(played_occ);
             let expected_minor = INITIAL_HAND_PER_KIND.saturating_sub(played_minor);
             let wanted_occ = total
@@ -1550,6 +1536,69 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn determinization_keeps_multitype_out_of_hands_and_discards() {
+        let mut base_obs = carded_two_player_game(99).observation(0).unwrap();
+        base_obs
+            .card_definitions
+            .push(crate::cards::card_definition("D025").unwrap());
+        let sampler = DeterminizationSampler::new();
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        for with_discard in [false, true] {
+            let mut obs = base_obs.clone();
+            if with_discard {
+                obs.hand_counts[1] -= 1;
+                obs.discard_counts = vec![0, 1];
+                obs.public.players[1].has_discarded_from_hand = true;
+            }
+            let mut belief = HiddenBeliefState::from_observation(&obs).unwrap();
+            assert!(!belief.is_card_unknown("D025"));
+            let world = sampler.sample_world(&obs, &belief, &mut rng).unwrap();
+            assert_eq!(world.game.cards.undealt.last().unwrap(), "D025");
+
+            // Publicly played MultiType stays out of undealt and must not consume a minor slot.
+            let mut played_obs = obs.clone();
+            played_obs.public.players[1]
+                .played_cards
+                .push("D025".into());
+            let played_belief = HiddenBeliefState::from_observation(&played_obs).unwrap();
+            let played_world = sampler
+                .sample_world(&played_obs, &played_belief, &mut rng)
+                .unwrap();
+            assert!(!played_world
+                .game
+                .cards
+                .undealt
+                .iter()
+                .any(|id| id == "D025"));
+            assert!(
+                DeterminizationSampler::verify_consistency(&played_obs, &played_world.game).is_ok()
+            );
+
+            // Even a caller-supplied pool cannot assign an unsupported role.
+            belief.unknown_minors.push("D025".into());
+            assert!(sampler.sample_world(&obs, &belief, &mut rng).is_err());
+
+            // MultiType in observer hand fails closed on both discard and no-discard paths.
+            let mut hand_obs = obs.clone();
+            hand_obs.hand[0] = "D025".into();
+            let hand_belief = HiddenBeliefState::from_observation(&hand_obs).unwrap();
+            assert!(sampler
+                .sample_world(&hand_obs, &hand_belief, &mut rng)
+                .is_err());
+        }
+
+        // MultiType in observer's own discard pile also fails closed.
+        let mut own_discard_obs = base_obs;
+        own_discard_obs.own_discarded = vec!["D025".into()];
+        own_discard_obs.discard_counts = vec![1, 0];
+        own_discard_obs.public.players[0].has_discarded_from_hand = true;
+        let own_discard_belief = HiddenBeliefState::from_observation(&own_discard_obs).unwrap();
+        assert!(sampler
+            .sample_world(&own_discard_obs, &own_discard_belief, &mut rng)
+            .is_err());
     }
 
     #[test]
