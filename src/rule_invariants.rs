@@ -284,8 +284,7 @@ fn check_player_invariants(
         || a092_next > 1
         || a092_adopted > a092_granted
         || workers_placed < a092_adopted
-        || (a092_next != 0
-            && (a092_adopted >= a092_granted || ordinary_placed < work_quota))
+        || (a092_next != 0 && (a092_adopted >= a092_granted || ordinary_placed < work_quota))
     {
         out.push(InvariantViolation::new(
             "WORKER_QUOTA_BOUNDS",

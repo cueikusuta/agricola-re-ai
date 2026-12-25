@@ -232,17 +232,12 @@ impl ReturningHomeRoundLedger {
         };
         let space = self.placements[index].space;
         self.placements.remove(index);
-        if let Some(origin) = self
-            .placements
-            .iter_mut()
-            .rev()
-            .find(|record| {
-                record.owner == owner
-                    && !record.is_newborn
-                    && record.space == space
-                    && record.newborns_created > 0
-            })
-        {
+        if let Some(origin) = self.placements.iter_mut().rev().find(|record| {
+            record.owner == owner
+                && !record.is_newborn
+                && record.space == space
+                && record.newborns_created > 0
+        }) {
             origin.newborns_created -= 1;
         }
         true

@@ -1406,8 +1406,10 @@ impl PendingKind {
     /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
-            Self::Custom { source_card, payload }
-                if source_card == "A092" && payload["type"] == "adopt_newborn" => {
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A092" && payload["type"] == "adopt_newborn" => {
                 // Optional payment: headless/CPU play declines rather than
                 // stalling or spending food without a human choice.
                 Some(PendingResolution::Custom {

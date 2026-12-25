@@ -52,7 +52,7 @@ fn eligible(game: &Game, player: usize, allow_open_offer: bool) -> bool {
         && ops.a092_next_worker_adopted == 0
         && game.public.workers_placed[player] >= game.public.work_quota[player]
         && game.public.a092_ordinary_placed(player) >= game.public.work_quota[player]
-        && game.public.a092_granted_workers(player) == 0
+        && ops.a092_adopted_placements == ops.a092_granted_workers
 }
 
 /// Find the first exhausted seat whose theoretical turn is reached before an
@@ -180,7 +180,8 @@ fn validate_live_offer(game: &Game, pending: &PendingDecision) -> Result<u8, Str
         || !has_card(game, player)
         || state.newborns == 0
         || game.public.a092_ordinary_placed(player) < game.public.work_quota[player]
-        || game.public.a092_granted_workers(player) != 0
+        || state.special_ops.a092_adopted_placements
+            != state.special_ops.a092_granted_workers
         || pending.context.get("can_accept").and_then(serde_json::Value::as_bool)
             != Some(can_accept)
         || rotation_from >= game.public.players.len()

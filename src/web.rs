@@ -2117,9 +2117,10 @@ impl Session {
             }
             if let Some(pending) = self.game.pending() {
                 if pending.player != 0 && pending.is_a092_offer() {
-                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
-                        payload: json!({"confirmed":false}),
-                    })?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({"confirmed":false}),
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::paper_knife::web_offer(pending).is_some() {

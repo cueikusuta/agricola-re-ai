@@ -2884,8 +2884,8 @@ impl Game {
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
         }
-        let will_harvest = next.public.a092_all_workers_placed()
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&next.public.round);
         if let Some(transition) = next.pause_at_night_school()? {
             crate::validation::check_full(&next)?;
             if forced.is_some() || forced_breeding.is_some() {
@@ -3530,8 +3530,8 @@ impl Game {
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
         }
-        let will_harvest = next.public.a092_all_workers_placed()
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&next.public.round);
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {

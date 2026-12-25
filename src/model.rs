@@ -1748,8 +1748,7 @@ impl PublicState {
 
     /// Whether `seat` still has an ordinary or A092-adopted placement available.
     pub fn a092_seat_has_worker(&self, seat: usize) -> bool {
-        self.workers_placed.get(seat).copied().unwrap_or(0)
-            < self.a092_effective_work_quota(seat)
+        self.workers_placed.get(seat).copied().unwrap_or(0) < self.a092_effective_work_quota(seat)
     }
 
     /// Whether every seat has exhausted both its ordinary quota and all A092

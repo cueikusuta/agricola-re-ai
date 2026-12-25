@@ -424,11 +424,7 @@ impl Game {
         };
         let transition = match continuation {
             crate::pending::Continuation::None if pending.is_a092_offer() => {
-                match crate::cards::per_card_generated::a092::resume(
-                    self,
-                    &pending,
-                    &resolution,
-                ) {
+                match crate::cards::per_card_generated::a092::resume(self, &pending, &resolution) {
                     Ok(transition) => transition,
                     Err(error) => {
                         *self = state_snapshot;
@@ -864,8 +860,8 @@ impl Game {
                 }
             }
         }
-        let will_harvest = next.public.a092_all_workers_placed()
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&next.public.round);
 
         // P0-2: Re-run the remaining card-effect dispatchers from the pause point.
         // The dispatchers run in order: AfterHarvestBake -> AfterClayConstruction -> AfterWorker.
