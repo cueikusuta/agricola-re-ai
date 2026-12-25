@@ -1862,6 +1862,9 @@ fn farm_and_other_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
+                crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+                    trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+                }
                 // The post-play chain owns this choice after the minor's
                 // immediate effects have fully resolved.
                 crate::cards::PlowFieldTrigger::AfterMinorFromHand

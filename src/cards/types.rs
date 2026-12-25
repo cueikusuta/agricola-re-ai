@@ -550,6 +550,9 @@ pub enum PlowFieldTrigger {
         spaces: Vec<Space>,
         required_space: Space,
     },
+    /// After the owner builds any major improvement (`trigger: after_improvement`,
+    /// `predicate: improvement_matches(kind=major)`; e.g., E128 Saddler).
+    AfterMajorImprovement,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current

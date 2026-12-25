@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 692,
-    "default_registry_cards": 677,
-    "code_definitions": 694,
+    "code_cards": 693,
+    "default_registry_cards": 678,
+    "code_definitions": 695,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 661,
+    "cards_with_findings": 662,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 648,
+    "cards_with_informational_findings_only": 649,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 264,
+      "effect-hook-differs-from-spec": 265,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 640,
+      "preliminary-says-unimplemented": 641,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -656,6 +656,7 @@
       "E122",
       "E124",
       "E127",
+      "E128",
       "E129",
       "E132",
       "E135",
@@ -39317,6 +39318,56 @@
       }
     },
     {
+      "card_id": "E128",
+      "name_ja": "馬具屋",
+      "name_en": "Saddler",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_improvement"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e128"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e128.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E129",
       "name_ja": "模倣者",
       "name_en": "Imitator",
@@ -40818,6 +40869,7 @@
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
+      "per_card_e128",
       "per_card_e142",
       "per_card_e152",
       "per_card_e163",
