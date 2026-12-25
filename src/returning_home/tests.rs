@@ -38,13 +38,54 @@ fn a151_copies_only_one_empty_stage_one_space_even_in_later_rounds() {
 }
 
 #[test]
+fn a151_start_choice_resumes_into_a029_during_returning_home() {
+    // A151 is not normally dealt: use the existing focused copy fixture.
+    let mut game = minstrel_game();
+    let ale_benches = crate::cards::card_definition("A029").expect("registered A029");
+    let mut definitions = crate::cards::verified_round_start_cards();
+    definitions.push(ale_benches);
+    game.replace_card_set(crate::cards::CardSet { definitions });
+    game.public.players[0].played_cards.push("A029".into());
+    game.public.players[0].supply.set(Good::Grain, 1);
+    let Some(Transition::Paused(copy)) = game.pause_at_live_returning_home_offer().unwrap() else {
+        panic!("A151 must offer at ReturningHomeStart");
+    };
+    assert!(is_copy_offer(&copy));
+    assert_eq!(copy.player, 1);
+    let Transition::Paused(ale) = game
+        .resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({"action":"decline", "manual_harvest":true}),
+        })
+        .unwrap()
+    else {
+        panic!("declining A151 must preserve the A029 owner choice");
+    };
+    assert!(is_ale_benches_offer(&ale));
+    assert_eq!(ale.player, 0);
+    assert!(matches!(
+        ale.continuation,
+        Continuation::ReturningHome(ref cont)
+            if cont.stage == ReturningHomeStage::DuringReturningHome
+    ));
+    assert!(game.public.returning_home.workers_returned);
+    assert_eq!(ale.context["night_school_manual"], true);
+}
+
+fn custom_resolution(res: ReturningHomeResolution) -> PendingResolution {
+    PendingResolution::Custom {
+        payload: serde_json::to_value(res).unwrap(),
+    }
+}
+
+#[test]
 fn a151_returning_home_copy_is_optional_and_workerless() {
     use crate::model::Improvement;
     for accept in [false, true] {
         let mut game = minstrel_game();
         let placed = game.public.workers_placed.clone();
         let used = game.public.used.clone();
-        let Some(Transition::Paused(pending)) = game.pause_at_night_school().unwrap() else {
+        let Some(Transition::Paused(pending)) = game.pause_at_live_returning_home_offer().unwrap()
+        else {
             panic!("expected a copy offer");
         };
         assert!(is_copy_offer(&pending));
@@ -67,12 +108,6 @@ fn a151_returning_home_copy_is_optional_and_workerless() {
         assert_eq!(owner.supply.get(Good::Clay), if accept { 0 } else { 2 });
         assert_eq!(game.public.workers_placed, placed);
         assert_eq!(game.public.used, used);
-    }
-}
-
-fn custom_resolution(res: ReturningHomeResolution) -> PendingResolution {
-    PendingResolution::Custom {
-        payload: serde_json::to_value(res).unwrap(),
     }
 }
 

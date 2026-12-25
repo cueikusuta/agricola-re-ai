@@ -2002,7 +2002,7 @@ impl Session {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
+                    .is_some_and(crate::returning_home::keep_live_web_home_offer)
                 {
                     self.game = *staged;
                     self.pending = None;
@@ -2178,10 +2178,10 @@ impl Session {
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_ale_benches_offer(pending) {
-                    let choice = pending
-                        .headless_default_resolution()
-                        .ok_or("missing A029 default")?;
-                    self.game.resolve_pending_and_resume(choice)?;
+                    self.game
+                        .resolve_pending_and_resume(PendingResolution::Custom {
+                            payload: json!({"action":"decline", "manual_harvest":true}),
+                        })?;
                     continue;
                 }
                 if pending.player != 0 && crate::round_boundary::acquirer_offer(pending).is_some() {
@@ -4914,16 +4914,13 @@ impl Session {
             let answer = input["ale_benches"]
                 .as_bool()
                 .ok_or("小麦1を支払うか、辞退してください。")?;
-            use crate::returning_home::ReturningHomeResolution;
-            let choice = if answer {
-                ReturningHomeResolution::Accept
-            } else {
-                ReturningHomeResolution::Decline
-            };
             let mut next = self.clone();
             next.game
                 .resolve_pending_and_resume(PendingResolution::Custom {
-                    payload: serde_json::to_value(choice).map_err(|err| err.to_string())?,
+                    payload: json!({
+                        "action": if answer { "accept" } else { "decline" },
+                        "manual_harvest": true,
+                    }),
                 })?;
             next.advance_cpu()?;
             *self = next;

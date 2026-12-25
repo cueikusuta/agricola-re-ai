@@ -1034,7 +1034,7 @@ impl Game {
             *self = next;
             return Ok(Transition::Completed);
         }
-        if let Some(transition) = next.pause_at_night_school()? {
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
             crate::validation::check_full(&next)?;
             if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
                 return Err("harvest plans precede the Night-School Student decision".into());

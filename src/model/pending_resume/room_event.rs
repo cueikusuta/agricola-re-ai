@@ -374,6 +374,10 @@ impl Game {
                 }
             }
             crate::pending::Continuation::ReturningHome(cont) => {
+                let ale_benches = cont.stage
+                    == crate::returning_home::ReturningHomeStage::DuringReturningHome
+                    && crate::returning_home::is_ale_benches_offer(&pending)
+                    && crate::returning_home::has_ale_benches(self);
                 let night_school = crate::returning_home::is_night_school_offer(&pending);
                 let farmland = crate::returning_home::is_paid_farmland_offer(&pending);
                 let d097_free = crate::returning_home::is_d097_free_occupation_offer(&pending);
@@ -465,7 +469,7 @@ impl Game {
                     // Paused here and re-enters this arm on its own resolution.
                     let round_end_resume =
                         cont.stage == crate::returning_home::ReturningHomeStage::RoundEnd;
-                    let transition =
+                    let mut transition =
                         crate::returning_home::resume_returning_home_continuation(self, *cont)?;
                     if round_end_resume && matches!(transition, Transition::Completed) {
                         self.finish_round_end_after_pause()?;
@@ -475,21 +479,38 @@ impl Game {
                         return Ok(Transition::Completed);
                     }
                     let copy = crate::returning_home::is_copy_offer(&pending);
-                    if (copy || night_school || farmland || d097_free || paper_maker || follow_up)
+                    if (ale_benches || copy) && matches!(transition, Transition::Completed) {
+                        if let Some(next) = self.pause_at_live_returning_home_offer()? {
+                            transition = next;
+                        }
+                    }
+                    if (ale_benches || copy)
+                        && manual_harvest
+                        && matches!(transition, Transition::Paused(_))
+                    {
+                        let next = self
+                            .pending
+                            .as_mut()
+                            .ok_or("missing returning-home decision")?;
+                        next.context["night_school_manual"] = serde_json::Value::Bool(true);
+                        transition = Transition::Paused(Box::new(next.clone()));
+                    }
+                    if (ale_benches
+                        || copy
+                        || night_school
+                        || farmland
+                        || d097_free
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy {
-                            if let Some(next) = self.pause_at_night_school()? {
-                                return Ok(next);
-                            }
-                        }
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {
                             return self.open_night_school_harvest();
                         }
                         if let Some(payload) = answer.filter(|payload| {
                             payload.get("feeding").is_some() || payload.get("breeding").is_some()
                         }) {
-                            if !(night_school || farmland || d097_free || copy)
+                            if !(night_school || ale_benches || farmland || d097_free || copy)
                                 || payload["action"] != "decline"
                                 || !HARVEST_ROUNDS.contains(&self.public.round)
                             {

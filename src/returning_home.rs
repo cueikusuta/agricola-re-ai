@@ -857,13 +857,43 @@ pub(crate) fn scheduled_gains(game: &Game, stage: ReturningHomeStage) -> Vec<Sch
 /// is judged at execution time so an owner without the grain never pauses the
 /// queue (spec case `A029-not-triggered`).
 pub(crate) fn scheduled_round_end_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    scheduled_optional_payment_effects(game, ReturningHomeStage::RoundEnd)
+}
+
+/// A029 is a returning-home payment, not a generic post-harvest payment.
+pub(crate) fn ale_benches_effects(game: &Game) -> Vec<ScheduledHomeEffect> {
+    scheduled_optional_payment_effects(game, ReturningHomeStage::DuringReturningHome)
+}
+
+pub(crate) fn has_ale_benches(game: &Game) -> bool {
+    game.public.players.iter().any(|p| {
+        p.played_cards.iter().any(|id| id == "A029")
+            && game.card_set.definition("A029").is_some_and(|card| {
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::ReturningHomeOptionalPayment { .. }))
+            })
+    })
+}
+
+fn scheduled_optional_payment_effects(
+    game: &Game,
+    stage: ReturningHomeStage,
+) -> Vec<ScheduledHomeEffect> {
     if !game.card_set.enabled() {
         return Vec::new();
     }
-    let stage = ReturningHomeStage::RoundEnd;
     let mut effects = Vec::new();
     for (owner, player) in game.public.players.iter().enumerate() {
         for card_id in &player.played_cards {
+            let printed_stage = if card_id == "A029" {
+                ReturningHomeStage::DuringReturningHome
+            } else {
+                ReturningHomeStage::RoundEnd
+            };
+            if stage != printed_stage {
+                continue;
+            }
             let Some(card) = game.card_set.definition(card_id) else {
                 continue;
             };
@@ -1328,7 +1358,8 @@ pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
-    !paid_farmland_effects(game).is_empty()
+    has_ale_benches(game) && !ale_benches_effects(game).is_empty()
+        || !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
         || game
             .public
@@ -1640,6 +1671,9 @@ pub fn execute_returning_home_queue(
 ) -> Result<Transition, String> {
     if game.public.returning_home.is_stage_completed(stage) {
         return Ok(Transition::Completed);
+    }
+    if stage == ReturningHomeStage::DuringReturningHome {
+        game.public.returning_home.workers_returned = true;
     }
     sort_simultaneous_effects(&mut effects, game.public.start_player, &game.public.players);
     execute_sorted_queue(game, stage, effects, 0)

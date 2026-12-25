@@ -1659,7 +1659,7 @@ impl Game {
         Ok(())
     }
 
-    pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
+    pub(crate) fn pause_at_live_returning_home_offer(&mut self) -> Result<Option<Transition>> {
         use crate::returning_home::ReturningHomeStage;
         if self.pending.is_some()
             || self.public.workers_placed != self.public.work_quota
@@ -1677,6 +1677,7 @@ impl Game {
                 || (0..self.public.players.len())
                     .any(|owner| crate::returning_home::night_school_cost(self, owner).is_some()));
         if !four_player_offer
+            && !crate::returning_home::has_ale_benches(self)
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
         {
@@ -1782,8 +1783,9 @@ impl Game {
             // Another owner decision follows; the last one carries the plans.
             return Ok(crate::returning_home::night_school_decline());
         }
-        if crate::returning_home::is_copy_offer(pending)
-            && projected.pause_at_night_school()?.is_some()
+        if (crate::returning_home::is_copy_offer(pending)
+            || crate::returning_home::is_ale_benches_offer(pending))
+            && projected.pause_at_live_returning_home_offer()?.is_some()
         {
             return Ok(crate::returning_home::night_school_decline());
         }
@@ -1863,6 +1865,9 @@ impl Game {
             if allow_offers && four_players && stage == ReturningHomeStage::ReturningHomeStart {
                 effects.extend(crate::returning_home::copy_offers(self));
             }
+            if allow_offers && stage == ReturningHomeStage::DuringReturningHome {
+                effects.extend(crate::returning_home::ale_benches_effects(self));
+            }
             if allow_offers && stage == ReturningHomeStage::AfterReturningHome {
                 if four_players {
                     effects.extend(crate::returning_home::night_school_effects(self));
@@ -1871,9 +1876,13 @@ impl Game {
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
+            if stage == ReturningHomeStage::WorkerReturning {
+                self.public.returning_home.workers_returned = true;
+            }
             if let Transition::Paused(pending) = transition {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
+                        || crate::returning_home::is_ale_benches_offer(&pending)
                         || crate::returning_home::is_copy_offer(&pending))
                 {
                     return Ok(());
@@ -1881,9 +1890,6 @@ impl Game {
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
                 ));
-            }
-            if stage == ReturningHomeStage::WorkerReturning {
-                self.public.returning_home.workers_returned = true;
             }
         }
         Ok(())
@@ -3024,7 +3030,7 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
-        if let Some(transition) = next.pause_at_night_school()? {
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
             crate::validation::check_full(&next)?;
             if forced.is_some() || forced_breeding.is_some() {
                 return Err("harvest plans precede the Night-School Student decision".into());
@@ -3235,8 +3241,7 @@ impl Game {
             {
                 return Ok(step);
             }
-            let default = if (crate::returning_home::is_pre_harvest_offer(pending)
-                || crate::returning_home::is_copy_offer(pending))
+            let default = if crate::returning_home::keep_live_web_home_offer(pending)
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
                 self.plan_automatic_night_school_decline(pending, policy)?
@@ -3665,6 +3670,14 @@ impl Game {
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
+        }
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the returning-home decision".into());
+            }
+            *self = next;
+            return Ok(transition);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
