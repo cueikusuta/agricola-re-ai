@@ -168,6 +168,7 @@ pub(crate) fn dispatch_stable_build_rewards(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     for card_id in &previous.played_cards {
         let Some(card) = card_set.definition(card_id) else {
@@ -667,6 +668,7 @@ pub(crate) fn dispatch_clay_construction_phases(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -711,6 +713,13 @@ pub(crate) fn dispatch_clay_construction_phases(
     // `state_hash_before` only when it commits the pause, so these grants
     // are part of the hash either way.
     trigger_wares_salesman_for_new_improvements(players, card_set, player, improvements_before);
+    // Same in-scan free builds are "build" events for E156 粘土坑所有者
+    // (every occurrence; the actor's own copy never fires for the actor).
+    crate::card_events::trigger_claypit_owner_for_new_improvements(
+        player,
+        players,
+        improvements_before,
+    )?;
     if let Some(p) = paused {
         return Ok(Transition::Paused(p));
     }

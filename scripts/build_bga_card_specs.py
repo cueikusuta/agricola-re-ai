@@ -6639,6 +6639,12 @@ CARDS = {
                     "checked_on": "2026-12-13",
                     "note": "BGA Bug #168989 (circumstantial): simultaneous cooking of newly acquired animals and supply vegetables with Gypsy's Crock",
                 },
+                {
+                    "url": "http://play-agricola.com/Agricola/HowTo/agricola-comp-v7.1.pdf",
+                    "language": "en",
+                    "checked_on": "2026-12-25",
+                    "note": "Unofficial Compendium v7.1 (Fireplace and Gypsy's Crock E19 entries; unofficial, used only as a cross-check against the printed text): converting 4 goods at once grants 2 additional food (6 goods -> 3), goods includes animals, baking bread counts as converting goods, and using two different improvements at the same time also activates the card",
+                },
             ],
             "effects": [
                 effect("after_cooking_conversion",
@@ -6647,7 +6653,7 @@ CARDS = {
                        freq="every_use", dur="permanent",
                        notes="Each time you use a cooking improvement (bowl icon: Fireplace, Cooking Hearth, or minor cooking improvement such as Oriental Fireplace A060) to convert 2 goods into food at the same time, gain 1 additional food. Compendium v4.1 confirms baking bread and converting another good on the same cooking improvement simultaneously counts.")
             ],
-            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。",
+            "notes": "Core semantics clarified (2026-12-13, Compendium v4.1 + BGA Wiki): Cost 2 clay, 1 VP, no prerequisite. Applies to any cooking improvement (bowl icon). Compendium v4.1 confirms you may bake bread and convert another good on a cooking improvement at the same time to activate C053. Remains needs_resolution due to unimplemented V01 after_cooking_conversion, unregistered cooking_conversion_goods batch predicate, and multi-improvement / action-space-animal batching edge cases. Previous note retained: Cost: 2 clay. Printed points: 1. Source: https://agricola.cloudfree.jp/?p=3036 (ja, 2026-11-16). 条件なし。コスト：2粘土（台帳準拠、Wikiは2レンガと表記）。勝利点：1。効果：鍋進歩を使って品物2つを同時に食料に変えるたび、追加で食料1を得る。プレイエリアに残る。 Implementation (2026-12-25): engine-level grant wired D056/B029-style (definition effects stay empty; apply_gypsy_crock_bonus fired from the anytime cook/crop conversions, market-cook accommodation, animal play-cost cooking, cooking-improvement baking, and as one batch in harvest feeding); tests/c053_gypsy_crock.rs pins the routes. Status stays needs_resolution with the batching edges above held open; implementation_status in_progress.",
             "tests": [
                 case("C053-normal", {"food": 4, "cooking_improvement": "fireplace_2"}, {"cook_simultaneous": {"goods_count": 2}},
                      {"bonus_food_delta": 1},
@@ -6665,9 +6671,9 @@ CARDS = {
             ],
             "status": "needs_resolution",
             "unresolved": [
-                "effects[0].trigger: V01 'after_cooking_conversion' is proposal-only and not yet implemented in core vocabulary/engine; engine lacks a simultaneous multi-good cooking/baking batch event",
-                "effects[0].conditions[0].predicate: 'cooking_conversion_goods' is not in established vocabulary (must represent pairs of 2 goods converted simultaneously on a cooking improvement, including simultaneous bake-bread + cooking per Compendium v4.1)",
-                "semantics.edge_case: whether 2 goods converted across two different cooking improvements simultaneously or combining newly acquired action-space animals with supply goods counts as one batch is not yet confirmed by primary BGA developer ruling (see docs/rule-decisions.md)",
+                "semantics.edge_case: whether conversions spread over two different cooking improvements, or over two separate engine actions in the same turn (e.g. bake 1 grain on the fireplace, then cook 1 vegetable as another free action), count as one simultaneous batch is not confirmed by a primary ruling; the Unofficial Compendium says using two improvements at the same time also activates the card, and BGA bug #168989 (circumstantial) reports related behaviour. Implemented fail-closed per single cooking-improvement use (candidate A in docs/rule-decisions.md); candidate B stays open.",
+                "semantics.edge_case: the per-pair reading for batches of 4+ goods (floor(n/2) additional food) follows the Unofficial Compendium and the printed 'each time 2 goods' wording, but no primary Lookout/BGA-developer ruling confirming >2-goods batches was found; 4 goods grant 2 and 5 goods grant 2 in the current wiring.",
+                "semantics.edge_case: the harvest feeding phase treats all goods converted through the cooking improvement during that feeding (fireplace-rate vegetables plus slaughtered animals) as one batch whose bonus joins the feeding yield; no primary ruling confirms feeding-phase batching as a single use.",
             ],
         },
     }

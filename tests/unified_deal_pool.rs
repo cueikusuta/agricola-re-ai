@@ -2,6 +2,19 @@ use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::{Config, Game};
 
 #[test]
+fn live_action_grants_enter_the_pool_at_every_player_count() {
+    for players in 2..=4 {
+        let set = card_set_for_game(players, true);
+        for id in ["B108", "B120", "E014"] {
+            assert!(set.definition(id).is_some(), "{id} at {players}p");
+        }
+        for id in ["B092", "D016"] {
+            assert!(set.definition(id).is_none(), "{id} at {players}p");
+        }
+    }
+}
+
+#[test]
 fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
@@ -9,7 +22,13 @@ fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
         for id in ["A040", "B030", "B038", "B100"] {
             assert!(set.definition(id).is_some(), "{id} at {players}");
         }
-        for (id, min) in [("A142", 3), ("A145", 3), ("A157", 4), ("D157", 4)] {
+        for (id, min) in [
+            ("A142", 3),
+            ("A145", 3),
+            ("A157", 4),
+            ("D157", 4),
+            ("E095", 2),
+        ] {
             assert_eq!(set.definition(id).is_some(), players >= min, "{id}");
         }
         let config = Config {
