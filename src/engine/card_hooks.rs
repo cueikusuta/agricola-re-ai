@@ -1036,6 +1036,7 @@ impl Game {
             self.public.start_player,
             &self.public.used,
             &self.public.used_by_player,
+            Some(&self.public.round_placement_history),
             self.config.players,
             self.config.additional_action_space_enabled,
             &mut self.public.accumulations,

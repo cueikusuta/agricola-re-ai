@@ -132,7 +132,7 @@ impl Game {
             // Get the played_cards for this player before creating mutable context.
             let played_cards = players[player].played_cards.clone();
             // Clone players for all_players parameter to avoid borrow checker issues
-            let all_players = players.clone();
+            let mut all_players = players.clone();
 
             match step {
                 crate::pending::ChainStep::FinishPlacement => {}
@@ -744,6 +744,18 @@ impl Game {
                 }
                 crate::pending::ChainStep::AfterWorker => {
                     let placement = completion.placement.as_ref();
+                    // The resume commits a first-segment placement before this
+                    // scan. Keep the same transient owner history if a legacy
+                    // saved continuation still has an unapplied placement.
+                    let owner_history_available =
+                        crate::card_events::set_e131_owner_history_snapshot(
+                            &mut all_players,
+                            &next.public.used_by_player,
+                            Some(&next.public.round_placement_history),
+                            player,
+                            (!resume.space_applied).then_some(completion.action.space),
+                            placement.map_or(0, |placement| placement.ordinal),
+                        );
                     let mut ctx = crate::card_events::DispatchContext {
                         card_set: &card_set,
                         player: &mut players[player],
@@ -808,7 +820,13 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
-                        worker_is_last: false,
+                        worker_is_last: owner_history_available
+                            && placement.is_some_and(|p| {
+                                next.public
+                                    .work_quota
+                                    .get(player)
+                                    .is_some_and(|quota| p.ordinal == *quota)
+                            }),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

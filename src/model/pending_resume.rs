@@ -282,6 +282,31 @@ impl Game {
         }
         let card_owner = order.card_owner;
         let player_count = self.public.players.len();
+        let in_flight_space = match &pending.continuation {
+            crate::pending::Continuation::PostWork {
+                player,
+                completion,
+                resume,
+            } if *player == card_owner
+                && !resume.space_applied
+                && resume.step == crate::pending::ChainStep::AfterWorker
+                && resume.phase == crate::card_events::TriggerPhase::After =>
+            {
+                Some(completion.action.space)
+            }
+            _ => None,
+        };
+        let allow_e131_pause = order.phase == crate::card_events::TriggerPhase::After
+            && matches!(
+                &pending.continuation,
+                crate::pending::Continuation::PostWork {
+                    player,
+                    resume,
+                    ..
+                } if *player == card_owner
+                    && resume.step == crate::pending::ChainStep::AfterWorker
+                    && resume.phase == crate::card_events::TriggerPhase::After
+            );
         let placement = match &pending.continuation {
             crate::pending::Continuation::PostWork { completion, .. }
             | crate::pending::Continuation::BeforeWork { completion, .. } => {
@@ -295,6 +320,20 @@ impl Game {
             | crate::pending::Continuation::FreeRenovation { .. }
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
+        let mut all_players = self.public.players.clone();
+        let owner_history_available = crate::card_events::set_e131_owner_history_snapshot(
+            &mut all_players,
+            &self.public.used_by_player,
+            Some(&self.public.round_placement_history),
+            card_owner,
+            in_flight_space,
+            placement.map_or(0, |placement| placement.ordinal),
+        );
+        if !owner_history_available {
+            // E131 is the only consumer of worker_is_last. A missing saved
+            // history must not turn into a permissive empty owner history.
+            order.trigger_data.worker_is_last = false;
+        }
         // Build dispatch context for the card owner
         let mut ctx = crate::card_events::DispatchContext {
             card_set: &self.card_set,
@@ -338,13 +377,15 @@ impl Game {
         };
 
         let previous_family = ctx.player.family;
-        let result = crate::card_events::execute_ordered_effects(
+        let result = crate::card_events::execute_ordered_effects_with_players(
             &mut ctx,
             card_owner,
             order.phase,
             &order.trigger_data,
             player_count,
             order.effects.iter(),
+            &all_players,
+            allow_e131_pause,
         )?;
         crate::card_events::settle_family_growth(self, card_owner, previous_family)?;
         let Some((consumed, mut child)) = result else {
@@ -3239,22 +3280,46 @@ impl Game {
                 ) {
                     return Err("E131 trigger is not its player-count space".into());
                 }
-                // The continuation freezes the actual placement ordinal. This
-                // remains valid whether the first resume segment has committed
-                // the worker already (`space_applied`) or will commit it next.
-                let is_last = match &pending.continuation {
+                // The continuation freezes the actual placement ordinal. Only
+                // an AfterWorker/After pause is a valid E131 offer. Before the
+                // first commit, the trigger space is an in-flight overlay;
+                // after a second pause it must already be in owner history.
+                let (is_last, in_flight_space, owner_spaces) = match &pending.continuation {
                     crate::pending::Continuation::PostWork {
-                        player, completion, ..
-                    } if *player == player_idx => {
-                        completion.action.space == *trigger_space
-                            && completion.placement.as_ref().is_some_and(|placement| {
+                        player,
+                        resume,
+                        completion,
+                    } if *player == player_idx
+                        && resume.step == crate::pending::ChainStep::AfterWorker
+                        && resume.phase == crate::card_events::TriggerPhase::After =>
+                    {
+                        let placement = completion.placement.as_ref();
+                        let is_last = completion.action.space == *trigger_space
+                            && placement.is_some_and(|placement| {
                                 self.public
                                     .work_quota
                                     .get(player_idx)
                                     .is_some_and(|quota| placement.ordinal == *quota)
-                            })
+                            });
+                        let ordinal = placement.map_or(0, |placement| placement.ordinal);
+                        let proposed_in_flight = (!resume.space_applied).then_some(*trigger_space);
+                        let Some(owner_spaces) = crate::card_events::e131_owner_spaces(
+                            &self.public.used_by_player,
+                            Some(&self.public.round_placement_history),
+                            player_idx,
+                            proposed_in_flight,
+                            ordinal,
+                        ) else {
+                            return Err("E131 resume has incomplete owner history".into());
+                        };
+                        if !owner_spaces.contains(trigger_space) {
+                            return Err(
+                                "E131 resume claims a worker missing from owner history".into(),
+                            );
+                        }
+                        (is_last, proposed_in_flight, Some(owner_spaces))
                     }
-                    _ => false,
+                    _ => (false, None, None),
                 };
                 if !is_last {
                     return Err("E131 trigger is not the owner's last placement".into());
@@ -3273,13 +3338,15 @@ impl Game {
                 // complete snapshot is restored rather than half-applying it.
                 let original = self.clone();
                 let result = (|| -> Result<(), String> {
-                    self.play_occupation_with_fee(
+                    self.play_occupation_with_fee_and_in_flight(
                         player_idx,
                         &card_id,
                         chosen_option,
                         crate::space_use_extra_action_ops::E131_OCCUPATION_FOOD_COST,
                         None,
                         None,
+                        in_flight_space,
+                        owner_spaces.ok_or("E131 resume has no validated owner history")?,
                     )?;
                     if self.pending.is_some() {
                         return Err(

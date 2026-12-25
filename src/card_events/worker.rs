@@ -3416,6 +3416,7 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     card_id: &str,
     spaces: &[Space],
     trigger: &PhaseTriggerData,
+    owner_used_spaces: Option<&std::collections::BTreeSet<Space>>,
 ) -> Result<EffectResult, String> {
     if trigger.event_kind != EventKind::WorkerPlaced {
         return Ok(EffectResult::Resolved);
@@ -3430,7 +3431,12 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         return handle_d028_writing_desk_after_worker(ctx, space);
     }
     if card_id == "E131" {
-        return handle_e131_market_master_after_worker(ctx, space, trigger);
+        return handle_e131_market_master_after_worker(
+            ctx,
+            space,
+            trigger,
+            owner_used_spaces,
+        );
     }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
@@ -3500,6 +3506,7 @@ fn handle_e131_market_master_after_worker(
     ctx: &mut DispatchContext<'_>,
     space: Space,
     trigger: &PhaseTriggerData,
+    owner_used_spaces: Option<&std::collections::BTreeSet<Space>>,
 ) -> Result<EffectResult, String> {
     if !trigger.worker_is_last
         || !crate::space_use_extra_action_ops::is_e131_trigger_space(space, ctx.player_count)
@@ -3507,13 +3514,23 @@ fn handle_e131_market_master_after_worker(
         return Ok(EffectResult::Resolved);
     }
 
-    // Match the canonical payment context. The dispatch snapshot is global,
-    // so an offer can conservatively include a space used only by another
-    // seat; resolution re-checks the owner's own committed history and the
-    // snapshot rollback rejects an illegal choice without keeping payment.
-    let play_context =
-        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
-            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    // Match the canonical payment context using only the owner's history.
+    // Callers add the current worker only when it is in flight; legacy
+    // dispatchers have no snapshot and fail closed instead of using the
+    // round-global set.
+    let Some(owner_spaces) = owner_used_spaces else {
+        return Ok(EffectResult::Resolved);
+    };
+    // The trigger worker must be represented by a committed space or by the
+    // explicit in-flight overlay; never offer from an unrelated owner history.
+    if !owner_spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    let play_context = crate::cards::CardPlayContext::with_worker_spaces(
+        ctx.round,
+        Some(owner_spaces),
+    )
+    .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
     let player: &crate::model::Player = ctx.player;
     let card_set: &crate::cards::CardSet = ctx.card_set;
     let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
