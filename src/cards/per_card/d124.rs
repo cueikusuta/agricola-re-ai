@@ -457,14 +457,22 @@ mod tests {
             let stone_before = game.public.players[0].supply.get(Good::Stone);
             let applied = game.apply_free(0, place_action(good));
             assert!(applied.is_ok(), "placing {good:?} on D124 must succeed");
-            let expected_good_after = if good == Good::Stone { 1 } else { 0 };
-            assert_eq!(game.public.players[0].supply.get(good), expected_good_after);
-            let stone_delta = if good == Good::Stone { 0 } else { 1 };
-            let expected_stone = stone_before + stone_delta;
-            assert_eq!(
-                game.public.players[0].supply.get(Good::Stone),
+            // Each placement spends one `good` from the supply and gains one
+            // Stone. For Stone itself the two cancel out, so the supply keeps
+            // the Stone accumulated by the earlier iterations instead of
+            // dropping to the single Stone the test seeded.
+            let expected_stone = if good == Good::Stone {
+                stone_before
+            } else {
+                stone_before + 1
+            };
+            let expected_good_after = if good == Good::Stone {
                 expected_stone
-            );
+            } else {
+                0
+            };
+            assert_eq!(game.public.players[0].supply.get(good), expected_good_after);
+            assert_eq!(game.public.players[0].supply.get(Good::Stone), expected_stone);
             let storage = game.public.card_storage(0, CARD);
             let storage = storage.expect("storage present");
             assert!(storage.contains_unique(CardStorageItem::Good(good)));
