@@ -3675,7 +3675,9 @@ pub enum CardEffect {
     },
     /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
     /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
-    /// owner gains `amount` (printed: 1) bonus point on `Player::card_points`.
+    /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
+    /// (counted at final scoring, the B132 pattern; `card_points` must stay
+    /// equal to the printed-points sum).
     /// The printed companion duty - the owner must skip their next person
     /// placement that round and may place that person on a later turn - has no
     /// engine wiring yet (the `DeferredSkip` turn-order exception in

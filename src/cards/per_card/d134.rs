@@ -309,7 +309,7 @@ mod tests {
         .expect("the placement must be legal");
     }
 
-    /// The D134 owner uses Fishing themselves: +1 card_point, and the
+    /// The D134 owner uses Fishing themselves: +1 bonus point, and the
     /// Fishing payout still lands in the supply. The opening seat is
     /// driven off the engine's active player (it varies between runs),
     /// so advance with empty spaces until the owner (seat 0) moves.
@@ -318,7 +318,7 @@ mod tests {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
         let food_before = game.public.players[0].supply.food;
-        let points_before = game.public.players[0].card_points;
+        let points_before = game.public.players[0].bonus_points;
 
         let fillers = [Space::DayLaborer, Space::GrainSeeds];
         let mut filler = fillers.iter();
@@ -331,9 +331,9 @@ mod tests {
 
         let owner = &game.public.players[0];
         assert_eq!(
-            owner.card_points,
+            owner.bonus_points,
             points_before + 1,
-            "the owner's Fishing use pays the printed bonus point"
+            "the owner's Fishing use pays the printed bonus point (bonus_points ledger; card_points stays the printed-points sum)"
         );
         assert_eq!(
             owner.supply.food,
@@ -352,7 +352,7 @@ mod tests {
     fn d134_opponent_using_fishing_pays_the_owner_not_the_actor() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
-        let owner_before = game.public.players[0].card_points;
+        let owner_before = game.public.players[0].bonus_points;
 
         let fillers = [Space::DayLaborer, Space::Forest];
         let mut filler = fillers.iter();
@@ -364,16 +364,16 @@ mod tests {
         place(&mut game, 0, Space::DayLaborer);
         let actor = game.public.active_player;
         assert_ne!(actor, 0, "the next mover is an opponent");
-        let actor_before = game.public.players[actor].card_points;
+        let actor_before = game.public.players[actor].bonus_points;
         place(&mut game, actor, Space::Fishing);
 
         assert_eq!(
-            game.public.players[0].card_points,
+            game.public.players[0].bonus_points,
             owner_before + 1,
             "an opponent's Fishing use pays the owner 1 bonus point"
         );
         assert_eq!(
-            game.public.players[actor].card_points,
+            game.public.players[actor].bonus_points,
             actor_before,
             "the Fishing user gains no bonus point"
         );
@@ -391,7 +391,7 @@ mod tests {
     fn d134_non_fishing_use_pays_nothing() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
-        let before = game.public.players[0].card_points;
+        let before = game.public.players[0].bonus_points;
 
         let first = game.public.active_player;
         place(&mut game, first, Space::DayLaborer);
@@ -399,7 +399,7 @@ mod tests {
         place(&mut game, second, Space::Forest);
 
         assert_eq!(
-            game.public.players[0].card_points,
+            game.public.players[0].bonus_points,
             before,
             "only the Fishing space triggers the printed point"
         );
@@ -417,7 +417,7 @@ mod tests {
         // the point still lands on the owner (seat 0).
         let first = game.public.active_player;
         place(&mut game, first, Space::Fishing);
-        assert_eq!(game.public.players[0].card_points, 1);
+        assert_eq!(game.public.players[0].bonus_points, 1);
 
         // Finish round 1 by driving placements off the engine's own active
         // player rather than assuming a fixed seat rotation: the empty
@@ -450,11 +450,11 @@ mod tests {
         }
         place(&mut game, 0, Space::Fishing);
         assert_eq!(
-            game.public.players[0].card_points,
+            game.public.players[0].bonus_points,
             2,
             "the second Fishing use pays a second printed point"
         );
-        assert_eq!(game.public.players[2].card_points, 0);
+        assert_eq!(game.public.players[2].bonus_points, 0);
     }
 
     /// The point is the owner's card effect: without D134 in play, Fishing
@@ -468,9 +468,9 @@ mod tests {
         let first = game.public.active_player;
         place(&mut game, first, Space::Fishing);
 
-        assert_eq!(game.public.players[0].card_points, 0, "no card, no point");
-        assert_eq!(game.public.players[1].card_points, 0);
-        assert_eq!(game.public.players[2].card_points, 0);
+        assert_eq!(game.public.players[0].bonus_points, 0, "no card, no point");
+        assert_eq!(game.public.players[1].bonus_points, 0);
+        assert_eq!(game.public.players[2].bonus_points, 0);
     }
 
     #[test]
