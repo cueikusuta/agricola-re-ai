@@ -2050,7 +2050,8 @@ fn farm_and_other_condition_holds(
             // Harvest triggers are executed plan-driven in src/harvest.rs.
             crate::cards::SpendResourceTrigger::HarvestStart
             | crate::cards::SpendResourceTrigger::HarvestFieldPhase
-            | crate::cards::SpendResourceTrigger::HarvestFeeding => false,
+            | crate::cards::SpendResourceTrigger::HarvestFeeding
+            | crate::cards::SpendResourceTrigger::HarvestAfterFeeding => false,
         },
         _ => unreachable!("unexpected effect variant in farm_and_other_condition_holds"),
     }

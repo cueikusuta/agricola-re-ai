@@ -1223,11 +1223,23 @@ impl Game {
                 &mut self.public.players,
                 feeding,
                 &self.card_set,
-                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+                crate::cards::SpendResourceTrigger::HarvestFeeding,
             )?;
         }
         self.apply_e132_feeding_choices(feeding)?;
-        self.pay_feeding_costs(feeding)
+        self.pay_feeding_costs(feeding)?;
+        // Post-feeding `SpendResource` cards (e.g. C041 Farm Store) run after
+        // feeding costs are paid: `After the feeding phase of a harvest, you
+        // may exchange 1 food ...` (data/bga-card-specs/C041.json).
+        if self.card_set.enabled() {
+            execute_harvest_spend_resources(
+                &mut self.public.players,
+                feeding,
+                &self.card_set,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
+            )?;
+        }
+        Ok(())
     }
 
     /// Breeding previews must see automatic gains before deciding whether an

@@ -63,6 +63,9 @@ pub enum SpendResourceTrigger {
     HarvestFieldPhase,
     /// During each harvest's feeding phase, before feeding (e.g. D108).
     HarvestFeeding,
+    /// After each harvest's feeding phase, once feeding costs are paid
+    /// (e.g. C041 Farm Store).
+    HarvestAfterFeeding,
 }
 
 /// One declarative spend-resource option on [`CardEffect::SpendResource`].
