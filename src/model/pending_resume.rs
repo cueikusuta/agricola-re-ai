@@ -740,10 +740,11 @@ impl Game {
         self.public.accumulations.remove(&chosen);
         self.public.space_extra_goods.remove(&chosen);
         self.commit_worker_placement(owner, chosen);
-        self.record_work_phase_commit(owner, chosen, &before_player);
         for (gain_good, amount) in &totals {
             self.public.players[owner].supply.gain(*gain_good, *amount);
         }
+        // Record after the gains so the returning-home supply delta sees them.
+        self.record_work_phase_commit(owner, chosen, &before_player);
         Ok(())
     }
 
