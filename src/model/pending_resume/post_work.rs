@@ -477,13 +477,11 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            let mut dec = *p;
+                            dec.id = next.next_decision_id;
+                            next.next_decision_id =
+                                dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                            return self.commit_second_pause(next, &dec, player, step, &completion);
                         }
                         // Interrupt phase (resume only for an Interrupt-phase pause).
                         let transition = if let Some(after) = after {
@@ -529,13 +527,11 @@ impl Game {
                             next.event_budget = event_budget;
                             next.public.card_uses = card_uses;
                             next.public.card_uses_game = card_uses_game;
-                            return self.commit_second_pause(
-                                next,
-                                p.as_ref(),
-                                player,
-                                step,
-                                &completion,
-                            );
+                            let mut dec = *p;
+                            dec.id = next.next_decision_id;
+                            next.next_decision_id =
+                                dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                            return self.commit_second_pause(next, &dec, player, step, &completion);
                         }
                     }
                 }
@@ -652,13 +648,11 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        let mut dec = *p;
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                     // The After phase's context is dead by now, so its borrow of
                     // `players` has ended and in-scan builds were reported to
@@ -862,13 +856,11 @@ impl Game {
                         next.event_budget = event_budget;
                         next.public.card_uses = card_uses;
                         next.public.card_uses_game = card_uses_game;
-                        return self.commit_second_pause(
-                            next,
-                            p.as_ref(),
-                            player,
-                            step,
-                            &completion,
-                        );
+                        let mut dec = *p;
+                        dec.id = next.next_decision_id;
+                        next.next_decision_id =
+                            dec.id.checked_add(1).ok_or("decision ID overflow")?;
+                        return self.commit_second_pause(next, &dec, player, step, &completion);
                     }
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
