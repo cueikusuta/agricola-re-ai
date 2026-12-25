@@ -93,7 +93,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 + BGA bug report cross-check",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Phase discrepancy resolved (Compendium v4.1 & BGA #72527): triggers in the feeding phase of each harvest (same as C059). See docs/rule-decisions.md."
   }
 }

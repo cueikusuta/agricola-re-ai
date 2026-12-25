@@ -157,7 +157,7 @@
   ],
   "checked_by": "Official Appendix/Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
   "checked_on": "2026-12-04",
-  "implementation_status": "in_progress",
+  "implementation_status": "tested",
   "notes": "Returning home phase trigger, implemented as RoundEndGainIfBoardWoodEmpty fired from EventKind::RoundEnd for every round (harvest rounds included) in tests/b139_forest_scientist.rs; the printed tier is 1 food in rounds 1-4 and 2 food from round 5 on, and the card is 3+ players only (Consul Dirigens 127-147 rule, MinimumPlayers(3) prerequisite). English wording references the game board rather than wood accumulation spaces specifically; official Appendix p.3-4 includes round spaces 1-14 in the game board and excludes cards in front of players. Kept needs_resolution pending an official ruling on round-space wood and card-based wood spaces (see docs/rule-decisions.md); the timing-pending contract case's vocabulary gap is closed by the V03 accumulation foundation."
  }
 }

@@ -2,11 +2,15 @@
 //! - `A039` 礼拝所 (Chapel)
 //! - `A089` 厩設計士 (Stable Planner)
 //! - `A100` 後見人 (Curator)
-//! - `A127` 間借り人 (Lodger)
+//! - `A127` 間借り人 (Lodger; canonical definition now lives in
+//!   `src/cards/per_card/a127.rs`, the legacy `on_play` arm and helper
+//!   functions remain for serde/replay compatibility)
 //! - `B085` 作手 (Farm Hand)
 //! - `B093` 腹心の友 (Confidant)
 //! - `B096` 養樹園の指物師 (Tree Farm Joiner)
-//! - `B119` 杣人 (Lumberjack)
+//! - `B119` 杣人 (Lumberjack; canonical definition now lives in
+//!   `src/cards/per_card/b119.rs`, the legacy `on_play` arm and helper
+//!   functions remain for serde/replay compatibility)
 //! - `E028` しおり (Bookmark)
 //! - `E090` 肥料収集家 (Dung Collector)
 
@@ -280,19 +284,15 @@ pub fn e090_breeding_plow(
 
 /// Experimental definitions for explicit card sets, not the verified pool.
 pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
-    use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement};
+    use crate::cards::{CardDefinition, CardEffect, CardKind};
     vec![
-        CardDefinition {
-            use_limit: None,
-            id: "A039".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 3), (Good::Clay, 2)],
-            points: 3,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A039Chapel,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // Keep the experimental set on the same single definition as the
+        // representative per-card implementation. The old HardCluster2Card
+        // enum variant remains for saved-game deserialization compatibility.
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A039")
+            .expect("A039 per-card definition"),
         CardDefinition {
             use_limit: None,
             id: "A089".to_owned(),
@@ -324,22 +324,6 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
         },
         CardDefinition {
             use_limit: None,
-            id: "A127".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::HardCluster2Card {
-                    kind: crate::hard_cluster_2_ops::HardCluster2CardKind::A127Lodger,
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
             id: "B085".to_owned(),
             kind: CardKind::Occupation,
             cost: vec![],
@@ -360,28 +344,21 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "B096".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B096TreeFarmJoiner,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        CardDefinition {
-            use_limit: None,
-            id: "B119".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B119Lumberjack,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B096 養樹園の指物師 (Tree Farm Joiner) moved to
+        // src/cards/per_card/b096.rs (Issue #3341): a literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // file rejoins the band-A output through the build.rs chain, so the
+        // default registry keeps registering the card exactly once. The
+        // legacy `on_play` arm and helpers stay for serde/replay
+        // compatibility.
+        // B119 杣人 (Lumberjack) moved to src/cards/per_card/b119.rs
+        // (Issue #3194): a literal here would be a duplicate definition site
+        // that scripts/audit_card_reachability.py --check rejects. The
+        // per-card file rejoins the band-A output through the build.rs
+        // chain, so the default registry keeps registering the card exactly
+        // once. The legacy `on_play` arm and helpers stay for
+        // serde/replay compatibility.
         CardDefinition {
             use_limit: None,
             id: "E090".to_owned(),

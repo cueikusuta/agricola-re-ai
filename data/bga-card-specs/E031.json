@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "After building an improvement, may place 1 reed on the card for 1 point; capped at the number of rooms."
   }
 }

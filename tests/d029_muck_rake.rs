@@ -2,7 +2,7 @@
 use agricola_re_ai::cards::{card_set_for_game, end_game_bonus, CardKind};
 use agricola_re_ai::engine::{Action, AnimalPlan, Detail};
 use agricola_re_ai::model::{Animal, Player, Space, Tile};
-use agricola_re_ai::score::{score, standings_with_cards};
+use agricola_re_ai::score::{score, standings_for_game};
 use agricola_re_ai::{Config, Game};
 
 const RAKE: &str = "D029";
@@ -80,7 +80,7 @@ fn paid_minor_stable_and_sheep_score_once_and_replay() {
                         let p = &g.public.players[0];
                         assert_eq!(p.supply.wood, wood - 1);
                         assert!(p.played_cards.iter().any(|c| c == RAKE));
-                        assert_eq!(end_game_bonus(&g.card_set, p), 0);
+                        assert_eq!(end_game_bonus(&g.card_set, agricola_re_ai::score::ScoringInput::new(p, g.cards.hands[p.id].len())), 0);
                         continue;
                     }
                     (2, 0) => {
@@ -93,7 +93,7 @@ fn paid_minor_stable_and_sheep_score_once_and_replay() {
                         })
                         .unwrap();
                         g = replay(&g);
-                        assert_eq!(end_game_bonus(&g.card_set, &g.public.players[0]), 0);
+                        assert_eq!(end_game_bonus(&g.card_set, agricola_re_ai::score::ScoringInput::new(&g.public.players[0], g.cards.hands[0].len())), 0);
                         continue;
                     }
                     _ if !housed && g.available_spaces().contains(&SheepMarket) => {
@@ -112,7 +112,7 @@ fn paid_minor_stable_and_sheep_score_once_and_replay() {
                         })
                         .unwrap();
                         g = replay(&g);
-                        assert_eq!(end_game_bonus(&g.card_set, &g.public.players[0]), 1);
+                        assert_eq!(end_game_bonus(&g.card_set, agricola_re_ai::score::ScoringInput::new(&g.public.players[0], g.cards.hands[0].len())), 1);
                         housed = true;
                         continue;
                     }
@@ -144,7 +144,7 @@ fn paid_minor_stable_and_sheep_score_once_and_replay() {
         }
         assert!(housed);
         let done = replay(&g);
-        let scores = standings_with_cards(&done.public.players, &done.card_set).scores;
+        let scores = standings_for_game(&done).unwrap().scores;
         assert_eq!(scores[0].categories["card_bonus"], 1);
         assert_eq!(scores[0].total, score(&done.public.players[0]).total + 1);
         assert!(scores[1..].iter().all(|s| s.categories["card_bonus"] == 0));
@@ -162,19 +162,19 @@ fn count_singletons_per_species_not_per_stable_or_animal() {
         p.farm[i].stable = true;
         p.farm[i].stable_animal = Some(animal);
     }
-    assert_eq!(end_game_bonus(&set, &p), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 0);
     p.played_cards.push(RAKE.into());
-    assert_eq!(end_game_bonus(&set, &p), 3);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 3);
     p.farm[4].stable = true;
     p.farm[4].stable_animal = Some(Sheep);
-    assert_eq!(end_game_bonus(&set, &p), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 2);
     // A larger capacity is not an animal. Only actual extra occupants matter.
     p.unfenced_stable_bonus = 1;
-    assert_eq!(end_game_bonus(&set, &p), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 2);
     p.farm[4].stable_extra = 1;
-    assert_eq!(end_game_bonus(&set, &p), 3);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 3);
     p.farm[1].stable_extra = 1;
-    assert_eq!(end_game_bonus(&set, &p), 2);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 2);
     // Enclosing the boar's stable moves the animal into the pasture.
     p.farm[2].stable_animal = None;
     p.farm[2].tile = Tile::Pasture { id: 1 };
@@ -186,7 +186,7 @@ fn count_singletons_per_species_not_per_stable_or_animal() {
         quantity: 1,
     });
     validate_player_state(&[2], &[0], 0, &p).unwrap();
-    assert_eq!(end_game_bonus(&set, &p), 1);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 1);
     p.farm[3].stable_animal = None;
-    assert_eq!(end_game_bonus(&set, &p), 0);
+    assert_eq!(end_game_bonus(&set, agricola_re_ai::score::ScoringInput::new(&p, 0)), 0);
 }

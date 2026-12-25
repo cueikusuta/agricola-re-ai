@@ -28,6 +28,7 @@ on:
       # Exclude UI and CLI tools unrelated to G0 to avoid expensive redundant runs.
       - 'src/**'
       - '!src/web.rs'
+      - '!src/web/**'
       - '!src/draft*.rs'
       - '!src/bin/**'
       - 'src/bin/dataset_split.rs'
