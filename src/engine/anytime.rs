@@ -2003,7 +2003,23 @@ impl Game {
                     self.public.card_stacks.remove(&key);
                 }
                 match top {
-                    crate::card_stack::CardStackToken::Good(good) => p.supply.gain(good, 1),
+                    crate::card_stack::CardStackToken::Good(good) => {
+                        p.supply.gain(good, 1);
+                        // A102 小売人 (Grocer) stacks grain among its goods: a
+                        // bought grain entering the supply is a card-effect
+                        // grain receipt, same as the anytime counter purchase
+                        // above.
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
+                    }
                     crate::card_stack::CardStackToken::Animal(animal) => {
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
