@@ -73,6 +73,15 @@ pub struct SpendResourceOption {
     pub gain_goods: Vec<(Good, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_animal: Option<(Animal, u32)>,
+    /// Several livestock species granted by the same option, in offer order
+    /// (D137 交易教師). `gain_animal` stays the single-species form (it is
+    /// the one `match_market_animal` rewrites at trigger time); a card that
+    /// buys two DIFFERENT animals in one decision (e.g. 1 sheep + 1 wild
+    /// boar) needs this list. Both fields are applied, `gain_animal` first,
+    /// and an empty list leaves every pre-existing card's serialized bytes
+    /// (and `CardSet::content_hash`) unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_animals: Vec<(Animal, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
 }
@@ -86,6 +95,12 @@ pub struct ResolvedSpendOption {
     pub gain_goods: Vec<(Good, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_animal: Option<(Animal, u32)>,
+    /// Concrete multi-species livestock gain (D137 交易教師), evaluated from
+    /// [`SpendResourceOption::gain_animals`]. Applied after `gain_animal`,
+    /// each species through the ordinary placement path, exactly like the
+    /// single-species form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_animals: Vec<(Animal, u32)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
 }
@@ -107,10 +122,17 @@ impl SpendResourceOption {
         let gain_animal = self
             .gain_animal
             .map(|(default_animal, count)| (market_animal.unwrap_or(default_animal), count));
+        let gain_animals = self
+            .gain_animals
+            .iter()
+            .map(|(animal, amt)| (*animal, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
         ResolvedSpendOption {
             costs,
             gain_goods,
             gain_animal,
+            gain_animals,
             gain_points: self.gain_points,
         }
     }
@@ -445,15 +467,17 @@ pub enum AnytimeActionKind {
     /// repeated purchases. Appended at the enum tail so existing serde
     /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
     BuyFromCardCounter { rates: Vec<AnytimeExchangeRate> },
-    /// A102 小売人 (Grocer): anytime purchase of the top good of this card's
-    /// own ordered LIFO stack (`public.card_stacks`): pay each `cost` good from
-    /// the owner's supply and move the single top `CardStackToken::Good` into
-    /// the owner's supply. The 8 goods loaded on play by `CardStackLoad`
-    /// (bottom-to-top per the printed diagram) bound the purchases; an empty
-    /// stack offers no purchase. Uses `AnytimePayload::Simple` (one canonical
-    /// action, no choice). Appended at the enum tail so existing serde
-    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
-    BuyTopFromCardStack { cost: Vec<(Good, u32)> },
+    /// B083 泥溜り (Muddy Puddles): anytime pay `cost` from the owner's supply to
+    /// take the single top item of this card's own ordered stack
+    /// (`public.card_stacks`, loaded on play by `CardEffect::CardStackLoad`).
+    /// A good moves to the owner's supply; an animal is placed on the owner's
+    /// farm, so the action is offered only while `auto_animal_plan` can house it
+    /// without discarding. Taking the last item consumes the stack. Unlike
+    /// `BuyFromCardCounter` the owner chooses nothing: the stack order fixes the
+    /// item, so the payload is `AnytimePayload::Simple`. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    TakeTopFromCardStack { cost: Vec<(Good, u32)> },
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.

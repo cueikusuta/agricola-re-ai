@@ -48,11 +48,12 @@
 //   `Game::load_played_card_stacks` (bottom = index 0, top = last). The goods
 //   come from the general supply; no supply deduction at play time.
 // - The purchase is a V10 anytime free action (`AnytimeSpec` with
-//   `AnytimeActionKind::BuyTopFromCardStack { cost: [(Food, 1)] }`, appended
-//   at the `AnytimeActionKind` tail so existing serde variants, saved games
-//   and `CardSet::content_hash` stay unchanged). Paying 1 food pops exactly
-//   the top `CardStackToken::Good` and credits it to the owner's supply; an
-//   empty stack is pruned so `PublicState::validate` stays satisfied.
+//   `AnytimeActionKind::TakeTopFromCardStack { cost: [(Food, 1)] }`, the
+//   existing "anytime take the top of this card's own ordered stack"
+//   vocabulary that B083 泥溜り added; no new enum variant is introduced).
+//   Paying 1 food pops exactly the top `CardStackToken::Good` and credits it
+//   to the owner's supply; an empty stack is pruned so `PublicState::validate`
+//   stays satisfied.
 // - The declared `allowed_windows` are the owner's own-turn windows
 //   (`OwnTurnBeforeWork` / `OwnTurnAfterWork`), the same shared-window reading
 //   every existing いつでも card (e.g. D114) implements while the cross-turn
@@ -109,7 +110,7 @@ pub fn card_definition() -> CardDefinition {
                 frequency: AnytimeFrequency::Unlimited,
                 commit_boundary: CommitBoundary::ReversibleUntilBarrier,
                 triggers_downstream: false,
-                action: AnytimeActionKind::BuyTopFromCardStack {
+                action: AnytimeActionKind::TakeTopFromCardStack {
                     cost: vec![(Good::Food, 1)],
                 },
             }),
@@ -262,7 +263,7 @@ mod tests {
                 assert!(!spec.triggers_downstream);
                 assert_eq!(
                     spec.action,
-                    AnytimeActionKind::BuyTopFromCardStack {
+                    AnytimeActionKind::TakeTopFromCardStack {
                         cost: vec![(Good::Food, 1)],
                     }
                 );
