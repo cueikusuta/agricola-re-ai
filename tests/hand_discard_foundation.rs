@@ -1,4 +1,5 @@
-//! Private discard storage and sampled worlds; no game action grants a discard yet.
+//! Private discard storage and sampled worlds. The card effects that discard
+//! have their own tests (`tests/b146_illusionist.rs`).
 use agricola_re_ai::card_zones::{
     discard_from_hand, move_card, CardMoveCtx, CardZone, CardZoneError,
 };
@@ -54,11 +55,11 @@ fn discard(game: &mut Game, player: usize, indices: &[usize]) -> Vec<String> {
 #[test]
 fn discard_has_exactly_one_location_and_an_ordered_private_snapshot() {
     let mut game = game();
-    // Exercise the same rule primitive a future card effect will use, not a
-    // standalone Game action or a fictitious replay event.
+    // Exercise the same rule primitive card effects use, not a standalone
+    // Game action or a fictitious replay event.
     let ids = discard(&mut game, 1, &[1, 0]);
     assert_eq!(game.cards.discarded_for(1), ids);
-    assert_eq!(game.public.players[1].hand_size, 12);
+    assert_eq!(game.cards.hands[1].len(), 12);
     assert!(game.public.players[1].has_discarded_from_hand);
     assert!(!game.public.players[0].has_discarded_from_hand);
     game.validate().unwrap();
@@ -476,8 +477,8 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
     replay_set.definitions.insert(next, c141);
     let current = game_with_set(replay_set);
     // The sampler goldens also include the card-definition hash. Restore the
-    // historical A042/A077 effects for the reference side only.
-    let mut legacy_set = (*current.card_set).clone();
+    // historical A042/A077/A121 effects for the reference side only.
+    let mut legacy_set = current.card_set.card_set().clone();
     let hut = legacy_set
         .definitions
         .iter_mut()
@@ -497,6 +498,36 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
         .unwrap();
     hod.effects
         .retain(|e| !matches!(e, CardEffect::AfterAnyWorkerPigMarketGain { .. }));
+    // A121 レンガの刻印打ち also fired on 追加授業 (ExtraLessons) when the
+    // goldens were captured; #2728 removed that gain. Re-insert it at its
+    // historical position (between the Lessons and Clay Pit gains) so the
+    // legacy A121 serialization byte-matches the pre-change definition.
+    let bricks = legacy_set
+        .definitions
+        .iter_mut()
+        .find(|c| c.id == "A121")
+        .unwrap();
+    let clay_pit = bricks
+        .effects
+        .iter()
+        .position(|effect| {
+            matches!(
+                effect,
+                CardEffect::AfterWorkerGain {
+                    space: Space::ClayPit,
+                    ..
+                }
+            )
+        })
+        .expect("historical A121 Clay Pit gain");
+    bricks.effects.insert(
+        clay_pit,
+        CardEffect::AfterWorkerGain {
+            space: Space::ExtraLessons,
+            good: Good::Clay,
+            amount: 1,
+        },
+    );
     let original = game_with_set(legacy_set);
     assert_ne!(
         original.card_set.content_hash(),

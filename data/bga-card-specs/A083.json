@@ -82,11 +82,18 @@
     "test_case_ids": [
       "A083-normal",
       "A083-not-triggered",
-      "A083-boundary"
+      "A083-boundary",
+      "A083-mixed-size-targets",
+      "A083-existing-pasture-extension",
+      "A083-existing-pasture-split",
+      "A083-cost-paid",
+      "A083-cost-unaffordable",
+      "A083-immediate-after-fencing",
+      "A083-no-retroactive-trigger-on-play"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Each newly-fenced own pasture covering at least 4 farmyard spaces immediately receives 2 sheep."
   }
 }

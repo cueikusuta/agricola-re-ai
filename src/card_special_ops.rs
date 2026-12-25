@@ -31,6 +31,22 @@ pub struct CardSpecialOpsState {
     pub fixed_ratio_improvement_substitutions: Vec<FixedRatioCostSubstitutionRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub post_space_building_exchanges: Vec<PostSpaceBuildingResourceExchangeRule>,
+    /// Stables the owner built during their current turn without placing a
+    /// person (C094). "Same turn" build conditions (D166/A167/B027) add this
+    /// to the placed action's own delta. Cleared when the turn ends.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub free_action_stables_this_turn: u8,
+    /// D024 兄弟愛 (Brotherly Love, Issue #3084): simultaneous-pair stage
+    /// for the owner's 3rd+4th placements (offer / declared / first
+    /// placed / second pending; see `src/engine/work.rs`). Zero is
+    /// inactive and keeps the enclosing `special_ops` empty, so games
+    /// without the card keep their exact serialized form and hashes.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub simultaneous_placement_stage: u8,
+}
+
+fn stable_count_is_zero(count: &u8) -> bool {
+    *count == 0
 }
 
 impl CardSpecialOpsState {
@@ -41,6 +57,8 @@ impl CardSpecialOpsState {
             && self.space_funded_occupation_costs.is_empty()
             && self.fixed_ratio_improvement_substitutions.is_empty()
             && self.post_space_building_exchanges.is_empty()
+            && self.free_action_stables_this_turn == 0
+            && self.simultaneous_placement_stage == 0
     }
 }
 
@@ -175,8 +193,8 @@ fn place_newborn_in_destination(
             Err("extra breed requires housing capacity; discard is not allowed".into())
         }
         BirthDestination::Card(card_id) => {
-            let definitions = crate::cards::card_set_full_catalog().definitions;
-            crate::card_animal_hold::place(player, card_id, species, &definitions)
+            let definitions = &crate::cards::card_set_full_catalog_ref().definitions;
+            crate::card_animal_hold::place(player, card_id, species, definitions)
                 .map_err(|e| format!("cannot place extra breed newborn on card {card_id}: {e}"))
         }
     }
@@ -769,6 +787,18 @@ impl PostSpaceBuildingResourceExchangeRule {
 /// from `PlayerHashMaterialV5`, so registration never moves the
 /// `LOG_VERSION=5` state hash.
 pub fn register_played_card_special_ops(player: &mut Player, card_id: &str) {
+    if card_id == "B103"
+        && !player
+            .special_ops
+            .decline_improvement_grants
+            .iter()
+            .any(|rule| rule.card_id == "B103")
+    {
+        player
+            .special_ops
+            .decline_improvement_grants
+            .push(DeclineImprovementGrantRule::field_merchant_b103());
+    }
     if card_id == "E082"
         && !player
             .special_ops

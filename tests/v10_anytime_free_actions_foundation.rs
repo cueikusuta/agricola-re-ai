@@ -4,9 +4,11 @@ use agricola_re_ai::cards::{
     RoundSpaceTargets,
 };
 use agricola_re_ai::engine::{
-    ActionWindow, AnytimePayload, Detail, FreeAction, MAX_FREE_ACTIONS_PER_TURN,
+    Action, ActionWindow, AnytimePayload, Detail, FreeAction, MAX_FREE_ACTIONS_PER_TURN,
 };
-use agricola_re_ai::model::{Config, Game, Good, House, Improvement, RoundSpacePayload};
+use agricola_re_ai::model::{
+    Animal, Config, Game, Good, House, Improvement, RoundCard, RoundSpacePayload, Space,
+};
 use agricola_re_ai::pending::Transition;
 
 fn make_card(id: &str, effects: Vec<CardEffect>) -> CardDefinition {
@@ -194,6 +196,29 @@ fn d013_style_card() -> CardDefinition {
             commit_boundary: CommitBoundary::HardCommitImmediate,
             triggers_downstream: false,
             action: AnytimeActionKind::RenovateToStone { extra_cost: vec![] },
+        })],
+    )
+}
+
+/// B157 塩作り style card: pay 1 animal (Sheep/Boar/Cattle) to place 1 Food on
+/// future round spaces at offsets 3, 5, 7.
+fn b157_style_card() -> CardDefinition {
+    make_card(
+        "V10_B157",
+        vec![CardEffect::Anytime(AnytimeSpec {
+            allowed_windows: vec![AnytimeWindowKind::OwnTurnBeforeWork],
+            frequency: AnytimeFrequency::Unlimited,
+            commit_boundary: CommitBoundary::HardCommitImmediate,
+            triggers_downstream: false,
+            action: AnytimeActionKind::PlaceOnFutureRoundSpacesAnimalCost {
+                animal_choices: vec![Animal::Sheep, Animal::Boar, Animal::Cattle],
+                payload: RoundSpacePayload::Good {
+                    good: Good::Food,
+                    amount: 1,
+                },
+                targets: RoundSpaceTargets::Offsets(vec![3, 5, 7]),
+                allow_batch_quantity: false,
+            },
         })],
     )
 }
@@ -518,4 +543,244 @@ fn v10_save_load_preserves_state_hash_and_integrity_hash() {
     let parsed: Game = serde_json::from_str(&json).expect("deserialize saved game");
     assert_eq!(parsed.state_hash(), game.state_hash());
     assert_eq!(parsed.integrity_hash(), game.integrity_hash());
+}
+
+#[test]
+fn e124_blocks_only_its_owners_voluntary_discard_not_exchange() {
+    let e124 = agricola_re_ai::cards::verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E124")
+        .expect("E124 definition");
+    let exchange = make_card(
+        "E124_TEST_EXCHANGE",
+        vec![CardEffect::Anytime(AnytimeSpec {
+            allowed_windows: vec![AnytimeWindowKind::OwnTurnBeforeWork],
+            frequency: AnytimeFrequency::Unlimited,
+            commit_boundary: CommitBoundary::ReversibleUntilBarrier,
+            triggers_downstream: false,
+            action: AnytimeActionKind::Exchange {
+                rates: vec![AnytimeExchangeRate {
+                    cost: vec![(Good::Wood, 1), (Good::Stone, 1)],
+                    gain: vec![(Good::Food, 1)],
+                }],
+                allow_batch_quantity: false,
+            },
+        })],
+    );
+    let mut game = game_with_cards(124, 2, vec![e124, exchange]);
+    let owner = game.public.active_player;
+    let other = (owner + 1) % 2;
+    give_played_card(&mut game, owner, "E124_TEST_EXCHANGE");
+    for player in &mut game.public.players {
+        player.supply.wood = 3;
+        player.supply.stone = 3;
+        player.supply.clay = 1;
+    }
+    let discard = |good| FreeAction::DiscardGood { good, quantity: 1 };
+    // Merely having the card defined does not restrict anyone.
+    assert!(game.validate_free(owner, &discard(Good::Wood)).is_ok());
+    give_played_card(&mut game, owner, "E124");
+    let before = game.state_hash();
+    let log_len = game.log.events.len();
+    for good in [Good::Wood, Good::Stone] {
+        assert!(game.validate_free(owner, &discard(good)).is_err());
+        assert!(game
+            .apply_free(owner, discard(good))
+            .unwrap_err()
+            .contains("E124"));
+    }
+    assert_eq!(game.state_hash(), before);
+    assert_eq!(game.log.events.len(), log_len);
+
+    game.apply_free(owner, discard(Good::Clay)).unwrap();
+    game.apply_free(
+        owner,
+        FreeAction::CardAnytime {
+            card_id: "E124_TEST_EXCHANGE".into(),
+            effect_index: 0,
+            payload: AnytimePayload::Quantity(1),
+        },
+    )
+    .unwrap();
+    assert_eq!(game.public.players[owner].supply.clay, 0);
+    assert_eq!(game.public.players[owner].supply.wood, 2);
+    assert_eq!(game.public.players[owner].supply.stone, 2);
+
+    for good in [Good::Wood, Good::Stone] {
+        game.apply_free(other, discard(good)).unwrap();
+    }
+    assert_eq!(game.public.players[other].supply.wood, 2);
+    assert_eq!(game.public.players[other].supply.stone, 2);
+}
+
+#[test]
+fn e124_normal_lessons_joinery_payment_and_save_replay() {
+    let e124 = agricola_re_ai::cards::verified_band_e_cards()
+        .into_iter()
+        .find(|card| card.id == "E124")
+        .expect("E124 definition");
+    let fixture = game_with_cards(124, 2, vec![e124]);
+    let mut hands = fixture.cards.hands.clone();
+    let occupation = hands[0]
+        .iter_mut()
+        .find(|id| id.as_str() == "PAD_OCC_0")
+        .expect("seat 0 has its first filler occupation");
+    *occupation = "E124".to_owned();
+    let mut game = (1..=32)
+        .map(|seed| {
+            Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                fixture.card_set.as_ref().clone(),
+                hands.clone(),
+                0,
+            )
+            .expect("legal initial hands with E124")
+        })
+        .find(|game| game.public.revealed.contains(&RoundCard::MajorImprovement))
+        .expect("Major Improvement is revealed in at least one first round");
+
+    game.apply(Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "E124".to_owned(),
+        },
+    })
+    .expect("E124 can be played through ordinary Lessons");
+    assert_eq!(game.public.players[0].supply.wood, 2);
+    assert_eq!(game.public.players[0].supply.stone, 2);
+    let discard = FreeAction::DiscardGood {
+        good: Good::Stone,
+        quantity: 1,
+    };
+    assert!(game.apply_free(0, discard).is_err());
+
+    game.apply(Action {
+        space: Space::DayLaborer,
+        detail: Detail::None,
+    })
+    .expect("the other seat takes a normal action");
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::Buy {
+            improvement: Improvement::Joinery,
+            instant_bake: 0,
+        },
+    })
+    .expect("Joinery can still be bought with 2 wood and 2 stone");
+    let player = &game.public.players[0];
+    assert_eq!(player.supply.wood, 0);
+    assert_eq!(player.supply.stone, 0);
+    assert!(player.improvements.contains(&Improvement::Joinery));
+
+    let restored = Game::load_json(&game.save_json().unwrap()).unwrap();
+    assert_eq!(restored.state_hash(), game.state_hash());
+    assert!(restored.public.players[0]
+        .improvements
+        .contains(&Improvement::Joinery));
+}
+
+#[test]
+fn v10_future_round_space_placement_animal_cost_b157_pattern() {
+    let mut game = game_with_cards(11, 2, vec![b157_style_card()]);
+    let p = game.public.active_player;
+    give_played_card(&mut game, p, "V10_B157");
+    // Give the player 1 sheep, 1 boar, 1 cattle using stables (simpler than pastures)
+    // Stable at cell 1 (adjacent to room at cell 0)
+    game.public.players[p].farm[1].stable = true;
+    game.public.players[p].farm[1].stable_animal = Some(Animal::Sheep);
+    // Stable at cell 6 (adjacent to room at cell 5)
+    game.public.players[p].farm[6].stable = true;
+    game.public.players[p].farm[6].stable_animal = Some(Animal::Boar);
+    // Stable at cell 11
+    game.public.players[p].farm[11].stable = true;
+    game.public.players[p].farm[11].stable_animal = Some(Animal::Cattle);
+
+    // In round 1, offsets [3, 5, 7] place on rounds 4, 6, 8
+    let legal = game.legal_anytime_actions(p);
+    assert_eq!(legal.len(), 3); // One action per animal choice
+    for action in &legal {
+        if let FreeAction::CardAnytime { payload, .. } = action {
+            if let AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost { animal } = payload {
+                assert!([Animal::Sheep, Animal::Boar, Animal::Cattle].contains(animal));
+            } else {
+                panic!("expected PlaceOnFutureRoundSpacesAnimalCost payload");
+            }
+        } else {
+            panic!("expected CardAnytime action");
+        }
+    }
+
+    // Execute with Sheep
+    let sheep_action = FreeAction::CardAnytime {
+        card_id: "V10_B157".into(),
+        effect_index: 0,
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Sheep,
+        },
+    };
+    assert!(game.is_hard_commit(&sheep_action));
+    game.apply_free(p, sheep_action).unwrap();
+
+    // Sheep should be gone, food placed on rounds 4, 6, 8
+    assert_eq!(game.public.players[p].animal_count(Animal::Sheep), 0);
+    assert_eq!(game.public.players[p].animal_count(Animal::Boar), 1);
+    assert_eq!(game.public.players[p].animal_count(Animal::Cattle), 1);
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&4));
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&6));
+    assert!(game.public.players[p]
+        .round_space_deliveries
+        .contains_key(&8));
+    for round in [4, 6, 8] {
+        let deliveries = &game.public.players[p].round_space_deliveries[&round];
+        assert_eq!(deliveries.len(), 1);
+        assert!(matches!(
+            deliveries[0].payload,
+            RoundSpacePayload::Good {
+                good: Good::Food,
+                amount: 1
+            }
+        ));
+    }
+
+    // Now try with Boar
+    let boar_action = FreeAction::CardAnytime {
+        card_id: "V10_B157".into(),
+        effect_index: 0,
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Boar,
+        },
+    };
+    game.apply_free(p, boar_action).unwrap();
+    assert_eq!(game.public.players[p].animal_count(Animal::Boar), 0);
+
+    // Cattle should still be available
+    let cattle_action = FreeAction::CardAnytime {
+        card_id: "V10_B157".into(),
+        effect_index: 0,
+        payload: AnytimePayload::PlaceOnFutureRoundSpacesAnimalCost {
+            animal: Animal::Cattle,
+        },
+    };
+    game.apply_free(p, cattle_action).unwrap();
+    assert_eq!(game.public.players[p].animal_count(Animal::Cattle), 0);
+
+    // No animals left -> no legal actions
+    assert!(game.legal_anytime_actions(p).is_empty());
+}
+
+#[test]
+fn v10_future_round_space_placement_animal_cost_rejected_when_no_animals() {
+    let mut game = game_with_cards(12, 2, vec![b157_style_card()]);
+    let p = game.public.active_player;
+    give_played_card(&mut game, p, "V10_B157");
+    // No animals on farm
+    assert!(game.legal_anytime_actions(p).is_empty());
 }

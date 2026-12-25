@@ -37,6 +37,10 @@ fn game_with_pass_cards(players: usize, surplus_per_kind: usize) -> Game {
         let index = match card.kind {
             CardKind::Occupation => 0,
             CardKind::MinorImprovement => 1,
+            // MultiType cards never sit in a starting hand and stay out of
+            // the deal pool (registry gate), so they consume no per-kind
+            // quota here.
+            CardKind::MultiType => return true,
         };
         if remaining[index] == 0 {
             return false;

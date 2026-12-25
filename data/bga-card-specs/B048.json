@@ -179,7 +179,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-13",
-    "implementation_status": "in_progress",
+    "implementation_status": "implemented",
     "notes": "Semantics resolved (Compendium v4.1, BGA wiki ?p=3209): 1 VP, prerequisite 1 occupation, OR cost 2 wood / 1 stone (recorded via V08 play.cost_expr). Places 2 food from supply on card on play; each wood accumulation space (Forest/Copse/Grove) moves 1 food from card to supply (0 if empty); each stone accumulation space (Western Quarry/Eastern Quarry) adds 2 food from supply to card. Kept needs_resolution pending V08 OR-cost and V07 card-storage engine support."
   }
 }

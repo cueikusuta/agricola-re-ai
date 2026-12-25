@@ -23,8 +23,20 @@ pub use acquirer::Purchase as AcquirerPurchase;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Game, Player, Supply};
+use crate::model::{Game, Good, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
+
+/// The free, optional round-start plow of a reserved field tile: A019
+/// 手押し鋤 (Issue #2723) and B020 鎖状農具 (Issue #2610). The owner picks a
+/// legal farm cell or declines, and the reservation is consumed once either
+/// way. The card ids are explicit on purpose: another card with the same
+/// payload and action does not inherit this offer or its headless default.
+pub(crate) fn is_free_plow_reservation(entry: &crate::model::RoundSpaceDelivery) -> bool {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    matches!(entry.card_id.as_str(), "A019" | "B020")
+        && matches!(entry.payload, RoundSpacePayload::FieldTile)
+        && matches!(entry.action, Some(RoundSpaceAction::Plow { food_cost: 0 }))
+}
 
 /// A reservation with a typed Web form. Do not generalize this to all
 /// round-space capabilities: an unsupported choice must not be published
@@ -35,15 +47,28 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
         return None;
     };
     entries.iter().position(|entry| {
+        // The free plow choice keeps the boundary paused so the owner can
+        // pick the cell or decline. The web CPU path resolves this shape
+        // separately: a free placement is accepted, not declined (D091's paid
+        // plow declines).
+        if is_free_plow_reservation(entry) {
+            return true;
+        }
         let Some(action) = &entry.action else {
             return false;
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
+            ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
             }
             (
+                "A096" | "E152",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction { options },
+            )
+            | (
                 "B096",
                 RoundSpacePayload::Good {
                     good: Good::Wood,
@@ -175,22 +200,18 @@ impl ResourceBundle {
 
     /// Grants this bundle to `supply` with overflow checking.
     pub fn grant_to(&self, supply: &mut Supply) -> Result<(), String> {
-        supply.wood = supply.wood.checked_add(self.wood).ok_or("wood overflow")?;
-        supply.clay = supply.clay.checked_add(self.clay).ok_or("clay overflow")?;
-        supply.reed = supply.reed.checked_add(self.reed).ok_or("reed overflow")?;
-        supply.stone = supply
-            .stone
-            .checked_add(self.stone)
-            .ok_or("stone overflow")?;
-        supply.food = supply.food.checked_add(self.food).ok_or("food overflow")?;
-        supply.grain = supply
-            .grain
-            .checked_add(self.grain)
-            .ok_or("grain overflow")?;
-        supply.vegetable = supply
-            .vegetable
-            .checked_add(self.vegetable)
-            .ok_or("vegetable overflow")?;
+        for (good, amount, overflow) in [
+            (Good::Wood, self.wood, "wood overflow"),
+            (Good::Clay, self.clay, "clay overflow"),
+            (Good::Reed, self.reed, "reed overflow"),
+            (Good::Stone, self.stone, "stone overflow"),
+            (Good::Food, self.food, "food overflow"),
+            (Good::Grain, self.grain, "grain overflow"),
+            (Good::Vegetable, self.vegetable, "vegetable overflow"),
+        ] {
+            let next = supply.get(good).checked_add(amount).ok_or(overflow)?;
+            supply.set(good, next);
+        }
         Ok(())
     }
 }
@@ -466,7 +487,21 @@ pub(crate) fn resolve_acquirer(
         RoundBoundaryResolution::AcceptAcquirerPurchase { purchase }
             if options.contains(&purchase) =>
         {
-            acquirer::buy(player, purchase, &game.card_set)
+            let grain = purchase == AcquirerPurchase::Grain;
+            let before = player.family;
+            acquirer::buy(player, purchase, &game.card_set)?;
+            if grain {
+                crate::card_events::settle_grain_receipt(
+                    player,
+                    &mut game.public.card_accumulations,
+                    &mut game.public.card_uses_game,
+                    game.public.round,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+                crate::card_events::settle_family_growth(game, offer.player, before)?;
+            }
+            Ok(())
         }
         _ => Err("invalid E102 purchase choice".into()),
     }
