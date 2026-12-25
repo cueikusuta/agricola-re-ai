@@ -96,8 +96,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "play.cost: the ledger lists the base cost as unknown and only the alternative cost 3 木/3 レンガ (3 wood OR 3 clay); the implementation models the OR branch with OnPlayPayAlternativeCost as B046 does, but no base resource cost is stated in any checked source, so review stays needs_resolution (same as B046)"
+    ],
     "test_case_ids": [
       "C065-normal",
       "C065-late",
@@ -105,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-25",
-    "implementation_status": "implemented",
-    "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain. Implemented in src/cards/per_card/c065.rs with existing vocabulary: the printed OR cost 3 wood / 3 clay rides OnPlayPayAlternativeCost (same pattern as B046), and the placement rides OnPlayPlaceOnRoundSpaces with RoundSpaceTargets::Absolute([8,10,12]) (same pattern as B078), which keeps only rounds after the play round; StartRoundCollectOwnRoundSpace pays the grain at each round start. Source check: printed card_text in data/bga-card-base-ledger.csv (authoritative) and the spec's cross-reference to the ja BGA wiki (agricola.cloudfree.jp ?p=3024, third-party). No official ruling beyond the printed text was needed: the printed text is unambiguous on timing and the round restriction."
+    "implementation_status": "tested",
+    "notes": "Place 1 grain each on the remaining spaces for rounds 8, 10 and 12. At the start of these rounds, you get the grain. Implemented in src/cards/per_card/c065.rs with existing vocabulary: the printed OR cost 3 wood / 3 clay rides OnPlayPayAlternativeCost (B046 pattern); the placement rides OnPlayPlaceOnRoundSpaces with RoundSpaceTargets::Absolute([8,10,12]) (B078 pattern), which keeps only rounds after the play round; StartRoundCollectOwnRoundSpace pays the grain at each round start. Sources: printed card_text in data/bga-card-base-ledger.csv and the third-party ja BGA wiki (agricola.cloudfree.jp ?p=3024). bga_checked is not claimed while the base cost is unresolved (fail-closed rule)."
   }
 }
