@@ -51,7 +51,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, CardEffect, CardKind, PostPlayDestination};
+    use crate::cards::{card_set_for_game, CardEffect, CardKind, PostPlayDestination};
     use crate::model::{Good, Improvement};
     use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
 
@@ -88,8 +88,7 @@ mod tests {
             ]
         );
 
-        let spec: serde_json::Value =
-            serde_json::from_str(SPEC).expect("E095 spec JSON");
+        let spec: serde_json::Value = serde_json::from_str(SPEC).expect("E095 spec JSON");
         assert_eq!(spec["identity"]["kind"], "occupation");
         assert_eq!(spec["identity"]["name_ja"], "製粉業者");
         assert_eq!(spec["identity"]["name_en"], "Miller");
@@ -105,7 +104,11 @@ mod tests {
         }
         assert_eq!(spec["post_play"]["destination"], "played_area");
         let effects = &spec["effects"];
-        assert_eq!(effects.as_array().map(|a| a.len()), Some(2), "E095 should have 2 effects");
+        assert_eq!(
+            effects.as_array().map(|a| a.len()),
+            Some(2),
+            "E095 should have 2 effects"
+        );
         assert_eq!(effects[0]["trigger"], "on_play");
         assert_eq!(effects[1]["trigger"], "other_player_uses_grain_seeds");
         assert_eq!(effects[1]["optional"], false);
