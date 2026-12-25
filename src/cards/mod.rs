@@ -3733,6 +3733,28 @@ pub enum CardEffect {
         card_id: String,
         spaces: Vec<Space>,
     },
+    /// C021 石の心臓 (Heart of Stone): each preparation phase that reveals a
+    /// NEW stone accumulation space (Western/Eastern Quarry round card),
+    /// grows the owner's family by one member immediately without placing a
+    /// person, provided a room is free. The reveal check is the same reading
+    /// as `StartRoundGainIfStoneSpaceRevealed` (A096); the round-start
+    /// dispatch has no player-decision channel and the printed effect is
+    /// mandatory (`optional: false`), so the growth is applied
+    /// deterministically whenever a room is free and the family is below the
+    /// 5-member cap. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    StartRoundFamilyGrowthIfStoneSpaceRevealed,
+    /// E141 野菜販売人 (Vegetable Vendor): after the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds space), they may optionally
+    /// take one Major or Minor Improvement action at the normal cost. The
+    /// offer rides the shared `PendingKind::MajorOrMinorImprovementAction`
+    /// decision (A095) with `declinable: true`; when no candidate is payable
+    /// the optional offer resolves without pausing (A023/A095 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceOptionalImprovementAction {
+        spaces: Vec<Space>,
+    },
 }
 
 impl CardEffect {

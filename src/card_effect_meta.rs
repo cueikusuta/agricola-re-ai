@@ -812,6 +812,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_space_improvement_action",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_optional_improvement_action",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",
@@ -1619,6 +1624,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_stone_space_revealed",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => row(
+            TriggerPhase::After,
+            "start_round_family_growth_if_stone_space_revealed",
             &[RoundStart],
         ),
         CardEffect::StartRoundGainIfStoneStock { .. } => row(
