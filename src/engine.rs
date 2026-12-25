@@ -114,7 +114,11 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
     p.card_fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .filter(|(_, field)| {
+            // D075 樹木畑 and E068 サクランボ果樹園: wood-only card fields
+            // sown like grain keep Sow available while the owner holds wood.
+            matches!(field.spec.card_id.as_str(), "D075" | "E068") && p.supply.wood > 0
+        })
         .flat_map(|(index, field)| {
             field
                 .slots

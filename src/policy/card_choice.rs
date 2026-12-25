@@ -213,6 +213,13 @@ fn card_priority(
                                                                         * horizon
                                                                         / 2
                                                                 }
+                                                                // D150: a once-per-round recall of the first person
+                                                                // enables one same-round re-placement; value it far
+                                                                // below a full placement, in the same spirit as the
+                                                                // sibling conditional arms.
+                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
