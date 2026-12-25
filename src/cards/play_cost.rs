@@ -625,6 +625,16 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
+    // harvest comes on top of the normal occupation cost (Compendium v4.1,
+    // BGA bug #200695). Gate play legality and payment here so the card cannot
+    // be played for free when the owner lacks the food.
+    if card.id == "C165" {
+        let required = crate::on_play_immediate_batch_ops::remaining_harvests(context.round());
+        if supply.get(Good::Food) < required {
+            return Err("cannot pay C165 remaining-harvest food".into());
+        }
+    }
     Ok(supply)
 }
 
@@ -935,6 +945,40 @@ pub(crate) fn occupation_count(set: &CardSet, player: &Player) -> usize {
         .count()
 }
 
+/// Cards in front of `player`: occupations plus purchased major improvements
+/// plus played minor-improvement cards. This is the counting rule
+/// [`CardRequirement::MinimumCardsInFront`] records (E041 泥水 5枚,
+/// D047 教会墓地 10枚) and the rule C032 張出便所 prints as 「自分の前に出して
+/// いるカード」. `MultiType` cards count in neither half. Reads a raw
+/// definition list so the observation/policy projections, which carry
+/// `card_definitions` rather than a `CardSet`, need no clone.
+pub fn cards_in_front(definitions: &[CardDefinition], player: &Player) -> u32 {
+    let count_kind = |kind: CardKind| {
+        player
+            .played_cards
+            .iter()
+            .filter(|id| {
+                definitions
+                    .iter()
+                    .any(|card| card.id == **id && card.kind == kind)
+            })
+            .count() as u32
+    };
+    let minors = count_kind(CardKind::MinorImprovement);
+    count_kind(CardKind::Occupation) + minors + player.improvements.len() as u32
+}
+
+/// The largest [`cards_in_front`] count across every seat, the owner included.
+/// C032 張出便所 is unplayable while ANY seat reaches 5, i.e. while this
+/// maximum exceeds 4.
+pub fn max_cards_in_front_any_player(definitions: &[CardDefinition], players: &[Player]) -> u32 {
+    players
+        .iter()
+        .map(|player| cards_in_front(definitions, player))
+        .max()
+        .unwrap_or(0)
+}
+
 /// Count completed harvests strictly before `round`.
 /// Uses `HARVEST_ROUNDS` from the model, so round 8 has harvests 4 and 7
 /// completed (count 2), round 11 has 4, 7, 9 (count 3), etc.
@@ -1130,6 +1174,11 @@ pub(crate) struct CardPlayContext<'a> {
     worker_spaces: Option<&'a BTreeSet<Space>>,
     player_count: Option<usize>,
     card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
+    /// C032 張出便所's whole-table window: the largest
+    /// [`cards_in_front`] count over every seat. `None` on the boardless
+    /// contexts, which carry no other seats' played areas, so
+    /// [`CardRequirement::MaxCardsInPlayAnyPlayer`] fails closed there.
+    max_cards_in_front: Option<u32>,
 }
 
 impl<'a> CardPlayContext<'a> {
@@ -1146,13 +1195,20 @@ impl<'a> CardPlayContext<'a> {
             worker_spaces,
             player_count: None,
             card_counters: None,
+            max_cards_in_front: None,
         }
     }
 
-    pub(crate) fn for_seat(public: &'a crate::model::PublicState, seat: usize) -> Self {
+    pub(crate) fn for_seat(
+        definitions: &[CardDefinition],
+        public: &'a crate::model::PublicState,
+        seat: usize,
+    ) -> Self {
+        let max_cards_in_front = max_cards_in_front_any_player(definitions, &public.players);
         Self {
             player_count: Some(public.players.len()),
             card_counters: public.card_accumulations.get(&seat),
+            max_cards_in_front: Some(max_cards_in_front),
             ..Self::with_worker_spaces(public.round, public.used_by_player.get(seat))
         }
     }
@@ -1162,6 +1218,15 @@ impl<'a> CardPlayContext<'a> {
         card_counters: Option<&'a BTreeMap<String, BTreeMap<Good, u32>>>,
     ) -> Self {
         self.card_counters = card_counters;
+        self
+    }
+
+    /// Attach the whole-table cards-in-front maximum (see
+    /// [`CardRequirement::MaxCardsInPlayAnyPlayer`]). Callers that have the
+    /// public state pass `Some`; the rest stay `None` and the requirement
+    /// fails closed.
+    pub(crate) fn with_max_cards_in_front(mut self, max_cards_in_front: Option<u32>) -> Self {
+        self.max_cards_in_front = max_cards_in_front;
         self
     }
 
@@ -1341,6 +1406,19 @@ fn prerequisites_met_in_context(
     if card.id == "D048" && !crate::d_round_and_cooking_ops::civic_facade_can_play(player) {
         return false;
     }
+    // E030 子供のおもちゃ: the printed prerequisite 「ちょうど大人2人」 counts
+    // ADULTS only — newborns do not (docs/rule-decisions.md 2026-12-14
+    // Lane-C Batch C4-3; spec predicate `family_exactly count:2
+    // adults_only:true`). No CardRequirement vocabulary expresses an
+    // adults-only exact family count, so the check rides the same
+    // card-specific gate shape as D048 through the E030 ops helper, which
+    // keeps payment, hints and legal actions on one reading.
+    if card.id == "E030" {
+        let adults = u32::from(player.family.saturating_sub(player.newborns));
+        if !crate::housing_family_exceptions_ops::e030_adult_prerequisite_met(adults) {
+            return false;
+        }
+    }
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
@@ -1490,6 +1568,21 @@ fn prerequisites_met_in_context(
                 player.supply.get(*good) >= *number
             }
             CardRequirement::PlayViaMajorImprovementOnly => true,
+            // D021 男児希望: the ledger prerequisite 「家に人物がいない」 — a
+            // room without a person, i.e. built rooms strictly exceed the
+            // family size at play time (the same empty-room reading the
+            // printed effect condition uses).
+            CardRequirement::HasEmptyRoom => player.rooms() > usize::from(player.family),
+            // C032 張出便所 「いずれかのプレイヤー（あなたを含む）が自分の前に
+            // 出しているカードが5枚以上のとき、このカードを出すことができない」:
+            // the whole table, the owner included, must stay at or below `max`
+            // cards in front. Only a context built from the public state can
+            // see the other seats; the boardless context reports `None` and
+            // the window stays closed rather than guessing a table.
+            CardRequirement::MaxCardsInPlayAnyPlayer(max) => match context.max_cards_in_front {
+                Some(cards_in_front) => cards_in_front <= u32::from(*max),
+                None => false,
+            },
         }
     })
 }

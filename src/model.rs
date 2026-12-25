@@ -1,6 +1,6 @@
 //! Public model types and private game state. No card text is bundled.
 use crate::card_stack::{CardStackMode, CardStackRegistry};
-use crate::cards::{CardDefinition, CardSet, CardState};
+use crate::cards::{CardDefinition, CardSet, CardState, IndexedCardSet};
 use crate::engine::is_bake_bread_detail;
 use crate::harvest::HarvestDetailPolicy;
 pub use crate::other_player_reactions::ReactionExecutionGuard;
@@ -73,11 +73,12 @@ impl std::io::Write for Sha256Writer {
 }
 
 std::thread_local! {
-    static CACHED_CARD_SET_JSON: std::cell::RefCell<Option<(std::sync::Weak<CardSet>, Vec<u8>)>> =
-        const { std::cell::RefCell::new(None) };
+    static CACHED_CARD_SET_JSON: std::cell::RefCell<
+        Option<(std::sync::Weak<IndexedCardSet>, Vec<u8>)>,
+    > = const { std::cell::RefCell::new(None) };
 }
 
-fn with_cached_card_set_json<F: FnOnce(&[u8])>(card_set: &Arc<CardSet>, f: F) {
+fn with_cached_card_set_json<F: FnOnce(&[u8])>(card_set: &Arc<IndexedCardSet>, f: F) {
     CACHED_CARD_SET_JSON.with(|slot| {
         let mut guard = slot.borrow_mut();
         if let Some((weak, bytes)) = guard.as_ref() {
@@ -1565,6 +1566,20 @@ pub(crate) struct PublicStateHashMaterialV5<'a> {
 }
 
 impl PublicState {
+    /// Round-only persons granted on top of the family for `seat`.
+    ///
+    /// E093 牽引役 (Motivator) may place one person from the supply in a round
+    /// without growing the family (`docs/rule-decisions.md` 2026-12-24). The
+    /// engine expresses that as one extra `work_quota` slot recorded in
+    /// `temporary_workers`, and the round boundary rebuilds the quota from
+    /// `Player::family` and clears the ledger, so this is the only value that
+    /// may lift the `work_quota <= family` bound.
+    pub fn granted_persons(&self, seat: usize) -> u8 {
+        use crate::worker_placement_ops::seat_temporary_workers_remaining;
+        let remaining = seat_temporary_workers_remaining(self, seat);
+        u8::try_from(remaining).unwrap_or(u8::MAX)
+    }
+
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
     fn hash_material_v5(&self) -> PublicStateHashMaterialV5<'_> {
         PublicStateHashMaterialV5 {
@@ -1715,6 +1730,14 @@ impl PublicState {
         if card_set_enabled && crate::card_action_space_ops::a162_is_in_play(self) {
             available.insert(Space::ForestClayGap);
         }
+        if card_set_enabled
+            && crate::d023_pioneering_spirit_ops::structural_space_available(
+                &self.players,
+                self.round,
+            )
+        {
+            available.insert(Space::PioneeringSpirit);
+        }
         if additional_action_space_enabled {
             available.extend(Space::extra_for(players));
         }
@@ -1745,7 +1768,7 @@ pub struct Game {
         serialize_with = "serialize_arc",
         deserialize_with = "deserialize_arc"
     )]
-    pub card_set: Arc<CardSet>,
+    pub card_set: Arc<IndexedCardSet>,
     #[serde(default)]
     pub cards: CardState,
     pub log: GameLog,
@@ -1849,7 +1872,7 @@ pub struct GameLog {
         serialize_with = "serialize_arc",
         deserialize_with = "deserialize_arc"
     )]
-    pub card_set: Arc<CardSet>,
+    pub card_set: Arc<IndexedCardSet>,
     /// Explicit starting hands for a draft-seeded game (#104). `None` means the
     /// engine dealt from `config.seed`. Stored so save/load and replay rebuild
     /// the exact initial card state instead of re-dealing randomly.
@@ -1914,7 +1937,13 @@ impl Game {
         let card_set = card_set.projected_for_players(config.players)?;
         card_set.validate(config.players)?;
         let cards = CardState::deal(&card_set, config.seed, config.players);
-        Self::from_card_state(config, Arc::new(card_set), cards, None, None)
+        Self::from_card_state(
+            config,
+            Arc::new(IndexedCardSet::new(card_set)),
+            cards,
+            None,
+            None,
+        )
     }
     /// Start a game from explicit, already-drafted hands instead of the random
     /// [`CardState::deal`]. This is the M11 draft-to-game bridge (#104): only
@@ -1923,9 +1952,10 @@ impl Game {
     /// with the draft session, not with the game.
     pub fn with_cards_and_hands(
         config: Config,
-        card_set: CardSet,
+        card_set: impl Into<CardSet>,
         hands: Vec<Vec<String>>,
     ) -> Result<Self, String> {
+        let card_set: CardSet = card_set.into();
         if !(2..=4).contains(&config.players) {
             return Err("players must be 2..=4".into());
         }
@@ -1937,16 +1967,23 @@ impl Game {
             return Err("explicit hands must match the player count".into());
         }
         let cards = CardState::from_hands(&card_set, &hands)?;
-        Self::from_card_state(config, Arc::new(card_set), cards, Some(hands), None)
+        Self::from_card_state(
+            config,
+            Arc::new(IndexedCardSet::new(card_set)),
+            cards,
+            Some(hands),
+            None,
+        )
     }
     /// Reuse a start player selected and announced *before* drafting. The
     /// round deck keeps its own game seed and independent shuffle stream.
     pub fn with_cards_and_hands_with_start_player(
         config: Config,
-        card_set: CardSet,
+        card_set: impl Into<CardSet>,
         hands: Vec<Vec<String>>,
         start_player: usize,
     ) -> Result<Self, String> {
+        let card_set: CardSet = card_set.into();
         if !(2..=4).contains(&config.players) || start_player >= config.players {
             return Err("invalid drafted start player or player count".into());
         }
@@ -1960,16 +1997,26 @@ impl Game {
         let cards = CardState::from_hands(&card_set, &hands)?;
         Self::from_card_state(
             config,
-            Arc::new(card_set),
+            Arc::new(IndexedCardSet::new(card_set)),
             cards,
             Some(hands),
             Some(start_player),
         )
     }
 
+    /// Replace this game's immutable card set with a newly indexed [`CardSet`],
+    /// returning the previous `Arc<IndexedCardSet>`.
+    ///
+    /// Intended for scoped temporary overrides (e.g. materialized choice effects)
+    /// and test fixtures: this skips `projected_for_players` / `validate` and
+    /// does not mutate `self.log.card_set` or `self.card_use_limits`.
+    pub fn replace_card_set(&mut self, card_set: CardSet) -> Arc<IndexedCardSet> {
+        std::mem::replace(&mut self.card_set, Arc::new(IndexedCardSet::new(card_set)))
+    }
+
     fn from_card_state(
         config: Config,
-        card_set: Arc<CardSet>,
+        card_set: Arc<IndexedCardSet>,
         cards: CardState,
         initial_hands: Option<Vec<Vec<String>>>,
         initial_start_player_override: Option<usize>,
@@ -2097,6 +2144,43 @@ impl Game {
             discard_counts: self.cards.discard_counts(),
             card_definitions: self.card_set.definitions.clone(),
         })
+    }
+
+    /// Build an identical [`Observation`] while reusing a cached `Vec<CardDefinition>`
+    /// when `self.card_set` points to the exact same `Arc<IndexedCardSet>` allocation.
+    /// Call [`Self::recycle_observation_definitions`] after reading the observation
+    /// so subsequent search plies avoid deep-cloning every card definition.
+    pub(crate) fn observation_cached(
+        &self,
+        player_id: usize,
+        cache: &mut Option<(Arc<IndexedCardSet>, Vec<CardDefinition>)>,
+    ) -> Result<Observation, String> {
+        if player_id >= self.public.players.len() {
+            return Err("invalid player".into());
+        }
+        let card_definitions = match cache.take() {
+            Some((cached_set, defs)) if Arc::ptr_eq(&cached_set, &self.card_set) => defs,
+            _ => self.card_set.definitions.clone(),
+        };
+        Ok(Observation {
+            player_id,
+            public: self.public.clone(),
+            hand: self.cards.hands[player_id].clone(),
+            hand_counts: self.cards.hands.iter().map(Vec::len).collect(),
+            own_discarded: self.cards.discarded_for(player_id).to_vec(),
+            discard_counts: self.cards.discard_counts(),
+            card_definitions,
+        })
+    }
+
+    /// Return `obs.card_definitions` to `cache` for reuse on the next ply.
+    pub(crate) fn recycle_observation_definitions(
+        &self,
+        obs: Observation,
+        cache: &mut Option<(Arc<IndexedCardSet>, Vec<CardDefinition>)>,
+    ) {
+        debug_assert_eq!(obs.card_definitions, self.card_set.definitions);
+        *cache = Some((Arc::clone(&self.card_set), obs.card_definitions));
     }
 
     /// Count how many of `player`'s family members are currently occupying an
@@ -2599,7 +2683,7 @@ impl Game {
         hidden_round_deck: Vec<RoundCard>,
         rng: RngStreams,
         delayed_well: BTreeMap<u8, Vec<usize>>,
-        card_set: Arc<CardSet>,
+        card_set: Arc<IndexedCardSet>,
         cards: CardState,
         pending: Option<PendingDecision>,
         event_budget: u32,
@@ -2702,7 +2786,7 @@ impl Game {
             return Err("saved game metadata/version mismatch".into());
         }
         // Deduplicate `card_set` between `result` and `result.log`, and reuse
-        // the same `Arc<CardSet>` for `initial`/`replayed`. Because
+        // the same `Arc<IndexedCardSet>` for `initial`/`replayed`. Because
         // `result.validate()` already validated `result.card_set` for
         // `result.config.players`, `projected_for_players` is guaranteed to be
         // the identity transform, and sharing the `Arc` avoids deep-cloning the
@@ -2776,8 +2860,30 @@ impl Game {
         // re-projecting, re-validating, and re-dealing the full card set.
         let mut replayed = initial;
         let expect_pause_at_end = result.pending.is_some();
+        // Before #3628 a paid B003 play of C140 omitted the stored rule.
+        // Reproduce that representation before later events freeze a Player
+        // in WorkCompletion. Never edit the save or relax pending equality.
+        let mut legacy_owner = result.public.players.iter().position(|p| {
+            p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
+        });
         for index in 0..result.log.events.len() {
+            let moonshine = legacy_owner.filter(|&seat| {
+                replayed.cards.hands.get(seat).is_some_and(|hand| {
+                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                })
+            });
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+            if let Some(seat) = moonshine {
+                let owner = &mut replayed.public.players[seat];
+                if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
+                    && owner.played_cards.iter().any(|id| id == "C140")
+                {
+                    owner
+                        .alternative_action_rules
+                        .retain(|r| r.card_id != "C140");
+                    legacy_owner = None;
+                }
+            }
         }
         let result_state_hash = result.state_hash();
         if replayed.state_hash() != result_state_hash {
@@ -3224,6 +3330,8 @@ impl Game {
         // Reset per-round Bassinet (A025) flag for all players.
         for p in &mut self.public.players {
             p.bassinet_first_occupied_used = false;
+            // D024 simultaneous-pair progress is per-round as well.
+            p.special_ops.simultaneous_placement_stage = 0;
             p.work_phase_used_spaces.clear();
             // B029 料理教室: the round's first work turn begins here, so no
             // Lessons/cooking pair from the previous round can leak in.
@@ -3259,6 +3367,14 @@ impl Game {
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.
         self.grant_b024_consecutive_bonus(self.public.start_player);
+        // E093 牽引役 (Motivator): one extra placement from the supply for
+        // every seat whose farmyard is already full when the round opens.
+        // The quota is rebuilt from `family` above, so the grant is repeated
+        // round by round and never leaks into feeding or scoring; see
+        // `Game::grant_e093_extra_person` for the timing rationale.
+        for seat in 0..self.public.players.len() {
+            self.grant_e093_extra_person(seat);
+        }
         for p in &mut self.public.players {
             p.newborns = 0;
         }
@@ -3662,7 +3778,17 @@ impl Game {
             return Err("major improvement duplicated or missing".into());
         }
         for (i, player) in p.players.iter().enumerate() {
-            validate_player_state(&p.work_quota, &p.workers_placed, i, player)?;
+            // E093 牽引役 (Motivator) grants one round-only person on top of
+            // the family; the temporary ledger is the only place that may
+            // lift the `work_quota <= family` bound.
+            let granted = p.granted_persons(i);
+            validate_player_state_with_granted_persons(
+                &p.work_quota,
+                &p.workers_placed,
+                granted,
+                i,
+                player,
+            )?;
         }
         if !self.config.additional_action_space_enabled
             && p.used.iter().any(|s| s.additional_for(self.config.players))
@@ -3699,6 +3825,23 @@ impl Game {
         // it passes. Saves written before the occupancy map existed carry
         // none, so the strict count stands for them.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
+        // C023 雇用契約: one placed person dual-occupies Day Laborer and
+        // Lessons (`PlacementStatus::DualOccupied`), so each dual record
+        // contributes one extra occupant (and one extra used space) beyond
+        // `workers_placed`. Count those secondaries on top of the placed
+        // total instead of rejecting the state as a placement mismatch.
+        let dual_secondaries = p
+            .round_placement_history
+            .records
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record.status,
+                    crate::worker_relocation::PlacementStatus::DualOccupied { .. }
+                )
+            })
+            .count();
+        let placed = placed + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed

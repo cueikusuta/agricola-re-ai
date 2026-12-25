@@ -556,9 +556,7 @@ mod verified_band_e_tests {
         use crate::model::{Crop, Tile};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: verified_band_e_cards(),
-        });
+        game.replace_card_set(CardSet::new(verified_band_e_cards()));
         game.public.round = 4;
         let field = Tile::Field {
             crop: Some(Crop::Grain),
@@ -602,7 +600,7 @@ mod verified_band_e_tests {
                 .filter(|card| card.id == "D126"),
         );
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.replace_card_set(CardSet::new(definitions));
         game.public.round = 4;
         let retained_field = Tile::Field {
             crop: Some(Crop::Grain),
@@ -4304,9 +4302,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.cards.hands[0] = vec!["E072".to_owned()];
         let mut improvement_market = Vec::new();
 
@@ -4348,9 +4344,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4380,9 +4374,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4406,9 +4398,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4439,9 +4429,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4524,9 +4512,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());

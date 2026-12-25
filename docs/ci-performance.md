@@ -27,6 +27,14 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+## 重いカードなし評価ワークフローの起動条件
+
+`g0-gate.yml`（G0ゲート）と`mode-verification.yml`（モード検証）は1回で12〜13ジョブ／8ジョブを消費するため、`push(main)`ではカードなし評価の判定が変わりうる変更に限定する。両ワークフローは`src/cards/**`、`src/card_events/**`、`src/card_events.rs`だけの変更をpathsの否定パターンで除外する（2026-12-26、CI負荷削減）。
+
+- 除外されるのはカード定義とカード効果ハンドラだけの変更。カード実装PRでもエンジン・AI・評価・Cargo定義に触れる変更が含まれれば`src/**`等の肯定パターンに一致し、従来どおり起動する。
+- カード定義のコンパイル・ルールテスト・台帳整合はPRの`ci.yml`とカード系ワークフローで検証し、`workflow_dispatch`による手動実行は引き続き可能。
+- `concurrency`の`cancel-in-progress: false`は維持する（実行中のG0証拠をキャンセルしないため）。
+
 ## テストトポロジの自動選択（single / split / split3）
 
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
@@ -45,7 +53,11 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 `scripts/validate_bga_card_specs.py` は、台帳と仕様JSONの `implementation_status` がRust定義・専用テストと一致するか（`scripts/check_bga_card_status_consistency.py`）も同じ実行で検査する。台帳と仕様JSONは複数セッションが並行して更新するため、片側だけの更新をここで検出する。
 
-[Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` と、カード定義・カードデータ（`src/cards/**`、`src/registry.rs`、`src/registry/**`、`data/**`、`docs/card-catalog-ae-*.csv`、`docs/card-implementation-diff.*`）の変更で `Python unittest discovery` を実行する。カードを追加・変更したPRは `python3 scripts/card_impl_diff.py` で差分レポートを再生成してコミットする。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
+[Script test suites](../.github/workflows/script-tests.yml) は `scripts/**`、`tests/**`、`.github/workflows/**` と、カード定義・カードデータ（`src/cards/**`、`src/registry.rs`、`src/registry/**`、`data/**`、`docs/card-catalog-ae-*.csv`）の変更で `Python unittest discovery` を実行する。ローカルでは例として `python -m unittest discover -s tests -p test_pre_pr_gate.py` で対象を絞れる。
+
+カード実装 PR では `python3 scripts/card_impl_diff.py --check` で台帳とコードの整合性を確認する。`target/card-audit/` に出力される JSON と Markdown はコミット不要。テストでは一時ディレクトリに生成した両ファイルを検証する。
+
+対象ファイルを変更する `main` への push または手動実行で、[Card implementation report](../.github/workflows/card-implementation-report.yml) が対象 SHA から両ファイルを生成する。`--check-reports --check` で再現性と整合性を検証し、成功時に Artifact `card-implementation-diff-<SHA>` として保存する。取得方法と再生成手順は[差分レポートの案内](card-implementation-diff.md)を参照。
 
 ## 実行時間
 - 従来の `cargo test --locked --all-targets` はデバッグビルドで、400試合のテストに約90.6秒、別の再現テストに約39.8秒かかった。

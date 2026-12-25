@@ -124,6 +124,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
         self.assertIn("'!src/web.rs'", content)
+        self.assertIn("'!src/web/**'", content)
         self.assertIn("'!src/draft*.rs'", content)
         self.assertIn("'src/bin/dataset_split.rs'", content)
         self.assertIn("'scripts/g0_evidence.py'", content)
@@ -167,6 +168,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("  pull_request:", content)
         self.assertIn("'src/bin/mode_verify.rs'", content)
         self.assertIn("'!src/web.rs'", content)
+        self.assertIn("'!src/web/**'", content)
         for env_name, input_name, default_value in (
             ("SEEDS", "seeds", "1000"),
             ("SEED_START", "seed_start", "700000"),
@@ -178,6 +180,23 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
                 self.assertEqual(content.count(expected), 2)
         self.assertIn("needs.verify.result", content)
         self.assertIn("if: always()", content)
+
+    def test_card_only_changes_do_not_trigger_heavy_cardless_evaluation(self):
+        for name in ("g0-gate.yml", "mode-verification.yml"):
+            with self.subTest(workflow=name):
+                content = self.workflow(name)
+                trigger = content.split("  push:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+                # The negative patterns only exclude card-only changes when
+                # they follow the positive source match.
+                positive = trigger.index("- 'src/**'")
+                for excluded in ("- '!src/cards/**'", "- '!src/card_events/**'",
+                                 "- '!src/card_events.rs'"):
+                    with self.subTest(pattern=excluded):
+                        self.assertIn(excluded, trigger)
+                        self.assertGreater(trigger.index(excluded), positive)
+                # Engine, evaluation and test changes must still trigger.
+                for kept in ("- 'src/**'", "- 'Cargo.toml'", "- 'Cargo.lock'"):
+                    self.assertIn(kept, trigger)
 
     def test_long_running_ai_comparisons_are_not_unconditionally_push_triggered(self):
         content = self.workflow("paired-eval.yml")

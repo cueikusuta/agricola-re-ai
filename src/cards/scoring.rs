@@ -463,6 +463,18 @@ pub fn end_game_bonus_for_definitions(
                     // Arbitrated exclusively after the per-card sum via `stone_house_bonus_ops`.
                     0
                 }
+                ScoreBonusRule::RoomsExceedPeoplePlayedByRound11 => {
+                    // C100 使用人頭 (Butler): both conditions are evaluated on
+                    // the final state. This is an independent bonus, not one of
+                    // the exclusive stone-house bonuses arbitrated below.
+                    if crate::bonus_scoring_ops::was_card_played_by_round(player, "C100", 11)
+                        && player.rooms() > usize::from(player.family)
+                    {
+                        4
+                    } else {
+                        0
+                    }
+                }
                 ScoreBonusRule::FarmyardAllUsed => {
                     if farmyard_all_used(player) {
                         2

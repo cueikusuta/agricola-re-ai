@@ -26,6 +26,19 @@ pub(super) fn handle_on_play_gain(
     Ok(EffectResult::Resolved)
 }
 
+// D097 無心する学生 (Begging Student): on play the owner immediately takes
+// `amount` begging marker(s) (printed: 1). The marker is not a `Good`, so it
+// bypasses the supply and the grain/family settlement receipt sink — the
+// counter is the whole effect (`score.rs` scores -3 points per marker).
+pub(super) fn handle_on_play_gain_begging(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    p.begging = p.begging.saturating_add(amount);
+    Ok(EffectResult::Resolved)
+}
+
 // A027 窯置き場 (Oven Site): the granted immediate major-improvement build.
 // The FIRST option that stands in the improvement market and whose card-fixed
 // cost the supply can pay is bought (deterministic policy, same family as the
@@ -1120,8 +1133,9 @@ pub(super) fn handle_on_play_add_animal_to_space_and_gain_per_space_animal(
             total_on_space = *entry;
         }
     }
-    if gain_grain > 0 {
-        ctx.player.supply.gain(Good::Grain, gain_grain);
+    let grain = total_on_space.saturating_mul(gain_grain);
+    if grain > 0 {
+        ctx.player.supply.gain(Good::Grain, grain);
     }
     let food = total_on_space.saturating_mul(gain_food_per_animal);
     if food > 0 {

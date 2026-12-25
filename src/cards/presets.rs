@@ -1000,7 +1000,7 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             amount,
         }
     }
-    let cards = vec![
+    let mut cards = vec![
         occupation(
             "A116",
             [Space::Forest, Space::Copse, Space::Grove]
@@ -1020,14 +1020,21 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             .map(|space| gain(space, Good::Wood, 1))
             .collect(),
         ),
-        // A122 鍋パン作り: after_worker_space grain_utilization -> gain clay 2 + wood 1
-        occupation(
-            "A122",
-            vec![
-                gain(Space::GrainUtilization, Good::Clay, 2),
-                gain(Space::GrainUtilization, Good::Wood, 1),
-            ],
-        ),
+        // A122 鍋パン作り moved to src/cards/per_card/a122.rs (Issue #3223):
+        // build.rs auto-collects the file into all_per_card_definitions(),
+        // the lookup below reuses that same definition here (verified_band_a
+        // excludes A122, as noted there), so
+        // this pool keeps NO second `id:` literal (a duplicate definition
+        // site fails scripts/audit_card_reachability.py --check). The pool
+        // must keep carrying A122 because verified_basic_card_set (the
+        // built-in A/B regression preset, pinned at 58 definitions by
+        // protected fixtures) extends this pool verbatim; dropping A122
+        // would reshuffle every seeded A/B deal. The registry merge
+        // (registry.rs merge_card_variants) folds the two identical
+        // per-player-count variants, so the double collection is inert.
+        // The printed レンガ2と木材1 payout is one AfterWorkerGainBundle
+        // effect in a122.rs (B040 醸造所の池 shape), the same mandatory
+        // per-use grant the two gains modelled here.
         // B064 水車の輪: after_worker_space grain_utilization if fishing used -> gain food 2
         CardDefinition {
             use_limit: None,
@@ -1044,6 +1051,16 @@ pub fn verified_worker_bonus_cards(_players: usize) -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
     ];
+    // A122 at the literal's former position (between A119 and B064), so this
+    // pool's definition order — and with it the built-in A/B preset's seeded
+    // deals — stays byte-identical to the pre-move pool.
+    cards.insert(
+        2,
+        crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|card| card.id == "A122")
+            .expect("A122 per-card definition collected by build.rs"),
+    );
     cards
 }
 
@@ -2681,10 +2698,11 @@ mod passive_cards_tests {
 
     #[test]
     fn new_mechanism_passives_set_their_engine_flags() {
+        // C016 畑の柵's flag-setting case moved to
+        // src/cards/per_card/c016.rs (Issue #3329) with its definition.
         let cases = [
             ("B030", "palisade_perimeter_fences"),
             ("B038", "future_building_site"),
-            ("C016", "free_field_fences_once"),
             ("E016", "free_outer_edge_fences"),
             ("E033", "must_have_empty_stable_pasture"),
         ];
