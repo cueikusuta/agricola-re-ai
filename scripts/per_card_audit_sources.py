@@ -11,7 +11,7 @@ BAND_A_COLLECTOR = "verified_band_a_cards"
 PER_CARD_COLLECTOR = "all_per_card_definitions"
 PER_CARD_DIR = PurePosixPath("src/cards/per_card")
 
-CARD_ID_CONST = re.compile(r'\bconst\s+([A-Za-z_]\w*)\s*:\s*&\s*(?:'static\s+)?str\s*=\s*"([A-E][0-9]{3})"\s*;')
+CARD_ID_CONST = re.compile(r"""\bconst\s+([A-Za-z_]\w*)\s*:\s*&\s*(?:'static\s+)?str\s*=\s*"([A-E][0-9]{3})"\s*;""")
 CARD_ID_EXPRESSION = (
     r'(?:"(?P<literal>[A-E][0-9]{3})"|(?P<constant>[A-Za-z_]\w*))'
     r'(?:\.(?:to_owned|to_string|into)\(\))?'
