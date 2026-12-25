@@ -1876,6 +1876,9 @@ impl Game {
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
+            if stage == ReturningHomeStage::WorkerReturning {
+                self.public.returning_home.workers_returned = true;
+            }
             if let Transition::Paused(pending) = transition {
                 if allow_offers
                     && (crate::returning_home::is_pre_harvest_offer(&pending)
@@ -1887,9 +1890,6 @@ impl Game {
                 return Err(format!(
                     "returning-home stage {stage:?} paused for a decision; paused returning-home decisions are not yet wired into this path"
                 ));
-            }
-            if stage == ReturningHomeStage::WorkerReturning {
-                self.public.returning_home.workers_returned = true;
             }
         }
         Ok(())
