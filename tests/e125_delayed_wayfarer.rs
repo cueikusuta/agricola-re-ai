@@ -61,6 +61,10 @@ fn e125_game(seed: u64) -> Game {
     }
     game.cards.undealt.retain(|id| id != CARD);
     game.cards.hands[0].push(CARD.to_owned());
+    // The opening round's start player depends on the seed; reopen the round
+    // with seat 0 as start player (the E093 scenario pattern).
+    game.public.start_player = 0;
+    game.start_round().expect("round 1 starts with seat 0");
     assert_eq!(game.public.active_player, 0, "seat 0 acts first");
     game
 }
