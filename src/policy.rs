@@ -608,6 +608,9 @@ impl DetailPolicy for SimpleDetails {
             &obs.public,
             obs.player_id,
         );
+        let card_set = crate::cards::CardSet {
+            definitions: obs.card_definitions.clone(),
+        };
         let detail = match space {
             Space::Lessons | Space::ExtraLessons => {
                 let count = p

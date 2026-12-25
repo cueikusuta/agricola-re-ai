@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 690 |
-| 同・定義の総数（人数別バリアントを含む） | 692 |
-| 既定レジストリに登録されたID | 675 |
+| `src/cards/*.rs` が定義するカードID | 692 |
+| 同・定義の総数（人数別バリアントを含む） | 694 |
+| 既定レジストリに登録されたID | 677 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 659 |
+| 差分が1件以上あるカード | 661 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 646 |
+| 情報提供の差分だけのカード | 648 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 638 件
+- コードにあるが一次台帳が未実装と主張するID: 640 件
 - `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 263 |
+| `effect-hook-differs-from-spec` | 情報提供 | 264 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 13 |
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 15 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 638 |
+| `preliminary-says-unimplemented` | 情報提供 | 640 |
 | `spec-cost-not-comparable` | 情報提供 | 16 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -462,6 +462,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C029 | ビアテーブル | Beer Table | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | harvest_field_phase, prerequisite/harvest_field_phase | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C030 | 木骨の屋敷 | Half-Timbered House | minor_improvement/minor_improvement/minor_improvement | clay1 reed1 stone2 wood1/clay1 reed1 stone2 wood1 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C031 | 書斎 | Writing Chamber | minor_improvement/minor_improvement/minor_improvement | wood2/wood2 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
+| C032 | 張出便所 | Abort Oriel | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 3/3 | prerequisite/（なし） | 未記録/2, 3, 4 | resolved | c032.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C033 | 緑化計画 | Greening Plan | minor_improvement/minor_improvement/minor_improvement | food3/food3 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C034 | ナピアグラス培養機 | Elephantgrass Plant | minor_improvement/minor_improvement/minor_improvement | clay2 stone1/clay2 stone1 | 0/0 | harvest_feeding, prerequisite/after_harvest | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C035 | ランタンの家 | Lantern House | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 7/7 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | mod.rs; 未登録=new_mechanism_card_definitions | `preliminary-says-unimplemented`, `not-in-default-registry` |

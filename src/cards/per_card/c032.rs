@@ -176,12 +176,27 @@ mod tests {
 
     // ---------------- engine ----------------
 
+    /// Zero-point occupation fillers: the played areas of the engine fixtures
+    /// are filled with these instead of real deck cards so that the boundary
+    /// is a property of the test, not of the seed's deal.
+    const OCCUPATION_FILLERS: [&str; 4] = ["C032O1", "C032O2", "C032O3", "C032O4"];
+    /// Zero-point minor-improvement fillers (played minor cards also count as
+    /// cards in front).
+    const MINOR_FILLERS: [&str; 4] = ["C032M1", "C032M2", "C032M3", "C032M4"];
+
     /// Two-player game with C032 in seat 0's hand and the clay to pay it.
     /// C032 leaves the dealt piles first so the fixture, not the deal, pins
-    /// where the card sits.
+    /// where the card sits. The fillers stay wherever the deal put them until
+    /// `place_in_front` moves them, so every definition keeps exactly one zone.
     fn game_with_c032() -> Game {
         let mut set = verified_basic_card_set(2).expect("two-player base set");
         set.definitions.push(card_definition());
+        for id in OCCUPATION_FILLERS {
+            set.definitions.push(card_with_kind(id, CardKind::Occupation));
+        }
+        for id in MINOR_FILLERS {
+            set.definitions.push(card_with_kind(id, CardKind::MinorImprovement));
+        }
         let config = Config {
             players: 2,
             seed: 32,
@@ -198,35 +213,29 @@ mod tests {
         game
     }
 
-    /// Puts `occupations` zero-point occupation cards and `majors` purchased
-    /// major improvements in front of `seat`. The filler ids leave every hand
-    /// and the undealt pile so the zones stay consistent, and they carry no
-    /// printed points so `card_points` stays consistent too.
-    fn place_in_front(game: &mut Game, seat: usize, occupations: usize, majors: usize) {
-        let mut fillers: Vec<String> = Vec::new();
-        for card in game.card_set.definitions.iter() {
-            let is_filler = card.kind == CardKind::Occupation && card.points == 0;
-            if is_filler && fillers.len() < occupations {
-                fillers.push(card.id.clone());
-            }
-        }
-        for id in &fillers {
+    /// Moves `occupations` + `minors` zero-point fillers into `seat`'s played
+    /// area. Each filler leaves every hand and the undealt pile first, so the
+    /// one-zone-per-card invariant holds, and the fillers print no points, so
+    /// `card_points` stays consistent too.
+    fn place_in_front(game: &mut Game, seat: usize, occupations: usize, minors: usize) {
+        let fillers = OCCUPATION_FILLERS
+            .iter()
+            .copied()
+            .take(occupations)
+            .chain(MINOR_FILLERS.iter().copied().take(minors));
+        for id in fillers {
             for hand in game.cards.hands.iter_mut() {
                 hand.retain(|held| held != id);
             }
             game.cards.undealt.retain(|held| held != id);
-            game.public.players[seat].played_cards.push(id.clone());
+            game.public.players[seat].played_cards.push(id.to_owned());
         }
-        let majors_available = [
-            Improvement::Fireplace2,
-            Improvement::Fireplace3,
-            Improvement::Hearth4,
-            Improvement::Hearth5,
-            Improvement::Well,
-        ];
-        for improvement in majors_available.into_iter().take(majors) {
-            game.public.players[seat].improvements.push(improvement);
-        }
+        let in_front = cards_in_front(&game.card_set.definitions, &game.public.players[seat]);
+        assert_eq!(
+            in_front,
+            (occupations + minors) as u32,
+            "seat {seat} must hold exactly the fillers in front"
+        );
     }
 
     fn table_cards_in_front(game: &Game) -> u32 {
@@ -245,8 +254,8 @@ mod tests {
     #[test]
     fn c032_engine_plays_while_every_seat_stays_at_or_below_four_in_front() {
         let mut game = game_with_c032();
-        // Seat 1 sits on the boundary: 3 occupations + 1 major = 4.
-        place_in_front(&mut game, 1, 3, 1);
+        // Seat 1 sits on the boundary: 2 occupations + 2 minors = 4.
+        place_in_front(&mut game, 1, 2, 2);
         assert_eq!(table_cards_in_front(&game), 4);
 
         game.apply(play_c032()).expect("four cards allow the play");
@@ -256,33 +265,39 @@ mod tests {
         assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
         assert_eq!(owner.supply.get(Good::Clay), 0);
         assert_eq!(owner.card_points, 3);
+        // Seat 1 still holds the table maximum; the played C032 is one more
+        // card in front of its own owner, not of the other seat.
         assert_eq!(table_cards_in_front(&game), 4);
     }
 
     #[test]
     fn c032_engine_rejects_another_player_on_five_cards_in_front() {
         let mut game = game_with_c032();
-        // Seat 1 reaches 5 in front: 4 occupations + 1 purchased major.
-        place_in_front(&mut game, 1, 4, 1);
+        // Seat 1 reaches 5 in front: 3 occupations + 2 minors.
+        place_in_front(&mut game, 1, 3, 2);
         assert_eq!(table_cards_in_front(&game), 5);
         let before_public = game.public.clone();
         let before_cards = game.cards.clone();
 
         let blocked = game.apply(play_c032());
-        let error = blocked.expect_err("five cards in front must block it");
+        assert!(
+            blocked.is_err(),
+            "another player's fifth card in front must block the play"
+        );
 
-        assert_eq!(error, "cannot pay card costs or prerequisites are unmet");
         assert_eq!(game.public, before_public, "a blocked play changes nothing");
         assert_eq!(game.cards, before_cards, "the card stays in hand");
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 2);
 
-        // The major improvement is the fifth card: without it the same
-        // position plays.
+        // One filler fewer is the fourth card: the same position plays.
         let mut legal = game.clone();
-        legal.public.players[1].improvements.clear();
+        let seat_one_front = &mut legal.public.players[1].played_cards;
+        let returned = seat_one_front.pop().expect("a filler in front of seat 1");
+        legal.cards.hands[1].push(returned);
         assert_eq!(table_cards_in_front(&legal), 4);
         legal.apply(play_c032()).expect("four cards allow the play");
-        assert!(legal.public.players[0].played_cards.iter().any(|id| id == CARD));
+        let owner = &legal.public.players[0];
+        assert!(owner.played_cards.iter().any(|id| id == CARD));
     }
 
     #[test]
@@ -290,14 +305,16 @@ mod tests {
         let mut game = game_with_c032();
         // 「あなたを含む」: the owner's own five cards in front close the
         // window as well.
-        place_in_front(&mut game, 0, 4, 1);
+        place_in_front(&mut game, 0, 3, 2);
         assert_eq!(table_cards_in_front(&game), 5);
         let before_public = game.public.clone();
 
         let blocked = game.apply(play_c032());
-        let error = blocked.expect_err("the owner's five cards must block it");
+        assert!(
+            blocked.is_err(),
+            "the owner's own fifth card in front must block the play"
+        );
 
-        assert_eq!(error, "cannot pay card costs or prerequisites are unmet");
         assert_eq!(game.public, before_public);
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 2);
     }

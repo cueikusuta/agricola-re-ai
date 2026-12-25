@@ -1693,6 +1693,9 @@ fn preferred_card(
     let player = payer.as_ref();
     let play_context =
         crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
+    let set = crate::cards::CardSet {
+        definitions: obs.card_definitions.clone(),
+    };
     obs.hand
         .iter()
         .filter_map(|id| {
