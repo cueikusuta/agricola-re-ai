@@ -67,9 +67,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects: trigger on any player's use of Fishing space (not just owner) needs trigger scope clarification",
-      "effects: mandatory skip of next person placement with later-round placement needs turn-order formalization",
-      "effects: interaction with 'もり打ち' (multiple fishing) noted as strong combo"
+      "effects: bonus-point half is implemented with CardEffect::AfterAnyWorkerBonusPoints (any player's Fishing use pays the owner 1 bonus point on bonus_points, Issue #3516). The companion duty is NOT implemented: the owner must skip the next person placement that round (that person may be placed on a later turn); the live work phase never consults a deferral (worker_placement_ops TurnOrderException::DeferredSkip and turn_flow_ops::apply_skip_next_placement are helpers with no engine consumer, same gap as D053), so the skip stays open here as a separate engine task and the bonus point currently has no printed cost",
+      "effects: whether the bonus point is still paid when the owner has no person left to place that round is unresolved (BGA forum thread title asks this; no official answer found 2026-12-25); the implemented half pays unconditionally per Fishing use",
+      "effects: interaction with 'もり打ち' (multiple fishing) noted as strong combo; no separate ruling check was needed beyond the per-use trigger, because each Fishing use pays its own point under the implemented half"
     ],
     "test_case_ids": [
       "D134-opponent-uses-fishing-gain-point",
@@ -77,8 +77,8 @@
       "D134-multiple-fishing-combo"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-25",
     "implementation_status": "not_started",
-    "notes": "Occupation. Whenever the Fishing accumulation space is used (by any player), gain 1 bonus VP but must skip your next person placement that round (the skipped person can be placed later in the round). Triggers on opponent's Fishing too. Status: needs_resolution due to trigger scope and turn-skip formalization."
+    "notes": "Occupation. Whenever the Fishing accumulation space is used (by any player), gain 1 bonus VP but must skip your next person placement that round (the skipped person can be placed later in the round). Triggers on opponent's Fishing too. Issue #3516 (2026-12-25): trigger scope confirmed as any player (BGA wiki p=2787, unofficial; BGA forum t=33519, unofficial); the bonus-point half is implemented exactly via CardEffect::AfterAnyWorkerBonusPoints, while the skip duty remains unresolved because the live work phase has no deferral consumer (see unresolved_fields). Status stays needs_resolution and implementation_status stays not_started (ledger/spec must agree; the status flip belongs to the ledger-owning batch step, D011/D133 precedent)."
   }
 }

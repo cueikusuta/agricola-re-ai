@@ -1941,6 +1941,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // per-card file; verified_worker_bonus_cards reuses the same
     // definition for the basic preset, and the registry merge folds the
     // identical variants by player count.
+    // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1959,6 +1960,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
+                    && card.id != "D022"
             }),
     )
     .collect()
