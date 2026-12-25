@@ -43,7 +43,7 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
-    payable_major_cost, schedule_after_major_improvement,
+    payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
@@ -114,7 +114,11 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
     p.card_fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .filter(|(_, field)| {
+            // D075 樹木畑 and E068 サクランボ果樹園: wood-only card fields
+            // sown like grain keep Sow available while the owner holds wood.
+            matches!(field.spec.card_id.as_str(), "D075" | "E068") && p.supply.wood > 0
+        })
         .flat_map(|(index, field)| {
             field
                 .slots
@@ -374,6 +378,47 @@ pub(crate) fn d139_chairman_income(
     u32::from(!d139_owner_seats(defs, public).is_empty())
 }
 
+fn b120_sweep_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    use crate::action_timing_ops::{
+        is_adjacent_to_most_recent_round_space, ActionSpaceCondition, ActionTimingEffect,
+        ActionTimingPhase, ActionTimingRule,
+    };
+    use crate::cards::{CardEffect, PassiveRule};
+    if !player.played_cards.iter().any(|id| id == "B120") {
+        return 0;
+    }
+    let Some(card) = defs.iter().find(|card| card.id == "B120") else {
+        return 0;
+    };
+    for effect in &card.effects {
+        if let CardEffect::Passive {
+            rule:
+                PassiveRule::ActionTiming(ActionTimingRule {
+                    phase: ActionTimingPhase::BeforeWorkerSpace,
+                    condition: ActionSpaceCondition::AdjacentToMostRecentRoundSpace(layout),
+                    effect:
+                        ActionTimingEffect::GainGood {
+                            good: Good::Clay,
+                            amount,
+                        },
+                    optional: false,
+                    ..
+                }),
+        } = effect
+        {
+            if is_adjacent_to_most_recent_round_space(&public.revealed, space, *layout) {
+                return *amount;
+            }
+        }
+    }
+    0
+}
+
 /// One list of the guaranteed pre-placement gains, for both payment previews
 /// and actual payment. A missing space means only unconditional placement
 /// income is available.
@@ -382,7 +427,7 @@ pub(crate) fn placement_income(
     player: &Player,
     public: &PublicState,
     space: Option<Space>,
-) -> [(&'static str, Good, u32); 6] {
+) -> [(&'static str, Good, u32); 7] {
     let (workman_good, workman_amount) = space
         .and_then(|space| workman_placement_gain(defs, player, public, space))
         .unwrap_or((Good::Wood, 0));
@@ -404,6 +449,11 @@ pub(crate) fn placement_income(
             space.map_or(0, |space| stock_protector_income(defs, player, space)),
         ),
         ("A126", workman_good, workman_amount),
+        (
+            "B120",
+            Good::Clay,
+            space.map_or(0, |s| b120_sweep_income(defs, player, public, s)),
+        ),
         (
             "D139",
             Good::Food,
@@ -597,7 +647,10 @@ impl Game {
         };
         Ok(Some(Action {
             space,
-            detail: Detail::None,
+            detail: match &action.detail {
+                Detail::CardActionSpaceChoice { .. } => action.detail.clone(),
+                _ => Detail::None,
+            },
         }))
     }
 
@@ -619,9 +672,15 @@ impl Game {
             }
             return Ok(Some((space, card_id.clone())));
         }
+        if action.detail.card_space_choice().is_some() && !action.space.is_card_action_space() {
+            return Err("exchange requires a card space".into());
+        }
         if action.space.is_card_action_space() {
-            if !matches!(action.detail, Detail::None) {
-                return Err("card action spaces require Detail::None or UseCardActionSpace".into());
+            if !matches!(
+                action.detail,
+                Detail::None | Detail::CardActionSpaceChoice { .. }
+            ) {
+                return Err("invalid card space detail".into());
             }
             let card_id = action
                 .space
@@ -711,11 +770,21 @@ impl Game {
         player: usize,
         space: Space,
         card_id: &str,
+        choice: Option<usize>,
     ) -> Result<()> {
-        if !self.card_space_available_for(space, player) {
+        if !self.card_space_enterable_for_resume(space, player) {
             return Err(format!("card action space {card_id} is not available"));
         }
-        Ok(())
+        self.public
+            .card_action_spaces
+            .can_use_space_with_choice(
+                card_id,
+                player,
+                &self.public.players[player].supply,
+                &self.card_action_board(),
+                choice,
+            )
+            .map_err(|e| format!("{e:?}"))
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -2755,7 +2824,12 @@ impl Game {
         // Typed card spaces use the same access/toll gate as their enumeration;
         // legacy registry-only actions retain their original protocol.
         if let Some((space, card_id)) = typed_action {
-            self.validate_typed_card_space(player, space, &card_id)?;
+            self.validate_typed_card_space(
+                player,
+                space,
+                &card_id,
+                action.detail.card_space_choice(),
+            )?;
         } else if let Detail::UseCardActionSpace { card_id } = &action.detail {
             let actor_supply = &self.public.players[player].supply;
             self.public
@@ -4709,4 +4783,78 @@ fn b072_pasture_sowing_capacity_and_harvest() {
     sow(&mut p, &[grain(2)]).unwrap();
     assert_eq!(p.fields(), 2);
     assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
+}
+
+#[cfg(test)]
+pub(crate) mod action_grant_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, RoundCard, Space};
+
+    // Draft the card into seat zero and start with Major Improvement available.
+    // Keep the initial state reproducible by the normal save loader.
+    pub fn draft(id: &str, players: usize) -> Game {
+        let set = card_set_for_game(players, true);
+        let mut hands = vec![Vec::new(); players];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids = set
+                .definitions
+                .iter()
+                .filter(|d| d.kind == kind)
+                .map(|d| d.id.clone())
+                .collect::<Vec<_>>();
+            if let Some(index) = ids.iter().position(|v| v == id) {
+                ids.swap(0, index);
+            }
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]);
+            }
+        }
+        let seed = (0..100)
+            .find(|&seed| {
+                Game::new(Config {
+                    players,
+                    seed,
+                    ..Config::default()
+                })
+                .public
+                .revealed
+                    == [RoundCard::MajorImprovement]
+            })
+            .unwrap();
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players,
+                seed,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    pub fn take(game: &mut Game, space: Space) {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+
+    pub fn replay(mut initial: Game, game: &Game) {
+        for i in 0..game.log.events.len() {
+            initial
+                .apply_recorded_at(&game.log.events, i, game.pending.is_some())
+                .unwrap();
+        }
+        assert_eq!(initial.state_hash(), game.state_hash());
+    }
+
+    pub fn roundtrip(initial: Game, game: &Game) {
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        replay(initial, game);
+    }
 }

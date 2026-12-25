@@ -696,6 +696,15 @@ pub enum PendingKind {
         /// interrupt; they receive the 1 food.
         actor_seat: usize,
     },
+    /// Work phase end optional-action offer (Issue #2168 / old Issue #1949
+    /// split 1/2): the player chooses whether to execute the granted free
+    /// action at the end of the work phase. The decision carries only the
+    /// free action; presentation and application wiring are split 2/2.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    WorkPhaseEndOptionalAction {
+        source_card: String,
+        action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
+    },
 }
 
 /// A single gain option.
@@ -1024,6 +1033,11 @@ pub enum PendingResolution {
         /// `None` declines; an occupation-play `Detail` accepts.
         detail: Option<crate::engine::Detail>,
     },
+    /// Resolution for [`PendingKind::WorkPhaseEndOptionalAction`]: `true`
+    /// means the player accepted the optional action; `false` declines.
+    WorkPhaseEndOptionalAction {
+        accepted: bool,
+    },
 }
 
 /// Optional single-field offers this Web editor can present. The formal engine
@@ -1067,6 +1081,15 @@ impl OwnerPlowSource {
     }
 }
 
+/// B130 汎農 (Full Peasant) once-per-turn ledger key in
+/// `PublicState::card_uses` (cleared every round). One Agricola turn is one
+/// worker placement, identified by its 1-indexed ordinal within the round,
+/// so the key scopes the printed 「各手番1回まで」 cap to that placement and
+/// also guards the sibling-space follow-up use from re-offering.
+pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("B130:once_per_turn:{player}:{round}:{ordinal}")
+}
+
 impl PendingDecision {
     /// A B109 occupation hook produces its offer while executing the action,
     /// before the engine has a completed action and state hash to stamp it.
@@ -1104,6 +1127,27 @@ impl PendingDecision {
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    /// A159 海の指物師: `Some((source_card, offer))` when this decision is the owner's
+    /// accept/decline offer for another player's Fishing / Reed Bank use.
+    pub(crate) fn a159_joiner_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom {
+            source_card,
+            payload,
+        } = &self.kind
+        else {
+            return None;
+        };
+        if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
+    pub(crate) fn is_full_peasant_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
@@ -1231,6 +1275,16 @@ impl PendingDecision {
             }
         }
         if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // B130 汎農: the printed 「〜できる」 move is DECLINED on the one-shot
+        // headless path (the B094 precedent), so simulations never spend the
+        // food or vacate the first space without a decision. Interactive
+        // callers still receive the offer and may confirm with a detail for
+        // the sibling space.
+        if self.is_full_peasant_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1414,6 +1468,20 @@ impl PendingKind {
             } if source_card == "B082" && payload["type"] == "asset_value_purchase" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"purchase":null}),
+                })
+            }
+            // A159 海の指物師: the printed 「渡せば…得る」 is a "may", so the
+            // one-shot headless path DECLINES it (the B016/C152 precedent) and
+            // simulations never hand away wood without a decision. Interactive
+            // callers still receive the owner's accept/decline choice, and the
+            // decline travels as a real `pending_resolution` event so replay
+            // stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
                 })
             }
             // A015: the handler only lists legal stable sites; take the first.
@@ -1621,6 +1689,20 @@ impl PendingKind {
                     payload: serde_json::json!({ "confirmed": true }),
                 })
             }
+            // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
+            // on the one-shot headless path (the B094/B017 precedent), so
+            // simulations never spend the food without a decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B130"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("full_peasant_followup") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // D125 リソース購入 (optional building-resource buy): the printed
             // 「may」 purchase spends food, so the one-shot headless path
             // DECLINES it — the B017 "never spend without a decision"
@@ -1705,15 +1787,13 @@ impl PendingKind {
                     animal: *animal,
                     animal_plan: None,
                 }),
-            // A095: the mandatory "Major or Minor Improvement" action grants
-            // one improvement. The handler only ever offers candidates the
-            // owner can actually pay for, so the ONE-SHOT headless path takes
-            // the first candidate (the A023 precedent). A decline is not the
-            // headless default: the printed action is not optional, so a
-            // legal candidate must be taken. An empty list never reaches this
-            // method (the handler resolves it without pausing).
-            Self::MajorOrMinorImprovementAction { .. } => {
-                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
+            // Mandatory grants (declinable: false) take the first legal
+            // option, Some(0). Optional grants (declinable: true) default
+            // to declining, None. Empty offers never pause.
+            Self::MajorOrMinorImprovementAction { declinable, .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction {
+                    option: if *declinable { None } else { Some(0) },
+                })
             }
             // A115: the mandatory one-field sow has no decline channel and
             // the handler only ever offers payable plantings, so the ONE-SHOT
@@ -2424,6 +2504,10 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::WorkPhaseEndOptionalAction { .. },
+                PendingResolution::WorkPhaseEndOptionalAction { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }

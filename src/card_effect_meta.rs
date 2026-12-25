@@ -153,6 +153,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_any_worker_gain",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterAnyWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_bonus_points",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => row(
             TriggerPhase::After,
             "after_any_worker_gain_by_count_if_not_actor",
@@ -1661,6 +1666,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "stock_protector_fencing",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_move_same_person_to_other_space",
+            &[WorkerPlaced],
+        ),
         CardEffect::WorkPhaseStartGain { .. } => row(
             TriggerPhase::After,
             "work_phase_start_gain",
@@ -1692,6 +1702,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyTakeGainFromCardStack { .. } => row(
             TriggerPhase::After,
             "after_any_take_gain_from_card_stack",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyTakeAccumulationCountGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_take_accumulation_count_gain",
             &[WorkerPlaced],
         ),
         CardEffect::HarvestFeedingGainIfHouse { .. } => {

@@ -234,6 +234,15 @@ ENGINE_WIRED_EFFECTS = {
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "C053": (
+        "d_round_and_cooking_ops::apply_gypsy_crock_bonus fires from the "
+        "anytime cook/crop conversions, market-cook accommodation, animal "
+        "play-cost cooking and cooking-improvement baking "
+        "(src/engine/anytime.rs; src/engine/animals.rs; "
+        "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
+        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
@@ -263,6 +272,13 @@ ENGINE_WIRED_EFFECTS = {
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E068": (
+        "play_from_hand_in_round registers the wood-only card field "
+        "(src/card_zones.rs); wood sowing reaches it through "
+        "wood_sow_cells (src/engine.rs), and the field phase grants 1 "
+        "vegetable only when the last wood is harvested from this card "
+        "(src/harvest.rs; src/cards/per_card/e068.rs)"
+    ),
     "E112": (
         "the owner's per-field grain retention choices ride "
         "FeedingPlan::e112_leave_crop_fields, validated in "
@@ -286,11 +302,36 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E093": (
+        "Game::grant_e093_extra_person adds one round-only person to the "
+        "owner's work quota when the farmyard has no unused space and a person "
+        "remains in the supply, and records the ReturnToSupply grant in "
+        "PublicState::temporary_workers; Game::start_round rebuilds the quota "
+        "from Player::family and clears that ledger, which is the printed "
+        "return to the supply (src/engine/work.rs; src/model.rs start_round; "
+        "e093_extra_person_acts_then_returns_to_the_supply in "
+        "src/cards/per_card/e093.rs)"
+    ),
     "E133": (
         "run_harvest_from_stage applies each owner's BreedingPlan and then "
         "calls per_card_generated::e133::award_breeding_phase_bonus, which "
         "adds the printed tier to Player::bonus_points (src/harvest.rs; "
         "e133_* tests in src/cards/per_card/E133.rs)"
+    ),
+    "E156": (
+        "dispatch_play_with_accumulations_and_space fires the minor/multi-type "
+        "printed-cost event (and the A027/C095 on-play major build) after the "
+        "play, the clay-construction dispatcher reports in-scan free builds, "
+        "and the shared buy sites call trigger_claypit_owner_improvement "
+        "(scanning OTHER seats' played cards for E156) "
+        "(src/card_events/dispatch/play.rs; "
+        "src/card_events/dispatch/construction.rs dispatch_clay_construction_phases; "
+        "src/card_events/dispatch.rs trigger_claypit_owner_improvement / "
+        "trigger_claypit_owner_for_new_improvements; src/engine/work.rs buy sites; "
+        "src/engine/improvements.rs granted buys; src/engine/site_manager.rs D095; "
+        "src/engine/anytime.rs E027; src/model/pending_resume.rs B027/MajorOrMinor; "
+        "src/model/pending_resume/post_work.rs clay-construction resume; "
+        "e156_* tests in src/cards/per_card/e156.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the

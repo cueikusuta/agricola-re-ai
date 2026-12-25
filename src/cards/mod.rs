@@ -3657,6 +3657,62 @@ pub enum CardEffect {
     /// enum tail so existing serde variants and saved-game bytes stay
     /// byte-identical.
     ReturnFirstPersonOnSecondFamilyGrowth,
+    /// C163 素材運び (Material Deliveryman): whenever ANY player (the owner
+    /// included) takes 5/6/7/8 or more goods from an accumulation space, the
+    /// owner gains 1 wood/clay/reed/stone respectively from the general supply.
+    /// Uses the pre-event snapshot (`previous_accumulations` for goods,
+    /// `previous_animal_accumulations` for animal markets) because an
+    /// accumulation space pays out its whole pile; 'goods' includes building
+    /// resources, food and animals (`docs/bga-card-effect-vocabulary.md`
+    /// `after_take_from_accumulation`). `tiers` are descending `(minimum,
+    /// gains)` rows with `AtLeast` semantics, so only the single highest
+    /// matching row pays. Resolved by the dedicated after-worker scan
+    /// `dispatch_after_any_take_accumulation_count_gain`; the generic phase
+    /// scan no-ops it. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterAnyTakeAccumulationCountGain {
+        tiers: Vec<(u32, Vec<(Good, u32)>)>,
+    },
+    /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
+    /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
+    /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
+    /// (counted at final scoring, the B132 pattern; `card_points` must stay
+    /// equal to the printed-points sum).
+    /// The printed companion duty - the owner must skip their next person
+    /// placement that round and may place that person on a later turn - has no
+    /// engine wiring yet (the `DeferredSkip` turn-order exception in
+    /// `worker_placement_ops` is never consulted by the live work phase), so
+    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
+    /// instead of being faked here. Resolved by the dedicated all-players
+    /// after-worker scan `dispatch_after_worker_any_player`, after the
+    /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
+    /// phase scan no-ops it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterAnyWorkerBonusPoints {
+        space: Space,
+        amount: u32,
+    },
+    /// B130 汎農 (Full Peasant): each time the owner uses one of `spaces`
+    /// (printed: Grain Utilization / Build Fences), AFTER that use they may
+    /// pay `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to the other space of the pair — only while that other space
+    /// is still unoccupied — to use it, at most `max_per_turn` times per
+    /// turn. The offer pauses at the FinishPlacement step of the post-work
+    /// chain (the B094 家畜警護 shape): on confirmation the food is paid,
+    /// the sibling space's core action executes with the confirmed detail,
+    /// and the placement commit lands on the sibling space instead of the
+    /// first one, so the first space is vacated; declining commits the
+    /// first space as usual. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerMoveSamePersonToOtherSpace {
+        spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+        max_per_turn: u32,
+    },
 }
 
 impl CardEffect {
@@ -3940,7 +3996,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
-            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {}
+            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4260,8 +4317,11 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
-                PassiveRule::Swagman | PassiveRule::BassinetFirstOccupied => {
+                PassiveRule::Swagman
+                | PassiveRule::BassinetFirstOccupied
+                | PassiveRule::LargeScaleFarmer => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
+                    // B150: the two-space move is read live by the engine commit path.
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
                     player.has_sleeping_corner = true;
@@ -4529,7 +4589,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // `AfterAnyTakeGainFromCardStack` resolves from the dedicated
             // after-worker scan, never from this on-play projection.
             CardEffect::CardStackLoadMultiset { .. }
-            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {}
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+            // C163 素材運び: likewise resolved only by the dedicated
+            // after-worker scan, never at play time.
+            | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher

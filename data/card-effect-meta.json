@@ -27,6 +27,11 @@
       "tag": "after_any_player_renovation_to_house_gain_per_room"
     },
     {
+      "variant": "AfterAnyTakeAccumulationCountGain",
+      "phase": "after",
+      "tag": "after_any_take_accumulation_count_gain"
+    },
+    {
       "variant": "AfterAnyTakeGainFromCardStack",
       "phase": "after",
       "tag": "after_any_take_gain_from_card_stack"
@@ -35,6 +40,11 @@
       "variant": "AfterAnyWoodRoomBuildGain",
       "phase": "after",
       "tag": "after_any_wood_room_build_gain"
+    },
+    {
+      "variant": "AfterAnyWorkerBonusPoints",
+      "phase": "after",
+      "tag": "after_any_worker_bonus_points"
     },
     {
       "variant": "AfterAnyWorkerGain",
@@ -442,11 +452,6 @@
       "tag": "after_wood_deposit_threshold_exchange"
     },
     {
-      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
-      "phase": "after",
-      "tag": "after_work_phase_gain_if_resource_greater_than"
-    },
-    {
       "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
       "phase": "after",
       "tag": "after_worker_accumulation_at_most_grant_improvement_action"
@@ -600,6 +605,11 @@
       "variant": "AfterWorkerGrantSowIfFarmyardSpacesConverted",
       "phase": "after",
       "tag": "after_worker_grant_sow_if_farmyard_spaces_converted"
+    },
+    {
+      "variant": "AfterWorkerMoveSamePersonToOtherSpace",
+      "phase": "after",
+      "tag": "after_worker_move_same_person_to_other_space"
     },
     {
       "variant": "AfterWorkerOptionalBundleGain",
@@ -815,6 +825,11 @@
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
       "phase": "after",
       "tag": "after_worker_unused_accumulation_at_least_gain"
+    },
+    {
+      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
+      "phase": "after",
+      "tag": "after_work_phase_gain_if_resource_greater_than"
     },
     {
       "variant": "AllPlayerEndGameBonus",
