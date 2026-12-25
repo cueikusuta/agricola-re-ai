@@ -111,7 +111,8 @@ fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind]
         SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
         SpendResourceTrigger::HarvestStart
         | SpendResourceTrigger::HarvestFieldPhase
-        | SpendResourceTrigger::HarvestFeeding => &[],
+        | SpendResourceTrigger::HarvestFeeding
+        | SpendResourceTrigger::HarvestAfterFeeding => &[],
     }
 }
 

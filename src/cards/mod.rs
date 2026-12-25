@@ -2736,8 +2736,9 @@ pub enum CardEffect {
     /// - Work-phase triggers (`AfterWorkerSpaces`, `AfterBakeBread`) pause with
     ///   [`crate::pending::PendingKind::SpendResource`] when at least one option
     ///   is affordable.
-    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`)
-    ///   are executed plan-driven via `FeedingPlan::spend_choices`.
+    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`,
+    ///   `HarvestFeeding`, `HarvestAfterFeeding`) are executed plan-driven
+    ///   via `FeedingPlan::spend_choices`.
     ///
     /// Appended at the enum tail so existing serde variants and content hashes
     /// remain byte-identical.
