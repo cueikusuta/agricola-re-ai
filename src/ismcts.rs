@@ -10,7 +10,7 @@
 //! and search inputs come strictly from [`Observation`] and optional per-viewer
 //! [`DraftHistoryEvent`] records.
 
-use crate::cards::{CardKind, CardSet, CardState};
+use crate::cards::{CardKind, CardSet, CardState, IndexedCardSet};
 use crate::draft::DraftHistoryEvent;
 use crate::evaluation::{action_value_with_details, evaluate_player, WeightedEvaluationPolicy};
 use crate::mcts::{
@@ -480,7 +480,7 @@ impl DeterminizationSampler {
             ai: ChaCha8Rng::seed_from_u64(action_seed),
         };
 
-        let card_set = Arc::new(set);
+        let card_set = Arc::new(IndexedCardSet::new(set));
         let delayed_well = obs.public.well_food_schedule.clone();
         let card_use_limits = obs
             .card_definitions
