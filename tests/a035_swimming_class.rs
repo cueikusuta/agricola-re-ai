@@ -254,6 +254,14 @@ fn a035_placement_commit_paths_all_record_through_the_funnel() {
             include_str!("../src/model/pending_resume.rs"),
         ),
         (
+            "src/model/pending_resume/post_work.rs",
+            include_str!("../src/model/pending_resume/post_work.rs"),
+        ),
+        (
+            "src/model/pending_resume/room_event.rs",
+            include_str!("../src/model/pending_resume/room_event.rs"),
+        ),
+        (
             "src/undeployed_person_ops.rs",
             include_str!("../src/undeployed_person_ops.rs"),
         ),

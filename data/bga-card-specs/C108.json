@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: none. Printed points: 0. On play the owner skips the next harvest (field, feeding and breeding; no feeding required) once, while other players harvest normally. Verified via BGA Wiki (https://agricola.cloudfree.jp/?p=2981) and the ledger card_text. The engine implementation stays open (PR #681 review P1-5, Issue #714)."
   }
 }

@@ -44,21 +44,57 @@
     "printed_points": 0,
     "alternative_cost_notes": null
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_worker_space",
+      "conditions": [
+        {
+          "predicate": "action_space_name",
+          "params": {
+            "space": "fencing"
+          }
+        },
+        {
+          "predicate": "other_player_only",
+          "params": {}
+        }
+      ],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "buy_animal",
+            "animals": ["sheep", "boar", "cattle"],
+            "food_cost": {
+              "sheep": 1,
+              "boar": 2,
+              "cattle": 2
+            }
+          },
+          "notes": "Whenever another player uses Fencing, the owner may buy exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food. The animal is housed through the standard placement path."
+        }
+      ],
+      "optional": true,
+      "frequency": "every_use",
+      "duration": "permanent",
+      "snapshot": "after_event",
+      "order": 0,
+      "decision_owner": "owner"
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: reaction to other player using Fencing space with 3-way choice purchase (1/2/2 food -> 1 sheep/wild boar/cattle) lacks buy_animal-on-other-player-space combination"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C167-normal"
     ],
-    "checked_by": "Unofficial Compendium v4.1 cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Confirmed via Compendium v4.1: whenever another player uses Fencing action space, optionally buy exactly 1 sheep/wild boar/cattle for 1/2/2 food. Kept needs_resolution due to missing multi-option purchase step vocabulary."
+    "checked_by": "t3_ops vocabulary implementation (Issue #2679); cross-checked with Unofficial Compendium v4.1 and BGA wiki",
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "実装確定（Issue #2679）: 「他のプレイヤーがアクションスペース「柵の建設」(Fencing)を使うたび、食料1/2/2を支払って共通のストックから羊/猪/牛ちょうど1を購入してもよい」。語彙は `CardEffect::OtherPlayerInterruptCard { kind: C167CattleBuyer }`（`src/cards/band_c.rs`）＋ハンドラ `c167_buy_animal`（`src/other_player_interrupt_t3_ops.rs`）。トリガーは他プレイヤーのみ（self-use不発）、購入は1頭のみ、食料不足時は支払い・獲得ともに原子的に不成立。家畜の収容は通常の配置優先順位（牧場→厩→ペット→廃棄）に従う。公式典拠：Lookout/Asmodee『Agricola: Consul Dirigens』カード資料（台帳 eligibility_basis 兼 出典）。BGA wiki ?p=2922 及び Compendium v4.1 の効果記述と一致。"
   }
 }

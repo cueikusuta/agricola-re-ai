@@ -30,7 +30,14 @@ fn d132() -> CardDefinition {
 /// hand slot is a filler with no effects, so the final harvest offers exactly
 /// the owner's exemption decision.
 fn d132_dealt_game_with_owner(owner: usize) -> Game {
+    d132_dealt_game(owner, false)
+}
+
+fn d132_dealt_game(owner: usize, d099: bool) -> Game {
     let mut definitions = vec![d132()];
+    if d099 {
+        definitions.push(crate::cards::card_definition("D099").unwrap());
+    }
     let mut hands = vec![Vec::new(); 3];
     for (seat, hand) in hands.iter_mut().enumerate() {
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
@@ -61,7 +68,17 @@ fn d132_dealt_game_with_owner(owner: usize) -> Game {
                     });
                 }
             }
-            for n in 0..if seat == owner { 6 } else { 7 } {
+            let d099_slot = d099 && seat == owner && kind == CardKind::Occupation;
+            if d099_slot {
+                hand.push("D099".into());
+            }
+            for n in 0..if d099_slot {
+                5
+            } else if seat == owner {
+                6
+            } else {
+                7
+            } {
                 let id = format!("D132_FIXTURE_{seat}_{kind:?}_{n}");
                 hand.push(id.clone());
                 definitions.push(CardDefinition {
@@ -115,12 +132,35 @@ fn d132_up_to_last_worker(game: &mut Game) -> crate::engine::Action {
         ]
     } else {
         vec![
-            (Space::DayLaborer, crate::engine::Detail::None),
+            if round == 2 && game.card_set.definition("D099").is_some() {
+                (
+                    Space::Lessons,
+                    crate::engine::Detail::PlayOccupation {
+                        card_id: "D099".into(),
+                    },
+                )
+            } else {
+                (Space::DayLaborer, crate::engine::Detail::None)
+            },
             (Space::Fishing, crate::engine::Detail::None),
             (Space::Grove, crate::engine::Detail::None),
-            (Space::Hollow, crate::engine::Detail::None),
+            (
+                if game.card_set.definition("D099").is_some() {
+                    Space::ClayPit
+                } else {
+                    Space::Hollow
+                },
+                crate::engine::Detail::None,
+            ),
             (Space::Forest, crate::engine::Detail::None),
-            (Space::ClayPit, crate::engine::Detail::None),
+            (
+                if game.card_set.definition("D099").is_some() {
+                    Space::Hollow
+                } else {
+                    Space::ClayPit
+                },
+                crate::engine::Detail::None,
+            ),
         ]
     };
     let mut placements = script.into_iter();
@@ -213,12 +253,12 @@ fn d132_final_harvest_offer_pays_food_and_negates_the_penalty() {
     );
     assert_eq!(owner.unused_space_food_exemptions, 1);
 
-    let standings = crate::score::standings_with_cards(&game.public.players, &game.card_set);
+    let standings = crate::score::standings_for_game(&game).unwrap();
     // 13 unused spaces (15 cells minus the two starting rooms) minus the one
     // exempted space.
     assert_eq!(standings.scores[0].categories["unused"], -12);
     // Re-reading the score never charges again.
-    let again = crate::score::standings_with_cards(&game.public.players, &game.card_set);
+    let again = crate::score::standings_for_game(&game).unwrap();
     assert_eq!(again.scores[0], standings.scores[0]);
     assert_eq!(
         game.public.players[0].supply.get(Good::Food),
@@ -255,10 +295,10 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         interactive.public.players[0].unused_space_food_exemptions,
         0
     );
-    let declined_score =
-        crate::score::standings_with_cards(&interactive.public.players, &interactive.card_set)
-            .scores[0]
-            .clone();
+    let declined_score = crate::score::standings_for_game(&interactive)
+        .unwrap()
+        .scores[0]
+        .clone();
     // 13 unused spaces: 15 cells minus the two starting rooms, and the
     // decline pays nothing.
     assert_eq!(declined_score.categories["unused"], -13);
@@ -288,9 +328,7 @@ fn d132_final_harvest_decline_keeps_the_penalty_and_matches_the_headless_default
         interactive.state_hash(),
         "the interactive decline and the headless default agree"
     );
-    let headless_score =
-        crate::score::standings_with_cards(&headless.public.players, &headless.card_set).scores[0]
-            .clone();
+    let headless_score = crate::score::standings_for_game(&headless).unwrap().scores[0].clone();
     assert_eq!(headless_score, declined_score);
 }
 
@@ -315,7 +353,7 @@ fn d132_partial_selection_exempts_only_the_chosen_spaces() {
     let owner = &game.public.players[0];
     assert_eq!(owner.unused_space_food_exemptions, 2);
     assert_eq!(owner.supply.get(Good::Food), food_before - 2);
-    let standings = crate::score::standings_with_cards(&game.public.players, &game.card_set);
+    let standings = crate::score::standings_for_game(&game).unwrap();
     assert_eq!(standings.scores[0].categories["unused"], -11);
 }
 
@@ -341,4 +379,11 @@ fn d132_tampered_resolution_cannot_buy_off_a_used_space() {
         "a used space can never be exempted"
     );
     assert_eq!(game.public.players[0].unused_space_food_exemptions, 0);
+}
+
+pub(crate) fn d132_web_final_worker(owner: usize, d099: bool) -> (Game, crate::engine::Action) {
+    let mut game = d132_dealt_game(owner, d099);
+    d132_play_to_round_14(&mut game);
+    let last = d132_up_to_last_worker(&mut game);
+    (game, last)
 }

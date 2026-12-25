@@ -4,9 +4,9 @@
 //! batch:
 //! - **D085 (Reader / 読書家)**: live-state extra residence slot at 6 occupations
 //!   (non-draft) or 7 occupations (draft variant).
-//! - **E030 (Child's Toy / 子供のおもちゃ)**: <= 2 adults prerequisite (excluding
-//!   newborns), 1 Wood or 1 Clay cost, 2 printed VP, and newborns require 2 Food
-//!   each during harvest feeding.
+//! - **E030 (Child's Toy / 子供のおもちゃ)**: exactly 2 adults prerequisite
+//!   (excluding newborns), 1 Wood or 1 Clay cost, 2 printed VP, and newborns
+//!   require 2 Food each during harvest feeding.
 //! - **E092 (Field Doctor / 村医者)**: once per game, with a 2-room house
 //!   surrounded by 4 fields, allows Family Growth without a free room.
 
@@ -33,7 +33,13 @@ pub fn d085_reader_residence_slots(played_occupations: u32, draft_variant: bool)
 
 /// Printed victory points for E030 (Child's Toy / 子供のおもちゃ).
 pub const E030_PRINTED_POINTS: i32 = 2;
-/// Maximum number of adults allowed when playing E030 (newborns do not count).
+/// Number of adults the printed 「ちょうど大人2人」 prerequisite requires when
+/// playing E030 (newborns do not count; 0, 1 and 3+ adults all fail). The
+/// name keeps the `MAX` spelling of the PR #1530 helper batch; the recorded
+/// reading is an equality, not an upper bound (spec `family_exactly
+/// count:2 adults_only:true`, docs/rule-decisions.md Lane-C Batch C4-3, and
+/// the PR #1530 review note flagging the old at-most-2 guard as the
+/// deviation).
 pub const E030_MAX_ADULTS_PREREQ: u32 = 2;
 /// Food required per newborn during harvest feeding while E030 is active.
 pub const E030_FOOD_PER_NEWBORN: u32 = 2;
@@ -48,15 +54,16 @@ pub enum E030PaymentChoice {
 /// Validates E030 (Child's Toy / 子供のおもちゃ) playability and returns the
 /// updated `(wood, clay)` after paying 1 Wood or 1 Clay.
 ///
-/// Newborns do not count toward the `<= 2 adults` prerequisite.
+/// The prerequisite is exactly 2 adults (printed 「ちょうど大人2人」);
+/// newborns do not count toward it.
 pub fn can_play_e030_childs_toy(
     adults: u32,
     wood: u32,
     clay: u32,
     payment: E030PaymentChoice,
 ) -> Result<(u32, u32), &'static str> {
-    if adults > E030_MAX_ADULTS_PREREQ {
-        return Err("E030 requires at most 2 adults");
+    if adults != E030_MAX_ADULTS_PREREQ {
+        return Err("E030 requires exactly 2 adults");
     }
     match payment {
         E030PaymentChoice::Wood => {
@@ -83,6 +90,37 @@ pub fn e030_newborn_food_requirement(newborns: u32) -> u32 {
 /// Extra food above the standard 1-food-per-newborn cost caused by E030.
 pub fn e030_extra_newborn_food(newborns: u32) -> u32 {
     newborns
+}
+
+/// Returns whether `adults` — family members excluding newborns — satisfies
+/// E030's printed prerequisite 「ちょうど大人2人」: exactly 2 adults.
+///
+/// No registered `CardRequirement` vocabulary expresses an adults-only exact
+/// family count (`docs/rule-decisions.md` 2026-12-14 Lane-C Batch C4-3 keeps
+/// this predicate in the spec's `review.unresolved_fields`), so the shared
+/// play validator judges it from this helper inside its card-specific E030
+/// gate — the same shape the D048 市民のはりぼて gate uses, which keeps
+/// actual payment, hints and legal-action generation on one reading.
+pub fn e030_adult_prerequisite_met(adults: u32) -> bool {
+    adults == E030_MAX_ADULTS_PREREQ
+}
+
+/// E030's per-newborn feeding cost in the feeding phase: the printed 1 food
+/// becomes 2 (ledger card_text 「…食料1ではなく食料2が必要となる」) while the
+/// card is played, and the printed 1 otherwise.
+///
+/// `discount` is the shared per-person feeding discount (E159 老いた守銭奴,
+/// `Player::feeding_discount_per_person`); the printed 「家族1人あたり…1つ減る」
+/// reduces the EFFECTIVE requirement, so it applies after the E030 inflation
+/// and floors at 0 — E030+E159(discount 1) makes a newborn eat 1 food, not
+/// 2, and a discount of 2 floors both adult and newborn requirements at 0.
+pub fn e030_newborn_feeding_cost(e030_played: bool, discount: u32) -> u32 {
+    let base = if e030_played {
+        E030_FOOD_PER_NEWBORN
+    } else {
+        1
+    };
+    base.saturating_sub(discount)
 }
 
 /// Per-player once-per-game state for E092 (Field Doctor / 村医者).
@@ -118,5 +156,76 @@ impl E092FieldDoctorState {
         }
         self.used = true;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        can_play_e030_childs_toy, e030_adult_prerequisite_met, e030_extra_newborn_food,
+        e030_newborn_feeding_cost, e030_newborn_food_requirement, E030PaymentChoice,
+    };
+
+    #[test]
+    fn e030_playability_requires_exactly_two_adults() {
+        // Exactly 2 adults play, paying 1 wood or 1 clay.
+        assert_eq!(
+            can_play_e030_childs_toy(2, 1, 0, E030PaymentChoice::Wood),
+            Ok((0, 0))
+        );
+        assert_eq!(
+            can_play_e030_childs_toy(2, 0, 1, E030PaymentChoice::Clay),
+            Ok((0, 0))
+        );
+        assert_eq!(
+            can_play_e030_childs_toy(2, 0, 0, E030PaymentChoice::Wood).unwrap_err(),
+            "E030 requires 1 wood"
+        );
+        // 0, 1 and 3+ adults all fail the printed ちょうど大人2人 equality —
+        // the PR #1530 review note flagged the old `adults > 2` guard for
+        // letting 0/1 adults through.
+        for adults in [0u32, 1, 3, 4] {
+            assert_eq!(
+                can_play_e030_childs_toy(adults, 1, 1, E030PaymentChoice::Wood).unwrap_err(),
+                "E030 requires exactly 2 adults"
+            );
+            assert!(!e030_adult_prerequisite_met(adults));
+        }
+        assert!(e030_adult_prerequisite_met(2));
+    }
+
+    #[test]
+    fn e030_feeding_cost_composes_discount_after_inflation() {
+        assert_eq!(
+            e030_newborn_feeding_cost(false, 0),
+            1,
+            "the printed newborn cost"
+        );
+        assert_eq!(
+            e030_newborn_feeding_cost(true, 0),
+            2,
+            "E030 inflates the newborn requirement before any discount"
+        );
+        assert_eq!(
+            e030_newborn_feeding_cost(true, 1),
+            1,
+            "E159's 「1つ減る」 reads off the effective requirement"
+        );
+        assert_eq!(e030_newborn_feeding_cost(true, 2), 0, "floors at zero");
+        assert_eq!(e030_newborn_feeding_cost(false, 2), 0);
+    }
+
+    #[test]
+    fn e030_requirement_helpers_stay_consistent() {
+        // The PR #1530 total/extra helpers keep agreeing with the
+        // per-newborn base: the total is newborns * 2 and the extra is
+        // newborns.
+        for newborns in 0..5u32 {
+            assert_eq!(
+                e030_newborn_food_requirement(newborns),
+                newborns * e030_newborn_feeding_cost(true, 0)
+            );
+            assert_eq!(e030_extra_newborn_food(newborns), newborns);
+        }
     }
 }

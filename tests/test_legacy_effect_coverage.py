@@ -4,7 +4,7 @@
 
 - **dispatcher 経路**（``src/card_events/**``）: 全バリアントを exhaustive match で
   処理するため、新規追加はコンパイルエラーで更新漏れを検出できる。
-- **legacy 投影経路**（``src/cards/mod.rs::apply_on_play_effects_at_round`` と
+- **legacy 投影経路**（``src/cards/mod.rs::apply_on_play_with_receipts`` と
   ``src/card_events/legacy.rs``）: AI のカード選好・アクション投影から本番でも
   使われるが、明示的に列挙したバリアントだけを処理し、残りは catch-all で無視する。
 
@@ -17,7 +17,7 @@ allowlist」を強制し、新規バリアントを追加したら legacy 側の
 
 Scope（#2123 の指定どおり）:
 
-- 未対象バリアントの列挙元は ``apply_on_play_effects_at_round`` と ``legacy.rs`` の
+- 未対象バリアントの列挙元は ``apply_on_play_with_receipts`` と ``legacy.rs`` の
   2つだけ。コスト・前提判定を担当する ``play_in_context`` / ``can_play_in_context`` /
   ``apply_player_count_play_gains`` は範囲外（これらが扱う variant は allowlist 側に
   残る）。
@@ -34,13 +34,20 @@ ROOT = Path(__file__).resolve().parents[1]
 CARD_EFFECT_SOURCE = ROOT / "src" / "cards" / "mod.rs"
 LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 
-# 現状の差集合（全バリアント 284 件 − legacy 投影側が参照 46 件 = 238 件）を
+# 現状の差集合（全バリアント 374 件 − legacy 投影側が参照 113 件 = 261 件）を
 # そのまま初期値としてチェックインする。新規バリアント追加時は、このリストに
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
     {
-    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
-    "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
+    # E085 is triggered by cooking boar or cattle and checks room capacity
+    # against the live board; none of these happen when a card is played.
+    "CheckCardBecomesRoom",
+    "ConvertAnimalToFoodBoar",
+    "ConvertAnimalToFoodCattle",
+    # E142 executes an explicit feeding exchange in the harvest engine.
+    "HarvestFeedingExchange",
+    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerBonusPoints", "AfterAnyWorkerGain",
+    "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPigMarketGainAnimal", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerQuarryGain", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",
     "AfterHarvestChooseGainIfAtLeast", "AfterHarvestGain", "AfterHarvestGainIfAtLeast", "AfterHarvestGainPointsIfHouse", "AfterHarvestOptionalExchange", "AfterHarvestPlaceOnCard",
@@ -71,8 +78,11 @@ UNHANDLED_ALLOWLIST = frozenset(
     "CardThresholdTrigger", "EndGameBonus", "EndGameScoreFromCard", "EndOfWorkPhaseGainIfOwnerUsedSpaces", "EndOfWorkPhaseGainIfSpacesOccupied", "EndScoringGainVegetablesByCardSets",
     "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HarvestBreedingOptionalBuy",
     "HarvestFeedingGain",
+    "HarvestFeedingGainIfHouse",
     "AllPlayerEndGameBonus", "ExchangeCardCounterForBoarOnCard", "FeedingPhaseGainFromCard", "FeedingPhaseGainPerCardCounter", "FreePlayRoundOneLaborStart", "GrowFamilyNoRoom", "HardCluster2Card", "HarvestBreedingOptionalBuy", "HarvestFeedingGain", "HarvestFeedingGainIfHouse", "HarvestFeedingOptionalExchange", "HarvestFieldBonusExchange", "HarvestFieldGainIfGrainHarvestedAtLeast", "HarvestFieldGainIfNoMinorPlayed", "HarvestFieldGainPointsIfFarmyardFull", "OnPlayUnstartedRoundsWoodAndFence",
     "HarvestFieldOptionalAddCrop", "HarvestFieldOptionalExchange", "HarvestStartBuyAnimalPerPasture", "HarvestStartGain", "HarvestStartGainAnimalByFencedStables", "HarvestStartGainIfFields",
+    # A058 only resolves in the non-harvest RoundEnd dispatcher, never when the card is played.
+    "NonHarvestRoundEndTakeVegetableFromFieldExchange",
     "MajorImprovementFreeFromCard", "MoveAllCardCounterToSupply", "NonHarvestRoundEndBakeBread", "NonHarvestRoundEndChooseExchange", "NonHarvestRoundEndFoodDebt", "OnAnyPlayerBuildingResourceConverterPlayed",
     "OnPlayBuildFireplace", "OnPlayCarriageTrip", "OnPlayDrawPlayOrPassOccupation", "OnPlayFurrows", "OnPlayGainByHandOccupationCount", "OnPlayGainBySpace",
     "OnPlayGainEachOtherPlayer", "OnPlayGainIfHarvestsEqualOccupations", "OnPlayGainIfOnlyOwnerWithRooms", "OnPlayGainIfPlayerCount", "OnPlayGainIfRemainingRounds", "OnPlayGainIfRound",
@@ -80,6 +90,10 @@ UNHANDLED_ALLOWLIST = frozenset(
     "OnPlayPlaceFieldTilesOnCard", "OnPlayPlaceFoodOnChosenFutureRound", "OnPlayPlaceOnCard", "OnPlayPlaceOnRoundSpaces", "OnPlayPlowUpTo", "OnPlayReturnStablesForGood",
     "OnPlayScheduleNonWoodHouse", "OnPlaySiteManagerPurchase", "OpenAirFarmer", "OtherPlayerInterruptCard", "OtherPlayerReactionCard", "PendingProbe",
     "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeCopyEffect", "ReturningHomeGainIf",
+    # D150 fires in the live engine after the worker placement (same
+    # shape as D165); the legacy on-play projection has no round-placement
+    # state, so it stays unhandled by design.
+    "ReturnFirstPersonOnSecondFamilyGrowth",
     "ReturningHomeGainPointsPerNewbornFromSpace", "RoundEndGainIfBoardWoodEmpty",
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
@@ -237,7 +251,7 @@ def legacy_referenced_variants() -> tuple[set[str], set[str]]:
     at_round = _strip_comments(
         _function_body(
             cards_source,
-            r"pub\(crate\)\s+fn\s+apply_on_play_effects_at_round\s*\(",
+            r"pub\(crate\)\s+fn\s+apply_on_play_with_receipts\s*\(",
         )
     )
     legacy_source = _strip_comments(LEGACY_SOURCE.read_text(encoding="utf-8"))
@@ -255,7 +269,7 @@ class LegacyEffectCoverageTests(unittest.TestCase):
     def test_legacy_references_only_real_variants(self):
         variants = set(card_effect_variants())
         at_round, legacy = legacy_referenced_variants()
-        for source_name, refs in (("apply_on_play_effects_at_round", at_round),
+        for source_name, refs in (("apply_on_play_with_receipts", at_round),
                                   ("legacy.rs", legacy)):
             stale = sorted(refs - variants)
             self.assertEqual(
@@ -272,7 +286,7 @@ class LegacyEffectCoverageTests(unittest.TestCase):
             added,
             [],
             "legacy 投影側が未対応の新規 CardEffect。"
-            "apply_on_play_effects_at_round / legacy.rs で扱うか、"
+            "apply_on_play_with_receipts / legacy.rs で扱うか、"
             "意図的に未対象なら UNHANDLED_ALLOWLIST に追記すること: "
             f"{added}",
         )
@@ -293,10 +307,11 @@ class LegacyEffectCoverageTests(unittest.TestCase):
     def test_the_scoped_sources_still_exist(self):
         """範囲とした2ソースが将来の改名・削除で消えていないことを確認する。"""
         cards_source = CARD_EFFECT_SOURCE.read_text(encoding="utf-8")
-        self.assertRegex(
+        projection = _function_body(
             cards_source,
             r"pub\(crate\)\s+fn\s+apply_on_play_effects_at_round\s*\(",
         )
+        self.assertIn("apply_on_play_with_receipts(", _strip_comments(projection))
         self.assertTrue(LEGACY_SOURCE.exists())
         legacy_source = LEGACY_SOURCE.read_text(encoding="utf-8")
         self.assertIn("pub fn apply_on_play_effects_legacy(", legacy_source)

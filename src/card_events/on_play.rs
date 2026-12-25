@@ -13,6 +13,29 @@ pub(super) fn handle_on_play_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    if *good == Good::Grain {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
+    Ok(EffectResult::Resolved)
+}
+
+// D097 無心する学生 (Begging Student): on play the owner immediately takes
+// `amount` begging marker(s) (printed: 1). The marker is not a `Good`, so it
+// bypasses the supply and the grain/family settlement receipt sink — the
+// counter is the whole effect (`score.rs` scores -3 points per marker).
+pub(super) fn handle_on_play_gain_begging(
+    ctx: &mut DispatchContext<'_>,
+    amount: u32,
+) -> Result<EffectResult, String> {
+    let p = &mut ctx.player;
+    p.begging = p.begging.saturating_add(amount);
     Ok(EffectResult::Resolved)
 }
 
@@ -305,6 +328,16 @@ pub(super) fn handle_on_play_exchange(
                 p.card_points = next;
             }
         }
+    }
+    if receive.contains(&crate::cards::ExchangeResource::Good(Good::Grain)) {
+        settle_grain_receipt(
+            p,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            round,
+            exchange_amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
     }
     Ok(EffectResult::Resolved)
 }
@@ -750,17 +783,43 @@ pub fn handle_moonshine(
         crate::card_zones::hand_to_played(&mut ctx.cards.hands[actor], ctx.player, &chosen)
             .map_err(|e| e.to_string())?;
         ctx.player.supply = supply;
-        crate::cards::apply_on_play_effects_at_round(
+        let accumulations = &mut *ctx.card_accumulations;
+        let uses = &mut *ctx.card_uses_game;
+        let round = ctx.round;
+        crate::cards::apply_on_play_with_receipts(
             ctx.card_set,
             ctx.player,
             &chosen,
-            Some(ctx.round),
+            Some(round),
+            |recipient, good, amount| {
+                if good == Good::Grain {
+                    settle_grain_receipt(
+                        recipient,
+                        accumulations,
+                        uses,
+                        round,
+                        amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                Ok(())
+            },
         )?;
+        let prior_grain = ctx.player.supply.grain;
         crate::cards::apply_player_count_play_gains(
             ctx.card_set,
             ctx.player,
             &chosen,
             num_players,
+        )?;
+        let grain = ctx.player.supply.grain.saturating_sub(prior_grain);
+        settle_grain_receipt(
+            ctx.player,
+            accumulations,
+            uses,
+            round,
+            grain,
+            crate::trigger_phase::GainSource::CardEffect,
         )?;
         if let Some(card) = ctx.card_set.definition(&chosen) {
             crate::cards::update_card_points_on_play(ctx.player, card.points)?;
@@ -872,6 +931,16 @@ pub(super) fn handle_on_play_exchange_gain(
             .checked_add(receive_amount)
             .ok_or("on-play exchange overflow")?;
         p.supply.set(*receive, next);
+        if *receive == Good::Grain {
+            settle_grain_receipt(
+                p,
+                ctx.card_accumulations,
+                ctx.card_uses_game,
+                ctx.round,
+                receive_amount,
+                crate::trigger_phase::GainSource::CardEffect,
+            )?;
+        }
     }
     Ok(EffectResult::Resolved)
 }
@@ -1031,5 +1100,46 @@ pub(super) fn handle_on_play_place_on_round_spaces(
         }
     }
     *ctx.player = player;
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_register_board_space_occ_payment(
+    ctx: &mut DispatchContext<'_>,
+    rule: &crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
+) -> Result<EffectResult, String> {
+    crate::field_sow_occ_ops::register_board_space_occupation_payment(ctx.player, rule.clone());
+    Ok(EffectResult::Resolved)
+}
+
+pub(super) fn handle_on_play_add_animal_to_space_and_gain_per_space_animal(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    animal: Animal,
+    add_amount: u32,
+    gain_grain: u32,
+    gain_food_per_animal: u32,
+) -> Result<EffectResult, String> {
+    let mut total_on_space = add_amount;
+    if let Some(animal_accums) = ctx.animal_accumulations_mut.as_deref_mut() {
+        let expected = match space {
+            Space::SheepMarket => Some(Animal::Sheep),
+            Space::PigMarket => Some(Animal::Boar),
+            Space::CattleMarket => Some(Animal::Cattle),
+            _ => None,
+        };
+        if expected == Some(animal) {
+            let entry = animal_accums.entry(space).or_insert(0);
+            *entry = entry.saturating_add(add_amount);
+            total_on_space = *entry;
+        }
+    }
+    let grain = total_on_space.saturating_mul(gain_grain);
+    if grain > 0 {
+        ctx.player.supply.gain(Good::Grain, grain);
+    }
+    let food = total_on_space.saturating_mul(gain_food_per_animal);
+    if food > 0 {
+        ctx.player.supply.gain(Good::Food, food);
+    }
     Ok(EffectResult::Resolved)
 }

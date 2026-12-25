@@ -140,6 +140,16 @@ pub(super) fn gain_good(
     amount: u32,
 ) -> Result<EffectResult, String> {
     gain_good_for_player(ctx.player, good, amount)?;
+    if good == Good::Grain {
+        settle_grain_receipt(
+            ctx.player,
+            ctx.card_accumulations,
+            ctx.card_uses_game,
+            ctx.round,
+            amount,
+            crate::trigger_phase::GainSource::CardEffect,
+        )?;
+    }
     Ok(EffectResult::Resolved)
 }
 
@@ -354,6 +364,70 @@ pub(super) fn handle_after_renovation_gain(
         .checked_add(amount)
         .ok_or("resource overflow")?;
     p.supply.set(*good, next);
+    Ok(EffectResult::Resolved)
+}
+
+/// B168 牧畜の達人 (Pasture Master): after each renovation, gain 1 extra
+/// animal of the species currently kept in each of the owner's pastures that
+/// has a stable (printed 「さらに、厩のある牧場1つにつき、そこで飼っている家畜を1頭ずつ
+/// 追加で得る」, ledger `data/bga-card-base-ledger.csv` row B168). The extra
+/// animal is placed in the same stabled pasture it duplicates — the species
+/// is unchanged, so the mixed-pasture rule never triggers — and the grant is
+/// bounded by that pasture's live capacity, the deterministic automatic
+/// animal-gain convention shared with A083's after-fence sheep placement and
+/// the pig-market overflow discard. A stabled pasture without animals grants
+/// nothing (nothing is "kept there"), and unfenced stables are not pastures.
+/// The printed food-2 half is the shared `AfterRenovationGain` effect.
+pub(super) fn handle_after_renovation_gain_per_stabled_pasture(
+    ctx: &mut DispatchContext<'_>,
+    animals_per_pasture: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    for idx in 0..ctx.player.pastures.len() {
+        let housed = match ctx.player.pastures[idx].animal {
+            Some(animal) => animal,
+            None => continue,
+        };
+        let has_stable = ctx.player.pastures[idx]
+            .cells
+            .iter()
+            .any(|&cell| ctx.player.farm[cell].stable);
+        if !has_stable {
+            continue;
+        }
+        let capacity = ctx.player.pasture_capacity(&ctx.player.pastures[idx]);
+        let current = ctx.player.pastures[idx].quantity;
+        let add = animals_per_pasture.min(capacity.saturating_sub(current));
+        if add > 0 {
+            ctx.player.pastures[idx].animal = Some(housed);
+            ctx.player.pastures[idx].quantity = current + add;
+        }
+    }
+    Ok(EffectResult::Resolved)
+}
+
+/// B076 天井 (Ceilings): at the owner's next renovation, remove every
+/// delivery this card placed on future round spaces. Entries are tagged
+/// with the placing card, so only this card's own markers are dropped and
+/// other cards' deliveries on the same rounds survive; rounds left empty
+/// are removed from the schedule entirely. Fires at most once in practice:
+/// the card places its deliveries only on play, so after the first
+/// renovation removes them there is nothing left to remove.
+pub(super) fn handle_after_renovation_cancel_own_round_space_deliveries(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !renovation_qualifies(ctx.player, trigger) {
+        return Ok(EffectResult::Resolved);
+    }
+    ctx.player.round_space_deliveries.retain(|_, entries| {
+        entries.retain(|delivery| delivery.card_id != card_id);
+        !entries.is_empty()
+    });
     Ok(EffectResult::Resolved)
 }
 
@@ -837,6 +911,7 @@ pub fn apply_before_bake_gains(
     event_budget: &mut u32,
     card_uses: &mut BTreeMap<String, u32>,
     card_use_limits: &BTreeMap<String, u32>,
+    mut after_gain: impl FnMut(&mut Player, Good, u32) -> Result<(), String>,
 ) -> Result<(), String> {
     if !card_set.enabled() || workers_on_accumulation_spaces == 0 {
         return Ok(());
@@ -854,9 +929,9 @@ pub fn apply_before_bake_gains(
                 consume_budget(event_budget)?;
                 let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
                 check_card_use(card_uses, card_id, EventKind::BeforeBakeBread, limit)?;
-                player
-                    .supply
-                    .gain(*good, *amount * workers_on_accumulation_spaces);
+                let received = *amount * workers_on_accumulation_spaces;
+                player.supply.gain(*good, received);
+                after_gain(player, *good, received)?;
             }
         }
     }
