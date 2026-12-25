@@ -441,13 +441,26 @@ mod tests {
         }
         assert_eq!(game.public.round, 2, "round 1 ends and round 2 opens");
 
-        // Fishing re-accumulates in round 2. Drive placements off the
-        // active player again (each space takes only one worker per
-        // round) until the owner, seat 0, moves, then have them use
-        // Fishing for the second printed point.
-        let round2_fillers = [Space::DayLaborer, Space::GrainSeeds];
+        // Fishing re-accumulates in round 2. The owner (seat 0) fishes
+        // again as soon as Fishing is structurally available to them:
+        // drive placements off the active player with detail-free filler
+        // spaces until seat 0 is on move AND Fishing is in the available
+        // set (available_spaces is the engine's own legality menu, so
+        // this cannot place into an illegal space). The filler list must
+        // outlast whichever seat order the engine chooses.
+        let round2_fillers = [
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::ReedBank,
+        ];
         let mut filler = round2_fillers.iter();
-        while game.public.active_player != 0 {
+        let mut guard = 0usize;
+        while game.public.active_player != 0
+            || !game.available_spaces().contains(&Space::Fishing)
+        {
+            guard += 1;
+            assert!(guard <= 4, "the owner must reach Fishing within the round");
             let space = *filler.next().expect("a filler space per placement");
             let active = game.public.active_player;
             place(&mut game, active, space);
