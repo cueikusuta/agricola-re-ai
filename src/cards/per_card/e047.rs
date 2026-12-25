@@ -72,7 +72,12 @@ pub fn card_definition() -> CardDefinition {
         points: 1,
         effects: vec![
             CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                spaces: vec![Space::Forest, Space::Copse, Space::Grove, Space::ForestClayGap],
+                spaces: vec![
+                    Space::Forest,
+                    Space::Copse,
+                    Space::Grove,
+                    Space::ForestClayGap,
+                ],
                 targets: RoundSpaceTargets::Offsets(vec![1]),
                 payloads: vec![RoundSpacePayload::Good {
                     good: Good::Food,
@@ -135,6 +140,7 @@ mod tests {
         game.cards.undealt.retain(|id| id != CARD);
         let owner = &mut game.public.players[seat];
         owner.played_cards.push(CARD.to_owned());
+        owner.card_points += card_definition().points;
         game
     }
 
@@ -225,7 +231,10 @@ mod tests {
             .iter()
             .map(|id| id.as_str().expect("case id"))
             .collect();
-        assert_eq!(contract_ids, CONTRACT_CASES, "contract order is the spec order");
+        assert_eq!(
+            contract_ids, CONTRACT_CASES,
+            "contract order is the spec order"
+        );
         assert_eq!(spec_ids, CONTRACT_CASES, "spec ids must match the contract");
     }
 
@@ -254,7 +263,10 @@ mod tests {
                 1,
                 "E047 must register once for {players} players"
             );
-            assert_eq!(matches[0], &expected, "the registered definition is this one");
+            assert_eq!(
+                matches[0], &expected,
+                "the registered definition is this one"
+            );
         }
     }
 
@@ -272,7 +284,10 @@ mod tests {
         player.supply.wood = 1;
         player.supply.stone = 1;
         assert!(can_play(&set, card, &player, 1, 0), "round 1");
-        assert!(can_play(&set, card, &player, 14, 0), "round 14: no round gate");
+        assert!(
+            can_play(&set, card, &player, 14, 0),
+            "round 14: no round gate"
+        );
     }
 
     // ---------------- effect_only contract cases ----------------
