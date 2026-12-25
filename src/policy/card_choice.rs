@@ -792,6 +792,12 @@ fn card_priority(
                                     // Fires on any player's use of the space; approximate with per-round expectation
                                     card_good_value(*good) * i64::from(*amount) * horizon / 4
                                 }
+                                CardEffect::AfterAnyWorkerBonusPoints { amount, .. } => {
+                                    // D134: fires on any player's use of Fishing; value
+                                    // the bonus point at the per-round expectation like
+                                    // the other any-player worker rewards above.
+                                    i64::from(*amount) * horizon * 3 / 4
+                                }
                                 CardEffect::AfterAnyWorkerPigMarketGainAnimal { amount, .. } => {
                                     // C164: same per-round expectation, valued
                                     // like the other animal grants.
