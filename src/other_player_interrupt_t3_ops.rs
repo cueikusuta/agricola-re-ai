@@ -48,6 +48,10 @@ pub enum OtherPlayerInterruptCardKind {
     /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
     /// major improvement).
     D161CabbageBuyer,
+    /// E095 製粉業者 (Miller): when another player uses `Grain Seeds`, the owner gains a
+    /// Bake Bread action. Resolved through `e095_grant_bake_bread`; the grant is automatic
+    /// (`optional: false`, `decision_owner: none`) so no accept/decline decision is opened.
+    E095Miller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -519,6 +523,18 @@ pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Resu
     };
     owner.supply.pay(Good::Food, price)?;
     owner.supply.gain(Good::Vegetable, 1);
+    Ok(())
+}
+
+/// E095 製粉業者 (Miller): when another player uses `Grain Seeds`, the owner gains a
+/// Bake Bread action. The grant is automatic (`optional: false`, `decision_owner: none`):
+/// if the owner can bake bread (has grain and a baking improvement), bake as much grain
+/// as their improvements allow. Returns `Ok` even when the owner cannot bake (the effect
+/// simply has nothing to execute).
+pub fn e095_grant_bake_bread(owner: &mut Player) -> Result<(), String> {
+    if crate::engine::can_bake_bread(owner) {
+        let _ = crate::engine::bake_bread_max(owner);
+    }
     Ok(())
 }
 

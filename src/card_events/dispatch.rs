@@ -1,7 +1,8 @@
 use super::*;
 use crate::cards::CardKind;
 use crate::other_player_interrupt_t3_ops::{
-    a142_on_reed_bank_taken, c151_grants_sow_action, A142Choice, OtherPlayerInterruptCardKind,
+    a142_on_reed_bank_taken, c151_grants_sow_action, e095_grant_bake_bread, A142Choice,
+    OtherPlayerInterruptCardKind,
 };
 
 fn is_building_resource(good: Good) -> bool {
@@ -2089,6 +2090,39 @@ fn dispatch_c152_puppeteer_interrupt(
     Ok(None)
 }
 
+/// E095 製粉業者 (Miller): when another player uses `Grain Seeds`, the owner gains a
+/// Bake Bread action. The grant is automatic (`optional: false`, `decision_owner: none`),
+/// so no accept/decline decision is opened — the engine directly grants the bake bread.
+/// Returns `None` when the trigger does not match or no other-player owner holds E095.
+#[allow(clippy::too_many_arguments)] // threads the same storages as the sibling dispatchers
+fn dispatch_e095_miller_interrupt(
+    _card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if space != Space::GrainSeeds {
+        return Ok(());
+    }
+    let e095_owners: Vec<usize> = players
+        .iter()
+        .enumerate()
+        .filter(|(idx, p)| *idx != actor && p.played_cards.iter().any(|id| id == "E095"))
+        .map(|(idx, _)| idx)
+        .collect();
+    for owner_idx in e095_owners {
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get("E095").copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, "E095", EventKind::WorkerPlaced, limit)?;
+        // The grant is automatic: bake bread if the owner can, otherwise nothing happens.
+        let _ = e095_grant_bake_bread(&mut players[owner_idx]);
+    }
+    Ok(())
+}
+
 // Pay immediate Pig Market, woodland, A142 Reed Bank, and A160 Traveling
 // Players rewards before the actor can pause. The resume path only continues
 // that actor's effects, not a second seat scan. All other cross-seat effects
@@ -3149,6 +3183,21 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             *pending = Some(decision.clone());
             return Ok(Transition::Paused(Box::new(decision)));
         }
+    }
+
+    // E095 製粉業者: when another player uses Grain Seeds, the owner gains a
+    // Bake Bread action. The grant is automatic — no decision is opened — so the
+    // engine directly grants the bake bread and continues the chain.
+    if matches!(interrupt_result, Transition::Completed) && space == Space::GrainSeeds {
+        dispatch_e095_miller_interrupt(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?;
     }
 
     Ok(interrupt_result)
