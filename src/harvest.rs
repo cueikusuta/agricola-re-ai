@@ -165,6 +165,16 @@ pub struct FeedingPlan {
     /// the owner may exchange exactly 1 stone for 3 food.
     #[serde(default)]
     pub d108_exchange: bool,
+    /// C049 ビール屋台 (Beer Stall): during the feeding phase of each
+    /// harvest the owner may convert 1 grain into 5 food for each empty
+    /// unfenced stable. Carries how many conversions to perform; the
+    /// engine clamps at the actual number of unfenced empty stables
+    /// (`cell.stable && Tile::Empty && stable_animal.is_none()`, at most
+    /// 4 in the revised edition). 0 declines. Skipped while 0 (the
+    /// `is_zero_u32` pattern) so saves and fixtures stamped before this
+    /// field existed keep byte-identical JSON.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub c049_buys: u32,
     /// C034 ナピアグラス培養機 (Elephantgrass Plant): immediately after each
     /// harvest the owner may exchange exactly 1 reed for 1 bonus point.
     /// `false` declines. The printed effect is a single unit (「ちょうど葦1」),
@@ -279,6 +289,7 @@ impl Default for FeedingPlan {
             e153_stone_exchange: false,
             c109_cook: false,
             d108_exchange: false,
+            c049_buys: 0,
             c034_reed_exchange: false,
             d070_fields: vec![],
             d071_replants: vec![],
@@ -324,6 +335,9 @@ impl FeedingPlan {
         }
         if !matches!(self.d062_grain, 0 | 2 | 3 | 4) {
             return Err("d062 grain exchange must be 0, 2, 3 or 4".into());
+        }
+        if self.c049_buys > 4 {
+            return Err("c049 buys exceed the maximum stable count of 4".into());
         }
         if let Some(good) = self.c055_convert {
             if !matches!(good, Good::Wood | Good::Clay | Good::Stone) {
@@ -2827,6 +2841,34 @@ fn execute_harvest_feeding_exchanges(
         if plan.d108_exchange && owns("D108", &player.played_cards) && player.supply.stone >= 1 {
             player.supply.stone -= 1;
             player.supply.food = player.supply.food.checked_add(3).ok_or("food overflow")?;
+        }
+
+        // C049 ビール屋台 (Beer Stall): for each empty unfenced stable,
+        // optionally convert 1 grain into 5 food. The plan carries the
+        // requested count; execution clamps at the actual number of
+        // unfenced empty stables (a stable on Tile::Empty with no animal,
+        // same predicate as animal_bonuses.rs). Best-effort: a request
+        // that exceeds available grain or unfenced empty stables resolves
+        // to the affordable count rather than aborting the harvest.
+        if plan.c049_buys > 0 && owns("C049", &player.played_cards) {
+            let unfenced_empty: u32 = player
+                .farm
+                .iter()
+                .filter(|cell| {
+                    cell.stable
+                        && matches!(cell.tile, Tile::Empty)
+                        && cell.stable_animal.is_none()
+                })
+                .count() as u32;
+            let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
+            if conversions > 0 {
+                player.supply.grain -= conversions;
+                player.supply.food = player
+                    .supply
+                    .food
+                    .checked_add(conversions * 5)
+                    .ok_or("food overflow")?;
+            }
         }
 
         // E142 密輸業者 (Smuggler): up to 2 exchanges per harvest feeding
