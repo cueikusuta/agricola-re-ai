@@ -152,7 +152,7 @@ fn resolve(
             worker_ordinal: 1,
             animal_accumulations_mut: None,
             space_extra_goods: None,
-            player_count: 2,
+            player_count: num_players,
         },
         FOOD_COST,
         num_players,
@@ -327,6 +327,54 @@ fn b003_drawn_occupation_applies_its_own_gain_and_points_immediately() {
     assert_points(&player, 2);
     assert_played(&player, "B003_SCEN_OCC_A");
     assert_hand_is(&cards, 0, &[]);
+}
+
+#[test]
+fn b003_paid_c140_matches_direct_play_but_passing_registers_nothing() {
+    let set = card_set_for_game(3, true);
+    let mut direct = Player::new(0, 0);
+    crate::cards::play(
+        &set,
+        &mut vec!["C140".into()],
+        &mut direct,
+        "C140",
+        CardKind::Occupation,
+        1,
+        0,
+    )
+    .unwrap();
+    assert_eq!(direct.supply.grain, 1);
+    assert_eq!(direct.alternative_action_rules.len(), 1);
+
+    let mut cards = state(&["C140"], 3, 0);
+    let mut owner = Player::new(0, FOOD_COST);
+    assert_resolved(&resolve(&set, &mut cards, &mut owner, 3, AUTO));
+    assert_played(&owner, "C140");
+    assert_food(&owner, 0);
+    assert_eq!(owner.supply.grain, direct.supply.grain);
+    assert_eq!(
+        owner.alternative_action_rules,
+        direct.alternative_action_rules
+    );
+    assert_hand_is(&cards, 0, &[]);
+
+    let mut cards = state(&["C140"], 3, 0);
+    let mut owner = Player::new(0, FOOD_COST);
+    assert_resolved(&resolve(&set, &mut cards, &mut owner, 3, PASS));
+    assert_no_played(&owner);
+    assert_hand_is(&cards, 1, &["C140"]);
+    assert_food(&owner, FOOD_COST);
+    assert_eq!(owner.supply.grain, 0);
+    assert!(owner.alternative_action_rules.is_empty());
+}
+
+#[test]
+fn failed_c140_projection_does_not_install_a_rule() {
+    let mut player = Player::new(0, 0);
+    let set = card_set_for_game(3, true);
+    player.supply.grain = u32::MAX;
+    assert!(crate::cards::apply_on_play_effects(&set, &mut player, "C140").is_err());
+    assert!(player.alternative_action_rules.is_empty());
 }
 
 // ---------------- trigger not met ----------------
