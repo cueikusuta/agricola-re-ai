@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 686,
-    "default_registry_cards": 671,
-    "code_definitions": 688,
+    "code_cards": 690,
+    "default_registry_cards": 675,
+    "code_definitions": 692,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 655,
+    "cards_with_findings": 659,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 642,
+    "cards_with_informational_findings_only": 646,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 260,
+      "effect-hook-differs-from-spec": 263,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 634,
+      "preliminary-says-unimplemented": 638,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -257,6 +257,7 @@
       "B091",
       "B092",
       "B094",
+      "B096",
       "B097",
       "B100",
       "B101",
@@ -411,6 +412,7 @@
       "C135",
       "C136",
       "C139",
+      "C140",
       "C141",
       "C142",
       "C143",
@@ -545,6 +547,7 @@
       "D133",
       "D135",
       "D136",
+      "D137",
       "D138",
       "D140",
       "D141",
@@ -616,6 +619,7 @@
       "E067",
       "E071",
       "E072",
+      "E075",
       "E076",
       "E077",
       "E078",
@@ -15257,6 +15261,61 @@
       }
     },
     {
+      "card_id": "B096",
+      "name_ja": "養樹園の指物師",
+      "name_en": "Tree Farm Joiner",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "round_start"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b096"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b096.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B097",
       "name_ja": "学者",
       "name_en": "Scholar",
@@ -24754,6 +24813,66 @@
       }
     },
     {
+      "card_id": "C140",
+      "name_ja": "包装の達人",
+      "name_en": "Packaging Artist",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "on_play",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "replace_action"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "verified_band_c_cards"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/band_c.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C141",
       "name_ja": "羊の世話人",
       "name_en": "Sheep Provider",
@@ -32781,6 +32900,65 @@
       }
     },
     {
+      "card_id": "D137",
+      "name_ja": "交易教師",
+      "name_en": "Trade Teacher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d137"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d137.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D138",
       "name_ja": "動物好き",
       "name_en": "Pet Lover",
@@ -37230,6 +37408,75 @@
       }
     },
     {
+      "card_id": "E075",
+      "name_ja": "石斧",
+      "name_en": "Stone Axe",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 1
+        },
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 1,
+      "points_spec": 1,
+      "hooks_code": [
+        "after_worker_space",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [
+        "MinimumOccupations"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e075"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e075.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E076",
       "name_ja": "材木の山",
       "name_en": "Lumber Pile",
@@ -40395,9 +40642,11 @@
       "per_card_b081",
       "per_card_b084",
       "per_card_b091",
+      "per_card_b096",
       "per_card_b101",
       "per_card_b119",
       "per_card_b120",
+      "per_card_b138",
       "per_card_b157",
       "per_card_b166",
       "per_card_b168",
@@ -40445,10 +40694,12 @@
       "per_card_d114",
       "per_card_d122",
       "per_card_d133",
+      "per_card_d137",
       "per_card_d147",
       "per_card_d155",
       "per_card_d156",
       "per_card_d166",
+      "per_card_e075",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
