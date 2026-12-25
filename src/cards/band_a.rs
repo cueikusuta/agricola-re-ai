@@ -1898,6 +1898,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // chains that per-card file itself. Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
+    // Since Issue #3531 (D085 読書家) the chain also drops D085: its
+    // definition is collected per-card and its engine wiring is live, but
+    // registering it in the default pool reshuffles the protected seeded
+    // deals (the paired_eval seed-778 game now reaches an unrelated
+    // pending-decision pause on a MajorImprovement policy action).
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1913,6 +1918,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D024"
                     && card.id != "D056"
                     && card.id != "A039"
+                    && card.id != "D085"
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
