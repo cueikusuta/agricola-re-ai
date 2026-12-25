@@ -27,6 +27,11 @@
       "tag": "after_any_player_renovation_to_house_gain_per_room"
     },
     {
+      "variant": "AfterAnyTakeAccumulationCountGain",
+      "phase": "after",
+      "tag": "after_any_take_accumulation_count_gain"
+    },
+    {
       "variant": "AfterAnyTakeGainFromCardStack",
       "phase": "after",
       "tag": "after_any_take_gain_from_card_stack"
@@ -602,6 +607,11 @@
       "tag": "after_worker_grant_sow_if_farmyard_spaces_converted"
     },
     {
+      "variant": "AfterWorkerMoveSamePersonToOtherSpace",
+      "phase": "after",
+      "tag": "after_worker_move_same_person_to_other_space"
+    },
+    {
       "variant": "AfterWorkerOptionalBundleGain",
       "phase": "after",
       "tag": "after_worker_optional_bundle_gain"
@@ -1100,6 +1110,11 @@
       "variant": "HarvestStartGainAnimalByFencedStables",
       "phase": "after",
       "tag": "harvest_start_gain_animal_by_fenced_stables"
+    },
+    {
+      "variant": "HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex",
+      "phase": "after",
+      "tag": "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index"
     },
     {
       "variant": "HarvestStartGainIfFields",
@@ -1620,6 +1635,11 @@
       "variant": "ReplantLastCropAfterHarvest",
       "phase": "after",
       "tag": "replant_last_crop_after_harvest"
+    },
+    {
+      "variant": "ReturnFirstPersonOnSecondFamilyGrowth",
+      "phase": "after",
+      "tag": "return_first_person_on_second_family_growth"
     },
     {
       "variant": "ReturningHomeCopyEffect",

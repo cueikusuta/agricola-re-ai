@@ -213,6 +213,13 @@ fn card_priority(
                                                                         * horizon
                                                                         / 2
                                                                 }
+                                                                // D150: a once-per-round recall of the first person
+                                                                // enables one same-round re-placement; value it far
+                                                                // below a full placement, in the same spirit as the
+                                                                // sibling conditional arms.
+                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+                                                                    card_good_value(Good::Food) * horizon / 2
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
@@ -407,6 +414,7 @@ fn card_priority(
                 CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
                 | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => 2 * horizon / 4,
                 CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
@@ -1419,6 +1427,9 @@ fn card_priority(
                                 // sibling LIFO load keeps its harvest estimate.
                                 CardEffect::CardStackLoadMultiset { .. } => 0,
                                 CardEffect::AfterAnyTakeGainFromCardStack { .. } => 0,
+                                // C163 素材運び: likewise opponent-driven and
+                                // rare on the base board; stay neutral.
+                                CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 0,
                                 // D126 畑の耕作者: seven goods trickle in one per
                                 // field harvest. The heuristic cannot count
                                 // harvests, so value one building-resource good
@@ -1683,7 +1694,11 @@ fn preferred_card(
     kind: crate::cards::CardKind,
     fee: u32,
     after_family_growth: bool,
+    shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Option<(String, i64)> {
+    if obs.hand.is_empty() {
+        return None;
+    }
     let payer = crate::engine::placement_payer(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
@@ -1692,8 +1707,18 @@ fn preferred_card(
     );
     let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
-    let set = crate::cards::CardSet {
-        definitions: obs.card_definitions.clone(),
+    let owned_set;
+    let set = match shared_card_set {
+        Some(shared) => {
+            debug_assert_eq!(shared.definitions, obs.card_definitions);
+            shared
+        }
+        None => {
+            owned_set = crate::cards::CardSet {
+                definitions: obs.card_definitions.clone(),
+            };
+            &owned_set
+        }
     };
     obs.hand
         .iter()
@@ -1716,7 +1741,7 @@ fn preferred_card(
                 player
             };
             if card.kind != kind
-                || !crate::cards::can_play_in_context(&set, card, player, play_context, fee)
+                || !crate::cards::can_play_in_context(set, card, player, play_context, fee)
             {
                 return None;
             }
@@ -1738,7 +1763,7 @@ fn preferred_card(
             {
                 return None;
             }
-            Some((id, card_priority(&set, card, player, fee, play_context)?))
+            Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
         .map(|(id, priority)| (id.clone(), priority))
@@ -1780,8 +1805,15 @@ fn improvement_buy_value(i: Improvement) -> i32 {
     }
 }
 
-impl DetailPolicy for CardChoiceDetails {
-    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+impl CardChoiceDetails {
+    /// Same as [`DetailPolicy::produce`], reusing a caller-owned `CardSet` when
+    /// available so search rollouts avoid deep-cloning `obs.card_definitions`.
+    pub(crate) fn produce_with_card_set(
+        &self,
+        obs: &Observation,
+        space: Space,
+        shared_card_set: Option<&crate::cards::CardSet>,
+    ) -> Option<Action> {
         use crate::cards::CardKind;
         match space {
             Space::Lessons | Space::ExtraLessons => {
@@ -1802,7 +1834,14 @@ impl DetailPolicy for CardChoiceDetails {
                 } else {
                     1
                 };
-                let (card_id, _) = preferred_card(obs, space, CardKind::Occupation, fee, false)?;
+                let (card_id, _) = preferred_card(
+                    obs,
+                    space,
+                    CardKind::Occupation,
+                    fee,
+                    false,
+                    shared_card_set,
+                )?;
                 return Some(Action {
                     space,
                     detail: card_play_detail(obs, space, card_id, true, fee)?,
@@ -1815,9 +1854,14 @@ impl DetailPolicy for CardChoiceDetails {
                 if let Some(action) = major_via_minor_buy(obs, &obs.public.players[obs.player_id]) {
                     return Some(action);
                 }
-                if let Some((card_id, priority)) =
-                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
-                {
+                if let Some((card_id, priority)) = preferred_card(
+                    obs,
+                    space,
+                    CardKind::MinorImprovement,
+                    0,
+                    false,
+                    shared_card_set,
+                ) {
                     if priority >= 12 {
                         return Some(Action {
                             space,
@@ -1827,9 +1871,14 @@ impl DetailPolicy for CardChoiceDetails {
                 }
             }
             Space::MajorImprovement => {
-                if let Some((card_id, priority)) =
-                    preferred_card(obs, space, CardKind::MinorImprovement, 0, false)
-                {
+                if let Some((card_id, priority)) = preferred_card(
+                    obs,
+                    space,
+                    CardKind::MinorImprovement,
+                    0,
+                    false,
+                    shared_card_set,
+                ) {
                     if priority >= 12 {
                         return Some(Action {
                             space,
@@ -1839,9 +1888,14 @@ impl DetailPolicy for CardChoiceDetails {
                 }
             }
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
-                if let Some((card_id, priority)) =
-                    preferred_card(obs, space, CardKind::MinorImprovement, 0, true)
-                {
+                if let Some((card_id, priority)) = preferred_card(
+                    obs,
+                    space,
+                    CardKind::MinorImprovement,
+                    0,
+                    true,
+                    shared_card_set,
+                ) {
                     if priority >= 12 {
                         let detail = match card_play_detail(obs, space, card_id.clone(), false, 0) {
                             Some(chosen @ Detail::PlayMinorWithPlow { .. }) => chosen,
@@ -1862,6 +1916,12 @@ impl DetailPolicy for CardChoiceDetails {
             }
             _ => {}
         }
-        SimpleDetails.produce(obs, space)
+        SimpleDetails.produce_with_card_set(obs, space, shared_card_set)
+    }
+}
+
+impl DetailPolicy for CardChoiceDetails {
+    fn produce(&self, obs: &Observation, space: Space) -> Option<Action> {
+        self.produce_with_card_set(obs, space, None)
     }
 }

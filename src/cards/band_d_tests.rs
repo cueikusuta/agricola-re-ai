@@ -24,7 +24,7 @@ mod verified_band_d_tests {
         ));
         for count in [1, 2] {
             let mut game = Game::new(Config::default());
-            game.card_set = std::sync::Arc::new(set());
+            game.replace_card_set(set());
             game.cards.hands[0] = vec!["D075".into()];
             let mut ctx = CardMoveCtx {
                 cards: &mut game.cards,
@@ -262,30 +262,8 @@ mod verified_band_d_tests {
         ));
     }
 
-    /// D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
-    /// 0 points, no prerequisites. Building a clay room may pay clay 2 +
-    /// wood 1 + reed 1 instead of clay 5 + reed 2 (optional, non-stacking
-    /// with D121). Spec: data/bga-card-specs/D015.json; the payment-time
-    /// behaviour is pinned in `engine::discount_cost_boundary_tests`.
-    #[test]
-    fn d015_definition_clay_room_cost_override() {
-        let set = set();
-        let card = set.definition("D015").expect("D015 is in the band D pool");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
-        assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 1);
-        assert!(matches!(
-            &card.effects[0],
-            CardEffect::Passive {
-                rule: PassiveRule::ClaySupportsClayRoomCostOverride
-            }
-        ));
-        assert_eq!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
-    }
+    // D015 definition and its single-card tests live in
+    // src/cards/per_card/d015.rs (Issue #3551).
 
     /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
     /// no prerequisite; the printed grant is applied at the engine
@@ -3394,69 +3372,10 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
     }
 
-    #[test]
-    fn d145_roof_examiner_major_improvement_threshold_tiers() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Improvement};
-
-        let all_majors = [
-            Improvement::Fireplace2,
-            Improvement::Well,
-            Improvement::ClayOven,
-            Improvement::Joinery,
-            Improvement::Pottery,
-        ];
-        // Spec eligibility is "2": "no", so the dealing pool must drop D145 at
-        // two players and keep it at three, where the trailing
-        // MinimumPlayers(3) guard passes (data/bga-card-specs/D145.json).
-        let pool_2p = crate::cards::card_set_for_game(2, true);
-        assert!(
-            pool_2p.definition("D145").is_none(),
-            "D145 must be dropped from the two-player pool"
-        );
-        let set = crate::cards::card_set_for_game(3, true);
-        assert!(
-            set.definition("D145").is_some(),
-            "D145 must stay in the three-player pool"
-        );
-        let mut hands = vec![vec!["D145".into()], vec![], vec![]];
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut available = set
-                .definitions
-                .iter()
-                .filter(|c| c.id != "D145" && c.kind == kind);
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
-                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
-            }
-        }
-        for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
-        {
-            let mut game = Game::with_cards_and_hands_with_start_player(
-                Config {
-                    players: 3,
-                    seed: 0,
-                    additional_action_space_enabled: false,
-                },
-                set.clone(),
-                hands.clone(),
-                0,
-            )
-            .unwrap();
-            game.public.players[0].improvements = all_majors[..major_count].to_vec();
-            game.apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "D145".into(),
-                },
-            })
-            .unwrap();
-            assert_eq!(
-                game.public.players[0].supply.reed, expected_reed,
-                "D145 reed mismatch for {major_count} major improvements"
-            );
-        }
-    }
+    // D145 Roof Examiner moved to src/cards/per_card/d145.rs (Issue #3549):
+    // its definition and single-card tests now live there. The per-card
+    // definition rejoins through verified_band_d_cards (exact-id chain),
+    // so band-D consumers keep seeing D145 from that pool.
 
     // ---------------- D135 園芸事務長 (Gardening Head Official) ----------------
 
