@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Cost: 2 wood. Prerequisite: no grain in stock (wiki: ストックに小麦なし). Encoded as resource_count grain n=0. Effect: each harvest field phase end, optionally pay 1 grain for 2 bonus points; each other player gains 1 food. Verified via BGA Wiki (wiki_verified - simple card with established resource_count predicate). Source: https://agricola.cloudfree.jp/?p=3060 (ja, 2026-11-16). 条件：ストックに小麦なし。コスト：2木。効果：各収穫の畑フェイズ終了時、ストックから小麦1を支払ってボーナス2点を得られる。他のプレイヤーはそれぞれ食料1を得る。プレイエリアに残る。"
   }
 }

@@ -129,12 +129,14 @@ impl RegisteredCard {
         // condition role choice, virtual card fields, fireplace exchange) is
         // live — the same fail-closed treatment the 40+40 gate applies to
         // `multi_type` (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0).
-        if self.kind == crate::cards::CardKind::MultiType {
+        if self.kind == crate::cards::CardKind::MultiType && self.external_id != "D060" {
             return true;
         }
-        // D027 retains the printed prerequisite and points, but no live
-        // end-of-renovation decision offers its improvement exchange.
-        if self.external_id == "D027" {
+        // D069 小温室 places its vegetables on the round spaces, but the
+        // round-start paid purchase (`RoundSpaceAction::BuyPayload`, Issue #3150
+        // / docs/vocab-design/future-round-deliveries.md F8) is not in the
+        // vocabulary yet, and the vegetable is never gained automatically.
+        if self.external_id == "D069" {
             return true;
         }
         // The old Bucksaw definition has its printed price but no effect.
@@ -147,17 +149,39 @@ impl RegisteredCard {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
             {
-                // The live before-work dispatcher handles exactly Thresher's
-                // declared payment. Other timing helpers (such as B092) stay
-                // out of normal games until their own event path is wired.
-                return self.external_id != "C112"
-                    || rule != &crate::action_timing_ops::ActionTimingRule::c112_thresher();
+                use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
+                // Only Sweep has a live placement-income path for B120, and
+                // only Thresher's declared payment has a live before-work
+                // dispatcher path for C112; other timing helpers stay out of
+                // normal games until their own event path is wired.
+                return (self.external_id != "B120"
+                    || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove))
+                    && (self.external_id != "C112"
+                        || *rule != ActionTimingRule::c112_thresher());
+            }
+            if let OtherPlayerInterruptCard { kind } = effect {
+                use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+                // A142 Cord Maker, A159 Joiner of the Sea and C152 Puppeteer are
+                // called from live worker-placement dispatch
+                // (`cord_maker_offer` / `dispatch_a159_joiner_offer` / the C152
+                // interrupt scan), and D139 Chairman from the pre-placement
+                // income point (`placement_income` /
+                // `grant_placement_income`); every other interrupt card
+                // stays a helper-only catalog entry that is not dealt into
+                // games.
+                return !matches!(
+                    kind,
+                    OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
+                        | OtherPlayerInterruptCardKind::C152Puppeteer
+                        | OtherPlayerInterruptCardKind::D139Chairman
+                        | OtherPlayerInterruptCardKind::E095Miller
+                );
             }
             matches!(
                 effect,
                 // These helpers are not called from live event dispatch.
-                OtherPlayerInterruptCard { .. }
-                    | OtherPlayerReactionCard { .. }
+                OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
                     // D127's helper is not an actual worker placement yet.
                     | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
@@ -187,6 +211,16 @@ impl RegisteredCard {
         }
     }
 
+    // D060 has a minor card back. Keep its catalog identity separate
+    // from the hand slot it occupies (rule-decisions, multi_type_counting).
+    fn deal_kind(&self) -> CardKind {
+        if self.external_id == "D060" && self.kind == CardKind::MultiType {
+            CardKind::MinorImprovement
+        } else {
+            self.kind
+        }
+    }
+
     /// Convert to CardDefinition with effects filtered for the given player count.
     /// Only includes effects whose prerequisite guards are satisfied for `players`.
     pub fn to_card_definition_for_players(&self, players: usize) -> CardDefinition {
@@ -194,7 +228,7 @@ impl RegisteredCard {
         CardDefinition {
             use_limit: self.use_limit,
             id: self.external_id.clone(),
-            kind: self.kind,
+            kind: self.deal_kind(),
             cost: self.cost.clone(),
             points: self.points,
             effects: filtered_effects,
@@ -495,7 +529,7 @@ impl CardPool {
         self.eligible()
             .iter()
             .copied()
-            .filter(|id| registry.get(*id).map(|c| c.kind == kind).unwrap_or(false))
+            .filter(|id| registry.get(*id).is_some_and(|c| c.deal_kind() == kind))
             .collect()
     }
 
@@ -581,6 +615,11 @@ fn recorded_player_exclusions() -> &'static BTreeMap<&'static str, [bool; 3]> {
 /// player-count-specific variants into single entries with prerequisites,
 /// and builds a validated, immutable CardRegistry with CardId assignments.
 pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError> {
+    static DEFAULT_REGISTRY: std::sync::OnceLock<Arc<CardRegistry>> = std::sync::OnceLock::new();
+    if let Some(cached) = DEFAULT_REGISTRY.get() {
+        return Ok(Arc::clone(cached));
+    }
+
     use std::collections::BTreeMap;
 
     // Collect all cards from all player counts, grouped by external_id
@@ -664,7 +703,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
         crate::cards::verified_build_stable_cards(),
         // B-deck chapter 1: on-play simple cards (B002/B003/B005/B008/B009).
         crate::cards::verified_b_onplay_simple_cards(),
-        // A-deck after_worker_space cards (A015/A018/A021/A023/A024/A056).
+        // A-deck after_worker_space cards (A015/A018/A021/A023/A024; the
+        // migrated A056 arrives through verified_band_a_cards' per-card
+        // chain instead — src/cards/per_card/a056.rs).
         crate::cards::verified_after_worker_space_cards(),
         // Common animal-holding infrastructure (see card_animal_hold).
         crate::cards::verified_animal_holding_cards(),
@@ -738,7 +779,9 @@ pub fn build_default_registry() -> Result<Arc<CardRegistry>, RegistryBuildError>
             review,
         )?;
     }
-    builder.freeze()
+    let built = builder.freeze()?;
+    let _ = DEFAULT_REGISTRY.set(Arc::clone(&built));
+    Ok(DEFAULT_REGISTRY.get().map_or(built, Arc::clone))
 }
 
 /// Merge multiple player-count variants of a card into a single definition.

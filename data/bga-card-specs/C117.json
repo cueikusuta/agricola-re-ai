@@ -101,7 +101,7 @@
     ],
     "checked_by": "Lane-C Batch C2-1 source audit",
     "checked_on": "2026-12-13",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via Official Appendix p.4, Compendium v4.1, and BGA dev comment (t=45435): orthogonally adjacent (shared edge, including across board seams; no diagonals) to another action space already occupied by one of your people grants 1 wood per use (boolean trigger, not per adjacent worker). Kept needs_resolution due to V11 vocabulary gap (orthogonally_adjacent_to not in core vocabulary) and incomplete round-card board-geometry mapping."
   }
 }
