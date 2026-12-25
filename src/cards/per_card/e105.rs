@@ -1106,6 +1106,7 @@ mod tests {
         for (players, seed) in [(3usize, 33u64), (4usize, 34u64)] {
             // 1) On-play on Lessons in 3p and 4p games.
             let (mut game, hands) = game_with_seed(players, seed);
+            let food_before = game.public.players[0].supply.get(Good::Food);
             game.apply(act(
                 Space::Lessons,
                 Detail::PlayOccupation {
@@ -1118,7 +1119,10 @@ mod tests {
                 .iter()
                 .any(|c| c == "E105"));
             assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
-            assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+            assert_eq!(
+                game.public.players[0].supply.get(Good::Food),
+                food_before + 1
+            );
             assert_save_load_and_replay(&game, &hands);
 
             // 2) Before-worker on most recently revealed action space in 3p and 4p games.
