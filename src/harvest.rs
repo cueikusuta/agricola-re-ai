@@ -2461,6 +2461,11 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     );
     let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
+    // C053 三つ足やかん (Gypsy's Crock): goods converted through the cooking
+    // improvement during this feeding (fireplace-rate vegetables and
+    // slaughtered animals) accumulate into one simultaneous batch, settled
+    // after the priority passes below.
+    let mut cooked_goods = 0u32;
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -2499,9 +2504,15 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 } else {
                     1
                 };
+                let vegetables_before = p.supply.vegetable;
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
                     use_food(p, &mut owed, value);
+                }
+                if value > 1 {
+                    // C053: vegetables converted through the fireplace/hearth
+                    // (rate above the raw 1:1) join the feeding batch.
+                    cooked_goods += vegetables_before - p.supply.vegetable;
                 }
             }
             FeedSource::Grain => {
@@ -2531,12 +2542,33 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
-                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
-                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
+                FeedSource::Sheep => {
+                    let before = p.animal_count(Animal::Sheep);
+                    feed_animals(p, &mut owed, Animal::Sheep, false);
+                    cooked_goods += before - p.animal_count(Animal::Sheep);
+                }
+                FeedSource::Boar => {
+                    let before = p.animal_count(Animal::Boar);
+                    feed_animals(p, &mut owed, Animal::Boar, false);
+                    cooked_goods += before - p.animal_count(Animal::Boar);
+                }
+                FeedSource::Cattle => {
+                    let before = p.animal_count(Animal::Cattle);
+                    feed_animals(p, &mut owed, Animal::Cattle, false);
+                    cooked_goods += before - p.animal_count(Animal::Cattle);
+                }
                 _ => (),
             }
         }
+    }
+    // C053 三つ足やかん (Gypsy's Crock): 1 additional food per pair of goods
+    // converted through the cooking improvement during this feeding joins
+    // the feeding yield, so it can also cover a remaining meal (the D056
+    // feeding pattern). Raw conversions and workshop processing never
+    // counted toward the batch above.
+    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, cooked_goods);
+    if crock_bonus > 0 {
+        use_food(p, &mut owed, crock_bonus);
     }
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.
@@ -3154,8 +3186,5 @@ mod d071_replant_plan_tests;
 /// covers the serialized pending bytes. Serializing a `false`/declined
 /// default would change those bytes and reject every pre-field save on load
 /// (the "saved game bookkeeping integrity mismatch" failure).
-#[cfg(test)]
-mod feeding_plan_save_compat_tests;
-ping integrity mismatch" failure).
 #[cfg(test)]
 mod feeding_plan_save_compat_tests;

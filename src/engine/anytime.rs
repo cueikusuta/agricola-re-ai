@@ -973,6 +973,14 @@ impl Game {
                 if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
                     crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
                 }
+                // C053 三つ足やかん (Gypsy's Crock): converting 2+ vegetables
+                // through the fireplace/hearth in this one use gains 1
+                // additional food per pair converted at the same time (raw
+                // 1:1 conversions never count, because no cooking
+                // improvement was used).
+                if *good == Good::Vegetable && food_per_good > 1 {
+                    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
