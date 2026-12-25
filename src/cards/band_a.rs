@@ -10,9 +10,10 @@ use crate::model::{Animal, CostSubstitutionScope, Crop, Good, House, Improvement
 /// the current typed effect vocabulary (BGA Agricola card wiki; A101 p=3324,
 /// A106 p=3319, A117 p=3308, A155 p=3270). Kept out of the A/B two-player
 /// preset, same as the C/D/E band pools. A099 (Issue #2772), A071 (Issue
-/// #2774), A010 (Issue #2791), and A053 (Issue #2825) moved to per_card/ and
-/// rejoin this list through the build.rs-collected per-card definitions
-/// appended at the end.
+/// #2774), A010 (Issue #2791), A053 (Issue #2825), A054 (Issue #3104),
+/// A064 (Issue #3107), and A091 (Issue #3116)
+/// moved to per_card/ and rejoin this list through the build.rs-collected
+/// per-card definitions appended at the end.
 pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     let gain = |space: Space, good: Good, amount: u32| CardEffect::AfterWorkerGain {
         space,
@@ -51,30 +52,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: super::PostPlayDestination::LeftNeighborHand,
         },
-        // A091 焼畑農家 (Shifting Cultivator): occupation, no cost, 0 points.
-        // Each use of a wood accumulation space (Forest/Copse, plus Grove
-        // in 3-4 player games where that space exists) may pay 3 food to
-        // plow 1 additional field, via the shared `PlowField` mechanism
-        // (same family as B090/B091/C020); the food is charged only when
-        // the player accepts the plow decision. Spec:
-        // data/bga-card-specs/A091.json; BGA wiki agricola.cloudfree.jp ?p=3334.
-        CardDefinition {
-            use_limit: None,
-            id: "A091".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::PlowField {
-                trigger: crate::cards::PlowFieldTrigger::AfterWorkerSpaces {
-                    spaces: vec![Space::Forest, Space::Copse, Space::Grove],
-                },
-                amount: 1,
-                optional: true,
-                once_per_game: false,
-                cost: Some((Good::Food, 3)),
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A091 焼畑農家 (Shifting Cultivator) moved to
+        // src/cards/per_card/a091.rs (Issue #3116): a second `id: "A091"`
+        // literal here would be a duplicate definition site. The per-card
+        // definition rejoins this list through the build.rs-collected
+        // per-card definitions appended at the end, with the same
+        // PlowField paid-plow effect (3 food for 1 field on Forest / Copse
+        // / Grove).
         // A020 畝立て鋤 (Double-Turn Plow): experimental pool only.
         CardDefinition {
             use_limit: None,
@@ -854,39 +838,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A034 剪定ばさみ (Loppers): cost 1 wood, 0 printed points, prerequisite
-        // 2 occupations (ledger condition column 「職業2」; spec
-        // data/bga-card-specs/A034.json — `play.prerequisites` corrected to
-        // `occupation_count: 2` after the 2026-11-30 human decision, following
-        // the A008 precedent). Effect: after each fence-building action the
-        // owner may exchange 1 wood and 1 stock fence for 2 food and 1 point
-        // (spec trigger `after_fence_build`, `optional: true`,
-        // `frequency: every_use`). The paid "柵" is a fence MATERIAL still in
-        // the unbuilt stock, booked on the shared `Player::fences_paid`
-        // ledger, so one payment lowers the usable 15-segment budget to 14 —
-        // the common fence-payment mechanism E074's card-stored fences are
-        // designed against. Built fences can never be demolished (2016
-        // Lookout), and the engine's `fences` set must exactly match the
-        // pasture borders, so the payment can only ever come from the stock.
-        CardDefinition {
-            use_limit: None,
-            id: "A034".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumOccupations(2),
-                },
-                CardEffect::AfterFenceBuildExchange {
-                    wood_amount: 1,
-                    fence_amount: 1,
-                    food_amount: 2,
-                    points: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // A062 樽詰ビール (Beer Keg): cost 1 wood, 0 printed points; in each
         // feeding phase the owner may exchange 1/2/3 grain for 3 food and
         // 0/1/2 bonus points (BGA spec A062, harvest_feeding optional exchange).
@@ -923,38 +874,13 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A064 大麦製粉機 (Barley Mill): minor improvement, 1 printed point, no
-        // prerequisites. The printed cost line 「1 木,4 レンガ/2 石」
-        // (agricola.cloudfree.jp ?p=3361) follows the same comma/slash
-        // convention as the verified A055 ("1 木,1 レンガ" -> wood 1 + clay 1)
-        // and C044 ("2 木/2 レンガ,1 葦" -> 1 reed plus a choice of 2 wood or
-        // 2 clay) transcriptions: 1 wood is always paid and 4 clay OR 2 stone
-        // is chosen when playing, so the base wood sits in `cost` and the
-        // choice rides OnPlayPayAlternativeCost (the C044 shape). Each
-        // harvest's field phase grants 1 food per harvested grain field; the
-        // dispatcher runs before crops are removed and each growing grain
-        // field yields exactly one grain this field phase, so the shared
-        // GrainFieldsGrowing count equals the fields harvested this phase
-        // (the A112 equivalence; data/bga-card-specs/A064.json
-        // `harvested_grain_field`).
-        CardDefinition {
-            use_limit: None,
-            id: "A064".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Clay, 4)], vec![(Good::Stone, 2)]],
-                },
-                CardEffect::HarvestFieldGain {
-                    rule: HarvestFieldRule::GrainFieldsGrowing,
-                    good: Good::Food,
-                    amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A064 大麦製粉機 (Barley Mill) moved to src/cards/per_card/a064.rs
+        // (Issue #3107): a second `id: "A064"` literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // definition rejoins the band-A output through the build.rs-collected
+        // chain appended below, so the default registry keeps registering
+        // the card exactly once.
         // A134 満載畜産家 (Full Farmer): on play gain 1 wood and 1 clay; at the
         // end of the game score 1 point per pasture filled to capacity. Only
         // printed for 3/4 players (spec eligibility "2": "no"), so the
@@ -1226,50 +1152,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A164 柴刈り (Wood Worker): no cost, 0 points. Each time the owner
-        // uses one of the wood accumulation spaces Forest / Copse / Grove,
-        // they may exchange 1 of the taken wood for 1 sheep; the exchanged
-        // wood stays on that accumulation space (BGA wiki A164 p=3261, the
-        // English list and the Unofficial Compendium v4.1 A164 entry; spec
-        // `return_to: accumulation_space`, data/bga-card-specs/A164.json).
-        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
-        // card, so the effects are guarded by `MinimumPlayers(4)`, the same
-        // pattern A161 uses. One row per space fixes the trigger set, the
-        // same shape B017 森林鋤 uses for the same three spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "A164".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Forest,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Copse,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Grove,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A164 Wood Worker moved to src/cards/per_card/a164.rs (Issue #3580):
+        // a second id: "A164" literal here would be a duplicate definition
+        // site. The per-card file re-joins this list through the build.rs-
+        // collected per-card definitions appended at the end.
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place a field tile on the round space
         // five rounds ahead (current round + 5); when that round starts the
@@ -1299,27 +1185,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     action: Some(crate::model::RoundSpaceAction::Plow { food_cost: 0 }),
                     from_supply: false,
                     payloads: vec![crate::model::RoundSpacePayload::FieldTile],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A043 堆肥 (Farmyard Manure): minor improvement, no cost and no
-        // printed points. Whenever the owner builds at least one stable during
-        // their own turn, place 1 food on each of the next 3 round spaces and
-        // collect it at the start of those rounds. Several stables built by
-        // one action still constitute one trigger. Card text/spec:
-        // data/bga-card-specs/A043.json.
-        CardDefinition {
-            use_limit: None,
-            id: "A043".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces {
-                    amount: 1,
-                    rounds: 3,
                 },
                 CardEffect::StartRoundCollectOwnRoundSpace,
             ],
@@ -1543,25 +1408,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A054 Credit: the recurring debt is not a cost of playing the card.
-        CardDefinition {
-            use_limit: None,
-            id: "A054".into(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MaximumOccupations(3),
-                },
-                CardEffect::OnPlayGain {
-                    good: Good::Food,
-                    amount: 5,
-                },
-                CardEffect::NonHarvestRoundEndFoodDebt,
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
         // A055 物置 (Junk Room): cost 1 wood + 1 clay, 0 points.
         // Each time you play or build a major or minor improvement (including
         // A055 itself), gain 1 food. Kept out of verified_basic_card_set (#91).
@@ -1750,32 +1596,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     grain: 1,
                     allow_field_grain: true,
                 },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // A046 蹄ナイフ (Claw Knife): minor improvement, cost 1 wood, prereq
-        // exactly 1 pasture, 0 points. Each time you use Sheep Market, place 1
-        // food on each of the next 2 round spaces and collect it at the start
-        // of those rounds. Source: agricola.cloudfree.jp ?p=3379.
-        CardDefinition {
-            use_limit: None,
-            id: "A046".to_owned(),
-            kind: CardKind::MinorImprovement,
-            cost: vec![(Good::Wood, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::ExactPastureCount(1),
-                },
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::SheepMarket],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -2050,9 +1870,12 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-A output here: A099's (Issue #2772), A071's (Issue
-    // #2774), A010's (Issue #2791), and A053's (Issue #2825) definitions live
-    // in their own files, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // #2774), A010's (Issue #2791), A053's (Issue #2825), A054's (Issue
+    // #3104), A064's (Issue #3107), and A091's (Issue #3116) definitions
+    // live in their own files, and every band-A CardSet consumer (including the
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. A039 is
+    // deliberately excluded: Issue #3085 keeps its representative definition in
+    // the experimental cluster-two set, not in the normal band/deal pool. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
     // this list and the registry registers it exactly once. Since Issue
@@ -2062,7 +1885,23 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // reachability their pre-migration presets-only definitions had — so the
     // band-A output — and with it the default registry deal pool — keeps its
     // composition (registering A036 reshuffled the seeded ch03 test deals and
-    // broke protected fixtures). Every other non-A
+    // broke protected fixtures). D024 (Issue #3084) is excluded for the same
+    // reason: its definition is collected per-card and its engine wiring is
+    // live, but registering it in the default pool would reshuffle the same
+    // protected seeded deals. Since Issue #3113 (D056 屠畜場) the chain
+    // also drops D056 by exact id: band D chains that per-card file itself
+    // (protected tests/d056_slaughterhouse.rs builds its play-contract set
+    // from verified_band_d_cards()), so collecting it here would put the id
+    // in two registered arrays at once. Since Issue #3155 (D114 種商人) the
+    // chain drops D114 for the same reason, and since Issue #3549 (D145
+    // 屋根点検者) the chain also drops D145 for the same reason: band D
+    // chains that per-card file itself. Every other non-A
+    // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
+    // A122 (Issue #3223) joins through this chain like every other
+    // per-card file; verified_worker_bonus_cards reuses the same
+    // definition for the basic preset, and the registry merge folds the
+    // identical variants by player count.
+    // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -2071,7 +1910,19 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| !card.id.starts_with('C') && card.id != "D009" && card.id != "A036"),
+            .filter(|card| {
+                !card.id.starts_with('C')
+                    && card.id != "D009"
+                    && card.id != "A036"
+                    && card.id != "D024"
+                    && card.id != "D056"
+                    && card.id != "A039"
+                    && card.id != "D114"
+                    && card.id != "D015"
+                    && card.id != "D145"
+                    && card.id != "D125"
+                    && card.id != "D022"
+            }),
     )
     .collect()
 }

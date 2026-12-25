@@ -2,6 +2,19 @@ use agricola_re_ai::cards::card_set_for_game;
 use agricola_re_ai::{Config, Game};
 
 #[test]
+fn live_action_grants_enter_the_pool_at_every_player_count() {
+    for players in 2..=4 {
+        let set = card_set_for_game(players, true);
+        for id in ["B108", "B120", "E014"] {
+            assert!(set.definition(id).is_some(), "{id} at {players}p");
+        }
+        for id in ["B092", "D016"] {
+            assert!(set.definition(id).is_none(), "{id} at {players}p");
+        }
+    }
+}
+
+#[test]
 fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
     for players in 2..=4 {
         let set = card_set_for_game(players, true);
@@ -9,7 +22,13 @@ fn one_pool_respects_player_counts_and_leaves_cardless_deals_unchanged() {
         for id in ["A040", "B030", "B038", "B100"] {
             assert!(set.definition(id).is_some(), "{id} at {players}");
         }
-        for (id, min) in [("A145", 3), ("A157", 4), ("D157", 4)] {
+        for (id, min) in [
+            ("A142", 3),
+            ("A145", 3),
+            ("A157", 4),
+            ("D157", 4),
+            ("E095", 2),
+        ] {
             assert_eq!(set.definition(id).is_some(), players >= min, "{id}");
         }
         let config = Config {
@@ -31,7 +50,6 @@ fn unwired_tier_three_cards_remain_in_the_registry_without_being_dealt() {
     for (id, min) in [
         ("A128", 3),
         ("A132", 3),
-        ("A142", 3),
         ("A150", 4),
         ("A154", 4),
         ("A156", 4),
@@ -114,7 +132,7 @@ fn d127_is_dealt_only_with_three_or_more_players() {
 }
 
 #[test]
-fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
+fn d027_is_catalogued_with_its_prerequisite_and_dealt_once_the_exchange_is_wired() {
     use agricola_re_ai::card_pool::Eligibility;
     use agricola_re_ai::cards::{CardEffect, CardRequirement};
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
@@ -128,9 +146,14 @@ fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
     )));
     for players in 2..=4 {
         assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
-        assert!(card_set_for_game(players, true)
-            .definition("D027")
-            .is_none());
+        // The post-renovation-turn swap (`AfterTurnRetrainingSwapOffer`) is
+        // wired through live dispatch, so D027 is admitted to the standard
+        // deal pools (src/registry.rs `has_unwired_gameplay_effect`).
+        let set = card_set_for_game(players, true);
+        assert!(
+            set.definition("D027").is_some(),
+            "D027 must be dealt at {players}p once the exchange is wired"
+        );
     }
 }
 

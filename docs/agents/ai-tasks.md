@@ -24,7 +24,7 @@ gh pr list --state all --search "検索語" --json number,title,state,assignees
 python scripts/ai_tasks.py issue --title "費用計算の回帰防止" --tier 3 --accept "重複費用で過少払いしない" --allow src/cards/mod.rs --deny "保存形式、UI" --check "GitHub Actions の CI required と card_prerequisite_tests を確認" --context "docs/design.md、依存なし"
 ```
 
-これは記入例。既存の #1104 を再登録しない。`--accept`、`--allow`、`--deny`、`--check` は繰り返せる。対象はリポジトリ相対の具体的なパスで指定する。新規カード実装では同じ仕組みの複数枚を `--cards A001 B002` のように渡す。仕組み・典拠・依存は context に書く。難易度と共通ファイルの serial 候補を確認する。広いディレクトリやglobは手動でも確認する。
+これは記入例。既存の #1104 を再登録しない。`--accept`、`--allow`、`--deny`、`--check` は繰り返せる。対象はリポジトリ相対の具体的なパスで指定する。新規カード実装は1枚でも起票でき、`--cards A001` のように渡す。同じ仕組みを共有する複数枚をまとめる場合は `--cards A001 B002` のように渡す。仕組み・典拠・依存は context に書く。難易度と共通ファイルの serial 候補を確認する。広いディレクトリやglobは手動でも確認する。
 
 1. 出力をUTF-8の `issue.json` として作業ツリー外に保存し、重複、対象外、検証コマンドの実在、ラベルの有無を確認する。
 2. 作成権限と依頼がある場合のみ、GitHub連携のIssue作成へ title、body、labels を渡すか、リポジトリ直下で `gh api --method POST "repos/{owner}/{repo}/issues" --input "作業ツリー外のissue.jsonの絶対パス"` を実行する。応答不明なら再送前に検索する。

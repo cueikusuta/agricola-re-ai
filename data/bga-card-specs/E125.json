@@ -110,10 +110,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.1: 語彙・基盤不足 — プレイしたラウンド限りの労働フェイズ末尾（全プレイヤーの人物配置完了後・帰宅フェイズ前）に個人ストックから一時的な人物1人を配置し帰宅時にストックへ戻す操作（V05/V09 相当の temporary supply worker 配置）と複数プレイヤー同時発火時の解決順が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E125-normal",
       "E125-extra-person",
@@ -123,6 +121,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2628 / 公式ルール・付録）: プレイ時に好きな建築資材1（木・レンガ・葦・石）を即時獲得。さらにこのカードを出したラウンド限り、全プレイヤーの全人物配置完了後（労働フェイズ終了時・帰宅フェイズ前）に任意で個人ストックの人物1人を配置できる（ストック残0＝5人家族済みの場合は不可。既存specの毎ラウンド・強制・round_end誤記を修正）。残課題は語彙・エンジン基盤不足（一時ストック人物配置・プレイラウンド限定遅延発火・同時発火順）のみ。"
+    "notes": "解釈確定（Compendium v4.1 / BGA wiki ?p=2628 / 公式ルール・付録）: プレイ時に好きな建築資材1（木・レンガ・葦・石）を即時獲得。さらにこのカードを出したラウンド限り、全プレイヤーの全人物配置完了後（労働フェイズ終了時・帰宅フェイズ前）に任意で個人ストックの人物1人を配置できる（ストック残0＝5人家族済みの場合は不可。既存specの毎ラウンド・強制・round_end誤記を修正）。実装（Issue #3596）: 資材選択は OnPlayChoiceGain（PlayOccupationChoice の選択肢）、追加人物は E093 と同型の割当付与（work_quota+1 と ReturnToSupply 台帳）でプレイ時に付与する。台帳 implementation_status は台帳同期 PR が更新する。"
   }
 }

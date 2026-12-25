@@ -27,6 +27,8 @@ jobs:
       data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
       runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
       build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
+      integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
+      integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
       # On pull_request, dorny/paths-filter queries the GitHub API directly and
       # does not need a git clone. Only check out a shallow 2-commit history on push.
@@ -91,6 +93,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_MAX_CONCURRENT_JOBS: ${{ vars.CI_MAX_CONCURRENT_JOBS || '20' }}
           CI_ALLOW_SPLIT_BUILD: ${{ vars.CI_ALLOW_SPLIT_BUILD || 'true' }}
+          CI_ALLOW_SPLIT3_BUILD: ${{ vars.CI_ALLOW_SPLIT3_BUILD || 'true' }}
         run: python3 scripts/ci_adaptive_shards.py plan-build
 
   lint:
@@ -141,7 +144,7 @@ jobs:
   test:
     name: cargo test
     needs: changes
-    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode != 'split') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
+    if: ${{ (needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'single') || (needs.changes.outputs.rust != 'true' && needs.changes.outputs.data_specs == 'true') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -150,9 +153,9 @@ jobs:
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-bundle-v1
+          shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
-          cache-workspace-crates: 'true'
+          cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       # rust-cache prunes the sparse registry index. Restore a separate
       # lockfile-keyed index so locked builds can avoid slow registry refreshes.
@@ -203,18 +206,21 @@ jobs:
   test-unit:
     name: cargo test (unit)
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split' }}
+    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
+      # Deps-only cache (~20 MB) shared across unit & integration shards:
+      # keyed strictly by Cargo.lock/Cargo.toml so every PR gets a 100% hit
+      # without uploading 245 MB of workspace crates per PR.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-unit-v1
+          shared-key: ci-test-fast-deps-v1
           add-job-id-key: 'false'
-          cache-workspace-crates: 'true'
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'true'
       - name: Restore Cargo registry index
         uses: actions/cache/restore@v4
         with:
@@ -244,19 +250,23 @@ jobs:
         run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
 
   test-integration:
-    name: cargo test (integration)
+    name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' && needs.changes.outputs.build_mode == 'split' }}
+    if: ${{ needs.changes.outputs.rust == 'true' && (needs.changes.outputs.build_mode == 'split' || needs.changes.outputs.build_mode == 'split3') }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.changes.outputs.integration_shards) }}
     steps:
       - uses: actions/checkout@v6
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ci-test-bundle-v1
+          shared-key: ci-test-deps-v1
           add-job-id-key: 'false'
-          cache-workspace-crates: 'true'
+          cache-workspace-crates: 'false'
           cache-on-failure: 'true'
       - name: Restore Cargo registry index
         uses: actions/cache@v4
@@ -279,16 +289,17 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.151
-      # Enumerate every [[test]] target from cargo metadata (excluding --lib)
-      # plus the 4 test-bearing / CARGO_BIN_EXE binaries so `lib (test)` is NOT
-      # built or executed twice.
+      # Enumerate this shard's [[test]] targets plus test-bearing [[bin]]
+      # targets from cargo metadata (Cargo still auto-builds all binaries
+      # needed for CARGO_BIN_EXE_*). Integration tests stay on ci-test
+      # (opt-level=1): opt-level=0 slowed PUCT/replay integration tests 5-9x.
       - name: Build Rust integration & bin test binaries (nextest ci-test)
         shell: bash
         run: |
           set -euo pipefail
-          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets)"
+          read -r -a test_flags <<< "$(python3 scripts/ci_adaptive_shards.py integration-targets --shard "${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }}" --with-tested-bins)"
           echo "INTEGRATION_TEST_FLAGS=${test_flags[*]}" >> "$GITHUB_ENV"
-          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}" --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+          cargo nextest run --no-run --timings --cargo-profile ci-test --locked "${test_flags[@]}"
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run integration & bin tests
@@ -296,8 +307,9 @@ jobs:
         run: |
           set -euo pipefail
           read -r -a test_flags <<< "$INTEGRATION_TEST_FLAGS"
-          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}" --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+          cargo nextest run --cargo-profile ci-test --locked "${test_flags[@]}"
       - name: Check inline browser JavaScript syntax
+        if: ${{ matrix.shard == 1 }}
         run: |
           sed -n '/<script>/,/<\/script>/p' web/index.html | sed '1d;$d' > /tmp/agricola-web.js
           node --check /tmp/agricola-web.js
@@ -373,7 +385,9 @@ jobs:
           }
           run_wave             "m1-off" "./target/release/agricola-re-ai --batch 100 --seed 4200"             "m1-on" "./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space"             "m2-7100-off" "./target/release/agricola-re-ai --benchmark 50 --seed 7100"             "m2-7100-on" "./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space"
           run_wave             "m2-26000-off" "./target/release/agricola-re-ai --benchmark 20 --seed 26000"             "m2-26000-on" "./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space"             "m7-off" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901"             "m7-on" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space"
-          ./target/release/card_pool_report
+          ./target/release/card_pool_report > "$RUNNER_TEMP/card_pool_report.json"
+          cat "$RUNNER_TEMP/card_pool_report.json"
+          python3 scripts/card_impl_diff.py --check-runtime-report "$RUNNER_TEMP/card_pool_report.json"
 
   gate:
     name: CI required
@@ -401,7 +415,7 @@ jobs:
           [[ "$CHANGES" == success ]] || exit 1
           if [[ "$RUST" == true ]]; then
             [[ "$LINT" == success ]] || exit 1
-            if [[ "$BUILD_MODE" == split ]]; then
+            if [[ "$BUILD_MODE" == split || "$BUILD_MODE" == split3 ]]; then
               [[ "$TEST" == skipped && "$TEST_UNIT" == success && "$TEST_INTEGRATION" == success ]] || exit 1
             elif [[ "$BUILD_MODE" == single ]]; then
               [[ "$TEST" == success && "$TEST_UNIT" == skipped && "$TEST_INTEGRATION" == skipped ]] || exit 1

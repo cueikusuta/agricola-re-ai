@@ -300,13 +300,52 @@ pub(crate) fn shelter_work_offer(card: &CardDefinition, player: &Player) -> Opti
     (!sites.is_empty()).then_some(sites)
 }
 
-pub(crate) fn shelter_pending_offer(
+pub(crate) fn post_play_offer(
     card: &CardDefinition,
     owner: &Player,
     space: crate::model::Space,
     card_index: usize,
     effect_index: usize,
 ) -> Option<crate::pending::PendingDecision> {
+    // C057 Crudite: the printed on-play purchase (3 food -> 1 vegetable) is
+    // optional, so the play dispatcher leaves it unresolved and this scan
+    // offers it exactly once as a spend-resource decision the owner may
+    // decline. Both the first post-play scan and the continuation after
+    // another decision must offer the same purchase. Other
+    // `OnPlayExchangeGain` cards keep their unconditional-if-affordable
+    // resolution and fall through to the shelter check below.
+    if card.id == "C057" {
+        if let CardEffect::OnPlayExchangeGain {
+            give,
+            give_amount,
+            receive,
+            receive_amount,
+        } = card.effects.get(effect_index)?
+        {
+            if owner.supply.get(*give) < *give_amount {
+                return None;
+            }
+            let option = crate::cards::ResolvedSpendOption {
+                costs: vec![(*give, *give_amount)],
+                gain_goods: vec![(*receive, *receive_amount)],
+                gain_animal: None,
+                gain_animals: Vec::new(),
+                gain_points: 0,
+            };
+            return Some(crate::pending::PendingDecision::new(
+                0,
+                owner.id,
+                PendingKind::SpendResource {
+                    source_card: card.id.clone(),
+                    options: vec![option],
+                    optional: true,
+                },
+                String::new(),
+                serde_json::json!({"card_index":card_index,"effect_index":effect_index,"phase":"After"}),
+            ));
+        }
+        return None;
+    }
     if !shelter_work_space(space) || effect_index != 0 {
         return None;
     }

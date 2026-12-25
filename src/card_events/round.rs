@@ -360,6 +360,39 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
     Ok(EffectResult::Resolved)
 }
 
+/// C021 石の心臓 (Heart of Stone): each preparation phase in which a NEW stone
+/// accumulation space (Western/Eastern Quarry round card) appears grows the
+/// owner's family by one member immediately without placing a person, while a
+/// room is free (`rooms + extra_housing > family`, family below the
+/// 5-member cap). `revealed_round_cards.last()` is the round card just
+/// revealed - the same reveal reading `handle_start_round_gain_if_stone_space_revealed`
+/// uses for A096. The round-start dispatch has no player-decision channel and
+/// the printed effect is mandatory (`optional: false`), so the growth lands
+/// deterministically whenever the room condition holds (B089 family).
+pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
+    ctx: &mut DispatchContext<'_>,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let revealed_now = trigger_data
+        .revealed_round_cards
+        .last()
+        .is_some_and(|card| {
+            matches!(
+                card,
+                crate::model::RoundCard::WesternQuarry | crate::model::RoundCard::EasternQuarry
+            )
+        });
+    if !revealed_now {
+        return Ok(EffectResult::Resolved);
+    }
+    let capacity = ctx.player.rooms() + usize::from(ctx.player.extra_housing);
+    if ctx.player.family < 5 && usize::from(ctx.player.family) < capacity {
+        ctx.player.family += 1;
+        ctx.player.newborns += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// B116 岸辺の林業者 (Shoreforester): each time the empty Reed Bank
 /// accumulation space receives its reeds in the preparation phase, gain 1
 /// wood. The engine refills every accumulation space exactly once per round
@@ -1058,75 +1091,38 @@ pub(super) fn handle_start_round_place_food_and_play_minor(
     space: Space,
     food_amount: u32,
 ) -> Result<EffectResult, String> {
-    if ctx.player.supply.food < food_amount {
-        return Ok(EffectResult::Resolved);
-    }
-    let Some(accums) = ctx.accumulations.as_deref_mut() else {
-        return Ok(EffectResult::Resolved);
-    };
-    let owner = ctx.card_owner;
-    if owner >= ctx.cards.hands.len() {
-        return Ok(EffectResult::Resolved);
-    }
-    let mut chosen_id: Option<String> = None;
-    for cid in &ctx.cards.hands[owner] {
-        let Some(def) = ctx.card_set.definition(cid) else {
-            continue;
-        };
-        if def.kind != crate::cards::CardKind::MinorImprovement {
-            continue;
-        }
-        let has_choice = def.effects.iter().any(|e| {
-            matches!(
-                e,
-                CardEffect::OnPlayChoiceGain { .. }
-                    | CardEffect::OnPlayPlaceAlternatingPayloads { .. }
-                    | CardEffect::OnPlayPlaceGrainByPaidMaterial { .. }
-                    | CardEffect::OnPlayReturnStablesForGood { .. }
-            )
-        });
-        if has_choice {
-            continue;
-        }
-        let mut test_player = ctx.player.clone();
-        if test_player.supply.pay(Good::Food, food_amount).is_err() {
-            continue;
-        }
-        let mut test_hand = ctx.cards.hands[owner].clone();
-        // `cards::play_validate_pay` is a #[cfg(test)] fixture helper on main;
-        // production dry-runs must go through `play_validate_pay_with_plan`.
-        if crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
-            set: ctx.card_set,
-            hand: &mut test_hand,
-            player: &mut test_player,
-            id: cid,
-            kind: crate::cards::CardKind::MinorImprovement,
-            // `without_board` is private to `cards`; this is its pub(crate) equivalent.
-            context: crate::cards::CardPlayContext::with_worker_spaces(ctx.round, None),
-            extra_food: 0,
-            substitution_plan: None,
-            cost_option: None,
+    use crate::model::{RoundSpaceAction, RoundSpaceDelivery, RoundSpaceGrantedAction};
+
+    // Only a table with the printed accumulation space can receive the food.
+    if !Space::regular_for(ctx.player_count).contains(&space)
+        || ctx.player.supply.food < food_amount
+        || !ctx.cards.hands[ctx.card_owner].iter().any(|id| {
+            ctx.card_set.definition(id).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::MinorImprovement
+                    && crate::cards::can_play(
+                        ctx.card_set,
+                        card,
+                        ctx.player,
+                        ctx.round,
+                        food_amount,
+                    )
+            })
         })
-        .is_ok()
-        {
-            chosen_id = Some(cid.clone());
-            break;
-        }
+    {
+        return Ok(EffectResult::Resolved);
     }
-    if let Some(cid) = chosen_id {
-        ctx.player.supply.pay(Good::Food, food_amount)?;
-        *accums.entry(space).or_insert(0) += food_amount;
-        let round_now = ctx.round;
-        let hand = &mut ctx.cards.hands[owner];
-        crate::cards::play(
-            ctx.card_set,
-            hand,
-            ctx.player,
-            &cid,
-            crate::cards::CardKind::MinorImprovement,
-            round_now,
-            0,
-        )?;
-    }
+    // Reserve only the choice. The owner may decline or spend resources
+    // on another due reservation before resolving this one.
+    ctx.player
+        .round_space_deliveries
+        .entry(ctx.round)
+        .or_default()
+        .push(RoundSpaceDelivery {
+            card_id: "E152".into(),
+            payload: RoundSpacePayload::Marker,
+            action: Some(RoundSpaceAction::ChooseAction {
+                options: vec![RoundSpaceGrantedAction::MinorImprovement],
+            }),
+        });
     Ok(EffectResult::Resolved)
 }
