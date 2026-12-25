@@ -1857,6 +1857,9 @@ fn farm_and_other_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
+                crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+                    trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+                }
                 // The post-play chain owns this choice after the minor's
                 // immediate effects have fully resolved.
                 crate::cards::PlowFieldTrigger::AfterMinorFromHand
@@ -2028,8 +2031,14 @@ fn farm_and_other_condition_holds(
         CardEffect::CardStackLoadMultiset { .. } => false,
         CardEffect::SpendResource { trigger: spec, .. } => match spec {
             crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                // 「授業」 in a card's space list means the whole Lessons
+                // family, 3–4p `ExtraLessons` included (D137 交易教師; the same
+                // reading as A168). The handler applies the remaining gates
+                // (own-play exclusion, affordability).
                 trigger.site == EventKind::WorkerPlaced
-                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+                    && trigger
+                        .space
+                        .is_some_and(|s| worker::space_matches_spend_resource(spaces, s))
             }
             crate::cards::SpendResourceTrigger::AfterBakeBread => {
                 trigger.site == EventKind::AfterBakeBread && trigger.baked

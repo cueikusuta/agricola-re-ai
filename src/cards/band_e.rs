@@ -1838,7 +1838,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // E078 手品 (Sleight of Hand): minor improvement, no cost, 0 points.
         // Prereq: at least 3 played occupations. On play, optionally exchange
         // up to 4 building resources 1:1 into other building resources.
-        // Implemented in `on_play_immediate_batch_ops::apply_e078_sleight_of_hand`.
+        // Exchange helper: `on_play_immediate_ops::apply_sleight_of_hand_exchange`
+        // (auto-mode `resolve_immediate_on_play` is a no-op; the sibling
+        // `on_play_immediate_batch_ops::apply_e078_sleight_of_hand` enforces
+        // the same 3-occupation activation gate).
         CardDefinition {
             use_limit: None,
             id: "E078".to_owned(),
