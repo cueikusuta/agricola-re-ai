@@ -301,6 +301,7 @@ fn round_start_trigger_data_structure() {
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // These fields are used by the handlers:
@@ -379,11 +380,12 @@ fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     // The dormant handlers are tested with explicit definitions, not a live
     // deal or a weakened eligibility rule.
     let defs = verified_round_start_cards();
-    let set = std::sync::Arc::make_mut(&mut game.card_set);
+    let mut set = game.card_set.card_set().clone();
     set.definitions.extend(
         defs.into_iter()
             .filter(|card| matches!(card.id.as_str(), "A090" | "B097")),
     );
+    game.replace_card_set(set);
     for id in ["A090", "B097"] {
         game.public.players[0].played_cards.push(id.to_string());
     }

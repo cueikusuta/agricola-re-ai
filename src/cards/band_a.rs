@@ -1933,7 +1933,11 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // (protected tests/d056_slaughterhouse.rs builds its play-contract set
     // from verified_band_d_cards()), so collecting it here would put the id
     // in two registered arrays at once. Since Issue #3155 (D114 種商人) the
-    // chain drops D114 for the same reason. Every other non-A
+    // chain drops D114 for the same reason, and since Issue #3549 (D145
+    // 屋根点検者) the chain also drops D145 for the same reason: band D
+    // chains that per-card file itself. Every other non-A
+    // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
+    // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1950,6 +1954,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D056"
                     && card.id != "A039"
                     && card.id != "D114"
+                    && card.id != "D015"
+                    && card.id != "D145"
+                    && card.id != "D022"
             }),
     )
     .collect()
