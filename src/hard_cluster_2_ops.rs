@@ -346,17 +346,14 @@ pub fn cluster_two_cards() -> Vec<crate::cards::CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "B096".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HardCluster2Card {
-                kind: crate::hard_cluster_2_ops::HardCluster2CardKind::B096TreeFarmJoiner,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // B096 養樹園の指物師 (Tree Farm Joiner) moved to
+        // src/cards/per_card/b096.rs (Issue #3341): a literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // file rejoins the band-A output through the build.rs chain, so the
+        // default registry keeps registering the card exactly once. The
+        // legacy `on_play` arm and helpers stay for serde/replay
+        // compatibility.
         // B119 杣人 (Lumberjack) moved to src/cards/per_card/b119.rs
         // (Issue #3194): a literal here would be a duplicate definition site
         // that scripts/audit_card_reachability.py --check rejects. The
