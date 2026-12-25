@@ -1106,22 +1106,7 @@ pub(super) fn handle_after_worker_gain_per_baking_improvement(
     if trigger.site != EventKind::WorkerPlaced || trigger.space != Some(*space) {
         return Ok(EffectResult::Resolved);
     }
-    let bakers = ctx
-        .player
-        .improvements
-        .iter()
-        .filter(|i| {
-            matches!(
-                i,
-                crate::model::Improvement::Fireplace2
-                    | crate::model::Improvement::Fireplace3
-                    | crate::model::Improvement::Hearth4
-                    | crate::model::Improvement::Hearth5
-                    | crate::model::Improvement::ClayOven
-                    | crate::model::Improvement::StoneOven
-            )
-        })
-        .count() as u32;
+    let bakers = crate::baking_capability::owned_baking_count(ctx.card_set, ctx.player);
     let total = bakers.saturating_mul(amount);
     if total == 0 {
         return Ok(EffectResult::Resolved);
@@ -3218,7 +3203,7 @@ pub(super) fn handle_grant_action_after_space(
         return Ok(EffectResult::Resolved);
     }
     let can_perform = match action {
-        GrantedActionKind::BakeBread => crate::engine::can_bake_bread(ctx.player),
+        GrantedActionKind::BakeBread => crate::engine::can_bake_registered(ctx.card_set, ctx.player),
         GrantedActionKind::Sow => {
             let has_empty_field = ctx.player.farm.iter().any(|cell| {
                 matches!(
