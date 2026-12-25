@@ -411,7 +411,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
-        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -984,7 +985,8 @@ fn worker_condition_holds(
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.
-        CardEffect::AfterAnyTakeGainFromCardStack { .. } => false,
+        CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => false,
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
