@@ -399,10 +399,15 @@ mod tests {
         place(&mut game, 1, Space::Forest);
         place(&mut game, 2, Space::ReedBank);
         assert_eq!(game.public.round, 2, "round 1 ends and round 2 opens");
-        assert_eq!(game.public.active_player, 0);
+        // Round 2 opens with the seat after the start player (seat 0): the
+        // engine hands the first turn of a fresh round to the next seat
+        // (the `next_worker_or_round` sweep), so seats 1 and 2 move before
+        // seat 0 owes its first round-2 placement.
+        assert_eq!(game.public.active_player, 1);
 
-        place(&mut game, 0, Space::DayLaborer);
-        place(&mut game, 1, Space::Fishing);
+        place(&mut game, 1, Space::DayLaborer);
+        place(&mut game, 2, Space::GrainSeeds);
+        place(&mut game, 0, Space::Fishing);
         assert_eq!(
             game.public.players[0].card_points,
             2,
