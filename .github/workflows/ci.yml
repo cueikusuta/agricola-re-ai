@@ -26,7 +26,7 @@ jobs:
       rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
       runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
-      build_mode: 'split'
+      build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
@@ -139,20 +139,7 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - name: Debug clippy log
-        shell: bash
-        run: |
-          set +e
-          cargo clippy --locked --all-targets --all-features -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1
-          status=$?
-          python3 - "$RUNNER_TEMP/clippy.log" <<'PY'
-          from pathlib import Path
-          import sys
-          text = Path(sys.argv[1]).read_text(errors="replace")[-18000:]
-          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::error title=debug clippy::" + text)
-          PY
-          exit "$status"
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     name: cargo test
@@ -256,35 +243,11 @@ jobs:
         with:
           tool: nextest@0.9.151
       - name: Build Rust unit test binary (nextest ci-test-unit --lib)
-        shell: bash
-        run: |
-          set +e
-          cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib > "$RUNNER_TEMP/unit-build.log" 2>&1
-          status=$?
-          python3 - "$RUNNER_TEMP/unit-build.log" <<'PY'
-          from pathlib import Path
-          import sys
-          text = Path(sys.argv[1]).read_text(errors="replace")[-18000:]
-          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::error title=debug unit build::" + text)
-          PY
-          exit "$status"
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run Rust unit tests (--lib)
-        shell: bash
-        run: |
-          set +e
-          cargo test --profile ci-test-unit --locked --lib e131_first_resume_allows_an_earlier_visit_to_the_same_space > "$RUNNER_TEMP/unit-tests.log" 2>&1
-          status=$?
-          python3 - "$RUNNER_TEMP/unit-tests.log" <<'PY'
-          from pathlib import Path
-          import sys
-          text = Path(sys.argv[1]).read_text(errors="replace")[-18000:]
-          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::error title=debug unit tests::" + text)
-          PY
-          exit "$status"
+        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
