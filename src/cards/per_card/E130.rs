@@ -260,7 +260,17 @@ mod live_tests {
         game.public.players[0].farm[1].tile = Tile::Room;
         game.public.players[0].farm[2].tile = Tile::Room;
         game.public.players[0].supply.clay = 2;
-        game.public.revealed.push(round_card);
+        // Revealing a card must keep Game::validate's invariants
+        // (revealed.len() == round and an exact revealed/hidden partition
+        // of the 14 round cards), or roundtrip replay rejects the setup
+        // with "round/revealed count mismatch" (d150/a072 fixture pattern).
+        if !game.public.revealed.contains(&round_card) {
+            game.public.revealed.push(round_card);
+            game.public.round = game.public.revealed.len() as u8;
+            let revealed = game.public.revealed.clone();
+            game.hidden_round_deck
+                .retain(|card| !revealed.contains(card));
+        }
         let initial = game.clone();
         game.apply(Action {
             space: Space::Lessons,
