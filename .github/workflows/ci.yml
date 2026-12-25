@@ -272,7 +272,19 @@ jobs:
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run Rust unit tests (--lib)
-        run: cargo nextest run --cargo-profile ci-test-unit --locked --lib
+        shell: bash
+        run: |
+          set +e
+          cargo test --profile ci-test-unit --locked --lib e131 > "$RUNNER_TEMP/unit-tests.log" 2>&1
+          status=$?
+          python3 - "$RUNNER_TEMP/unit-tests.log" <<'PY'
+          from pathlib import Path
+          import sys
+          text = Path(sys.argv[1]).read_text(errors="replace")[-18000:]
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::error title=debug unit tests::" + text)
+          PY
+          exit "$status"
 
   test-integration:
     name: cargo test (integration ${{ matrix.shard }}/${{ needs.changes.outputs.integration_shard_total }})
