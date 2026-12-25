@@ -164,6 +164,15 @@ pub fn start_game_from_draft(
     // defaults drafted hands to the variant reading, so only the random
     // deal needs the override here.
     game.public.draft_variant_enabled = state.mode != DraftMode::Deal7;
+    // `Game::load_json` requires the stamped initial snapshot to equal the
+    // reconstructed initial public state. The flag is chosen after
+    // construction (the hands constructor stamps the draft-variant
+    // default), so re-stamp the snapshot field as well; the flag is
+    // excluded from the V5 `state_hash` material, so no logged hash
+    // changes.
+    if let Some(snapshot) = game.log.initial_public_state.as_mut() {
+        snapshot.draft_variant_enabled = game.public.draft_variant_enabled;
+    }
     Ok(game)
 }
 
