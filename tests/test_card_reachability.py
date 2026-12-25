@@ -16,6 +16,8 @@ from scripts.audit_card_reachability import (
     unknown_conflicts,
     _production,
 )
+from scripts.card_impl_diff import collect_sources, index_cards
+from scripts.per_card_audit_sources import registered_per_card_pool, registered_per_card_routes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -247,6 +249,81 @@ class ReachabilityFixtureTest(unittest.TestCase):
                     compare_runtime(self.report, payload)
 
 
+class PerCardFilterTest(unittest.TestCase):
+    pool = "verified_band_d_cards"
+
+    def routes(self, predicate, suffix=""):
+        source = (
+            f"pub fn {self.pool}() -> Vec<CardDefinition> {{\n"
+            "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()\n"
+            f"        .into_iter().filter(|card| {predicate}){suffix},\n"
+            "    ).collect()\n}\n"
+        )
+        sources = {"src/cards/band_d.rs": source}
+        self.assertIsNone(registered_per_card_pool(sources, {self.pool}))
+        return registered_per_card_routes(sources, {self.pool})
+
+    def test_exact_id_disjunction(self):
+        for predicate, expected in (
+            ('card.id == "D056" || card.id == "D114"', {"D056", "D114"}),
+            ('''{
+                ((card.id == "D056") ||
+                    (card.id == "D114" || (card.id == "D009")))
+            }''', {"D056", "D114", "D009"}),
+        ):
+            with self.subTest(predicate=predicate):
+                route, = self.routes(predicate)
+                self.assertEqual(route.required_ids, expected)
+                for card_id in expected:
+                    self.assertTrue(route.covers(card_id))
+                self.assertFalse(route.covers("D055"))
+
+    def test_conjunction_keeps_prefix_and_exclusions(self):
+        route, = self.routes('''!card.id.starts_with('C') && card.id != "D056" && card.id != "D114"''')
+        self.assertTrue(route.covers("D055"))
+        for card_id in ("C010", "D056", "D114"):
+            self.assertFalse(route.covers(card_id))
+
+    def test_contradictory_or_unverifiable_filters_have_no_route(self):
+        either = 'card.id == "D056" || card.id == "D114"'
+        for predicate in (
+            'card.id == "D056" && card.id == "D114"',
+            f'{either} && card.id != "D056"',
+            f'card.id != "D056" && ({either})',
+            'card.id == "D056" || card.id != "D114"',
+            '''card.id.starts_with('C') || card.id == "D056"''',
+            'card.id == "D056" || eligible(card)',
+            'eligible(card.id == "D056" || card.id == "D114")',
+            'card.id == "D056" ||',
+            'card.id == "D056") || (card.id == "D114"',
+            '(card.id == "D056" || card.id == "D114"',
+            'card.id == "D056" || card.id == "D114")',
+            'card.id == "D056||D114"',
+            r'card.id != "D05\u{36}"',
+        ):
+            with self.subTest(predicate=predicate):
+                self.assertEqual(self.routes(predicate), [])
+        self.assertEqual(self.routes(either, ".take(1)"), [])
+        pre_filter_source = """\
+pub fn verified_band_d_cards() -> Vec<CardDefinition> {
+    vec![]
+        .into_iter()
+        .chain(
+            crate::cards::all_per_card_definitions()
+                .into_iter()
+                .skip(1)
+                .filter(|card| card.id == "D056" || card.id == "D114"),
+        )
+        .collect()
+}
+"""
+        self.assertEqual(registered_per_card_routes({"src/cards/band_d.rs": pre_filter_source}, {"verified_band_d_cards"}), [])
+        for repeated in ('card.id == "D056" && card.id == "D056"', 'card.id == "D056" || card.id == "D056"'):
+            with self.subTest(repeated=repeated):
+                route, = self.routes(repeated)
+                self.assertEqual(route.required_ids, frozenset({"D056"}))
+
+
 class ReachabilityRepositoryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -258,6 +335,16 @@ class ReachabilityRepositoryTest(unittest.TestCase):
         self.assertLessEqual(set(self.ledger), set(self.report["ids"]))
         states = {entry["state"] for entry in self.report["ids"].values()}
         self.assertLessEqual(states, {"defined", "orphan_definition", "reference_only"})
+
+    def test_per_card_definitions_reach_only_their_own_band(self):
+        definitions, _ = index_cards(collect_sources())
+        for card_id, band in (("D056", "d"), ("D114", "d"), ("C010", "c"), ("A010", "a")):
+            with self.subTest(card_id=card_id):
+                self.assertEqual(self.report["ids"][card_id]["state"], "defined")
+                rows = [row for row in definitions if row["card_id"] == card_id]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["registered_pools"], [f"verified_band_{band}_cards"])
+                self.assertTrue(rows[0]["implemented"])
 
     def test_known_conflicts_only(self):
         known = load_known()
@@ -271,6 +358,151 @@ class ReachabilityRepositoryTest(unittest.TestCase):
             counts["total_ids"],
         )
         self.assertGreater(counts["defined"], 0)
+
+    def test_out_of_line_test_fixtures_do_not_pollute_ids(self):
+        # Synthetic IDs only present in out-of-line #[cfg(test)] files (e.g. A169 in src/registry/tests.rs)
+        # must not leak into production reachability IDs.
+        self.assertNotIn("A169", self.report["ids"])
+        self.assertEqual(set(self.report["ids"]), set(self.ledger))
+
+
+class OutOfLineCfgTestAuditTest(unittest.TestCase):
+    def test_excludes_out_of_line_cfg_test_modules_and_submodules(self):
+        from scripts.analyze_card_unlocks import find_out_of_line_cfg_test_paths
+
+        files = {
+            "src/lib.rs": (
+                "pub mod web;\n"
+                "pub mod cards;\n"
+                "pub mod helper;\n"
+                "// #[cfg(test)] mod cards;\n"
+                'const NOTE: &str = "#[cfg(test)] mod web;";\n'
+                'const SAMPLES: &[&str] = &["#![cfg(test)]", "#[cfg(test)] mod helper;"];\n'
+                'const RAW_BYTES: &[u8] = br#" " #[cfg(test)] mod helper; " "#;\n'
+                '#[doc = "Example: #![cfg(test)]"]\n'
+                "pub fn documented() {}\n"
+            ),
+            "src/helper.rs": 'pub const HELPER: &str = "A002";\n',
+            "src/web.rs": (
+                "pub mod helper;\n"
+                "pub fn live() {}\n"
+                "#[cfg(test)]\n"
+                "mod tests;\n"
+                '#[path = "custom_helper.rs"]\n'
+                "#[cfg(test)]\n"
+                "mod custom;\n"
+                "#[cfg(all(feature = \"extra\", test))]\n"
+                "mod all_order_tests;\n"
+                "#[cfg(all(test, not(target_arch = \"wasm32\")))]\n"
+                '#[doc = "tests for [A001]"]\n'
+                "mod nested_cfg_tests;\n"
+                "#[cfg(not(test))]\n"
+                "mod prod_only;\n"
+                "#[cfg_attr(test, allow(dead_code))]\n"
+                "mod prod_with_cfg_attr;\n"
+                "#[cfg(test)]\n"
+                "mod inline_suite {\n"
+                "    mod inline_child;\n"
+                '    include!("included_test_cases.rs");\n'
+                "}\n"
+                "mod sub {\n"
+                "    #[cfg(test)]\n"
+                "    mod helper;\n"
+                "}\n"
+            ),
+            "src/web/helper.rs": 'pub const WEB_PROD_HELPER: &str = "A003";\n',
+            "src/web/prod_only.rs": 'pub const PROD_ONLY: &str = "A004";\n',
+            "src/web/prod_with_cfg_attr.rs": 'pub const CFG_ATTR_PROD: &str = "A005";\n',
+            "src/web/tests.rs": (
+                "mod nested_helper;\n"
+                'const FAKE: &str = "A169";\n'
+            ),
+            "src/web/tests/nested_helper.rs": 'const NESTED: &str = "E999";\n',
+            # Rust Reference: #[path = "custom_helper.rs"] in src/web.rs resolves to src/custom_helper.rs
+            "src/custom_helper.rs": 'const CUSTOM: &str = "D999";\n',
+            "src/web/custom_helper.rs": 'pub const UNRELATED_PROD: &str = "A006";\n',
+            "src/web/all_order_tests.rs": 'const ALL_ORDER: &str = "E998";\n',
+            "src/web/nested_cfg_tests.rs": 'const NESTED_CFG: &str = "E997";\n',
+            "src/web/inline_suite/inline_child.rs": 'const INLINE_CHILD: &str = "E996";\n',
+            "src/included_test_cases.rs": 'const INCLUDED: &str = "E995";\n',
+            "src/web/sub/helper.rs": 'const SUB_TEST_HELPER: &str = "E994";\n',
+            "src/cards/mod.rs": "pub mod real;\n#[cfg(test)]\nmod band_tests;\n",
+            "src/cards/real.rs": 'pub const REAL: &str = "A001";\n',
+            "src/cards/band_tests.rs": 'const TEST_ONLY: &str = "E070";\n',
+            "src/inner_only_test.rs": '#![cfg(test)]\nconst INNER: &str = "E168";\n',
+        }
+        excluded = find_out_of_line_cfg_test_paths(files)
+        self.assertEqual(
+            excluded,
+            {
+                "src/web/tests.rs",
+                "src/web/tests/nested_helper.rs",
+                "src/custom_helper.rs",
+                "src/web/all_order_tests.rs",
+                "src/web/nested_cfg_tests.rs",
+                "src/web/inline_suite/inline_child.rs",
+                "src/included_test_cases.rs",
+                "src/web/sub/helper.rs",
+                "src/cards/band_tests.rs",
+                "src/inner_only_test.rs",
+            },
+        )
+        # Ensure none of the production files were falsely excluded
+        for prod_file in (
+            "src/lib.rs",
+            "src/helper.rs",
+            "src/web.rs",
+            "src/web/helper.rs",
+            "src/web/prod_only.rs",
+            "src/web/prod_with_cfg_attr.rs",
+            "src/web/custom_helper.rs",
+            "src/cards/real.rs",
+        ):
+            self.assertNotIn(prod_file, excluded)
+
+        prod = _production(files)
+        self.assertEqual(prod["src/web/tests.rs"], "")
+        self.assertEqual(prod["src/included_test_cases.rs"], "")
+        self.assertIn("A001", prod["src/cards/real.rs"])
+        self.assertIn("A003", prod["src/web/helper.rs"])
+
+    def test_escaping_parent_path_does_not_exclude_unrelated_root_file(self):
+        from scripts.analyze_card_unlocks import find_out_of_line_cfg_test_paths
+
+        files = {
+            "band_e.rs": '#[cfg(test)]\n#[path = "../tests.rs"]\nmod ext;\n',
+            "tests.rs": 'pub const UNRELATED: &str = "A001";\n',
+        }
+        self.assertEqual(find_out_of_line_cfg_test_paths(files), set())
+
+    def test_consistency_source_index_excludes_test_only_defs_but_keeps_owning_tests(self):
+        from scripts.check_bga_card_status_consistency import SourceIndex
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "src"
+            tests = root / "tests"
+            (src / "web").mkdir(parents=True)
+            tests.mkdir(parents=True)
+            (src / "lib.rs").write_text("pub mod web;\n", encoding="utf-8")
+            (src / "web.rs").write_text(
+                'pub fn live() { let _ = "A001"; }\n#[cfg(test)]\nmod tests;\n',
+                encoding="utf-8",
+            )
+            (src / "web" / "tests.rs").write_text(
+                '#[test]\nfn a001_web_case() { let _ = ("A001", "E070"); }\n',
+                encoding="utf-8",
+            )
+            (tests / "a001_integration.rs").write_text(
+                '#[test]\nfn a001_int_case() {}\n',
+                encoding="utf-8",
+            )
+            idx = SourceIndex(src=src, integration=tests)
+            self.assertIn("A001", idx.defined)
+            self.assertNotIn("E070", idx.defined)
+            self.assertEqual(len(idx.defined["A001"]), 1)
+            self.assertTrue(idx.defined["A001"][0].endswith("src/web.rs"))
+            self.assertEqual(len(idx.tested["A001"]), 3)
 
 
 if __name__ == "__main__":

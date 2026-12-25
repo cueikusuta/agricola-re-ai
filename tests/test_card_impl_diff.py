@@ -374,36 +374,58 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(sorted(self.report["stratified_sample"]),
                          sorted(json.loads(json.dumps(sample))))
 
-    def test_the_committed_report_matches_the_tree(self):
-        if not DEFAULT_JSON.exists():
-            self.skipTest("diff report not generated yet")
-        committed = json.loads(DEFAULT_JSON.read_text(encoding="utf-8"))
-        self.assertEqual(committed["counts"], self.report["counts"])
-        self.assertEqual(committed["consistency"], self.report["consistency"])
-        self.assertEqual(
-            [card["card_id"] for card in committed["cards"]],
-            [card["card_id"] for card in self.report["cards"]],
-        )
 
-    def test_the_committed_markdown_matches_the_json(self):
-        if not DEFAULT_MARKDOWN.exists():
-            self.skipTest("diff report not generated yet")
-        text = DEFAULT_MARKDOWN.read_text(encoding="utf-8")
-        generated = render_markdown(self.report)
-        self.assertIn(generated.splitlines()[0], text)
-        for line in generated.splitlines():
-            if "既定レジストリに登録されたID" in line or "通常2人A/Bのみ:" in line:
-                self.assertIn(line, text)
+class GeneratedReportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.output = Path(directory.name) / "audit"
+        cls.json_path = cls.output / "report.json"
+        cls.md_path = cls.output / "report.md"
+        cls.cli = [
+            sys.executable, "scripts/card_impl_diff.py",
+            "--json", str(cls.json_path), "--markdown", str(cls.md_path),
+        ]
+        subprocess.run(cls.cli, cwd=ROOT, check=True)
+
+    def test_default_paths_are_under_target(self):
+        output = ROOT / "target" / "card-audit"
+        self.assertEqual(DEFAULT_JSON, output / "card-implementation-diff.json")
+        self.assertEqual(DEFAULT_MARKDOWN, output / "card-implementation-diff.md")
+
+    def test_generated_report_matches_the_tree(self):
+        generated = json.loads(self.json_path.read_text(encoding="utf-8"))
+        self.assertEqual(generated, build_report(sample_size=16))
+
+    def test_generated_markdown_matches_the_json(self):
+        report = json.loads(self.json_path.read_text(encoding="utf-8"))
+        text = self.md_path.read_text(encoding="utf-8")
+        self.assertEqual(text, render_markdown(report))
         self.assertIn("verified` へ昇格させない", text)
 
-    def test_check_reports_passes_on_the_committed_reports(self):
+    def test_check_reports_passes_on_generated_reports(self):
         result = subprocess.run(
-            [sys.executable, "scripts/card_impl_diff.py", "--check-reports"],
+            self.cli + ["--check-reports"],
             cwd=ROOT,
             capture_output=True,
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_reports_does_not_create_missing_directory(self):
+        missing = self.output / "missing"
+        result = subprocess.run(
+            [sys.executable, "scripts/card_impl_diff.py", "--check-reports",
+             "--json", str(missing / "report.json"), "--markdown", str(missing / "report.md")],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(f"cannot read generated report {missing / 'report.json'}", result.stderr)
+        self.assertIn(f"cannot read generated report {missing / 'report.md'}", result.stderr)
+        self.assertFalse(missing.exists())
 
     def test_check_reports_rejects_each_stale_report_without_overwriting_it(self):
         with TemporaryDirectory() as directory:

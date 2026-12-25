@@ -1987,12 +1987,12 @@ mod verified_band_c_tests {
 
         let run = |owned: bool, cook: bool| {
             let mut game = Game::new(Config::default());
-            game.card_set = std::sync::Arc::new(CardSet {
-                definitions: verified_band_c_cards()
+            game.replace_card_set(CardSet::new(
+                verified_band_c_cards()
                     .into_iter()
                     .filter(|card| card.id == "C059")
                     .collect(),
-            });
+            ));
             game.public.round = 4;
             for player in &mut game.public.players {
                 player.supply.food = 4;
@@ -5847,9 +5847,7 @@ mod c070_lettuce_patch_tests {
     /// harvest-window cards, so `harvest` never pauses on unrelated offers).
     fn c070_game() -> Game {
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![c070_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![c070_definition()]));
         game.public.round = 4;
         game
     }

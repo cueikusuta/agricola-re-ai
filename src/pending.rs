@@ -3361,7 +3361,7 @@ mod tests {
         });
         // Install the probe set directly: the deck-shape validation applies to
         // real pools, while this test isolates the use-limit guard.
-        game.card_set = std::sync::Arc::new(set.clone());
+        game.replace_card_set(set.clone());
         game.card_use_limits = set
             .definitions
             .iter()
@@ -3421,7 +3421,7 @@ mod tests {
             seed: 32,
             additional_action_space_enabled: false,
         });
-        game.card_set = std::sync::Arc::new(set.clone());
+        game.replace_card_set(set.clone());
         game.card_use_limits = set
             .definitions
             .iter()
@@ -3743,7 +3743,7 @@ mod tests {
             seed: 51,
             additional_action_space_enabled: false,
         });
-        game.card_set = std::sync::Arc::new(set.clone());
+        game.replace_card_set(set.clone());
         game.card_use_limits = std::collections::BTreeMap::new();
         game.cards = crate::cards::CardState {
             discarded: Default::default(),
