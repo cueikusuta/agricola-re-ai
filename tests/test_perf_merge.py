@@ -43,7 +43,13 @@ class MergeTests(unittest.TestCase):
             self.assertEqual(report["environment"], timing["environment"])
             first, second = report["scenarios"]
             self.assertEqual(first["clone"]["median_us"], 100)
-            for op in ("clone", "observation", "sample_game", "sample_game_with_template"):
+            for op in (
+                "clone",
+                "observation",
+                "sample_game",
+                "sample_game_with_template",
+                "indexed_card_set_build",
+            ):
                 for metric in ("allocations", "allocated_bytes"):
                     self.assertEqual([row[f"{op}_{metric}"] for row in (first, second)], [1, 0])
             del alloc["scenarios"][0]["clone_allocations"]

@@ -8,12 +8,15 @@ silent drop from the report.
 """
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts.card_impl_diff import (
     DEFAULT_JSON,
@@ -26,6 +29,7 @@ from scripts.card_impl_diff import (
     collect_per_card_sources,
     compare_cards,
     index_cards,
+    main,
     spec_cost,
     parse_cost,
     parse_points,
@@ -152,6 +156,7 @@ class RealTreeTests(unittest.TestCase):
         for card_id, filename in (
             ("A010", "A010.rs"), ("A071", "a071.rs"),
             ("A099", "A099.rs"), ("B014", "B014.rs"),
+            ("B138", "b138.rs"),
         ):
             with self.subTest(card=card_id):
                 card = rows[card_id]
@@ -483,6 +488,72 @@ class GeneratedReportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class RuntimeReportTests(unittest.TestCase):
+    def run_check(self, text, *extra):
+        # B149 is implemented only in the basic preset. Missing ledger rows
+        # intentionally fail --check independently of registry parity.
+        report = compare_cards(
+            [definition(), definition(card_id="B149", in_default_registry=False)],
+            fixtures({}, {}),
+        )
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "runtime.json"
+            path.write_text(text, encoding="utf-8-sig")
+            output = Path(directory) / "reports"
+            with (
+                patch("scripts.card_impl_diff.build_report", return_value=report),
+                redirect_stdout(StringIO()) as stdout,
+                redirect_stderr(StringIO()) as stderr,
+            ):
+                status = main([
+                    "--check-runtime-report", str(path),
+                    "--json", str(output / "report.json"),
+                    "--markdown", str(output / "report.md"), *extra,
+                ])
+            self.assertFalse(output.exists())
+            return status, stdout.getvalue(), stderr.getvalue()
+
+    def test_parity_is_independent_of_ledger_check(self):
+        text = '{"defined_card_ids": ["A001"]}'
+        status, stdout, stderr = self.run_check(text)
+        self.assertEqual(status, 0, stderr)
+        self.assertIn("parity: static=1 runtime=1", stdout)
+        status, _, stderr = self.run_check(text, "--check")
+        self.assertEqual(status, 1)
+        self.assertIn("ledger and code disagree", stderr)
+
+    def test_parity_preserves_json_stdout(self):
+        status, stdout, stderr = self.run_check('{"defined_card_ids": ["A001"]}', "--stdout")
+        self.assertEqual(status, 0, stderr)
+        self.assertEqual(json.loads(stdout)["counts"]["default_registry_cards"], 1)
+        self.assertIn("parity", stderr)
+
+    def test_reports_both_differences_even_for_equal_counts(self):
+        for ids, static_only, runtime_only in (
+            ([], ["A001"], []),
+            (["A001", "B138"], [], ["B138"]),
+            (["B138"], ["A001"], ["B138"]),
+        ):
+            with self.subTest(ids=ids):
+                status, _, stderr = self.run_check(json.dumps({"defined_card_ids": ids}))
+                self.assertEqual(status, 1)
+                self.assertIn(f"static_only={static_only}", stderr)
+                self.assertIn(f"runtime_only={runtime_only}", stderr)
+
+    def test_rejects_invalid_runtime_reports(self):
+        for text in (
+            "{", "[]", "{}", '{"defined_card_ids": "A001"}',
+            '{"defined_card_ids": [1]}', '{"defined_card_ids": ["A1"]}',
+            '{"defined_card_ids": ["A001", "A001"]}',
+            '{"defined_card_ids": [], "defined_card_ids": ["A001"]}',
+        ):
+            with self.subTest(text=text):
+                status, _, stderr = self.run_check(text)
+                self.assertEqual(status, 2)
+                self.assertIn("invalid runtime report", stderr)
+                self.assertNotIn("Traceback", stderr)
+
+
 class ParserTests(unittest.TestCase):
     def test_parse_cost_orders_and_lowercases(self):
         self.assertEqual(
@@ -515,6 +586,33 @@ class SourceIndexTests(unittest.TestCase):
         index = SourceIndex({"src/cards/synthetic.rs": code})
         definitions = index.definitions()
         return definitions
+
+    def test_id_constants_support_static_lifetime_visibility_and_reject_ambiguous_duplicates(self):
+        from scripts.per_card_audit_sources import card_id_constants
+
+        resolved = card_id_constants(
+            'pub(crate) const CARD_ID: &\'static str = "B138";\n'
+            'pub const OTHER_ID: &str = "A001";\n'
+            'const DUP: &str = "C001";\n'
+            'const DUP: &str = "C002";\n'
+        )
+        self.assertEqual(resolved, {"CARD_ID": "B138", "OTHER_ID": "A001"})
+
+    def test_id_constants_are_file_local_and_must_be_used(self):
+        code = '''
+        const CARD_ID: &str = "B138";
+        const UNUSED: &str = "A099";
+        fn card_definition() -> CardDefinition {
+            CardDefinition { id: CARD_ID.into(), kind: CardKind::Occupation }
+        }
+        '''
+        cards = SourceIndex({
+            "first.rs": code,
+            "second.rs": code.replace("B138", "D056").replace("into()", "to_owned()"),
+            "third.rs": code.replace("CARD_ID", "MY_CARD_3").replace("B138", "A010"),
+            "unbound.rs": code.replace('const CARD_ID: &str = "B138";', ""),
+        }).definitions()
+        self.assertEqual([card["card_id"] for card in cards], ["B138", "D056", "A010"])
 
     def test_struct_literal_is_read(self):
         code = """
