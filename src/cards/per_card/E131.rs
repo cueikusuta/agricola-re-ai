@@ -41,7 +41,7 @@ mod tests {
         PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, House, Space, Tile};
+    use crate::model::{Config, Game, Good, House, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
     use crate::space_use_extra_action_ops::{is_e131_trigger_space, E131_OCCUPATION_FOOD_COST};
 
@@ -660,10 +660,7 @@ mod tests {
         give_played_card(&mut game, 0, FREE_OCC);
         game.public.players[0].supply.food = 20;
         game.public.players[0].house = House::Wood;
-        // The starting dwelling already occupies one room tile, so only one
-        // added room tile keeps the total at exactly two for B151's gate.
-        assert_eq!(game.public.players[0].rooms(), 1);
-        game.public.players[0].farm[1].tile = Tile::Room;
+        // Player::new starts with two wooden-house rooms (cells 0 and 5).
         assert_eq!(game.public.players[0].rooms(), 2);
         // This earlier legal visit is unrelated to the current worker's commit.
         apply_plain(&mut game, Space::TravelingPlayers, Detail::None);
