@@ -41,6 +41,9 @@ impl Action {
                 crate::cards::per_card_generated::b150::first_step(self)
             }
             ConstructionPayment::B150MoveToOther { .. } => None,
+            // Construction payments (Rooms/Renovation) are executed by the
+            // ordinary construction path, never lowered to a second step.
+            _ => None,
         }
     }
 }
@@ -147,7 +150,9 @@ impl Game {
         if b150::second_action(second).is_some() {
             return Err("B150 allows at most one move per turn".into());
         }
-        let food = self.public.players[player].supply.get(crate::model::Good::Food);
+        let food = self.public.players[player]
+            .supply
+            .get(crate::model::Good::Food);
         if food < b150::MOVE_FOOD_COST {
             return Err("B150 requires 1 food to move to the other space".into());
         }

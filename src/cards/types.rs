@@ -1357,6 +1357,14 @@ pub enum PassiveRule {
     /// in the family-growth gate. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     MinorActionFamilyGrowthSubstitute,
+    /// B150 大規模農家 (Large-Scale Farmer): after using the Farm Expansion
+    /// or Major Improvement action space, if the other space is empty, pay
+    /// 1 food to move the same person onto it and use that space (at most
+    /// once per turn). A continuous rule read live by the engine's two-space
+    /// commit path (`engine::swagman::commit_work_action`, the A129 Swagman
+    /// precedent), so the passive handlers are no-ops. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    LargeScaleFarmer,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the

@@ -144,11 +144,13 @@ mod tests {
         let mut hands = vec![vec![CARD_ID.to_owned()]; players];
         let mut used = std::collections::BTreeSet::from([CARD_ID.to_owned()]);
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut pool = set
+            let pool: Vec<String> = set
                 .definitions
                 .iter()
                 .filter(|card| card.kind == kind && !used.contains(&card.id))
-                .map(|card| card.id.clone());
+                .map(|card| card.id.clone())
+                .collect();
+            let mut pool = pool.into_iter();
             for hand in hands.iter_mut() {
                 let current = hand
                     .iter()
