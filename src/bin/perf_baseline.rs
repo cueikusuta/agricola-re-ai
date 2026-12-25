@@ -286,6 +286,11 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
             .validate(&game.card_set, &game.public.players)
             .expect("CardState::validate must succeed");
     });
+    let location_stats = batched_stats(repeats, || {
+        game.cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+            .expect("CardState::validate_location_invariant must succeed");
+    });
     // C5: how much of the card overhead is the definition vector alone?  The
     // archived baselines imply it is not the dominant term; measuring it here
     // keeps that assumption honest without touching the search path.
@@ -440,6 +445,7 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "cardset_validate": stats_json(&cardset_validate_stats),
         "card_definitions_clone": stats_json(&card_definitions_clone_stats),
         "cardstate_validate": stats_json(&cardstate_validate_stats),
+        "validate_location_invariant": stats_json(&location_stats),
         "definition_lookup_mean_us": definition_lookup_total_us,
         "definition_lookup_worst_us": definition_lookup_worst_us,
         "observation": stats_json(&observation_stats),
