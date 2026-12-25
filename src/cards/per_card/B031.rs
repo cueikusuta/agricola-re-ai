@@ -131,6 +131,12 @@ mod tests {
             !can_play(&set, card, &p, 1, 0),
             "without any relevant improvement the prerequisite fails"
         );
+        p.played_cards.push("D060".into());
+        assert!(
+            can_play(&set, card, &p, 1, 0),
+            "a played D060 Large Pottery satisfies the printed OR prerequisite"
+        );
+        p.played_cards.clear();
         p.improvements.push(Improvement::LargePottery);
         assert!(
             can_play(&set, card, &p, 1, 0),
@@ -152,13 +158,13 @@ mod tests {
         // Default farm: rooms at cells 0 and 5, the other 13 cells Empty
         // without stables — cells 1 and 6 share an edge, so a pair exists.
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             2,
             "two adjacent unused farmyard spaces grant the printed +2"
         );
         // Without the card in play the bonus cannot fire.
         let q = Player::new(0, 0);
-        assert_eq!(end_game_bonus(&set, &q), 0);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)), 0);
     }
 
     #[test]
@@ -177,7 +183,7 @@ mod tests {
             };
         }
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0,
             "isolated unused spaces grant no bonus"
         );
@@ -196,12 +202,12 @@ mod tests {
                 remaining: 0,
             };
         }
-        assert_eq!(end_game_bonus(&set, &p), 2, "the adjacent pair scores");
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)), 2, "the adjacent pair scores");
         // A stable on one half of the pair makes that space used, so no two
         // unused spaces remain adjacent.
         p.farm[6].stable = true;
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0,
             "a stable on the empty space breaks the pair"
         );

@@ -9,7 +9,7 @@ impl Game {
     }
     pub fn replay_with_cards(
         config: Config,
-        cards: crate::cards::CardSet,
+        cards: impl Into<crate::cards::CardSet>,
         events: &[Event],
     ) -> Result<Self> {
         Self::replay_with_setup(config, cards, None, events)
@@ -18,7 +18,7 @@ impl Game {
     /// Existing callers preserve the historical game-seed start-player draw.
     pub fn replay_with_setup(
         config: Config,
-        cards: crate::cards::CardSet,
+        cards: impl Into<crate::cards::CardSet>,
         hands: Option<Vec<Vec<String>>>,
         events: &[Event],
     ) -> Result<Self> {
@@ -28,7 +28,7 @@ impl Game {
     /// Replay a draft whose first start player was publicly drawn before picking.
     pub fn replay_with_setup_and_start_player(
         config: Config,
-        cards: crate::cards::CardSet,
+        cards: impl Into<crate::cards::CardSet>,
         hands: Option<Vec<Vec<String>>>,
         first_start_player: Option<usize>,
         events: &[Event],
@@ -45,12 +45,13 @@ impl Game {
     /// Internal replay with optional pause-at-end handling for load_json verification.
     pub(crate) fn replay_with_setup_and_start_player_inner(
         config: Config,
-        cards: crate::cards::CardSet,
+        cards: impl Into<crate::cards::CardSet>,
         hands: Option<Vec<Vec<String>>>,
         first_start_player: Option<usize>,
         events: &[Event],
         expect_pause_at_end: bool,
     ) -> Result<Self> {
+        let cards: crate::cards::CardSet = cards.into();
         let mut g = match (hands, first_start_player) {
             (Some(hands), Some(starter)) => {
                 Game::with_cards_and_hands_with_start_player(config, cards, hands, starter)?

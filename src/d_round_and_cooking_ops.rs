@@ -16,7 +16,52 @@
 //!   the owner's physical room count the card is a room for 1 person
 //!   (`Player::e085_counts_as_room`).
 
+use crate::cards::{CardKind, CardSet};
 use crate::model::{Animal, Good, Player, Supply};
+
+/// D048's printed room prerequisite is a minimum, not exactly three rooms.
+/// Kept card-specific because the existing room-count vocabulary is exact.
+pub(crate) fn civic_facade_can_play(player: &Player) -> bool {
+    player.rooms() >= 3
+}
+
+/// Resolve D048 from the owner's actual, private hand before round-start
+/// distributions or card plays can change it. Only the public food gain is
+/// written back: neither hand identities nor kind counts are stored on Player.
+///
+/// This native hook accompanies the per-card definition (the B029/D056 pattern),
+/// rather than declaring an unconditional StartRoundGain as an approximation.
+pub(crate) fn resolve_civic_facade_round_start(
+    set: &CardSet,
+    player: &mut Player,
+    hand: &[String],
+) -> Result<u32, String> {
+    if set.definition("D048").is_none() || !player.played_cards.iter().any(|id| id == "D048") {
+        return Ok(0);
+    }
+    let mut occupations = 0;
+    let mut improvements = 0;
+    for card in hand.iter().filter_map(|id| set.definition(id)) {
+        match card.kind {
+            CardKind::Occupation => occupations += 1,
+            CardKind::MinorImprovement => improvements += 1,
+            // Multi-role cards are not assigned a role without a choice.
+            CardKind::MultiType => {}
+        }
+    }
+    if occupations > improvements {
+        player
+            .supply
+            .food
+            .checked_add(1)
+            .ok_or("resource overflow")?;
+    }
+    Ok(apply_civic_effigy_round_start(
+        &mut player.supply,
+        occupations,
+        improvements,
+    ))
+}
 
 /// Maximum valid round number in Agricola Revised Edition.
 pub const MAX_ROUND: u8 = 14;

@@ -63,6 +63,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::CultivateTwo { .. } => "CultivateTwo",
         Detail::UseCardActionSpace { .. } => "UseCardActionSpace",
         Detail::RenovateAndPlayMinor { .. } => "RenovateAndPlayMinor",
+        Detail::FamilyGrowthInsteadOfMinor => "FamilyGrowthInsteadOfMinor",
     }
 }
 

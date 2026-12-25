@@ -222,25 +222,15 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D108 石工 (Stonecutter): once per harvest feeding phase, may convert
-        // 1 stone into 3 food.
-        CardDefinition {
-            use_limit: None,
-            id: "D108".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::HarvestFeedingOptionalExchange {
-                options: vec![FeedingExchangeOption {
-                    give: vec![(Good::Stone, 1)],
-                    take_field_grain: false,
-                    receive_food: 3,
-                    receive_points: 0,
-                    receive_animal: false,
-                }],
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // D108 石工 (Stone Carver) moved to src/cards/per_card/d108.rs
+        // (Issue #3218): a second `id: "D108"` literal here would be a
+        // duplicate definition site that
+        // scripts/audit_card_reachability.py --check rejects. The per-card
+        // definition carries the same HarvestFeedingOptionalExchange
+        // option (once per harvest feeding phase, give exactly 1 stone for
+        // 3 food) and rejoins the registered pools through the build.rs-
+        // collected chain appended in verified_band_a_cards(), so the
+        // default registry keeps registering the card exactly once.
         // D047 教会墓地 (Churchyard): minor improvement, cost 1 stone + 1 reed,
         // prereq 10 cards in front (occupations + improvements), 1 pt. Place 2
         // food on each remaining round space; gain at those round starts.
@@ -1531,20 +1521,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D166 厩の乳搾り (Stable Milker): occupation, 0 VP.
-        CardDefinition {
-            use_limit: None,
-            id: "D166".into(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::AfterTurnMultipleStablesGainAnimal {
-                min_stables: 2,
-                animal: crate::model::Animal::Cattle,
-                amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // D166 厩の乳搾り (Stable Milker) moved to src/cards/per_card/d166.rs
+        // (Issue #3219): a second `id: "D166"` literal here would be a
+        // duplicate definition site that scripts/audit_card_reachability.py
+        // --check rejects. The definition keeps the same
+        // AfterTurnMultipleStablesGainAnimal { min_stables: 2, Cattle, 1 }
+        // effect and rejoins the default registry through build.rs's
+        // per-card collector: verified_band_a_cards() appends
+        // all_per_card_definitions() and drops none of D166, while this
+        // function's trailing exact-id chain stays D056-only (Issue #3113),
+        // so the id is registered exactly once.
         // D168 家畜の世話人 (Livestock Attendant): occupation, 0 VP.
         CardDefinition {
             use_limit: None,
@@ -1737,15 +1723,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113. Only D056 is chained — every other protected consumer of
-    // this function must keep seeing exactly today's card list — and
-    // verified_band_a_cards() drops the id by exact id, so the registered
-    // pools collect the card exactly once.
+    // Issue #3113, and D114 種商人 since Issue #3155. Only those ids are
+    // chained — every other protected consumer of this function must keep
+    // seeing exactly today's card list — and verified_band_a_cards() drops
+    // the ids by exact id, so the registered pools collect each card exactly
+    // once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056"),
+            .filter(|card| card.id == "D056" || card.id == "D114"),
     )
     .collect()
 }
@@ -2054,6 +2041,25 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                     good: Good::Stone,
                     amount: 1,
                 },
+            ],
+            post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D153 裕福な男 (Wealthy Man): 4-player-only occupation (ledger
+        // eligible_2=no, eligible_3=no, eligible_4=yes), like the sibling
+        // D152/D154/D163 entries in this deck: the leading MinimumPlayers(4)
+        // run guards the harvest effect so a raw 2-3 player projection stays
+        // empty instead of firing a 4+-only card.
+        CardDefinition {
+            id: "D153".to_owned(),
+            use_limit: None,
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4),
+                },
+                CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex,
             ],
             post_play: super::PostPlayDestination::PlayedArea,
         },
