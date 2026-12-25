@@ -155,6 +155,12 @@ pub fn d025_definition() -> CardDefinition {
 /// can be sown and harvested like a field.
 ///
 /// Cards other than D025 are a no-op, so this is safe to call for any play.
+///
+/// Wired once per play from [`crate::card_zones::play_from_hand_in_round`],
+/// the funnel every engine play path (action-space arms and granted-action
+/// resolvers) goes through, so the field exists before any later Sow can
+/// address it. Registration is idempotent by failing closed on a duplicate
+/// (`card_field::register_card_field`), matching the printed one-copy deck.
 pub fn register_on_play_card_field(player: &mut Player, card_id: &str) -> Result<(), String> {
     if card_id != "D025" {
         return Ok(());
