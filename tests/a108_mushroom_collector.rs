@@ -583,6 +583,26 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
     })
     .unwrap();
 
+    // Capture the engine pause produced by the identical Forest use on a
+    // headless twin, so the exchange is measured from the paused state
+    // (Forest payout included) instead of the pre-work snapshot. The web
+    // session runs advance_cpu after the decision, so CPU choices / a new
+    // round's Forest accumulation must not be attributed to this decision
+    // (same approach as origin/main).
+    let mut pause_game = game.clone();
+    let paused = pause_game
+        .apply_with_decisions(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        })
+        .expect("Forest use must be legal");
+    assert!(
+        matches!(paused, Transition::Paused(_)),
+        "A108 must offer the exchange after the round-1 Forest use"
+    );
+    let pause_wood = u64::from(pause_game.public.players[0].supply.wood);
+    let pause_food = u64::from(pause_game.public.players[0].supply.food);
+
     for accept in [false, true] {
         let mut session = web_session_for(&game);
         let before = session.export_save().unwrap();
@@ -625,27 +645,17 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
         let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
         let player = &resumed.public.players[0];
         assert_eq!(
-            player.supply.food,
-            game.public.players[0].supply.food + if accept { 2 } else { 0 }
+            u64::from(player.supply.food),
+            pause_food + if accept { 2 } else { 0 }
         );
         assert_eq!(
-            player.supply.wood,
-            game.public.players[0].supply.wood + if accept { 2 } else { 3 }
+            u64::from(player.supply.wood),
+            pause_wood - u64::from(accept)
         );
-        assert_eq!(
-            resumed
-                .public
-                .accumulations
-                .get(&Space::Forest)
-                .copied()
-                .unwrap_or(0),
-            if resumed.public.round > game.public.round {
-                3
-            } else {
-                0
-            } + u32::from(accept)
-        );
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+        // The exchanged wood's destination (back onto the space) is pinned by
+        // the dedicated space-accumulation tests. Reading the accumulation
+        // here would describe the CPU's later round instead of this decision.
+        assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
 }
 
