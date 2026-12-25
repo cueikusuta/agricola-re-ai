@@ -312,14 +312,19 @@ fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
     {
         return false;
     }
-    let deltas_ok = pre_quota
-        .iter()
-        .zip(post_quota.iter())
-        .enumerate()
-        .all(|(seat, (before, after))| {
-            let delta = i64::from(*after) - i64::from(*before);
-            if seat == actor { delta == 1 } else { delta == 0 }
-        });
+    let deltas_ok =
+        pre_quota
+            .iter()
+            .zip(post_quota.iter())
+            .enumerate()
+            .all(|(seat, (before, after))| {
+                let delta = i64::from(*after) - i64::from(*before);
+                if seat == actor {
+                    delta == 1
+                } else {
+                    delta == 0
+                }
+            });
     if !deltas_ok {
         return false;
     }
@@ -327,12 +332,7 @@ fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
         game.public
             .temporary_workers
             .get(&actor)
-            .map(|grants| {
-                grants
-                    .iter()
-                    .filter(|(source, _)| source == "E125")
-                    .count()
-            })
+            .map(|grants| grants.iter().filter(|(source, _)| source == "E125").count())
             .unwrap_or(0)
     };
     e125_entries(post) == e125_entries(pre) + 1
