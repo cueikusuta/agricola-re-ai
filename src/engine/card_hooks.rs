@@ -1180,17 +1180,15 @@ impl Game {
                         player,
                         first_space,
                         false,
-                    ) {
-                        if crate::worker_relocation::retrieve_worker_mid_round(
-                            &mut self.public,
-                            player,
-                            first_space,
-                            crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
-                        )
-                        .is_ok()
-                        {
-                            self.public.card_uses.insert(cap_key, 1);
-                        }
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
                     }
                 }
             }
