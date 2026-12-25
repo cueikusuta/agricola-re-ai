@@ -192,7 +192,14 @@ pub fn validate_player_state(
     player: &Player,
 ) -> Result<(), String> {
     validate_player_state_with_a092_and_granted_persons(
-        work_quota, workers_placed, 0, index, player, 0, 0, 0,
+        work_quota,
+        workers_placed,
+        0,
+        index,
+        player,
+        0,
+        0,
+        0,
     )
 }
 
@@ -270,8 +277,7 @@ pub fn validate_player_state_with_a092_and_granted_persons(
         || placed < a092_adopted
         || ordinary_placed > work_quota[index]
         || work_quota[index] > player.family.saturating_add(granted_persons)
-        || (a092_next != 0
-            && (a092_adopted >= a092_granted || ordinary_placed < work_quota[index]))
+        || (a092_next != 0 && (a092_adopted >= a092_granted || ordinary_placed < work_quota[index]))
     {
         return Err("invalid worker count".into());
     }
