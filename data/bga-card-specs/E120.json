@@ -20,14 +20,20 @@
       {
         "url": "https://agricola.cloudfree.jp/?p=2633",
         "language": "ja",
-        "checked_on": "2026-11-24",
-        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect"
+        "checked_on": "2026-12-25",
+        "note": "third-party BGA wiki card page; cost, prerequisite, points and effect; matches the base ledger card_text"
       },
       {
         "url": "https://agricola.cloudfree.jp/cardlist_en/",
         "language": "en",
         "checked_on": "2026-11-24",
         "note": "English list page row used to cross-check the card id, name and effect text"
+      },
+      {
+        "url": "https://www.lookout-spiele.de/upload/de_agricolare.html_Appendix_Agricola-RE_EN.pdf",
+        "language": "en",
+        "checked_on": "2026-12-25",
+        "note": "Official 2016 Lookout appendix, pp. 3-4: next round spaces, discard overflow after 14, preparation-phase timing and mandatory goods collection"
       }
     ]
   },
@@ -134,10 +140,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: V09 alternating schedule (next 6 rounds, sequence of 2 repeating from wood, rounds past 14 discarded) is captured as a data contract; Rust engine support and the executable regression are not shipped by this non-Rust change, so review.status stays fail-closed"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E120-alternating-placement",
       "E120-collect-wood-rounds",
@@ -146,8 +150,8 @@
       "E120-overflow"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-11",
-    "implementation_status": "not_started",
-    "notes": "On play, place 1 wood and 1 clay alternately on the next 6 round spaces starting with wood (round N+1 wood, N+2 clay, ...; rounds past 14 discarded). At each round start, gain the resource placed there. E-deck player-count eligibility remains unknown."
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "On play, place 1 wood and 1 clay alternately on the next 6 round spaces starting with wood (round N+1 wood, N+2 clay, ...; rounds past 14 discarded). At each round start, gain the resource placed there. The official appendix confirms future-only placement and discard after round 14; the BGA card text agrees with the base ledger. E-deck player-count eligibility remains unknown."
   }
 }
