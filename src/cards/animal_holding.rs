@@ -432,6 +432,7 @@ mod animal_holding_card_tests {
             }],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         plan.apply(&mut player).unwrap();
         assert_eq!(player.animal_count(Animal::Sheep), 1);

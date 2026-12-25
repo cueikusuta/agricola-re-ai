@@ -458,7 +458,7 @@ fn b166_and_c142_continue_from_final_worker_through_web_harvest() {
             .harvest(&json!({"feeding":FeedingPlan::default()}))
             .unwrap();
         session
-            .harvest(&json!({"breeding":BreedingPlan { births: vec![], before_birth: None, e090_plows: 0 }}))
+            .harvest(&json!({"breeding":BreedingPlan { births: vec![], before_birth: None, e090_plows: 0, d115_sows: vec![] }}))
             .unwrap();
         let save = session.export_save().unwrap();
         let game = Game::load_json(&save["game"].to_string()).unwrap();

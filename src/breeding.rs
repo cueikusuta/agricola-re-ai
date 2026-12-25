@@ -54,6 +54,20 @@ pub struct BreedingPlan {
     /// replays and `LOG_VERSION=5` saves stay byte-identical.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub e090_plows: u32,
+    /// Optional breeding-phase sow grants for D115 飼い葉の栽培人: for each
+    /// accommodated newborn actually gained (`births` whose destination is
+    /// not `Discard`) the owner may sow 1 crop onto exactly 1 empty plowed
+    /// field under normal sow rules (`engine::sow` pays the 1 grain or
+    /// vegetable seed from the personal supply and places the standard
+    /// 3-grain / 2-vegetable stack). The empty-plowed-field check runs on
+    /// the board AFTER births and E090 plows, so a field E090 plowed in the
+    /// same breeding phase is a legal target (B072 pasture cells and E072
+    /// card-field slots stay excluded). One entry = one sow (one field);
+    /// discarded newborns grant nothing (Official Rules 2016 p.9, BGA bug
+    /// #56462). Omitted from serialization while empty so legacy replays and
+    /// `LOG_VERSION=5` saves stay byte-identical.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub d115_sows: Vec<crate::engine::Plant>,
 }
 
 impl BreedingPlan {
@@ -118,6 +132,7 @@ impl BreedingPlan {
             births,
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         }
     }
 
@@ -147,6 +162,22 @@ impl BreedingPlan {
         }
         if self.e090_plows > 0 && !self.offspring_at_least(2) {
             return Err("e090_plows requires at least 2 breeding offspring".into());
+        }
+        if !self.d115_sows.is_empty() {
+            if !player.played_cards.iter().any(|id| id == "D115") {
+                return Err("d115_sows requires D115 (飼い葉の栽培人) to be played".into());
+            }
+            // 「得た家畜の子」: only accommodated newborns actually obtained
+            // count; discarded newborns grant no sow (Official Rules 2016
+            // p.9, BGA bug #56462).
+            let gained_newborns = self
+                .births
+                .iter()
+                .filter(|birth| !matches!(birth.destination, BirthDestination::Discard))
+                .count();
+            if self.d115_sows.len() > gained_newborns {
+                return Err("d115_sows exceeds the accommodated newborn animals gained".into());
+            }
         }
         let mut changed = player.clone();
         if let Some(arrange) = &self.before_birth {
@@ -182,6 +213,31 @@ impl BreedingPlan {
             if !plowed {
                 return Err("no valid field spot for e090 plow".into());
             }
+        }
+        // D115 飼い葉の栽培人: the sows land after births and E090 plows, so
+        // the「畑ちょうど1」empty-plowed-field check runs on the post-plow
+        // board (`changed`), not the phase-start farm: a field E090 plowed in
+        // this same breeding phase is a legal target. The check still
+        // rejects B072 pasture cells and E072 card-field slots (they hold no
+        // home-farm plowed field). `engine::sow` re-checks emptiness, pays 1
+        // seed per sow and places the standard 3-grain / 2-vegetable stack;
+        // a failure aborts before `*player = changed`, keeping the whole
+        // plan atomic.
+        for sow in &self.d115_sows {
+            if sow.cell >= FARM_CELLS
+                || !matches!(
+                    changed.farm[sow.cell].tile,
+                    Tile::Field {
+                        crop: None,
+                        remaining: 0
+                    }
+                )
+            {
+                return Err("d115_sow needs exactly 1 empty plowed field".into());
+            }
+        }
+        if !self.d115_sows.is_empty() {
+            crate::engine::sow(&mut changed, &self.d115_sows)?;
         }
         *player = changed;
         Ok(())
@@ -269,6 +325,7 @@ mod tests {
             ],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         custom.apply(&mut p).unwrap();
         assert_eq!(p.animal_count(Animal::Sheep), 3);
@@ -293,6 +350,7 @@ mod tests {
             ],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         assert!(invalid.apply(&mut p).is_err());
         assert_eq!(p, before);
@@ -300,6 +358,7 @@ mod tests {
             births: vec![],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         }
         .apply(&mut p)
         .is_err());
@@ -316,6 +375,7 @@ mod tests {
             ],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         }
         .apply(&mut p)
         .is_err());
@@ -353,6 +413,7 @@ mod animal_relocation_before_birth {
                 destination: BirthDestination::Pet,
             }],
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         plan.apply(&mut player).unwrap();
         assert_eq!(player.animal_count(Animal::Sheep), 3);
@@ -380,6 +441,7 @@ mod animal_relocation_before_birth {
                 destination: BirthDestination::Discard,
             }],
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         assert!(plan.apply(&mut player).is_err());
         assert_eq!(player, before);
@@ -391,6 +453,7 @@ mod animal_relocation_before_birth {
             births: vec![],
             before_birth: None,
             e090_plows: 0,
+            d115_sows: Vec::new(),
         };
         let mut value = serde_json::to_value(original).unwrap();
         value.as_object_mut().unwrap().remove("before_birth");

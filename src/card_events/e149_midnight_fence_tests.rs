@@ -97,6 +97,7 @@ fn e149_breeding_plan() -> crate::breeding::BreedingPlan {
         births: Vec::new(),
         before_birth: None,
         e090_plows: 0,
+        d115_sows: Vec::new(),
     }
 }
 

@@ -16,13 +16,55 @@ python3 scripts/card_impl_diff.py
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
+<<<<<<< HEAD
+<<<<<<< HEAD
+| `src/cards/*.rs` が定義するカードID | 695 |
+| 同・定義の総数（人数別バリアントを含む） | 697 |
+| 既定レジストリに登録されたID | 680 |
+||||||| d0f4648db
+| `src/cards/*.rs` が定義するカードID | 691 |
+| 同・定義の総数（人数別バリアントを含む） | 693 |
+| 既定レジストリに登録されたID | 676 |
+=======
+| `src/cards/*.rs` が定義するカードID | 708 |
+| 同・定義の総数（人数別バリアントを含む） | 710 |
+| 既定レジストリに登録されたID | 696 |
+>>>>>>> origin/main
+||||||| 61e05b44c
+| `src/cards/*.rs` が定義するカードID | 708 |
+| 同・定義の総数（人数別バリアントを含む） | 710 |
+| 既定レジストリに登録されたID | 696 |
+=======
 | `src/cards/*.rs` が定義するカードID | 724 |
 | 同・定義の総数（人数別バリアントを含む） | 726 |
 | 既定レジストリに登録されたID | 712 |
+>>>>>>> origin/main
 | 一次台帳が「実装済み」と主張するID | 52 |
+<<<<<<< HEAD
+<<<<<<< HEAD
+| 差分が1件以上あるカード | 664 |
+||||||| d0f4648db
+| 差分が1件以上あるカード | 660 |
+=======
+| 差分が1件以上あるカード | 677 |
+>>>>>>> origin/main
+| うち**重い差分**（下記3節） | 12 |
+<<<<<<< HEAD
+| 情報提供の差分だけのカード | 651 |
+||||||| d0f4648db
+| 情報提供の差分だけのカード | 647 |
+=======
+| 情報提供の差分だけのカード | 664 |
+>>>>>>> origin/main
+||||||| 61e05b44c
+| 差分が1件以上あるカード | 677 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 664 |
+=======
 | 差分が1件以上あるカード | 693 |
 | うち**重い差分**（下記3節） | 13 |
 | 情報提供の差分だけのカード | 679 |
+>>>>>>> origin/main
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -33,8 +75,22 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
+<<<<<<< HEAD
+<<<<<<< HEAD
+- コードにあるが一次台帳が未実装と主張するID: 643 件
+- `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
+||||||| d0f4648db
+- コードにあるが一次台帳が未実装と主張するID: 639 件
+- `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
+=======
+- コードにあるが一次台帳が未実装と主張するID: 656 件
+||||||| 61e05b44c
+- コードにあるが一次台帳が未実装と主張するID: 656 件
+=======
 - コードにあるが一次台帳が未実装と主張するID: 672 件
+>>>>>>> origin/main
 - `build_default_registry()` に未接続のID: A036, A039, B149, C035, C117, C132, D009, D024, E016, E033, E036, E096
+>>>>>>> origin/main
 - うち旧A/B固定回帰用のみ: B149
 
 全登録数は人数条件を適用した実対局の配布枚数とは異なる。公式照合の状態で配布セットを分けない。
@@ -64,7 +120,19 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
+<<<<<<< HEAD
+<<<<<<< HEAD
+| `effect-hook-differs-from-spec` | 情報提供 | 266 |
+||||||| d0f4648db
+| `effect-hook-differs-from-spec` | 情報提供 | 263 |
+=======
+| `effect-hook-differs-from-spec` | 情報提供 | 274 |
+>>>>>>> origin/main
+||||||| 61e05b44c
+| `effect-hook-differs-from-spec` | 情報提供 | 274 |
+=======
 | `effect-hook-differs-from-spec` | 情報提供 | 284 |
+>>>>>>> origin/main
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 3 |
 | `effect-wired-outside-definition` | 情報提供 | 19 |
@@ -74,8 +142,24 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
+<<<<<<< HEAD
+<<<<<<< HEAD
+| `preliminary-says-unimplemented` | 情報提供 | 643 |
+| `spec-cost-not-comparable` | 情報提供 | 16 |
+||||||| d0f4648db
+| `preliminary-says-unimplemented` | 情報提供 | 639 |
+| `spec-cost-not-comparable` | 情報提供 | 16 |
+=======
+| `preliminary-says-unimplemented` | 情報提供 | 656 |
+| `spec-cost-not-comparable` | 情報提供 | 18 |
+>>>>>>> origin/main
+||||||| 61e05b44c
+| `preliminary-says-unimplemented` | 情報提供 | 656 |
+| `spec-cost-not-comparable` | 情報提供 | 18 |
+=======
 | `preliminary-says-unimplemented` | 情報提供 | 672 |
 | `spec-cost-not-comparable` | 情報提供 | 19 |
+>>>>>>> origin/main
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
 ### 3.1 重い差分の全件
@@ -680,7 +764,14 @@ Issue #115 が名指しした高リスクカードの在処:
 | D111 | 内装業者 | Interior Decorator | occupation/occupation/occupation | 0/0 | 0/0 | after_renovation, round_start/after_renovation, round_start | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D112 | 若い農夫 | Young Farmer | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D113 | 食料商人 | Food Merchant | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase/harvest_field_phase | 未記録/2, 3, 4 | resolved | d113.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+<<<<<<< HEAD
+| D114 | 種商人 | Seed Trader | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/未記録 | 未記録/2, 3, 4 | resolved | d114.rs; 未登録=per_card_d114 | `preliminary-says-unimplemented`, `not-in-default-registry` |
+| D115 | 飼い葉の栽培人 | Fodder Planter | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/未記録 | 未記録/2, 3, 4 | empty | d115.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
+||||||| d0f4648db
+| D114 | 種商人 | Seed Trader | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/未記録 | 未記録/2, 3, 4 | resolved | d114.rs; 未登録=per_card_d114 | `preliminary-says-unimplemented`, `not-in-default-registry` |
+=======
 | D114 | 種商人 | Seed Trader | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/未記録 | 未記録/2, 3, 4 | resolved | d114.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
+>>>>>>> origin/main
 | D116 | 樹木検査人 | Tree Inspector | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/passive, stone_accumulation_space_revealed | 未記録/2, 3, 4 | empty | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-wired-outside-definition` |
 | D117 | 木の専門家 | Wood Expert | occupation/occupation/occupation | 0/0 | 0/0 | on_play, passive/on_play, when_buying | 未記録/2, 3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D118 | 唐変木 | Bonehead | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other/after_improvement, after_occupation, on_play | 未記録/2, 3, 4 | resolved | counter_cards.rs; pool=verified_band_d_counter_cards | `effect-hook-differs-from-spec` |

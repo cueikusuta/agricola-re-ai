@@ -1,0 +1,16 @@
+{
+  "kind": "structural_conflict",
+  "reason": "Merge would modify 90 files including 10 hard-protected workflow files (.github/workflows/*.yml) and Cargo.toml",
+  "merge_base_to_head_files": 14,
+  "head_to_origin_main_files": 90,
+  "protected_paths_affected": [
+    ".github/workflows/card-implementation-report.yml",
+    ".github/workflows/g0-gate.yml",
+    ".github/workflows/ledger-sync.yml",
+    ".github/workflows/mode-verification.yml",
+    ".github/workflows/script-tests.yml",
+    ".github/workflows/web-e2e.yml",
+    "Cargo.toml"
+  ],
+  "recommendation": "Create fresh branch from current origin/main and re-apply only D115 specific changes"
+}

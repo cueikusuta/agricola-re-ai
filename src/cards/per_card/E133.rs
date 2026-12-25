@@ -178,6 +178,7 @@ mod tests {
         BreedingPlan {
             births,
             before_birth: None,
+            d115_sows: Vec::new(),
             e090_plows: 0,
         }
     }
