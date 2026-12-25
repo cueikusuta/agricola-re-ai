@@ -11,7 +11,7 @@
 //! see `docs/rule-decisions.md` 2026-12-25. Contract:
 //! data/bga-card-tests/E125.json.
 
-use agricola_re_ai::cards::{card_definition, verified_basic_card_set};
+use agricola_re_ai::cards::{card_definition, CardKind, verified_basic_card_set};
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Space, Tile};
 use agricola_re_ai::worker_placement_ops::{
@@ -47,24 +47,38 @@ fn e125_game(seed: u64) -> Game {
     set.definitions.push(
         card_definition(CARD).expect("E125 is registered through its per-card file"),
     );
-    let mut game = Game::with_cards(
+    // Build explicit hands (7 occupations + 7 minors per seat) with E125 in
+    // seat 0 hand, then pin seat 0 as start player. Game::with_cards draws
+    // the start player from the seed-derived RNG, so seed 3601 opens with
+    // seat 1 to act and the scenario assumptions break.
+    let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool: Vec<String> = Vec::new();
+        let mut filler: Vec<String> = Vec::new();
+        for card in set.definitions.iter().filter(|card| card.kind == kind) {
+            if card.id == CARD {
+                pool.push(card.id.clone());
+            } else {
+                filler.push(card.id.clone());
+            }
+        }
+        pool.extend(filler);
+        for (hand, dealt) in hands.iter_mut().zip(pool.chunks(7)) {
+            hand.extend_from_slice(dealt);
+        }
+    }
+    let game = Game::with_cards_and_hands_with_start_player(
         Config {
             players: 2,
             seed,
             additional_action_space_enabled: false,
         },
         set,
+        hands,
+        0,
     )
     .expect("E125 scenario setup");
-    for hand in &mut game.cards.hands {
-        hand.retain(|id| id != CARD);
-    }
-    game.cards.undealt.retain(|id| id != CARD);
-    game.cards.hands[0].push(CARD.to_owned());
-    // The opening round's start player depends on the seed; reopen the round
-    // with seat 0 as start player (the E093 scenario pattern).
-    game.public.start_player = 0;
-    game.start_round().expect("round 1 starts with seat 0");
+    assert!(game.cards.hands[0].iter().any(|id| id == CARD));
     assert_eq!(game.public.active_player, 0, "seat 0 acts first");
     game
 }
