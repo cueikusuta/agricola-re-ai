@@ -622,6 +622,37 @@ impl Game {
                             }
                         }
                     }
+                    crate::cards::AnytimeActionKind::BuyTopFromCardStack { cost } => {
+                        // A102 小売人 (Grocer): one canonical purchase of the
+                        // top good while the ordered stack is non-empty and the
+                        // owner can afford the printed cost.
+                        let key = crate::card_stack::CardStackKey {
+                            player,
+                            card_id: card_id.clone(),
+                        };
+                        let has_top_good = self
+                            .public
+                            .card_stacks
+                            .get(&key)
+                            .is_some_and(|stack| {
+                                stack.mode() == crate::card_stack::CardStackMode::Stack
+                                    && matches!(
+                                        stack.peek(),
+                                        Ok(crate::card_stack::CardStackToken::Good(_))
+                                    )
+                            });
+                        if has_top_good
+                            && cost
+                                .iter()
+                                .all(|(good, amount)| p.supply.get(*good) >= *amount)
+                        {
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -1890,6 +1921,71 @@ impl Game {
                 // A purchased grain entering the supply is a card-effect grain
                 // receipt, same as the anytime Exchange gains above.
                 if gain.0 == Good::Grain {
+                    crate::card_events::settle_grain_receipt(
+                        p,
+                        &mut self.public.card_accumulations,
+                        &mut self.public.card_uses_game,
+                        self.public.round,
+                        1,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+            }
+            crate::cards::AnytimeActionKind::BuyTopFromCardStack { cost } => {
+                // A102 小売人 (Grocer): pay the printed cost from the owner's
+                // supply, pop the top good of the ordered LIFO stack and move
+                // that single good into the owner's supply. Nothing is mutated
+                // if the cost cannot be paid or the stack is empty.
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for a top-of-stack purchase".into());
+                }
+                let key = crate::card_stack::CardStackKey {
+                    player: id,
+                    card_id: card_id.to_owned(),
+                };
+                let top = self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .ok_or_else(|| format!("card {card_id} has no good stack to buy from"))?
+                    .peek()
+                    .map_err(|_| format!("card {card_id} has no good stack to buy from"))?;
+                let crate::card_stack::CardStackToken::Good(good) = top else {
+                    return Err(format!("card {card_id} top item is not a good"));
+                };
+                let good = *good;
+                let p = &mut self.public.players[id];
+                for &(cost_good, amount) in cost {
+                    if p.supply.get(cost_good) < amount {
+                        return Err(format!(
+                            "insufficient {cost_good:?} for a top-of-stack purchase"
+                        ));
+                    }
+                }
+                for &(cost_good, amount) in cost {
+                    p.supply.pay(cost_good, amount)?;
+                }
+                let popped = self
+                    .public
+                    .card_stacks
+                    .get_mut(&key)
+                    .ok_or_else(|| format!("card {card_id} has no good stack to buy from"))?
+                    .pop()?;
+                let crate::card_stack::CardStackToken::Good(bought_good) = popped else {
+                    return Err(format!("card {card_id} top item is not a good"));
+                };
+                debug_assert_eq!(bought_good, good);
+                // An empty stack entry violates PublicState::validate, so prune it.
+                if self
+                    .public
+                    .card_stacks
+                    .get(&key)
+                    .is_some_and(crate::card_stack::CardStack::is_empty)
+                {
+                    crate::card_stack::remove_stack(&mut self.public.card_stacks, id, card_id);
+                }
+                p.supply.gain(bought_good, 1);
+                if bought_good == Good::Grain {
                     crate::card_events::settle_grain_receipt(
                         p,
                         &mut self.public.card_accumulations,

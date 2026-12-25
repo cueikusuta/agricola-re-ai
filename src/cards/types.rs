@@ -445,6 +445,15 @@ pub enum AnytimeActionKind {
     /// repeated purchases. Appended at the enum tail so existing serde
     /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
     BuyFromCardCounter { rates: Vec<AnytimeExchangeRate> },
+    /// A102 小売人 (Grocer): anytime purchase of the top good of this card's
+    /// own ordered LIFO stack (`public.card_stacks`): pay each `cost` good from
+    /// the owner's supply and move the single top `CardStackToken::Good` into
+    /// the owner's supply. The 8 goods loaded on play by `CardStackLoad`
+    /// (bottom-to-top per the printed diagram) bound the purchases; an empty
+    /// stack offers no purchase. Uses `AnytimePayload::Simple` (one canonical
+    /// action, no choice). Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    BuyTopFromCardStack { cost: Vec<(Good, u32)> },
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
