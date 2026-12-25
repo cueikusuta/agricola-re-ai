@@ -361,6 +361,19 @@ pub enum Detail {
     /// token that the Meeting Place grants. Appended at the enum tail so
     /// existing serialized details stay unchanged.
     FamilyGrowthInsteadOfMinor,
+    /// Zero-based exchange selected by the acting player.
+    CardActionSpaceChoice {
+        option: usize,
+    },
+}
+
+impl Detail {
+    pub(super) fn card_space_choice(&self) -> Option<usize> {
+        match self {
+            Self::CardActionSpaceChoice { option } => Some(*option),
+            _ => None,
+        }
+    }
 }
 
 fn default_purchase_mode() -> PurchaseMode {
@@ -380,6 +393,17 @@ pub enum ConstructionPayment {
         target: RenovationTarget,
         #[serde(default)]
         with_wood: bool,
+    },
+    /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
+    /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
+    /// the same person onto the other (empty) space, and execute `second`
+    /// there. The wrapper rides the same two-space commit path as
+    /// `SwagmanBuild` (A129); `second` is a plain action whose space must be
+    /// the other member of the pair and whose detail must not itself carry a
+    /// B150 move (the printed once-per-turn cap). Appended at the enum tail
+    /// so existing serialized payments stay unchanged.
+    B150MoveToOther {
+        second: Box<Action>,
     },
 }
 
@@ -632,6 +656,13 @@ pub enum AnytimePayload {
     CardFieldVegetableDiscard {
         card_id: String,
         slot: usize,
+    },
+    /// D124 密使 (Emissary): which distinct personal-supply good is placed onto
+    /// the card's unique storage set to gain the configured reward. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    PlaceGoodOnCard {
+        good: Good,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
