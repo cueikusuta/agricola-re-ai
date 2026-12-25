@@ -209,6 +209,7 @@ fn check_player_invariants(
     player: &Player,
     work_quota: u8,
     workers_placed: u8,
+    granted_persons: u8,
     a092: &crate::card_special_ops::CardSpecialOpsState,
     out: &mut Vec<InvariantViolation>,
 ) {
@@ -276,11 +277,13 @@ fn check_player_invariants(
         ));
     }
 
+    // E093 may add one round-only person on top of the family; A092 adopted
+    // placements are counted separately from ordinary placements.
     let a092_granted = a092.a092_granted_workers;
     let a092_adopted = a092.a092_adopted_placements;
     let a092_next = a092.a092_next_worker_adopted;
     let ordinary_placed = workers_placed.saturating_sub(a092_adopted);
-    if work_quota > player.family
+    if work_quota > player.family.saturating_add(granted_persons)
         || ordinary_placed > work_quota
         || a092_next > 1
         || a092_adopted > a092_granted
@@ -537,7 +540,15 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
         let quota = p.work_quota.get(idx).copied().unwrap_or(0);
         let placed = p.workers_placed.get(idx).copied().unwrap_or(0);
         let ops = &player.special_ops;
-        check_player_invariants(idx, player, quota, placed, ops, &mut violations);
+        check_player_invariants(
+            idx,
+            player,
+            quota,
+            placed,
+            p.granted_persons(idx),
+            ops,
+            &mut violations,
+        );
     }
 
     violations

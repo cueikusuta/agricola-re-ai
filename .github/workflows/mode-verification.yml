@@ -21,6 +21,7 @@ on:
       # Core game changes only; do not re-run 6,000 games for UI/draft-only work.
       - 'src/**'
       - '!src/web.rs'
+      - '!src/web/**'
       - '!src/draft*.rs'
       - '!src/bin/**'
       - 'src/bin/mode_verify.rs'
