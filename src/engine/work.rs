@@ -762,7 +762,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
-            action.space,
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space),
             &mut self.event_budget,
             &self.card_use_limits,
         )?;

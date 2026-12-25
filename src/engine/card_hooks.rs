@@ -998,6 +998,12 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Legacy card actions carry a placeholder, not a visited board space.
+        if matches!(action.detail, Detail::UseCardActionSpace { .. })
+            && !action.space.is_card_action_space()
+        {
+            return Ok((Transition::Completed, None));
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
