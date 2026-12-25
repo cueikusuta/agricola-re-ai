@@ -5,13 +5,30 @@
 use agricola_re_ai::card_pool::{
     builtin_implemented_cards, builtin_review_registry, pool_gate_report, ReviewStatus,
 };
-use agricola_re_ai::cards::CardSet;
+use agricola_re_ai::cards::{card_set_for_game, card_set_full_catalog, CardSet};
 use serde_json::json;
 
 fn main() {
     let definitions = builtin_implemented_cards();
     let set = CardSet { definitions };
     let registry = builtin_review_registry();
+    // Exact production paths, including data eligibility and conditional
+    // registry exclusions. This is reachability evidence, not effect correctness.
+    let runtime_registered_card_ids = card_set_full_catalog()
+        .definitions
+        .into_iter()
+        .map(|card| card.id)
+        .collect::<Vec<_>>();
+    let runtime_deal_cards = [2usize, 3, 4].map(|players| {
+        json!({
+            "players": players,
+            "card_ids": card_set_for_game(players, true)
+                .definitions
+                .into_iter()
+                .map(|card| card.id)
+                .collect::<Vec<_>>(),
+        })
+    });
 
     let per_players = [2usize, 3, 4]
         .iter()
@@ -35,6 +52,9 @@ fn main() {
             // reachability audit can be diffed against the registry instead of
             // counting every "A123" string literal in the source.
             "defined_card_ids": set.definitions.iter().map(|card| card.id.clone()).collect::<Vec<_>>(),
+            "runtime_registered_card_ids": runtime_registered_card_ids,
+            "runtime_deal_cards": runtime_deal_cards,
+            "runtime_evidence_note": "Exact production pool membership only; no claim that owning tests ran or printed effects are correct.",
             "registry_entry_count": registry.len(),
             "registry_status_counts": {
                 "unverified": by_status(ReviewStatus::Unverified),
