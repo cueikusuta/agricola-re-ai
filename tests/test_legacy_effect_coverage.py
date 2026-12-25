@@ -46,7 +46,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "ConvertAnimalToFoodCattle",
     # E142 executes an explicit feeding exchange in the harvest engine.
     "HarvestFeedingExchange",
-    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
+    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerBonusPoints", "AfterAnyWorkerGain",
     "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPigMarketGainAnimal", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerQuarryGain", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",

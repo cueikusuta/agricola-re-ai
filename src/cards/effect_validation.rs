@@ -403,6 +403,7 @@ pub(crate) fn has_invalid_card_structure(
                         }
 
                         CardEffect::AfterAnyWorkerGain { amount, .. }
+                        | CardEffect::AfterAnyWorkerBonusPoints { amount, .. }
                         | CardEffect::AfterAnyWorkerPigMarketGain { amount, .. }
                         | CardEffect::AfterAnyWorkerOthersGain { amount, .. }
                         | CardEffect::AfterOwnFamilyGrowthGain { amount, .. }

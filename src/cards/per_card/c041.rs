@@ -48,9 +48,9 @@
 // `unresolved_fields` empty).
 //
 // Registration: build.rs auto-collects this file into
-// `all_per_card_definitions()`, which `verified_band_a_cards()` chains, so the
-// definition reaches the default registry and the 2-, 3-, and 4-player pools
-// exactly once. No band file is touched.
+// `all_per_card_definitions()`, which `verified_band_c_cards()` chains for
+// C-band ids, so the definition reaches the default registry and the 2-, 3-,
+// and 4-player pools exactly once. No band file is touched.
 
 use crate::cards::{
     CardDefinition, CardEffect, CardKind, PostPlayDestination, ResourceAmount,
