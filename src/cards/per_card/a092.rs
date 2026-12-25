@@ -348,7 +348,7 @@ mod tests {
         verified_band_a_cards, CardKind, PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Space};
+    use crate::model::{Config, Game, RoundCard, Space, Tile};
     use crate::pending::{PendingDecision, PendingResolution, Transition};
     use serde_json::json;
 
@@ -401,6 +401,65 @@ mod tests {
         game.public.players[0].family = 2 + newborns;
         game.public.players[0].newborns = newborns;
         game
+    }
+
+    /// Move the synthetic fixture to the stage-2 room-growth reveal without
+    /// changing the 14-card deck. Direct round starts are setup only; the
+    /// separate natural replay test reaches this round through logged actions.
+    fn advance_to_room_growth(game: &mut Game) {
+        assert_eq!(game.public.round, 2);
+        let destination = RoundCard::ALL.len() - 5;
+        assert_eq!(game.hidden_round_deck[destination].stage(), 2);
+        let index = game
+            .hidden_round_deck
+            .iter()
+            .position(|card| *card == RoundCard::FamilyGrowthWithRoom)
+            .expect("room growth in the hidden round deck");
+        game.hidden_round_deck.swap(index, destination);
+        while game.public.round < 5 {
+            game.start_round().expect("advance to room-growth round");
+        }
+        assert_eq!(game.public.revealed[4], RoundCard::FamilyGrowthWithRoom);
+        // A fresh player has two rooms for two people. Add one connected room
+        // so the real FamilyGrowthWithRoom action is legal.
+        game.public.players[0].farm[1].tile = Tile::Room;
+    }
+
+    fn plain_action(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn ledger_newborns_returned(game: &Game, player: usize) -> usize {
+        game.public
+            .returning_home
+            .placements
+            .iter()
+            .filter(|record| record.owner == player && record.is_newborn)
+            .count()
+    }
+
+    fn ledger_placement_newborns_at(game: &Game, player: usize, space: Space) -> usize {
+        game.public
+            .returning_home
+            .placements
+            .iter()
+            .filter(|record| {
+                record.owner == player && !record.is_newborn && record.space == space
+            })
+            .map(|record| usize::from(record.newborns_created))
+            .sum()
+    }
+
+    fn ledger_workers_returned_from_space(game: &Game, player: usize, space: Space) -> usize {
+        game.public
+            .returning_home
+            .placements
+            .iter()
+            .filter(|record| record.owner == player && record.space == space)
+            .count()
     }
 
     fn reach_offer(food: u32) -> Game {
@@ -606,5 +665,200 @@ mod tests {
         game.public.workers_placed[0] = 3;
         game.public.players[0].special_ops.a092_adopted_placements = 0;
         assert!(game.validate().is_err());
+    }
+
+    #[test]
+    fn a092_real_growth_updates_returning_home_without_a_newborn() {
+        let mut game = base_game(3);
+        advance_to_room_growth(&mut game);
+        work(&mut game, Space::FamilyGrowthWithRoom);
+        work(&mut game, Space::Forest);
+        work(&mut game, Space::ClayPit);
+        work(&mut game, Space::ReedBank);
+
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.work_quota, vec![2, 5]);
+        assert_eq!(game.public.players[0].family, 3);
+        assert_eq!(game.public.players[0].newborns, 1);
+        assert!(game.pending().is_some_and(PendingDecision::is_a092_offer));
+        assert_eq!(ledger_newborns_returned(&game, 0), 1);
+        assert_eq!(
+            ledger_placement_newborns_at(&game, 0, Space::FamilyGrowthWithRoom),
+            1
+        );
+        let placements_before = game.public.returning_home.placements.len();
+
+        answer(&mut game, true);
+        assert_eq!(game.public.players[0].newborns, 0);
+        assert_eq!(ledger_newborns_returned(&game, 0), 0);
+        assert_eq!(
+            ledger_placement_newborns_at(&game, 0, Space::FamilyGrowthWithRoom),
+            0
+        );
+        assert_eq!(
+            game.public.returning_home.placements.len(),
+            placements_before - 1
+        );
+
+        work(&mut game, Space::DayLaborer);
+        assert_eq!(game.public.round, 5, "the other seat still has workers");
+        assert_eq!(game.public.work_quota, vec![2, 5]);
+        assert_eq!(game.public.workers_placed, vec![3, 2]);
+        assert_eq!(game.public.players[0].special_ops.a092_adopted_placements, 1);
+        assert_eq!(ledger_newborns_returned(&game, 0), 0);
+        assert_eq!(
+            ledger_workers_returned_from_space(&game, 0, Space::DayLaborer),
+            1
+        );
+        assert_eq!(
+            game.public.returning_home.placements.len(),
+            placements_before
+        );
+        game.validate().expect("adopted growth remains valid");
+    }
+
+    /// Find a natural deal with A092 in seat 0's hand, seat 0 starting, and
+    /// room growth in the round-5 slot. The setup below reaches that slot via
+    /// ordinary logged actions rather than editing the round deck.
+    fn natural_replay_game() -> Game {
+        let mut set = verified_basic_card_set(2).expect("verified two-player set");
+        set.definitions.push(card_definition());
+        let round_five_slot = RoundCard::ALL.len() - 5;
+        for seed in 0..4000 {
+            let game = Game::with_cards(
+                Config {
+                    players: 2,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+            )
+            .expect("seeded A092 game");
+            if game.public.start_player == 0
+                && game.cards.hands[0].iter().any(|id| id == "A092")
+                && game.hidden_round_deck.get(round_five_slot)
+                    == Some(&RoundCard::FamilyGrowthWithRoom)
+            {
+                return game;
+            }
+        }
+        panic!("no natural A092 replay seed found");
+    }
+
+    /// Play the four ordinary placements in a two-player round. The first and
+    /// third actions belong to seat 0; the middle and last belong to seat 1.
+    fn natural_setup_round(game: &mut Game, first: Action, second: Action) {
+        for action in [
+            first,
+            plain_action(Space::ClayPit),
+            second,
+            plain_action(Space::DayLaborer),
+        ] {
+            game.apply(action).expect("logged natural A092 setup action");
+        }
+    }
+
+    #[test]
+    fn a092_natural_save_hash_and_logged_replay() {
+        let mut game = natural_replay_game();
+        assert_eq!(game.public.round, 1);
+        natural_setup_round(
+            &mut game,
+            plain_action(Space::Forest),
+            plain_action(Space::ReedBank),
+        );
+        natural_setup_round(
+            &mut game,
+            plain_action(Space::Forest),
+            plain_action(Space::ReedBank),
+        );
+        natural_setup_round(
+            &mut game,
+            Action {
+                space: Space::FarmExpansion,
+                detail: Detail::Build {
+                    rooms: vec![1],
+                    stables: vec![],
+                },
+            },
+            Action {
+                space: Space::Lessons,
+                detail: Detail::PlayOccupation {
+                    card_id: "A092".to_owned(),
+                },
+            },
+        );
+        natural_setup_round(
+            &mut game,
+            plain_action(Space::Fishing),
+            plain_action(Space::ReedBank),
+        );
+        assert_eq!(game.public.round, 5);
+        assert_eq!(game.public.revealed[4], RoundCard::FamilyGrowthWithRoom);
+        assert!(game.public.players[0].played_cards.iter().any(|id| id == "A092"));
+        assert!(game.public.players[0].rooms() >= 3);
+        assert!(game.public.players[0].supply.food >= 1);
+
+        for space in [
+            Space::FamilyGrowthWithRoom,
+            Space::Forest,
+            Space::DayLaborer,
+        ] {
+            game.apply_with_decisions(plain_action(space))
+                .expect("ordinary round-5 placement before the offer");
+        }
+        let transition = game
+            .apply_with_decisions(plain_action(Space::ClayPit))
+            .expect("round-5 placement before the A092 offer");
+        assert!(matches!(transition, Transition::Paused(_)));
+        assert!(game.pending().is_some_and(PendingDecision::is_a092_offer));
+        assert_eq!(game.public.players[0].newborns, 1);
+        assert_eq!(game.public.work_quota, vec![2, 2]);
+
+        let saved = game.save_json().expect("save paused A092 offer");
+        let mut loaded = Game::load_json(&saved).expect("load paused A092 offer");
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(loaded.pending(), game.pending());
+        assert_eq!(loaded.state_hash(), game.state_hash());
+
+        let resolution = PendingResolution::Custom {
+            payload: json!({"confirmed": true}),
+        };
+        game.resolve_pending_and_resume(resolution.clone())
+            .expect("accept natural A092 offer");
+        loaded
+            .resolve_pending_and_resume(resolution)
+            .expect("replay natural A092 answer");
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(game.public.players[0].newborns, 0);
+        assert_eq!(game.public.work_quota, vec![2, 2]);
+        assert_eq!(game.public.players[0].special_ops.a092_granted_workers, 1);
+
+        let accepted_save = game.save_json().expect("save accepted A092 grant");
+        let mut accepted_loaded = Game::load_json(&accepted_save)
+            .expect("load accepted A092 grant and replay its resolution");
+        assert_eq!(accepted_loaded.public, game.public);
+        assert_eq!(accepted_loaded.state_hash(), game.state_hash());
+
+        let action = plain_action(Space::GrainSeeds);
+        game.apply_with_decisions(action.clone())
+            .expect("adopted natural worker action");
+        accepted_loaded
+            .apply_with_decisions(action)
+            .expect("adopted action after save/load");
+        assert_eq!(accepted_loaded.public, game.public);
+        assert_eq!(accepted_loaded.state_hash(), game.state_hash());
+        assert_eq!(game.public.round, 6);
+        assert_eq!(game.public.players[0].family, 3);
+
+        let replayed = Game::replay_with_cards(
+            game.config.clone(),
+            (*game.card_set).clone(),
+            &game.log.events,
+        )
+        .expect("replay natural A092 game from its initial deal");
+        assert_eq!(replayed.public, game.public);
+        assert_eq!(replayed.state_hash(), game.state_hash());
     }
 }

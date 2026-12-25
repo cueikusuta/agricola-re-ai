@@ -537,14 +537,7 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
         let quota = p.work_quota.get(idx).copied().unwrap_or(0);
         let placed = p.workers_placed.get(idx).copied().unwrap_or(0);
         let ops = &player.special_ops;
-        check_player_invariants(
-            idx,
-            player,
-            quota,
-            placed,
-            ops,
-            &mut violations,
-        );
+        check_player_invariants(idx, player, quota, placed, ops, &mut violations);
     }
 
     violations
