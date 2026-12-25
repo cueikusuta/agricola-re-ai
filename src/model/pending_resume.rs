@@ -691,8 +691,7 @@ impl Game {
         let detail_ok = match other_space {
             Space::Fencing => matches!(
                 detail,
-                crate::engine::Detail::Fence { .. }
-                    | crate::engine::Detail::FenceDetailed { .. }
+                crate::engine::Detail::Fence { .. } | crate::engine::Detail::FenceDetailed { .. }
             ),
             _ => matches!(
                 detail,
@@ -704,7 +703,9 @@ impl Game {
         if !detail_ok {
             return Err("B130 detail does not match the sibling space".into());
         }
-        self.public.players[player].supply.pay(cost_good, cost_amount)?;
+        self.public.players[player]
+            .supply
+            .pay(cost_good, cost_amount)?;
         self.public.card_uses.insert(key, spent + 1);
         let before = self.public.players[player].clone();
         let second = crate::engine::Action {

@@ -1667,9 +1667,12 @@ impl PendingKind {
                 payload,
             } if source_card == "B130"
                 && payload.get("type").and_then(serde_json::Value::as_str)
-                    == Some("full_peasant_followup") => Some(PendingResolution::Custom {
-                payload: serde_json::json!({ "confirmed": false }),
-            }),
+                    == Some("full_peasant_followup") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
+                })
+            }
             // D125 リソース購入 (optional building-resource buy): the printed
             // 「may」 purchase spends food, so the one-shot headless path
             // DECLINES it — the B017 "never spend without a decision"

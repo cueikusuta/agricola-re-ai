@@ -298,12 +298,13 @@ mod tests {
         assert_b130_offer(&transition);
         assert!(!game.public.players[0].fences.is_empty());
 
+        let detail = Detail::Sow {
+            plantings: vec![],
+            bake: 1,
+        };
         let transition = game
             .resolve_pending_and_resume(PendingResolution::Custom {
-                payload: json!({
-                    "confirmed": true,
-                    "detail": Detail::Sow { plantings: Vec::<crate::engine::Plant>::new(), bake: 1 },
-                }),
+                payload: json!({ "confirmed": true, "detail": detail }),
             })
             .unwrap();
         assert!(matches!(transition, Transition::Completed));
