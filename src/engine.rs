@@ -1444,7 +1444,8 @@ impl Game {
                     self.public.card_uses_game.insert("E092".into(), 1);
                 } else if self.delivery_nurse_growth_available(p, action.space) {
                     self.public.card_uses_game.insert("E151".into(), 1);
-                    return self.execute_worker_with_field_gains_with_delivery_nurse(before, action);
+                    return self
+                        .execute_worker_with_field_gains_with_delivery_nurse(before, action);
                 } else {
                     return Err("family growth not permitted".into());
                 }
@@ -4456,9 +4457,13 @@ fn delivery_nurse_allows(p: &Player) -> bool {
             p,
             crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
         )
-        && [crate::model::Animal::Sheep, crate::model::Animal::Boar, crate::model::Animal::Cattle]
-            .into_iter()
-            .all(|kind| p.animal_count(kind) > 0)
+        && [
+            crate::model::Animal::Sheep,
+            crate::model::Animal::Boar,
+            crate::model::Animal::Cattle,
+        ]
+        .into_iter()
+        .all(|kind| p.animal_count(kind) > 0)
 }
 
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
