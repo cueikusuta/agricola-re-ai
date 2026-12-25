@@ -2130,7 +2130,7 @@ pub enum CardEffect {
         rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
     },
     /// C156 装蹄師: on play, add `add_amount` of `animal` to `space` then gain `gain_grain`
-    /// grain + `gain_food_per_animal` food per animal on `space`.
+    /// grain and `gain_food_per_animal` food per animal on `space`.
     OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
         space: Space,
         animal: Animal,
