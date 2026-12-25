@@ -2473,7 +2473,15 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // once before the priority passes so preserved breeding pairs and the
     // extra-crafting pass reuse the same figure.
     let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
-    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    // E030 子供のおもちゃ (Child's Toy): each newborn requires 2 food instead
+    // of 1 while the card is played (ledger card_text 「…食料1ではなく食料2が
+    // 必要となる」). The shared per-person discount still reduces the
+    // EFFECTIVE newborn requirement, so the base is inflated before the
+    // discount is subtracted (see the ops helper).
+    let newborn_cost = crate::housing_family_exceptions_ops::e030_newborn_feeding_cost(
+        p.played_cards.iter().any(|id| id == "E030"),
+        p.feeding_discount_per_person,
+    );
     let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
     for source in &plan.priorities {

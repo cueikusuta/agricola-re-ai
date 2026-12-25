@@ -696,6 +696,15 @@ pub enum PendingKind {
         /// interrupt; they receive the 1 food.
         actor_seat: usize,
     },
+    /// Work phase end optional-action offer (Issue #2168 / old Issue #1949
+    /// split 1/2): the player chooses whether to execute the granted free
+    /// action at the end of the work phase. The decision carries only the
+    /// free action; presentation and application wiring are split 2/2.
+    /// Appended at the enum tail so pre-existing saves keep loading.
+    WorkPhaseEndOptionalAction {
+        source_card: String,
+        action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
+    },
 }
 
 /// A single gain option.
@@ -1023,6 +1032,11 @@ pub enum PendingResolution {
     C152PuppeteerInterrupt {
         /// `None` declines; an occupation-play `Detail` accepts.
         detail: Option<crate::engine::Detail>,
+    },
+    /// Resolution for [`PendingKind::WorkPhaseEndOptionalAction`]: `true`
+    /// means the player accepted the optional action; `false` declines.
+    WorkPhaseEndOptionalAction {
+        accepted: bool,
     },
 }
 
@@ -2424,6 +2438,10 @@ impl PendingDecision {
                     }
                 }
             }
+            (
+                PendingKind::WorkPhaseEndOptionalAction { .. },
+                PendingResolution::WorkPhaseEndOptionalAction { .. },
+            ) => Ok(()),
             _ => Err("resolution kind does not match pending decision kind".into()),
         }
     }
