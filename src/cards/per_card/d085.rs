@@ -384,10 +384,20 @@ mod tests {
         assert_eq!(game.effective_housing_capacity(0), 3);
         game.validate().expect("valid game state after D085 growth");
 
-        // The draft-mode flag round-trips through save/load and replay.
-        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        // The fixture rigs food and the draft flag after construction, so
+        // the recorded event log no longer replays onto the reached state
+        // (`Game::load_json` verifies the initial snapshot and every
+        // event's prestate hash; the B025/B075 shape). Assert the
+        // save-format round-trip instead: the stamped save JSON must
+        // deserialize back to an identical state, flag included. The
+        // organic load/replay path is covered by
+        // `d085_draft_variant_flag_follows_the_selection_mode`.
+        let saved = game.save_json().expect("save");
+        let loaded = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
         assert_eq!(loaded.public, game.public);
         assert!(!loaded.public.draft_variant_enabled);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
     }
 
     /// D085-draft-variant-6-occupations-no-slot +
@@ -425,9 +435,16 @@ mod tests {
         assert_eq!(game.public.players[0].rooms(), 2);
         game.validate().expect("valid game state after D085 draft growth");
 
-        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        // Same rigged-fixture save round-trip as the non-draft test
+        // (B025 shape): `load_json`'s replay verification cannot
+        // reconstruct post-construction fixture edits, but the flag must
+        // survive the canonical save format.
+        let saved = game.save_json().expect("save");
+        let loaded = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
         assert_eq!(loaded.public, game.public);
         assert!(loaded.public.draft_variant_enabled);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
     }
 
     /// The selection-mode mapping behind `PublicState::draft_variant_enabled`:
@@ -449,6 +466,13 @@ mod tests {
         assert!(!dealt.public.draft_variant_enabled);
         // The state handle is only read by the bridge.
         deal_state.validate_invariants().unwrap();
+        // Organic constructions carry no fixture edits, so the full
+        // load/replay path must round-trip and preserve the flag — for
+        // the Deal7 game this also guards the initial-snapshot re-stamp
+        // in `start_game_from_draft`.
+        let dealt_loaded = Game::load_json(&dealt.save_json().unwrap()).unwrap();
+        assert_eq!(dealt_loaded.public, dealt.public);
+        assert!(!dealt_loaded.public.draft_variant_enabled);
 
         let draft_setup =
             draft_setup_from_card_set(&set, DraftMode::Draft77, 2, 7, "d085-test").unwrap();
@@ -468,5 +492,8 @@ mod tests {
         }
         let drafted = start_game_from_draft(&draft_state, set, config).unwrap();
         assert!(drafted.public.draft_variant_enabled);
+        let drafted_loaded = Game::load_json(&drafted.save_json().unwrap()).unwrap();
+        assert_eq!(drafted_loaded.public, drafted.public);
+        assert!(drafted_loaded.public.draft_variant_enabled);
     }
 }
