@@ -298,18 +298,24 @@ mod tests {
             .expect("plain setup worker action");
     }
 
-    /// Advance the other seats to seat 0's second placement. Repeated
-    /// accumulation-space uses are legal and keep this fixture independent of
-    /// the shuffled round cards.
+    /// Advance the other seats to seat 0's second placement. Choose unused
+    /// simple spaces so this also works after a history fixture has already
+    /// used one of the usual setup spaces.
     fn advance_to_owner_second(game: &mut Game, players: usize) {
         for seat in 1..players {
             assert_eq!(game.public.active_player, seat);
-            let space = match seat {
-                1 => Space::Forest,
-                2 => Space::ClayPit,
-                3 => Space::ReedBank,
-                _ => unreachable!(),
-            };
+            let available = game.available_spaces_for_resume();
+            let space = [
+                Space::Forest,
+                Space::ClayPit,
+                Space::ReedBank,
+                Space::Fishing,
+                Space::DayLaborer,
+                Space::GrainSeeds,
+            ]
+            .into_iter()
+            .find(|space| available.contains(space))
+            .expect("an unused simple setup space");
             apply_plain(game, space, Detail::None);
         }
         assert_eq!(game.public.active_player, 0);
