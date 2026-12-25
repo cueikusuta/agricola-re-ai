@@ -117,6 +117,11 @@
       "tag": "after_fence_build_exchange"
     },
     {
+      "variant": "AfterFenceBuildPlaceFoodOnRoundSpaces",
+      "phase": "after",
+      "tag": "after_fence_build_place_food_on_round_spaces"
+    },
+    {
       "variant": "AfterFenceBuildStable",
       "phase": "after",
       "tag": "after_fence_build_stable"
@@ -1100,6 +1105,11 @@
       "variant": "HarvestStartGainAnimalByFencedStables",
       "phase": "after",
       "tag": "harvest_start_gain_animal_by_fenced_stables"
+    },
+    {
+      "variant": "HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex",
+      "phase": "after",
+      "tag": "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index"
     },
     {
       "variant": "HarvestStartGainIfFields",
