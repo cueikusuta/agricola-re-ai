@@ -3728,9 +3728,7 @@ mod harvest_feeding_tests {
     #[test]
     fn d012_preview_and_feeding_preserve_the_same_breeding_pair() {
         let mut actual = Game::new(Config::default());
-        actual.card_set = std::sync::Arc::new(crate::cards::CardSet {
-            definitions: card_defs(),
-        });
+        actual.replace_card_set(crate::cards::CardSet::new(card_defs()));
         let owner = &mut actual.public.players[0];
         owner.played_cards.push("D012".to_owned());
         owner.supply.food = 3;
@@ -4361,9 +4359,7 @@ mod harvest_feeding_tests {
     #[test]
     fn c108_skipped_owner_is_out_of_the_feeding_preview_automatic_gains() {
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(crate::cards::CardSet {
-            definitions: card_defs(),
-        });
+        game.replace_card_set(crate::cards::CardSet::new(card_defs()));
         let owner = &mut game.public.players[0];
         owner.played_cards.push("D012".to_owned());
         owner.c108_next_harvest_skip.arm();
@@ -4411,7 +4407,7 @@ mod harvest_feeding_tests {
             post_play: PostPlayDestination::PlayedArea,
         }];
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(crate::cards::CardSet { definitions: defs });
+        game.replace_card_set(crate::cards::CardSet::new(defs));
         let owner = &mut game.public.players[0];
         owner.played_cards.push("E083".to_owned());
         // An unfenced stable (a stable on an Empty cell) without an animal.
