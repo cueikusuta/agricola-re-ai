@@ -472,6 +472,14 @@ pub fn apply_on_play_effects_legacy(
             // playing the card never gains an animal. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
+            // C097 種子研究者: the mandatory seed-pair 2-food gain and the
+            // optional fee-0 occupation play both belong to the
+            // returning-home machinery
+            // (`returning_home::scheduled_gains` /
+            // `seed_pair_free_occupation_effects`), never to the on-play
+            // projection. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             _ => {}
         }
     }

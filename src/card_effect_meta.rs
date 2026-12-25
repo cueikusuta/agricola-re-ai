@@ -1674,6 +1674,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => row(
+            TriggerPhase::After,
+            "returning_home_free_occupation_if_both_spaces_occupied",
+            &[],
+        ),
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
         // the registry still indexes it under WorkerPlaced so the generic
         // after-worker scan reaches the card.
