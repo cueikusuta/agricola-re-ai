@@ -779,6 +779,19 @@ pub fn dispatch_play_with_accumulations_and_space<'a>(
             }
         }
     }
+    // C140 包装の達人: on the real play path, register the persistent
+    // alternative-action rule (MinorImprovement -> BakeBread) so the owner may
+    // take a Bake Bread action instead of a Minor Improvement action
+    // (optional; may decline). Mirrors the id-based hook in
+    // `cards::apply_on_play_effects_at_round` so registration happens for
+    // actual gameplay, not only projection/validation. `register_*` dedupes, so
+    // both paths coexisting is harmless.
+    if new_card_id == "C140" {
+        crate::alt_action_access::register_alternative_action_rule(
+            &mut players[player],
+            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
+        );
+    }
     // start_player and card_uses_game are only needed for AfterWorkerSpace
     // effects (first_person_of_round / once_per_game), which are dispatched
     // via dispatch_after_worker, not dispatch_play. Provide neutral values.

@@ -360,6 +360,7 @@ fn c140_on_play_gains_grain() {
 fn c140_substitute_bake_bread_instead_of_minor_improvement() {
     let mut s = Scenario::new(3);
     s.add_major(0, Improvement::Fireplace2)
+        .set_good(0, Good::Food, 0) // deterministic starting food for the bake assertion
         .give_hand_card(0, "C140");
     s.play_occupation("C140").expect("C140 should play");
     // On-play effect: gain 1 grain; alternative-action rule is registered.
