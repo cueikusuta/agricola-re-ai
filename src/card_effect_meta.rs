@@ -111,7 +111,8 @@ fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind]
         SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
         SpendResourceTrigger::HarvestStart
         | SpendResourceTrigger::HarvestFieldPhase
-        | SpendResourceTrigger::HarvestFeeding => &[],
+        | SpendResourceTrigger::HarvestFeeding
+        | SpendResourceTrigger::HarvestAfterFeeding => &[],
     }
 }
 
@@ -1648,19 +1649,6 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
-        CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_start_optional_family_growth")
-        }
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
-        }
-        CardEffect::StockProtectorFencing { .. } => {
-            EffectMeta::new(TriggerPhase::After, "stock_protector_fencing")
-        }
-        CardEffect::WorkPhaseStartGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "work_phase_start_gain")
-        }
-        CardEffect::WorkPhaseStartGainPointsIfResources { .. } => EffectMeta::new(
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
         // the registry still indexes it under WorkerPlaced so the generic
         // after-worker scan reaches the card.
