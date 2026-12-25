@@ -357,6 +357,7 @@ mod tests {
             game.public.accumulations.get(&Space::Forest).copied(),
             Some(forest_before)
         );
+        // After the resume the triggering placement has committed exactly once.
         assert_eq!(game.public.workers_placed[0], 1);
     }
 
@@ -371,7 +372,10 @@ mod tests {
         });
         assert!(result.is_err(), "Vegetable Seeds is not an accumulation space");
         assert!(game.has_pending(), "the offer survives a rejected answer");
-        assert_eq!(game.public.workers_placed[0], 1);
+        // At this first-segment pause the triggering Vegetable Seeds
+        // placement is not yet committed (space_applied == false), so the
+        // placed count is still 0; it commits once on resume.
+        assert_eq!(game.public.workers_placed[0], 0);
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
     }
 
@@ -386,7 +390,8 @@ mod tests {
             payload: serde_json::json!({"confirmed": true, "space": Space::Forest}),
         });
         assert!(result.is_err(), "no unplaced person remains this round");
-        assert_eq!(game.public.workers_placed[0], 1);
+        // Still 0 at the pause: the triggering placement commits on resume.
+        assert_eq!(game.public.workers_placed[0], 0);
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 0);
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"confirmed": false}),

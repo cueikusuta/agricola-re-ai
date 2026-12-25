@@ -631,7 +631,16 @@ impl Game {
         {
             return Err("stale C042 decision".into());
         }
-        if self.public.workers_placed[owner] >= self.public.work_quota[owner] {
+        // The triggering Vegetable Seeds placement is still uncommitted at
+        // this pause (space_applied == false on a first segment), so it
+        // consumes one quota slot before this extra person can be placed.
+        // A second-segment resume (space_applied == true) already counts it.
+        let triggering_uncommitted = match &pending.continuation {
+            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
+            _ => false,
+        };
+        let reserved = if triggering_uncommitted { 1 } else { 0 };
+        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
             return Err("C042 requires an unplaced person".into());
         }
         let crate::pending::PendingKind::Custom {
