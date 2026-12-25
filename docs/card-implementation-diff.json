@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 695,
-    "default_registry_cards": 680,
-    "code_definitions": 697,
+    "code_cards": 698,
+    "default_registry_cards": 683,
+    "code_definitions": 700,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 664,
+    "cards_with_findings": 667,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 651,
+    "cards_with_informational_findings_only": 654,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 267,
+      "effect-hook-differs-from-spec": 270,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 14,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 643,
+      "preliminary-says-unimplemented": 646,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -345,6 +345,7 @@
       "C038",
       "C039",
       "C040",
+      "C041",
       "C043",
       "C044",
       "C045",
@@ -20789,6 +20790,78 @@
       }
     },
     {
+      "card_id": "C041",
+      "name_ja": "農産店",
+      "name_en": "Farm Store",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        },
+        {
+          "good": "wood",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_harvest_feeding"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c041"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c041.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C043",
       "name_ja": "農舎",
       "name_en": "Farm Building",
@@ -41048,6 +41121,7 @@
       "per_card_b166",
       "per_card_b168",
       "per_card_c010",
+      "per_card_c041",
       "per_card_c043",
       "per_card_c045",
       "per_card_c050",
