@@ -707,9 +707,7 @@ impl Game {
             .cloned()
             .unwrap_or_default();
         let mut totals: BTreeMap<Good, u32> = extras;
-        let bonus_total = native
-            .checked_add(1)
-            .ok_or("C042 accumulation overflow")?;
+        let bonus_total = native.checked_add(1).ok_or("C042 accumulation overflow")?;
         let existing = totals.get(&good).copied().unwrap_or(0);
         totals.insert(
             good,
@@ -718,8 +716,7 @@ impl Game {
                 .ok_or("C042 accumulation overflow")?,
         );
         for (gain_good, amount) in &totals {
-            self.public
-                .players[owner]
+            self.public.players[owner]
                 .supply
                 .get(*gain_good)
                 .checked_add(*amount)
