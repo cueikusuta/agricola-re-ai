@@ -47,7 +47,7 @@ mod tests {
 
     use crate::card_events::dispatch_start_round;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, verified_band_a_cards, CardEffect, CardKind,
+        all_per_card_definitions, card_set_for_game, verified_band_c_cards, CardEffect, CardKind,
         CardSet, CardState, PostPlayDestination,
     };
     use crate::model::{Player, RoundCard, Tile};
@@ -68,7 +68,7 @@ mod tests {
 
     fn c021_set() -> CardSet {
         CardSet {
-            definitions: verified_band_a_cards(),
+            definitions: verified_band_c_cards(),
         }
     }
 
@@ -77,8 +77,8 @@ mod tests {
     fn owner_with_rooms(rooms: usize, family: u8) -> Player {
         let mut player = Player::new(0, 0);
         player.played_cards.push(ID.to_owned());
-        for cell in 0..rooms {
-            player.farm[cell].tile = Tile::Room;
+        for cell in player.farm.iter_mut().take(rooms) {
+            cell.tile = Tile::Room;
         }
         player.family = family;
         player
@@ -177,7 +177,7 @@ mod tests {
             .collect();
         assert_eq!(collected.len(), 1);
         assert_eq!(collected[0], card_definition());
-        assert!(verified_band_a_cards().iter().any(|card| card.id == ID));
+        assert!(verified_band_c_cards().iter().any(|card| card.id == ID));
         for players in 2..=4 {
             assert!(
                 card_set_for_game(players, true).definition(ID).is_some(),

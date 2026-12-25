@@ -110,11 +110,13 @@ mod tests {
         hand: &[&str],
         pause: bool,
     ) -> (Vec<Player>, Option<PendingDecision>) {
-        let mut cards = CardState::default();
-        cards.hands = vec![
-            hand.iter().map(|id| (*id).to_owned()).collect(),
-            Vec::new(),
-        ];
+        let mut cards = CardState {
+            hands: vec![
+                hand.iter().map(|id| (*id).to_owned()).collect(),
+                Vec::new(),
+            ],
+            ..Default::default()
+        };
         let mut players = vec![owner.clone(), Player::new(1, 0)];
         let mut market: Vec<crate::model::Improvement> = vec![];
         let mut delayed_well = BTreeMap::new();
