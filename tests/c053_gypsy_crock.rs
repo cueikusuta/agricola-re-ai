@@ -333,6 +333,63 @@ fn c053_converting_fireplace_vegetables_grants_one_extra_food_per_pair() {
     );
 }
 
+/* ------------------------------------------------ market take with cooking */
+
+#[test]
+fn c053_cooking_market_animals_pays_one_bonus_per_pair() {
+    fn setup(with_c053: bool) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        if with_c053 {
+            give_played_card(&mut game, owner, "C053");
+        }
+        give_improvement(&mut game, owner, Improvement::Fireplace2);
+        let p = &mut game.public.players[owner];
+        p.supply.food = 0;
+        p.farm[12].stable = true;
+        add_pasture(&mut game, owner, 0, &[2, 3], None, 0);
+        reveal(&mut game, RoundCard::SheepMarket);
+        game.public
+            .animal_accumulations
+            .insert(Space::SheepMarket, 4);
+        (game, owner)
+    }
+
+    let plan = AnimalPlan {
+        animal: Animal::Sheep,
+        to_pastures: vec![(0, 1)],
+        to_stables: vec![12],
+        pet: false,
+        cook: 2,
+        discard: 0,
+        to_cards: vec![],
+    };
+
+    let (mut game, owner) = setup(true);
+    game.apply(Action {
+        space: Space::SheepMarket,
+        detail: Detail::Animals(plan.clone()),
+    })
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 5,
+        "2 cooked sheep: fireplace 2 x 2 + C053 pair bonus 1"
+    );
+    game.validate().unwrap();
+
+    let (mut control, owner) = setup(false);
+    control
+        .apply(Action {
+            space: Space::SheepMarket,
+            detail: Detail::Animals(plan),
+        })
+        .unwrap();
+    assert_eq!(
+        control.public.players[owner].supply.food, 4,
+        "without C053 only the fireplace yield"
+    );
+}
+
 /* -------------------------------------------------------- harvest feeding */
 
 fn feeding_setup(with_c053: bool) -> (Game, usize) {
