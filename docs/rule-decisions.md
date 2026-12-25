@@ -2989,6 +2989,17 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **影響**: E093 を出す席のラウンドの手番数が1増える。E093 が場に出ていなければ従来と完全に同一（`grant_e093_extra_person` は即 return する）。
 - **状態**: 台帳 CSV の `implementation_status` は本 PR では変更しない（`not_started` のまま。同期は台帳同期 PR が行う）。仕様 `data/bga-card-specs/E093.json` も未変更。
 
+## 2026-12-25 E125 遅れてきた旅人（Delayed Wayfarer）— 既存語彙での実装（Issue #3596）
+
+2026-12-14 の Lane-C Batch C3-6 記録（本書）で印刷文の解釈を確定し、語彙・エンジン基盤不足（プレイしたラウンド限定の労働フェイズ末尾に一時的なストック人物を配置する操作と同時発火順）を理由に `needs_resolution` として残した E125 を、E093 と同じ割当付与の型で実装した。新しい `CardEffect` / `PassiveRule` バリアントは追加していない。印刷カード原文の転載はしない。
+
+- **確定済み意味論**: 台帳 `card_text` を正とする。コストなし・印刷点0・前提なし。プレイ時に好きな建築資材1（木・レンガ・葦・石）を即時獲得する。さらにこのカードを出したラウンド限り、全プレイヤーの全人物配置完了後（労働フェイズ終了時・帰宅フェイズ前）に任意で個人ストックの人物1人を配置できる。ストックに人物が残っていない（5人家族）場合は配置できない。次のラウンドには発火しない。
+- **実装**: 資源は `src/cards/per_card/E125.rs` の `CardEffect::OnPlayChoiceGain`（4種×1）で、B113/B141 と同じく職業プレイの選択肢を `Detail::PlayOccupationChoice` のアクションとして渡す。印刷の獲得は任意ではないため、素の `Detail::PlayOccupation` ではプレイを拒否する（fail-closed）。付与は `Game::grant_e125_extra_person`（`src/engine/work.rs`）が `play_occupation_with_fee_impl` 内のプレイ完了時に呼ばれ、そのラウンドの `work_quota` を1増やして `PublicState::temporary_workers` に `ReturnToSupply` を記録する。ラウンド境界は `work_quota` を `Player::family` から作り直し、この台帳を clear するため、次のラウンドに再び発火することはなく、人物は帰宅フェイズでストックへ戻る（2026-12-24 の E093 項の共通規則どおり）。`Player::family`・給餌・家族点は変わらない。
+- **タイミング（近似）**: 印刷の配置は「全プレイヤーの人物配置完了後」だが、エンジンの割当モデルには労働フェイズ末尾トリガーが無いため、付与はプレイ時に行い、所有者はそのラウンドの次の手番から追加の配置を使える。これは帰宅前であり、次のラウンドには持ち越されない。厳密なフェイズ末尾発火と複数プレイヤー同時発火時の解決順は、今後の語彙整備（`docs/vocab-design/worker-placement-flow-exceptions.md` の論点）として残す。
+- **任意性の扱い**: 印刷は「配置できる」だが、付与は自動で行う（E093 と同じ）。付与された配置は置き先を選べるため放棄する利益は無く、ラウンドは全員の割当が尽きるまで進まない。
+- **出典**: 台帳 `card_text`（正本）、および `data/bga-card-specs/E125.json` の references（BGA アグリコラカード情報 wiki `?p=2628`（非公式、2026-12-14 確認）、English list page（非公式）、Unofficial Compendium v4.1（非公式）、Lookout 公式 2016 改訂版ルール・付録（公式 PDF））。E125 を名指しした公式裁定は見つかっておらず、解釈は台帳正本と非公式資料の一致、および公式ルールの一般規則（個人ストックの人物・労働フェイズ・帰宅フェイズ）に基づく。
+- **状態**: 台帳 CSV の `implementation_status` は本 PR では変更しない（`not_started` のまま。同期は台帳同期 PR が行う）。仕様 `data/bga-card-specs/E125.json` の `review` は語彙不足の解消に合わせ `bga_checked` とした。
+
 ## 2026-12-25 D059 掘り土窯（Earth Oven）— 既存語彙での実装（Issue #3443）
 
 2026-12-14 の Lane-C Batch C0 記録（本書）で意味論を確定し、`multi_type`・V08 返却・V04 変換施設の語彙不足を理由に `needs_resolution` として残した D059 を、既存語彙のみで実装した。新しいルール解釈は行わず、印刷カード原文の転載もしない。
