@@ -15,6 +15,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Setup mold linker
         uses: rui314/setup-mold@v1
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
       - name: Run Rust test suite and capture output
         shell: bash
         run: |
