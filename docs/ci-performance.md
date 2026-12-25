@@ -27,6 +27,14 @@ PR時はPRのベースブランチとの差分、main/developへのpush時は直
 
 実行条件の正本は [ci.yml](../.github/workflows/ci.yml) の `changes` と各ジョブの `if`。複数パスを含む場合は各行の対象を合わせ、通常テストが対象なら仕様限定実行を兼ねる。集約ジョブ `CI required` は変更判定と対象ジョブの成功を確認する。省略されたジョブは実行済みに数えない。
 
+## 重いカードなし評価ワークフローの起動条件
+
+`g0-gate.yml`（G0ゲート）と`mode-verification.yml`（モード検証）は1回で12〜13ジョブ／8ジョブを消費するため、`push(main)`ではカードなし評価の判定が変わりうる変更に限定する。両ワークフローは`src/cards/**`、`src/card_events/**`、`src/card_events.rs`だけの変更をpathsの否定パターンで除外する（2026-12-26、CI負荷削減）。
+
+- 除外されるのはカード定義とカード効果ハンドラだけの変更。カード実装PRでもエンジン・AI・評価・Cargo定義に触れる変更が含まれれば`src/**`等の肯定パターンに一致し、従来どおり起動する。
+- カード定義のコンパイル・ルールテスト・台帳整合はPRの`ci.yml`とカード系ワークフローで検証し、`workflow_dispatch`による手動実行は引き続き可能。
+- `concurrency`の`cancel-in-progress: false`は維持する（実行中のG0証拠をキャンセルしないため）。
+
 ## テストトポロジの自動選択（single / split / split3）
 
 `changes` ジョブは Rust のコンパイルより前に [ci_adaptive_shards.py](../scripts/ci_adaptive_shards.py) の `plan-build` を実行し、Live API で実行中・待機中のジョブ数（`CI_MAX_CONCURRENT_JOBS` を上限とみなす）を数えて次のいずれかを選ぶ。判定は実行のたびに変わりうる。
