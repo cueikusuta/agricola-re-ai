@@ -881,6 +881,7 @@ impl SimpleDetails {
                 }
             }
             Space::GrainUtilization => {
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                 grain_utilization_detail(p, obs, &card_set).or_else(|| {
                     let projected = crate::action_timing_ops::c112_grain_payer(
                         p,
@@ -891,6 +892,7 @@ impl SimpleDetails {
                 })?
             }
             Space::Cultivation => {
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
                 let sow = |player: &Player, cell| {
                     let seeds = plantings(player, cell);
                     if !seeds.is_empty() {

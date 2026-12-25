@@ -6626,9 +6626,7 @@ fn c112_d017_final_worker(d017_first: bool) {
             card_id: "D017".into(),
         };
         let (first, detail, second, second_detail) = match (d017_first, round) {
-            (true, 1) | (false, 2) => {
-                (Space::Forest, Detail::None, Space::MeetingPlace, harrow)
-            }
+            (true, 1) | (false, 2) => (Space::Forest, Detail::None, Space::MeetingPlace, harrow),
             (false, 1) | (true, 2) => (Space::Lessons, lesson, Space::DayLaborer, Detail::None),
             _ => (
                 Space::DayLaborer,

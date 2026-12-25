@@ -156,8 +156,7 @@ impl RegisteredCard {
                 // normal games until their own event path is wired.
                 return (self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove))
-                    && (self.external_id != "C112"
-                        || *rule != ActionTimingRule::c112_thresher());
+                    && (self.external_id != "C112" || *rule != ActionTimingRule::c112_thresher());
             }
             if let OtherPlayerInterruptCard { kind } = effect {
                 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
