@@ -57,7 +57,7 @@ mod tests {
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_band_c_cards,
     };
-    use crate::engine::action_grant_tests::{draft, roundtrip};
+    use crate::engine::action_grant_tests::{draft, replay};
     use crate::engine::{Action, Detail};
     use crate::model::{Game, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
@@ -263,7 +263,14 @@ mod tests {
             "extra-turn grant consumed by the rotation"
         );
         assert!(!game.legal_spaces().is_empty(), "extra placement is legal");
-        roundtrip(initial, &game);
+        // Serde round-trip (the B150 precedent): the fixture mutates the
+        // constructed game, so `load_json`'s from-seed replay cannot be
+        // used here; replay from the mutated clone proves the recorded
+        // pause + resolution events reproduce the final hash exactly.
+        let saved = game.save_json().unwrap();
+        let restored: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.state_hash(), game.state_hash());
+        replay(initial, &game);
     }
 
     #[test]
@@ -284,7 +291,10 @@ mod tests {
         assert!(matches!(transition, Transition::Completed));
         assert_eq!(hosted_on_c022(&game), 1, "playing person hosted on C022");
         assert_eq!(game.public.active_player, 0);
-        roundtrip(initial, &game);
+        let saved = game.save_json().unwrap();
+        let restored: Game = serde_json::from_str(&saved).unwrap();
+        assert_eq!(restored.state_hash(), game.state_hash());
+        replay(initial, &game);
     }
 
     #[test]
