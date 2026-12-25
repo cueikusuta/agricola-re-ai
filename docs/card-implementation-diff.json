@@ -554,6 +554,7 @@
       "D136",
       "D137",
       "D138",
+      "D139",
       "D140",
       "D141",
       "D143",
@@ -33305,6 +33306,59 @@
       }
     },
     {
+      "card_id": "D139",
+      "name_ja": "議長",
+      "name_en": "Chairman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_other_player_action"
+      ],
+      "players_code": null,
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d139"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d139.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D140",
       "name_ja": "大口たたき",
       "name_en": "Loudmouth",
@@ -41095,6 +41149,7 @@
       "per_card_d122",
       "per_card_d133",
       "per_card_d137",
+      "per_card_d139",
       "per_card_d147",
       "per_card_d155",
       "per_card_d156",
