@@ -2727,7 +2727,9 @@ impl Game {
                     }
                     self.apply_before_bake_gains_for(id)?;
                     baking::bake_registered_sources(
-                        self.card_set.card_set(), &mut self.public.players[id], baking,
+                        self.card_set.card_set(),
+                        &mut self.public.players[id],
+                        baking,
                     )?;
                 }
                 _ => return Err("sow/bake details required".into()),
