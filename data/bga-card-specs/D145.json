@@ -112,6 +112,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "tested",
-    "notes": "解釈・語彙確定（公式付録§5 / Compendium v4.1 / BGA wiki ?p=2776）: プレイ時に自分の場にある大きい進歩（返却済み除く）が1/2/3/4枚以上で、単一最高段階の葦2/3/4/5を得る（0枚なら0、5枚以上でも5）。既存の標準語彙 custom(threshold_table) + カウント源 major_improvement（A057 と同型）で近似なく表現できるため bga_checked へ昇格。"
+    "notes": "解釈・語彙確定（公式付録§5 / Compendium v4.1 / BGA wiki ?p=2776）: プレイ時に自分の場にある大きい進歩（返却済み除く）が1/2/3/4枚以上で、単一最高段階の葦2/3/4/5を得る（0枚なら0、5枚以上でも5）。既存の標準語彙 custom(threshold_table) + カウント源 major_improvement（A057 と同型）で近似なく表現できるため bga_checked へ昇格。 Migrated 2026-12-25 to src/cards/per_card/d145.rs (Issue #3549): definition moved verbatim from band_d.rs; verified_band_d_cards chains D145 by exact id and verified_band_a_cards drops it by exact id (D056/D114 precedent), so the registry still receives D145 exactly once."
   }
 }

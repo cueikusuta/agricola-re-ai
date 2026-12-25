@@ -150,9 +150,11 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // D145 Roof Examiner moved to src/cards/per_card/d145.rs
-        // (Issue #3549): a second D145 literal here would be a duplicate
-        // definition site; the exact-id chain below keeps the id
-        // registered exactly once.
+        // (Issue #3549): build.rs auto-collects the file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114 precedent), so the default registry still
+        // receives D145 exactly once and this pool keeps a single
+        // definition site for the id.
         // D075 樹木畑: one field with two independent wood planting slots.
         CardDefinition {
             use_limit: None,
@@ -1357,21 +1359,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
-        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
-        // 0 points, no prerequisites. Each time a clay room is built the
-        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
-        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
-        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
-        // batch). The charge site (`engine::construction`) consults
-        // `played_cards`, like D121, so the passive handler is a no-op.
-        card(
-            "D015",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 2)],
-            vec![CardEffect::Passive {
-                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
-            }],
-        ),
+        // D015 lives in src/cards/per_card/d015.rs (Issue #3551); the
+        // exact-id chain at the tail of this function registers it once.
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
@@ -1708,16 +1697,16 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113, D114 since Issue #3155, and D145 since #3549. Only those ids are
-    // chained — every other protected consumer of this function must keep
-    // seeing exactly today's card list — and verified_band_a_cards() drops
-    // the ids by exact id, so the registered pools collect each card exactly
-    // once.
+    // Issue #3113, D114 種商人 since Issue #3155, and D145 Roof Examiner
+    // since Issue #3549. Only those ids are chained — every other protected
+    // consumer of this function must keep seeing exactly today's card list
+    // — and verified_band_a_cards() drops the ids by exact id, so the
+    // registered pools collect each card exactly once.
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D145"),
+            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D015" || card.id == "D145"),
     )
     .collect()
 }

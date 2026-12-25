@@ -1,6 +1,6 @@
 // D145 Roof Examiner - per-card definition (Issue #3549).
-// Plain line comments only: this file is pulled in via include! inside a
-// generated mod block, where inner doc comments fail with E0753.
+// Plain line comments only: this file is pulled in via `include!` inside a
+// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
 //
 // Identity (data/bga-card-specs/D145.json): occupation, no play cost, no
 // printed points, stays in the played area. Eligible for 3 and 4 players
@@ -27,9 +27,7 @@
 // (at least N, highest single tier applies), the unofficial Compendium
 // v4.1 for the English card text, and a third-party BGA wiki page.
 
-use crate::cards::{
-    CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination,
-};
+use crate::cards::{CardDefinition, CardEffect, CardKind, CardRequirement, PostPlayDestination};
 use crate::model::Good;
 
 /// Returns the CardDefinition for D145 (Roof Examiner).
@@ -57,11 +55,12 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, verified_band_a_cards,
-        verified_band_d_cards, CardEffect, CardKind, CardRequirement,
+        all_per_card_definitions, card_set_for_game, verified_band_a_cards, verified_band_d_cards,
+        CardEffect, CardKind, CardRequirement,
     };
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Improvement, Space};
+    use crate::registry::build_default_registry;
 
     const CARD: &str = "D145";
     const SPEC: &str = include_str!(concat!(
@@ -111,10 +110,7 @@ mod tests {
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
         assert_eq!(spec["review"]["status"], "bga_checked");
-        assert_eq!(
-            spec["review"]["unresolved_fields"],
-            serde_json::json!([])
-        );
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
         let step = &spec["effects"][0]["steps"][0]["params"];
         assert_eq!(step["good"], "reed");
         assert_eq!(step["amount"]["args"][1], "major_improvement");
@@ -147,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn d145_is_collected_exactly_once_through_band_d() {
+    fn d145_is_collected_exactly_once_and_registered() {
         assert_eq!(
             all_per_card_definitions()
                 .iter()
@@ -168,6 +164,15 @@ mod tests {
         assert!(card_set_for_game(2, true).definition(CARD).is_none());
         assert!(card_set_for_game(3, true).definition(CARD).is_some());
         assert!(card_set_for_game(4, true).definition(CARD).is_some());
+        // Cards disabled -> absent from every player-count pool.
+        assert!(card_set_for_game(3, false).definition(CARD).is_none());
+        assert!(card_set_for_game(4, false).definition(CARD).is_none());
+        // Default registry catalogues D145 exactly once.
+        let registry = build_default_registry().expect("default registry must build");
+        let card = registry
+            .get_by_external(CARD)
+            .expect("D145 must stay catalogued in the default registry");
+        assert_eq!(card.to_card_definition(), card_definition());
     }
 
     // Contract cases D145-0-mi-0-reed .. D145-5-mi-5-reed: playing D145
@@ -193,17 +198,11 @@ mod tests {
                 .filter(|c| c.id != CARD && c.kind == kind);
             for (seat, hand) in hands.iter_mut().enumerate() {
                 let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
-                hand.extend(
-                    available
-                        .by_ref()
-                        .take(7 - occupied)
-                        .map(|c| c.id.clone()),
-                );
+                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
             }
         }
 
-        for (major_count, expected_reed) in
-            [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
+        for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
         {
             let mut game = Game::with_cards_and_hands_with_start_player(
                 Config {
@@ -225,8 +224,7 @@ mod tests {
             })
             .expect("D145 must be playable via Lessons");
             assert_eq!(
-                game.public.players[0].supply.reed,
-                expected_reed,
+                game.public.players[0].supply.reed, expected_reed,
                 "D145 reed mismatch for {major_count} major improvements"
             );
             assert!(
