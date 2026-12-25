@@ -157,6 +157,17 @@ mod tests {
     }
 
     fn seat_played_card(game: &mut Game, player: usize, card_id: &str) {
+        // The scenario hands deal only SCENARIO_* cards, so the card to seat
+        // sits in `undealt`. Move it (never duplicate) so the location
+        // partition invariant holds; E156 has 0 printed points, so the
+        // cached card_points stays exact.
+        let pos = game
+            .cards
+            .undealt
+            .iter()
+            .position(|id| id == card_id)
+            .expect("the scenario card must sit in undealt");
+        game.cards.undealt.remove(pos);
         game.public.players[player]
             .played_cards
             .push(card_id.to_string());
