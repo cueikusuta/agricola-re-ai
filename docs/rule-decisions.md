@@ -2977,3 +2977,14 @@ Issue #155 の未決定4点が2026-12-18に本人決定された。パス方向�
 - **窓の範囲（既知の制約）**: 印刷の「いつでも」のうち、実装が宣言するのは所有者の手番前後の自ターン窓（`OwnTurnBeforeWork` / `OwnTurnAfterWork`）で、C087・D013 と同じ扱い。他プレイヤーの手番中と収穫サブ窓は共通 V10 境界の配線（Issue #2636）に残る。このため `data/bga-card-specs/D087.json` の `review.status` は `needs_resolution` のまま維持し、`unresolved_fields` も書き換えない（実装の存在は `implementation_status` の機械同期と `docs/card-implementation-diff.*` が示す）。
 - **部屋数の上限**: 5部屋以上で使うため6・7部屋になり得るが、既存の不変条件 `ROOM_COUNT_BOUNDS` は 2..=15 で、テスト契約 `data/bga-card-tests/D087.json` も 5→6・6→7 を期待する。上限5部屋の制約はエンジンに存在せず、この点の変更も不要。
 - **出典**: 台帳 `card_text`（正）、`data/bga-card-specs/D087.json` と `data/bga-card-tests/D087.json`、Agricola (Revised Edition) Unofficial Compendium v4.1、BGA wiki `?p=2834`、BGA バグ `#77890`（いずれも二次資料・既存記録の再確認であり、公式印刷カード画像の直接確認は主張しない）。
+
+## 2026-12-25 E093 牽引役（Motivator）— ラウンド開始時の割当付与としての実装（Issue #3445）
+
+2026-12-24 の本項（ストックから置いた人物はそのラウンドだけ使い、帰宅フェイズでストックへ戻る。家族は増えない）を、既存の状態のみで実装した。新しい `CardEffect` / `PassiveRule` バリアントは追加していない。
+
+- **実装**: `Game::grant_e093_extra_person`（`src/engine/work.rs`）が `Game::start_round`（`src/model.rs`）から全席について呼ばれ、印刷条件（`worker_placement_t3_ops::e093_has_no_unused_farm_spaces`）と「ストックに人物が残っている」（`family < MAX_FAMILY_MEMBERS`）を満たす席へ、そのラウンドの `work_quota` を1増やして `PublicState::temporary_workers` に `ReturnToSupply` を記録する。ラウンド境界は `work_quota` を `Player::family` から作り直し、この台帳を clear するため、これがそのまま印刷の「ストックへ戻る」になる。`Player::family`・給餌・家族点は変わらない。
+- **不変条件**: `validate_player_state_with_granted_persons`（`src/model/validation_state.rs`）と `PublicState::granted_persons` を追加し、`work_quota <= family + 付与人数` だけを緩めた。`worker_placed <= work_quota` ほかの農場不変条件は厳密なまま。増分検証（`src/validation.rs`）・`rule_invariants` も同じ値を使う。`temporary_workers` は v5 ハッシュ材から除外済みなので、E093 を持たない対局の状態ハッシュは変わらない。
+- **タイミング（近似）**: 評価はラウンド開始時に全席まとめて行う。開始プレイヤーにとっては印刷の「最初の手番」そのもの、他の席にとっては自分の最初の手番より前であり、自分の手番前に自分の農場を書き換える経路は無いため、実戦上の差は生じない。手番入口フック（`docs/vocab-design/worker-placement-flow-exceptions.md` の提案 `turn_entry`）は未整備のままとし、その論点（U2）は引き続き未確定である。
+- **任意性の扱い**: 印刷は「配置できる」だが、エンジンは付与を自動で行う。付与された配置は置き先を選べるため放棄する利益が無く、ラウンドは全員の割当が尽きるまで進まない。提示を選ばせる決定型は U2 と合わせて別課題とする。
+- **影響**: E093 を出す席のラウンドの手番数が1増える。E093 が場に出ていなければ従来と完全に同一（`grant_e093_extra_person` は即 return する）。
+- **状態**: 台帳 CSV の `implementation_status` は本 PR では変更しない（`not_started` のまま。同期は台帳同期 PR が行う）。仕様 `data/bga-card-specs/E093.json` も未変更。

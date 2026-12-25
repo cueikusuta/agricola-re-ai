@@ -635,6 +635,62 @@ impl Game {
         }
     }
 
+    /// E093 牽引役 (Motivator): on the owner's first work turn of each round,
+    /// when every farmyard space is used and a person token is still in the
+    /// general supply, the owner may place one person from supply that round
+    /// (paraphrase of the ledger row E093 `card_text`; the in-repo ruling is
+    /// `docs/rule-decisions.md` 2026-12-24).
+    ///
+    /// The person is not a family member: `docs/rule-decisions.md`
+    /// (2026-12-24) records that it acts for that round only and goes back to
+    /// the supply in the returning-home phase. The engine therefore expresses
+    /// it as ONE extra placement in this round's quota — `work_quota[player]
+    /// += 1` plus a `PublicState::temporary_workers` entry with
+    /// `TemporaryWorkerReturnPolicy::ReturnToSupply` — and not as family
+    /// growth: `Player::family`, harvest feeding and family-size scoring stay
+    /// untouched, and the round boundary rebuilds the quota from `family` and
+    /// clears the temporary ledger, which is exactly the printed return to
+    /// supply. `validate_player_state_with_granted_persons` is the invariant
+    /// side of the same rule (`work_quota ≤ family + granted persons`).
+    ///
+    /// Timing: [`Game::start_round`] evaluates the condition for every seat
+    /// when the round opens. That is the start player's first turn exactly,
+    /// and for the other seats it is still before their first turn of the
+    /// round — a seat cannot change its own farmyard before that turn (its
+    /// first farmyard write IS that turn), and the harvest that decides
+    /// unused spaces already settled at the round boundary. Evaluating once
+    /// per round also keeps the quota stable inside the round, so the
+    /// incremental validator's `work_quota` freeze stays intact.
+    pub(crate) fn grant_e093_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, seat_temporary_workers_remaining,
+            TemporaryWorkerReturnPolicy,
+        };
+        // E093 needs a person that is still in the supply: with all five
+        // person tokens in the family nothing is left to place.
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "E093")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                && crate::worker_placement_t3_ops::e093_has_no_unused_farm_spaces(owner)
+        });
+        if !eligible {
+            return;
+        }
+        // One granted person per round: the round boundary clears the ledger.
+        if seat_temporary_workers_remaining(&self.public, player) > 0 {
+            return;
+        }
+        if let Some(quota) = self.public.work_quota.get_mut(player) {
+            *quota = (*quota).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "E093",
+            TemporaryWorkerReturnPolicy::ReturnToSupply,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork

@@ -1565,6 +1565,20 @@ pub(crate) struct PublicStateHashMaterialV5<'a> {
 }
 
 impl PublicState {
+    /// Round-only persons granted on top of the family for `seat`.
+    ///
+    /// E093 牽引役 (Motivator) may place one person from the supply in a round
+    /// without growing the family (`docs/rule-decisions.md` 2026-12-24). The
+    /// engine expresses that as one extra `work_quota` slot recorded in
+    /// `temporary_workers`, and the round boundary rebuilds the quota from
+    /// `Player::family` and clears the ledger, so this is the only value that
+    /// may lift the `work_quota <= family` bound.
+    pub fn granted_persons(&self, seat: usize) -> u8 {
+        use crate::worker_placement_ops::seat_temporary_workers_remaining;
+        let remaining = seat_temporary_workers_remaining(self, seat);
+        u8::try_from(remaining).unwrap_or(u8::MAX)
+    }
+
     /// v5-pinned hash material for this state (see [`PublicStateHashMaterialV5`]).
     fn hash_material_v5(&self) -> PublicStateHashMaterialV5<'_> {
         PublicStateHashMaterialV5 {
@@ -3269,6 +3283,14 @@ impl Game {
         // player when conditions are met; subsequent turns are covered by
         // `next_worker_or_round` in `src/engine/work.rs`.
         self.grant_b024_consecutive_bonus(self.public.start_player);
+        // E093 牽引役 (Motivator): one extra placement from the supply for
+        // every seat whose farmyard is already full when the round opens.
+        // The quota is rebuilt from `family` above, so the grant is repeated
+        // round by round and never leaks into feeding or scoring; see
+        // `Game::grant_e093_extra_person` for the timing rationale.
+        for seat in 0..self.public.players.len() {
+            self.grant_e093_extra_person(seat);
+        }
         for p in &mut self.public.players {
             p.newborns = 0;
         }
@@ -3672,7 +3694,17 @@ impl Game {
             return Err("major improvement duplicated or missing".into());
         }
         for (i, player) in p.players.iter().enumerate() {
-            validate_player_state(&p.work_quota, &p.workers_placed, i, player)?;
+            // E093 牽引役 (Motivator) grants one round-only person on top of
+            // the family; the temporary ledger is the only place that may
+            // lift the `work_quota <= family` bound.
+            let granted = p.granted_persons(i);
+            validate_player_state_with_granted_persons(
+                &p.work_quota,
+                &p.workers_placed,
+                granted,
+                i,
+                player,
+            )?;
         }
         if !self.config.additional_action_space_enabled
             && p.used.iter().any(|s| s.additional_for(self.config.players))
