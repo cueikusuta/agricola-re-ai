@@ -250,7 +250,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B048", "B055", "B072", "C075", "C117", "C120",
+                "A037", "A130", "B048", "B055", "B072", "C075", "C117", "C120",  # A130 empty-effects placeholder: reuse_second_person_space has no vocabulary yet (Issue #3532).
                 "E021", "E031", "E038", "E052", "E056",
             ],
         )
