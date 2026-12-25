@@ -285,6 +285,15 @@ mod tests {
     }
 
     fn apply_plain(game: &mut Game, space: Space, detail: Detail) {
+        let available = game.available_spaces_for_resume();
+        assert!(
+            available.contains(&space),
+            "setup space {space:?} unavailable: available={available:?}, used={:?}, revealed={:?}, pending={:?}, active={}",
+            game.public.used,
+            game.public.revealed,
+            game.pending,
+            game.public.active_player,
+        );
         game.apply(Action { space, detail })
             .expect("plain setup worker action");
     }
