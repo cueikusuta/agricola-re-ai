@@ -1,4 +1,3 @@
-#![allow(dead_code, unused_imports)]
 //! C053 三つ足やかん (Gypsy's Crock): whenever the owner uses a cooking
 //! improvement (pot-icon improvement: fireplace / cooking hearth) to
 //! simultaneously convert 2 goods into food, gain 1 additional food — one
@@ -387,6 +386,73 @@ fn c053_cooking_market_animals_pays_one_bonus_per_pair() {
     assert_eq!(
         control.public.players[owner].supply.food, 4,
         "without C053 only the fireplace yield"
+    );
+}
+
+/* ------------------------------------------------------------ bread baking */
+
+/// Contract C053-bake-plus-cook: grain baked on a cooking improvement counts
+/// as goods converted to food (2 grain on the fireplace grants the pair
+/// bonus); grain baked on an oven does not, because the printed card
+/// requires a cooking (pot-icon) improvement.
+#[test]
+fn c053_baking_on_a_cooking_improvement_counts_grain_conversions() {
+    fn setup(with_c053: bool, improvement: Improvement, grain: u32) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        if with_c053 {
+            give_played_card(&mut game, owner, "C053");
+        }
+        give_improvement(&mut game, owner, improvement);
+        let p = &mut game.public.players[owner];
+        p.supply.food = 0;
+        p.supply.grain = grain;
+        reveal(&mut game, RoundCard::GrainUtilization);
+        (game, owner)
+    }
+
+    fn bake(game: &mut Game, improvement: Improvement, grain: u32) {
+        game.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::SowDetailed {
+                plantings: vec![],
+                baking: vec![BakeAllocation { improvement, grain }],
+            },
+        })
+        .unwrap();
+    }
+
+    // 2 grain on the fireplace: 2 x 2 food + 1 pair bonus.
+    let (mut game, owner) = setup(true, Improvement::Fireplace2, 2);
+    bake(&mut game, Improvement::Fireplace2, 2);
+    assert_eq!(
+        game.public.players[owner].supply.food, 5,
+        "baking 2 grain on the fireplace converts 2 goods at once"
+    );
+    game.validate().unwrap();
+
+    // 1 grain on the fireplace: a 1-good batch, no bonus.
+    let (mut game, owner) = setup(true, Improvement::Fireplace2, 1);
+    bake(&mut game, Improvement::Fireplace2, 1);
+    assert_eq!(
+        game.public.players[owner].supply.food, 2,
+        "a single baked grain grants no pair bonus"
+    );
+
+    // 2 grain on the stone oven: an oven is not a cooking improvement.
+    let (mut game, owner) = setup(true, Improvement::StoneOven, 2);
+    bake(&mut game, Improvement::StoneOven, 2);
+    assert_eq!(
+        game.public.players[owner].supply.food, 8,
+        "oven baking (2 x 4) never triggers the cooking-improvement card"
+    );
+
+    // Without C053 the fireplace bake yields the plain rate only.
+    let (mut control, owner) = setup(false, Improvement::Fireplace2, 2);
+    bake(&mut control, Improvement::Fireplace2, 2);
+    assert_eq!(
+        control.public.players[owner].supply.food, 4,
+        "no C053, no extra food"
     );
 }
 
