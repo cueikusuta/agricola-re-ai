@@ -113,7 +113,7 @@ fn d127_is_dealt_only_with_three_or_more_players() {
 }
 
 #[test]
-fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
+fn d027_is_catalogued_and_dealt_once_the_exchange_is_wired() {
     use agricola_re_ai::card_pool::Eligibility;
     use agricola_re_ai::cards::{CardEffect, CardRequirement};
     let registry = agricola_re_ai::registry::build_default_registry().unwrap();
@@ -129,7 +129,7 @@ fn d027_remains_catalogued_without_being_dealt_until_the_exchange_is_wired() {
         assert_eq!(card.review.eligibility_at(players), Some(Eligibility::Yes));
         assert!(card_set_for_game(players, true)
             .definition("D027")
-            .is_none());
+            .is_some());
     }
 }
 
