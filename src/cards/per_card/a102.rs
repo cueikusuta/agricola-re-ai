@@ -371,7 +371,7 @@ mod tests {
         assert!(game.public.players[0].played_cards.iter().any(|id| id == CARD));
         assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
         assert_eq!(stack_items(&game), pile_bottom_to_top());
-        assert_eq!(game.public.card_stacks.len(), 1);
+        assert_eq!(game.public.card_stacks.iter().count(), 1);
         assert_eq!(
             game.public.card_stacks.get(&CardStackKey {
                 player: 0,
@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(player.supply.vegetable, 0);
         assert_eq!(
             stack_items(&game),
-            pile_bottom_to_top()[..7],
+            pile_bottom_to_top()[..7].to_vec(),
             "the remaining 7 goods keep their order"
         );
         assert!(!has_buy_offer(&game), "0 food cannot buy");
@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(loaded.public.card_stacks, game.public.card_stacks);
         assert_eq!(loaded.state_hash(), game.state_hash());
         assert_eq!(loaded.integrity_hash(), game.integrity_hash());
-        assert_eq!(stack_items(&loaded), pile_bottom_to_top()[..7]);
+        assert_eq!(stack_items(&loaded), pile_bottom_to_top()[..7].to_vec());
         assert!(has_buy_offer(&loaded));
         assert_eq!(
             loaded.public.card_stacks.get(&CardStackKey {
@@ -561,10 +561,12 @@ mod tests {
             }),
             Some(&CardStack::new_stack(pile_bottom_to_top()[..7].to_vec()))
         );
-        assert_eq!(loaded.public.card_stacks.len(), 1);
+        assert_eq!(loaded.public.card_stacks.iter().count(), 1);
         assert_eq!(
-            loaded.public.card_stacks.values().next().map(CardStack::mode),
-            Some(CardStackMode::Stack)
+            get_stack(&loaded.public.card_stacks, 0, CARD)
+                .expect("A102 stack survives load")
+                .mode(),
+            CardStackMode::Stack
         );
     }
 }
