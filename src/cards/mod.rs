@@ -3714,6 +3714,25 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// C042 激しい空腹 (Ravenous Hunger): each time the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds action space), they MAY
+    /// immediately place another unplaced person on an unoccupied
+    /// accumulation space and additionally gain 1 good/animal of the kind
+    /// accumulating there. The after-worker handler
+    /// (`handle_after_worker_space_extra_accumulation_placement`) offers the
+    /// placement as an `after_worker_optional` pending decision naming the
+    /// candidate accumulation spaces; confirmation places the person and
+    /// pays the accumulation plus the printed +1 in
+    /// `model::pending_resume` (the C125 direct-placement shape — the extra
+    /// placement is a rules placement, so other cards' after-worker
+    /// triggers do not fire on it). The headless one-shot path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceExtraAccumulationPlacement {
+        card_id: String,
+        spaces: Vec<Space>,
+    },
 }
 
 impl CardEffect {
@@ -3980,6 +3999,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+            | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

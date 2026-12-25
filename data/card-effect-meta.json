@@ -452,6 +452,11 @@
       "tag": "after_wood_deposit_threshold_exchange"
     },
     {
+      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
+      "phase": "after",
+      "tag": "after_work_phase_gain_if_resource_greater_than"
+    },
+    {
       "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
       "phase": "after",
       "tag": "after_worker_accumulation_at_most_grant_improvement_action"
@@ -747,6 +752,11 @@
       "tag": "after_worker_space_build_stable"
     },
     {
+      "variant": "AfterWorkerSpaceExtraAccumulationPlacement",
+      "phase": "after",
+      "tag": "after_worker_space_extra_accumulation_placement"
+    },
+    {
       "variant": "AfterWorkerSpaceFamilyGrowth",
       "phase": "after",
       "tag": "after_worker_space_family_growth"
@@ -825,11 +835,6 @@
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
       "phase": "after",
       "tag": "after_worker_unused_accumulation_at_least_gain"
-    },
-    {
-      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
-      "phase": "after",
-      "tag": "after_work_phase_gain_if_resource_greater_than"
     },
     {
       "variant": "AllPlayerEndGameBonus",
