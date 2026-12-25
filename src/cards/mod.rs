@@ -3733,6 +3733,21 @@ pub enum CardEffect {
         card_id: String,
         spaces: Vec<Space>,
     },
+    /// E154 辺境伯 (Margrave), reaction half: while the owner lives in a stone
+    /// house, each completed renovation by ANY player (the owner included)
+    /// gives the owner `amount` of `good`. Fired from
+    /// `dispatch_other_player_renovation` over every seat, so it shares the
+    /// clay-construction award site with the other renovation rewards. The
+    /// owner's house is read after the renovation: a renovation that ends in
+    /// stone counts, and renovations made before the owner reaches stone do
+    /// not. The owner's own renovation counts only when the card was already
+    /// in play before it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterAnyPlayerRenovationGainWhileStoneHouse {
+        good: Good,
+        amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3986,7 +4001,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // drops them deliberately rather than by catch-all.
             CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
             | CardEffect::AfterOtherPlayerRenovationToHouseGain { .. }
-            | CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {}
+            | CardEffect::AfterOtherPlayerRoomBuildGain { .. }
+            | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { .. } => {}
             CardEffect::OnPlayRegisterBoardSpaceOccPayment { rule } => {
                 crate::field_sow_occ_ops::register_board_space_occupation_payment(
                     player,

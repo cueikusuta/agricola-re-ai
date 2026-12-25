@@ -2107,6 +2107,13 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
+    /// E154 辺境伯 (Margrave), scoring half: while the holder lives in a stone
+    /// house, 1 bonus point per player (any seat) living in a wood or clay
+    /// house. Computed cross-player in `scoring::compute_cross_player_end_game_bonuses`;
+    /// the single-player projection cannot see other seats and returns 0.
+    /// Appended at the enum tail so existing serde variants and saved-game
+    /// bytes are unchanged.
+    StoneHouseWoodClayOpponents,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;
