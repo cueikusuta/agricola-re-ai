@@ -1428,7 +1428,12 @@ impl Game {
                         target_spaces,
                         cost_good,
                         cost_amount,
-                    } => Some((*trigger_space, target_spaces.clone(), *cost_good, *cost_amount)),
+                    } => Some((
+                        *trigger_space,
+                        target_spaces.clone(),
+                        *cost_good,
+                        *cost_amount,
+                    )),
                     _ => None,
                 })
             })?;
