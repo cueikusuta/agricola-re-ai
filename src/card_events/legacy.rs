@@ -445,6 +445,12 @@ pub fn apply_on_play_effects_legacy(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            // C092 秋の母: the per-harvest paid family growth is offered and
+            // answered through the returning-home machinery
+            // (`returning_home::harvest_start_optional_family_growth_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // D076 生活保護 (Social Benefits): this post-feeding relief gain
             // fires immediately after each harvest's feeding phase when the
             // owner has no food (`src/harvest.rs`), never while playing the

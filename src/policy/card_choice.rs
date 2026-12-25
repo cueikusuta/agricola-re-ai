@@ -1224,6 +1224,15 @@ fn card_priority(
                                 // the value is real) — the same granted-action
                                 // weight as the A131 free-play arm.
                                 CardEffect::HarvestStartFreeOccupation => 2 * horizon / 4,
+                                // C092 秋の母: optional paid family growth once
+                                // per harvest while a room stands empty; value
+                                // it like the D010 optional family growth arm
+                                // (conservative: the family cap, room count and
+                                // the printed 3-food payment bound how often it
+                                // fires).
+                                CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {
+                                    horizon * 5
+                                }
                                 // D097 無心する学生: the begging marker is not a
                                 // Good, so the simulated supply delta above does
                                 // not see it; charge the printed -3 points per

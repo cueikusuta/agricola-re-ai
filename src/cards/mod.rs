@@ -3647,6 +3647,13 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of each harvest
+    /// (AfterReturningHome window), the owner may pay `food_cost` food
+    /// (printed: 3) to take a Family Growth action if the house has an empty room.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
     /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
     /// Family Growth action (any FG space) with the 2nd person placed this
     /// round, return the 1st person placed this round to home (reuse
@@ -4747,6 +4754,7 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}

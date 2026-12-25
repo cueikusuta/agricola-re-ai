@@ -520,6 +520,7 @@ pub(super) fn resolve_effect(
         // D097 無心する学生: the per-harvest free occupation play is
         // scheduled and resolved by the returning-home machinery.
         | CardEffect::HarvestStartFreeOccupation
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }

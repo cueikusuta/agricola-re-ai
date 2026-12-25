@@ -530,6 +530,7 @@ pub(crate) fn has_invalid_card_structure(
                         // harvest — the returning-home resolver validates the
                         // hand choice, so the per-effect ceiling is the unit.
                         | CardEffect::HarvestStartFreeOccupation
+                        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }

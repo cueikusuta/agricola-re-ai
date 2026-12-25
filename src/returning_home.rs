@@ -1193,6 +1193,56 @@ pub(crate) fn harvest_start_free_occupation_effects(game: &Game) -> Vec<Schedule
     effects
 }
 
+/// C092 秋の母 (Autumn Mother): the paid family growth offered at the start
+/// of EACH harvest. One `AfterReturningHome` entry per played copy, only in
+/// `HARVEST_ROUNDS` (the D097 harvest-start gate): the printed 「収穫の前」
+/// fires before the field phase, while the shared `ReturningHomeOp::
+/// OptionalPayment` op (the D010 shape) carries the 3-food payment and the
+/// room-checked family growth. `max_per_round: Some(1)` keeps it to the
+/// printed once-per-harvest frequency; affordability and the empty-room
+/// check are re-judged at execution time, so an owner without the food or
+/// without an empty room never pauses the queue.
+pub(crate) fn harvest_start_optional_family_growth_effects(
+    game: &Game,
+) -> Vec<ScheduledHomeEffect> {
+    let mut effects = Vec::new();
+    if !crate::field_crop_ops::HARVEST_ROUNDS.contains(&game.public.round) {
+        return effects;
+    }
+    for (owner, player) in game.public.players.iter().enumerate() {
+        for card_id in &player.played_cards {
+            let Some(card) = game.card_set.definition(card_id) else {
+                continue;
+            };
+            let Some(food_cost) = card.effects.iter().find_map(|effect| match effect {
+                CardEffect::HarvestStartOptionalFamilyGrowth { food_cost } => Some(*food_cost),
+                _ => None,
+            }) else {
+                continue;
+            };
+            effects.push(ScheduledHomeEffect {
+                stage: ReturningHomeStage::AfterReturningHome,
+                owner,
+                card_id: card_id.clone(),
+                effect_order: 0,
+                max_per_round: Some(1),
+                worker_index: None,
+                op: ReturningHomeOp::OptionalPayment {
+                    cost: BTreeMap::from([(Good::Food, food_cost)]),
+                    gain_goods: BTreeMap::new(),
+                    gain_points: 0,
+                    grant_to_others: None,
+                    extra_action: Some(ExtraHomeAction::FamilyGrowth {
+                        requires_room: true,
+                    }),
+                    workerless_space: None,
+                },
+            });
+        }
+    }
+    effects
+}
+
 /// Every legal cell order for one Farmland use: single cells, plus the
 /// ordered pairs of an owner whose Farmland action plows two fields.
 pub(crate) fn farmland_plow_options(game: &Game, owner: usize) -> Vec<Vec<usize>> {
@@ -1318,18 +1368,28 @@ pub(crate) fn is_d097_free_occupation_offer(pending: &PendingDecision) -> bool {
         && matches!(pending.continuation, Continuation::ReturningHome(_))
 }
 
+/// C092 秋の母: the paid family-growth payment offered at the start of a
+/// harvest (see [`harvest_start_optional_family_growth_effects`]).
+pub(crate) fn is_c092_family_growth_offer(pending: &PendingDecision) -> bool {
+    matches!(&pending.kind, PendingKind::Custom { source_card, .. } if source_card == "C092")
+        && pending.context["type"] == RETURNING_HOME_DECISION_TYPE
+        && matches!(pending.continuation, Continuation::ReturningHome(_))
+}
+
 /// Offers of the `AfterReturningHome` stage. Each one must be answered before
 /// a harvest is planned.
 pub(crate) fn is_pre_harvest_offer(pending: &PendingDecision) -> bool {
     is_night_school_offer(pending)
         || is_paid_farmland_offer(pending)
         || is_d097_free_occupation_offer(pending)
+        || is_c092_family_growth_offer(pending)
 }
 
 /// Whether a played card can open an [`is_pre_harvest_offer`] decision.
 pub(crate) fn may_open_pre_harvest_offer(game: &Game) -> bool {
     !paid_farmland_effects(game).is_empty()
         || !harvest_start_free_occupation_effects(game).is_empty()
+        || !harvest_start_optional_family_growth_effects(game).is_empty()
         || game
             .public
             .players

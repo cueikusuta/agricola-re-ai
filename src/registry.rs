@@ -190,6 +190,7 @@ impl RegisteredCard {
                     | OnPlayCarriageTrip
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
+                    | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
                     | StartRoundPlayCardIfStoneHouse { .. }
