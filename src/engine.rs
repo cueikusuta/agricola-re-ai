@@ -452,7 +452,7 @@ pub(crate) fn pre_worker_most_recent_round_choice(
     player: &Player,
     public: &PublicState,
     space: Space,
-) -> Option<(Good, u32, Vec<(Good, u32)>)> {
+) -> Option<(String, Vec<crate::cards::ChoiceGainOption>, Good, u32)> {
     let latest = public.revealed.last()?;
     if Space::from(*latest) != space {
         return None;
@@ -468,13 +468,13 @@ pub(crate) fn pre_worker_most_recent_round_choice(
                 bonus_amount,
             } = effect
             {
-                let flat_options: Vec<(Good, u32)> = options
+                let flat_options: Vec<crate::cards::ChoiceGainOption> = options
                     .iter()
                     .filter(|opt| opt.per_animal.is_none())
-                    .map(|opt| (opt.good, opt.amount))
+                    .cloned()
                     .collect();
                 if !flat_options.is_empty() {
-                    return Some((*bonus_good, *bonus_amount, flat_options));
+                    return Some((id.clone(), flat_options, *bonus_good, *bonus_amount));
                 }
             }
         }
@@ -493,13 +493,14 @@ pub(crate) fn candidate_placement_payers<'a>(
     space: Space,
 ) -> Vec<std::borrow::Cow<'a, Player>> {
     let base = placement_payer(defs, player, public, Some(space));
-    let Some((bonus_good, bonus_amount, options)) =
+    let Some((_, options, bonus_good, bonus_amount)) =
         pre_worker_most_recent_round_choice(defs, player, public, space)
     else {
         return vec![base];
     };
     let mut candidates = Vec::with_capacity(options.len());
-    for (good, amount) in options {
+    for opt in options {
+        let (good, amount) = (opt.good, opt.amount);
         let mut projected = base.as_ref().clone();
         let Some(after_bonus) = projected.supply.get(bonus_good).checked_add(bonus_amount) else {
             continue;
@@ -2974,6 +2975,7 @@ impl Game {
                     action.space,
                 )
             {
+                let card_id: &str = card_id.as_str();
                 // Validate that `action` succeeds with at least one offered
                 // building-resource choice + the fixed bonus good BEFORE any
                 // pause or state mutation, so illegal details fail closed.
