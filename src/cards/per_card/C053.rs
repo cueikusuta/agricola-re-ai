@@ -34,8 +34,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, can_play, card_set_for_game, verified_band_a_cards,
-        verified_band_d_cards, CardKind, CardSet, PostPlayDestination,
+        all_per_card_definitions, can_play, card_set_for_game, CardKind, PostPlayDestination,
     };
     use crate::model::Good;
 
@@ -92,7 +91,12 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
-        for required in ["C053-normal", "C053-one-good", "C053-bake-plus-cook", "C053-timing-pending"] {
+        for required in [
+            "C053-normal",
+            "C053-one-good",
+            "C053-bake-plus-cook",
+            "C053-timing-pending",
+        ] {
             assert!(
                 contract.contains(&required),
                 "{required} must stay in contract"
