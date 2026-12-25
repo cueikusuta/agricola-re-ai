@@ -63,15 +63,17 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "blocked",
+    "unresolved_fields": [
+      "effects[0].steps[0] (reuse_second_person_space): no existing CardEffect/PassiveRule vocabulary expresses 'once per round, the owner's 3rd-or-later person may re-enter the space of the owner's 2nd person, marked when the 2nd person is placed'. The engine shared-space gates (passive_shared_space_allowed / occupancy_ignore_allowed) all require the occupant to be another player, so the own-2nd-person reuse cannot be wired by a per-card definition alone; needs a new vocabulary variant plus engine wiring (legal_spaces / placement apply gate) and a per-round used marker. Impact: A130 is left unimplemented (no fake effect) until that vocabulary task lands."
+    ],
     "test_case_ids": [
       "A130-normal",
       "A130-twice"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
-    "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it."
+    "implementation_status": "in_progress",
+    "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it. BLOCKED (Issue #3532): reuse_second_person_space has no existing CardEffect/PassiveRule vocabulary; the shared-space gates require another player as occupant. Recorded in unresolved_fields; needs a new variant + engine wiring as a separate vocabulary task."
   }
 }
