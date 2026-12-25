@@ -713,6 +713,13 @@ pub(crate) fn dispatch_clay_construction_phases(
     // `state_hash_before` only when it commits the pause, so these grants
     // are part of the hash either way.
     trigger_wares_salesman_for_new_improvements(players, card_set, player, improvements_before);
+    // Same in-scan free builds are "build" events for E156 粘土坑所有者
+    // (every occurrence; the actor's own copy never fires for the actor).
+    crate::card_events::trigger_claypit_owner_for_new_improvements(
+        player,
+        players,
+        improvements_before,
+    )?;
     if let Some(p) = paused {
         return Ok(Transition::Paused(p));
     }

@@ -317,6 +317,88 @@ pub fn trigger_wares_salesman_for_new_improvements(
     }
 }
 
+/// E156 粘土坑所有者 (Claypit Owner): the printed-cost reaction that
+/// every improvement built or played by ANOTHER player can trigger.
+/// Each copy of E156 in an opponent's played area gains its owner 1 food
+/// and 1 clay per improvement whose PRINTED cost includes at least 1 clay
+/// (major: `Improvement::cost`; minor/multi-type:
+/// `cards::printed_minor_improvement_cost`; the discounts, substitutions
+/// and the goods actually paid over never change the judgment, mirroring
+/// the D080 2026-12-22 "printed cost" ruling and its hearth-exchange
+/// "build" reading).
+///
+/// The actor's own seat never fires this scan, so building with E156 in
+/// front of you does nothing for yourself. The grant is unconditional
+/// and uncapped (printed "たびに"), so no event budget or use-limit
+/// accounting is charged — the same treatment the E144 Wares Salesman
+/// sites get. Seats are scanned in seat order and the two goods are
+/// pre-checked before either is granted, so an overflow aborts the call
+/// before any good moves.
+pub fn trigger_claypit_owner_improvement(
+    actor: usize,
+    players: &mut [Player],
+    printed_cost: &[(Good, u32)],
+) -> Result<(), String> {
+    if !printed_cost
+        .iter()
+        .any(|&(good, amount)| good == Good::Clay && amount > 0)
+    {
+        return Ok(());
+    }
+    for (seat, owner) in players.iter_mut().enumerate() {
+        if seat == actor {
+            continue;
+        }
+        let fires = owner
+            .played_cards
+            .iter()
+            .filter(|id| id.as_str() == "E156")
+            .count();
+        for _ in 0..fires {
+            let food = owner
+                .supply
+                .get(Good::Food)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            let clay = owner
+                .supply
+                .get(Good::Clay)
+                .checked_add(1)
+                .ok_or("resource overflow")?;
+            owner.supply.set(Good::Food, food);
+            owner.supply.set(Good::Clay, clay);
+        }
+    }
+    Ok(())
+}
+
+/// Report every improvement `player` gained beyond `improvements_before`
+/// (the count snapshotted before a scan) to
+/// [`trigger_claypit_owner_improvement`]. Handler-driven free builds that
+/// happen inside a clay-construction/on-play scan (E027 貯金箱's
+/// cheapest-market build, A027 窯置き場) have no other call site that
+/// hands the full seat slice to the after-improvement hook, so the
+/// fresh and resumed post-work paths both call this once the scan's
+/// single-seat borrow has ended. Mirrors
+/// [`trigger_wares_salesman_for_new_improvements`].
+pub fn trigger_claypit_owner_for_new_improvements(
+    player: usize,
+    players: &mut [Player],
+    improvements_before: usize,
+) -> Result<(), String> {
+    let Some(p) = players.get_mut(player) else {
+        return Ok(());
+    };
+    if p.improvements.len() <= improvements_before {
+        return Ok(());
+    }
+    let gained: Vec<crate::model::Improvement> = p.improvements[improvements_before..].to_vec();
+    for item in gained {
+        trigger_claypit_owner_improvement(player, players, &item.cost())?;
+    }
+    Ok(())
+}
+
 // Dispatch the after-sow trigger (`EventKind::AfterSow`) for the player who
 // just resolved a Sow. The engine's sow sites (`engine::execute_work`:
 // GrainUtilization / Cultivation) call this right after `engine::sow`

@@ -2256,6 +2256,13 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(item),
                     None,
                 );
+                // E156 粘土坑所有者: a granted-action build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    pending.player,
+                    &mut self.public.players,
+                    &item.cost(),
+                )?;
                 Ok(())
             }
             // D027 再教育: `None` declines the printed 「〜できる」; a chosen
@@ -2347,6 +2354,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: a granted-action build is a
+                        // 「建設」 for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            pending.player,
+                            &mut self.public.players,
+                            &item.cost(),
+                        )?;
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
