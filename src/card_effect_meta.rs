@@ -1331,6 +1331,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {
             EffectMeta::new(TriggerPhase::After, "harvest_feeding_end_gain_if_no_food")
         }
+        // D074 王家の木材 (Royal Wood): the end-of-turn wood rebate for the
+        // owner's Farm Expansion / improvement-building turn, reconstructed
+        // from the after-worker snapshot like D027/A048.
+        CardEffect::AfterTurnWoodPaidRefund { .. } => {
+            EffectMeta::new(TriggerPhase::After, "after_turn_wood_paid_refund")
+        }
         // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
         CardEffect::AfterWoodDepositThresholdExchange => {
             EffectMeta::new(TriggerPhase::After, "after_wood_deposit_threshold_exchange")

@@ -3883,6 +3883,60 @@ pub(super) fn handle_after_wood_deposit_threshold_exchange(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// D074 王家の木材 (Royal Wood): grants floor(wood paid on this turn's
+/// qualifying actions / 2) at the end of the owner's own work turn that used
+/// Farm Expansion or built an improvement. The guards mirror the D027/A048
+/// handler shape; the payment side comes from the card's structural
+/// reconstruction over the same pre-action snapshot, and the rebate is the
+/// shared tested D074 helper (the definition's `per`/`refund` carry the
+/// printed 2→1 ratio that helper implements).
+pub(super) fn handle_after_turn_wood_paid_refund(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+    spaces: &[Space],
+) -> Result<EffectResult, String> {
+    if trigger.event_kind != EventKind::WorkerPlaced {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.actor != ctx.card_owner {
+        return Ok(EffectResult::Resolved);
+    }
+    let Some(prev) = trigger.previous_player.as_ref() else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !prev.played_cards.iter().any(|id| id == card_id) {
+        return Ok(EffectResult::Resolved);
+    }
+    let used_space = trigger.space.is_some_and(|s| spaces.contains(&s));
+    let built_improvement = ctx
+        .player
+        .improvements
+        .iter()
+        .any(|item| !prev.improvements.contains(item))
+        || ctx.player.played_cards.iter().any(|id| {
+            !prev.played_cards.contains(id)
+                && ctx.card_set.definition(id).is_some_and(|def| {
+                    matches!(
+                        def.kind,
+                        crate::cards::CardKind::MinorImprovement | crate::cards::CardKind::MultiType
+                    )
+                })
+        });
+    if !used_space && !built_improvement {
+        return Ok(EffectResult::Resolved);
+    }
+    let paid = crate::cards::per_card_generated::d074::qualifying_wood_paid(
+        prev,
+        &*ctx.player,
+        trigger.space,
+        ctx.round,
+        ctx.card_set,
+    );
+    crate::trigger_bonus_ops::apply_d074_royal_wood_turn_end(true, paid, &mut ctx.player.supply);
+    Ok(EffectResult::Resolved)
+}
+
 // A050 (others half): each time ANY player uses the specified space,
 // all players EXCEPT the card owner gain `amount` of `good`.
 pub(super) fn handle_after_any_worker_others_gain(

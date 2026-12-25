@@ -520,6 +520,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnBuildWorkshopGrant
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. }
         | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
@@ -3149,6 +3150,13 @@ fn resolve_misc_effects(
         // decision at 5..=6 wood.
         CardEffect::AfterWoodDepositThresholdExchange => {
             handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
+        }
+        // D074 王家の木材 (Royal Wood): the end-of-turn wood rebate for the
+        // owner's Farm Expansion / improvement-building turn, reconstructed
+        // from the pre-action snapshot and granted immediately (the printed
+        // 「得る」 is not a "may").
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            handle_after_turn_wood_paid_refund(ctx, card_id, trigger_data, spaces)?
         }
         CardEffect::AfterStableBuiltGainFood {
             amount,

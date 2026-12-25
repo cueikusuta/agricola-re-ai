@@ -711,6 +711,10 @@ impl CardSet {
                         // improvement against the market copy), so the
                         // neutral unit applies.
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
+                        // D074 王家の木材: the dynamic end-of-turn rebate has no
+                        // printed per-event amount; the per-unit 1 bounds the
+                        // sanity check (state-dependent, like D079).
+                        | CardEffect::AfterTurnWoodPaidRefund { .. } => 1,
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,

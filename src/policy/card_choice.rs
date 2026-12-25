@@ -954,6 +954,13 @@ fn card_priority(
                                         * horizon
                                         / 2
                                 }
+                                // D074 王家の木材: a turn-end rebate of half
+                                // the wood paid on qualifying build turns;
+                                // worth about half a wood per remaining
+                                // round of building activity.
+                                CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                                    card_good_value(Good::Wood) * horizon / 2
+                                }
                                 // A095 釣り師: a granted "Major or Minor
                                 // Improvement" action. It is worth an
                                 // improvement the owner still has to pay for,

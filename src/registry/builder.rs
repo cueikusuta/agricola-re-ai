@@ -284,6 +284,12 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::AfterWoodDepositThresholdExchange => {
                     EventKind::WorkerPlaced
                 }
+                // D074 王家の木材 (Royal Wood): the post-turn wood rebate follows
+                // the worker placement that used Farm Expansion or built an
+                // improvement.
+                crate::cards::CardEffect::AfterTurnWoodPaidRefund { .. } => {
+                    EventKind::WorkerPlaced
+                }
                 crate::cards::CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
                     EventKind::Harvest
                 }
@@ -1613,6 +1619,10 @@ impl CardRegistryBuilder {
                         // improvement against the market copy), so the
                         // neutral unit applies.
                         | crate::cards::CardEffect::AfterTurnRetrainingSwapOffer => 1,
+                        // D074 王家の木材: the dynamic end-of-turn rebate has no
+                        // printed per-event amount; the per-unit 1 bounds the
+                        // sanity check (state-dependent, like D079).
+                        | crate::cards::CardEffect::AfterTurnWoodPaidRefund { .. } => 1,
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | crate::cards::CardEffect::AfterWoodDepositThresholdExchange => 3,
