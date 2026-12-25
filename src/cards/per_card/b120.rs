@@ -1,52 +1,7 @@
-// B120 掃除屋 (Sweep) - per-card definition (Issue #3251).
-// Plain line comments only: this file is pulled in via `include!` inside a
-// generated `mod` block, where inner doc comments (`//!`) fail with E0753.
-//
-// Printed text (data/bga-card-base-ledger.csv card_text, the authoritative
-// source for this card):
-//   「一番新しくラウンドスペースに置かれたカードの、上にあるアクションスペースを
-//     使うたびに、その前にレンガ2を得る。」
-// Each time BEFORE the owner uses the action space above the card most
-// recently placed on a round space, gain 2 brick. レンガ (brick) maps to
-// `Good::Clay`, the mapping the codebase already fixed for B156 倉庫番
-// ("gain brick (Clay) 1") and the B117 情報屋 stone-vs-brick decision, so the
-// gain is 2 clay into the owner's supply.
-//
-// Which space is "above the most recently placed round space card":
-// docs/rule-decisions.md (2026-12-04 B120 entry) fixed the physical printed
-// card as 「最新のラウンドカードの左隣」 ("left of the card that has been most
-// recently placed on a round space") and confirmed BGA deliberately reworded
-// it to "above" for its own board layout (BGA forum t=46225 developer
-// explanation, t=49896 physical-vs-BGA difference). Under the project's
-// BGA-precedence decision for source conflicts, and matching the spec JSON
-// predicate `is_action_space_above_most_recent_round_space_card`, this
-// definition carries `AdjacentRoundSpaceLayout::BgaAbove` (a revealed slot of
-// 2..=13 targets the previous revealed round card's space; slot 1 and the
-// fully revealed slot 14 have no space above). The printed-text reading
-// (`AdjacentRoundSpaceLayout::PhysicalLeft`, slots 2..=7 | 9..=13) stays
-// available through `ActionTimingRule::b120_sweep(layout)` for printed-text
-// work — both layouts are covered by the shared harness tests in
-// src/action_timing_ops.rs.
-//
-// The effect rides the existing action-timing vocabulary
-// (`PassiveRule::ActionTiming` carrying `ActionTimingRule::b120_sweep(..)`
-// from Issue #833's 12-card timing infrastructure; the builder already
-// existed, so no engine mechanism is added or changed here). Like D016/B092,
-// `ActionTiming` rules are not yet read by the live worker dispatch (only
-// C112 脱穀者's `OptionalExchangeGood` is, in `before_space_exchange`), so
-// `RegisteredCard::has_unwired_gameplay_effect` keeps this card out of new
-// games' deal pool until that wiring lands. The definition still reaches the
-// default registry through the build.rs-collected per-card chain in
-// `verified_band_a_cards`, and the GainGood half demonstrably works through
-// the shared `ActionTimingScenario` harness below and in action_timing_ops.rs.
-//
-// Cost: none, 0 printed points, no prerequisite (ledger row B120; eligible
-// 2/3/4 players = yes). Spec: data/bga-card-specs/B120.json; contract cases:
-// data/bga-card-tests/B120.json (`B120-action-space-above-recent-round-space-clay`,
-// `B120-other-action-space-no-clay`). The ledger keeps
-// `implementation_status: not_started` and the spec JSON keeps
-// `review.implementation_status: not_started` so the two stay consistent;
-// the status flip is left to the batch step that owns the CSV.
+// B120 Sweep. docs/rule-decisions.md (2026-12-04) gives BGA precedence
+// over the physical board's left neighbor. BgaAbove uses the preceding
+// revealed card at slots 2 through 13, with no target at slots 1 and 14.
+// placement_income supplies the clay for both preview and payment.
 
 use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
 use crate::cards::{CardDefinition, CardEffect, CardKind, PassiveRule, PostPlayDestination};
@@ -200,21 +155,10 @@ mod tests {
         );
     }
 
-    // Like D016/B092, the timing rule is not read by live worker dispatch yet,
-    // so the card is registered in the default registry but kept out of the
-    // deal pool (`has_unwired_gameplay_effect`).
     #[test]
-    fn b120_is_registered_but_not_dealt_until_its_rule_is_wired() {
-        let registry = crate::registry::build_default_registry().expect("default registry builds");
-        assert!(
-            registry.get_by_external(CARD).is_some(),
-            "B120 is in the default registry"
-        );
+    fn b120_is_dealt() {
         for players in 2..=4 {
-            assert!(
-                card_set_for_game(players, true).definition(CARD).is_none(),
-                "B120 would do nothing in a real {players}-player game yet"
-            );
+            assert!(card_set_for_game(players, true).definition(CARD).is_some());
         }
     }
 
@@ -262,7 +206,13 @@ mod tests {
             .with_timing_rule(0, b120_rule());
 
         let hits = scenario
-            .trigger_space_timing(0, ActionTimingPhase::BeforeWorkerSpace, most_recent, true, None)
+            .trigger_space_timing(
+                0,
+                ActionTimingPhase::BeforeWorkerSpace,
+                most_recent,
+                true,
+                None,
+            )
             .expect("the most-recent-space trigger resolves");
         assert!(hits.is_empty(), "the newest card's space is not B120's");
         let hits = scenario
@@ -364,5 +314,109 @@ mod tests {
         assert!(hand.is_empty(), "the card leaves the hand");
         assert_eq!(player.played_cards, vec![CARD]);
         assert_eq!(player.supply.clay, 0, "playing grants nothing by itself");
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use crate::engine::{
+        action_grant_tests::{draft, roundtrip, take},
+        Action, Detail,
+    };
+    use crate::model::{Improvement, RoundCard, Space};
+
+    #[test]
+    fn previous_round_space_rewards_neither_opponent_nor_owner() {
+        let mut game = draft("B120", 2);
+        game.cards.hands[0].retain(|id| id != "B120");
+        game.public.players[1].played_cards.push("B120".into());
+        game.public.round = 2;
+        game.public.revealed = vec![RoundCard::VegetableSeeds, RoundCard::MajorImprovement];
+        take(&mut game, Space::VegetableSeeds);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        assert_eq!(game.public.players[1].supply.clay, 0);
+    }
+
+    #[test]
+    fn legacy_card_action_space_major_improvement_does_not_pay_clay() {
+        let mut game = draft("B120", 2);
+        game.cards.hands[0].retain(|id| id != "B120");
+        game.public.players[0].played_cards.push("B120".into());
+        game.public.round = 2;
+        game.public.revealed = vec![RoundCard::MajorImprovement, RoundCard::VegetableSeeds];
+        game.public.card_action_spaces.register_e161_elder_baker(0);
+        let grain = game.public.players[0].supply.grain;
+        let before = game.public.clone();
+        let action = Action {
+            space: Space::MajorImprovement,
+            detail: Detail::UseCardActionSpace {
+                card_id: "E161".into(),
+            },
+        };
+        game.execute_worker_with_field_gains(&before.players[0], &action)
+            .unwrap();
+        assert!(game.pending.is_none());
+        assert_eq!(game.public.players[0].supply.grain, grain + 3);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+    }
+
+    #[test]
+    fn sweep_pays_for_fireplace_from_zero_clay() {
+        let mut game = draft("B120", 2);
+        let initial = game.clone();
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "B120".into(),
+            },
+        })
+        .unwrap();
+        for space in [Space::Fishing, Space::Forest, Space::DayLaborer] {
+            take(&mut game, space);
+        }
+        assert_eq!(game.public.revealed.len(), 2);
+        assert_eq!(game.public.players[0].supply.clay, 0);
+        assert!(game.legal_spaces().contains(&Space::MajorImprovement));
+        game.apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        })
+        .unwrap();
+        let owner = &game.public.players[0];
+        assert!(owner.improvements.contains(&Improvement::Fireplace2));
+        assert_eq!(owner.supply.clay, 0);
+        roundtrip(initial, &game);
+    }
+
+    #[test]
+    fn sweep_only_rewards_the_previous_slot_at_two_through_thirteen() {
+        let mut base = draft("B120", 2);
+        base.cards.hands[0].retain(|id| id != "B120");
+        base.public.players[0].played_cards.push("B120".into());
+        for count in [1, 2, 7, 8, 9, 13, 14] {
+            for offset in 1..=count.min(2) {
+                let mut game = base.clone();
+                // Move a cost-free space into each slot to isolate layout from action costs.
+                let mut deck = RoundCard::ALL;
+                deck.swap(
+                    count - offset,
+                    RoundCard::ALL
+                        .iter()
+                        .position(|c| *c == RoundCard::VegetableSeeds)
+                        .unwrap(),
+                );
+                game.public.revealed = deck[..count].to_vec();
+                game.public.round = count as u8;
+                take(&mut game, Space::VegetableSeeds);
+                let expected = if offset == 2 && count < 14 { 2 } else { 0 };
+                assert_eq!(
+                    game.public.players[0].supply.clay, expected,
+                    "slot {count}, offset {offset}"
+                );
+            }
+        }
     }
 }
