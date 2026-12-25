@@ -478,6 +478,21 @@ pub enum AnytimeActionKind {
     /// tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     TakeTopFromCardStack { cost: Vec<(Good, u32)> },
+    /// Grant a Build Room action without placing a person, paying normal cost
+    /// for the current house material, when `condition` is satisfied (e.g., E014).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+}
+
+/// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
+/// Appended after `AnytimeActionKind` so existing serde variants,
+/// saved-game bytes and `CardSet::content_hash` stay identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantBuildRoomCondition {
+    /// All other players have strictly more family members than the owner (E014).
+    AllOtherPlayersMoreFamily,
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
@@ -550,6 +565,9 @@ pub enum PlowFieldTrigger {
         spaces: Vec<Space>,
         required_space: Space,
     },
+    /// After the owner builds any major improvement (`trigger: after_improvement`,
+    /// `predicate: improvement_matches(kind=major)`; e.g., E128 Saddler).
+    AfterMajorImprovement,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2048,6 +2066,12 @@ pub enum ScoreBonusRule {
     /// owner has no cattle. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     NoCattle,
+    /// C100 使用人頭 (Butler): +4 bonus points at final scoring when this
+    /// card was played in round 11 or earlier and physical house rooms
+    /// strictly exceed the owner's family members. The play round is read
+    /// from [`crate::model::Player::played_card_rounds`]. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are unchanged.
+    RoomsExceedPeoplePlayedByRound11,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

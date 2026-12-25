@@ -72,8 +72,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_band_a_cards,
-        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardRequirement, Good,
-        PassiveRule, PostPlayDestination,
+        verified_band_b_cards, CardDefinition, CardEffect, CardKind, CardRequirement, CardSet,
+        Good, PassiveRule, PostPlayDestination,
     };
     use crate::engine::{Action, Detail, PurchaseMode};
     use crate::model::{Config, Game, Improvement, RoundCard, Space};
@@ -117,7 +117,10 @@ mod tests {
         assert_eq!(spec["identity"]["name_ja"], "木工作業場");
         assert_eq!(spec["identity"]["kind"], "minor_improvement");
         assert_eq!(spec["play"]["action"], "minor_improvement");
-        assert_eq!(spec["play"]["cost"], serde_json::json!([{"good": "clay", "amount": 1}]));
+        assert_eq!(
+            spec["play"]["cost"],
+            serde_json::json!([{"good": "clay", "amount": 1}])
+        );
         assert_eq!(
             spec["play"]["prerequisites"],
             serde_json::json!([{"predicate": "occupation_count", "params": {"min": 1}}])
@@ -209,109 +212,44 @@ mod tests {
         assert!(!can_play(&set, def, &player, 1, 0), "1 clay is required");
     }
 
-    /// Single-action scenario game: seat 0 active, 0 wood and 3 stone, with
-    /// B075 placed in `credit_owner`'s played area while preserving the
-    /// one-zone-per-card invariant (B075 has 0 points and no passive state
-    /// mutation, so pushing the id is equivalent to the scenario helper).
-    fn single_action_game(credit_owner: Option<usize>) -> Game {
-        let mut game = Game::with_cards(
-            Config {
-                players: 2,
-                seed: 42,
-                additional_action_space_enabled: false,
+    /// Effect-less card so a scenario deck holds nothing but the cards under
+    /// test: no other definition can grant wood or change an improvement's
+    /// cost.
+    fn filler(id: &str, kind: CardKind, cost: Vec<(Good, u32)>) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id: id.to_owned(),
+            kind,
+            cost,
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    fn take(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn play_occupation(card_id: &str) -> Action {
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card_id.to_owned(),
             },
-            card_set_for_game(2, true),
-        )
-        .expect("B075 scenario game setup");
-        game.public.active_player = 0;
-        game.public.start_player = 0;
-        // Put the game in a valid round-1 position so save/load validation
-        // (which requires revealed.len() == round >= 1) succeeds.
-        game.public.revealed.push(game.hidden_round_deck.remove(0));
-        game.public.round = 1;
-        game.public.players[0].supply.set(Good::Wood, 0);
-        game.public.players[0].supply.set(Good::Stone, 3);
-        if let Some(seat) = credit_owner {
-            for hand in &mut game.cards.hands {
-                hand.retain(|id| id.as_str() != ID);
-            }
-            game.cards.undealt.retain(|id| id.as_str() != ID);
-            game.public.players[seat].played_cards.push(ID.to_owned());
         }
-        game
     }
 
-    /// Put `card_id` into seat 0's hand without duplicating a card zone.
-    fn give_hand_card(game: &mut Game, card_id: &str) {
-        for hand in &mut game.cards.hands {
-            hand.retain(|id| id.as_str() != card_id);
-        }
-        game.cards.undealt.retain(|id| id.as_str() != card_id);
-        for player in &mut game.public.players {
-            player.played_cards.retain(|id| id.as_str() != card_id);
-        }
-        game.cards.hands[0].push(card_id.to_owned());
-    }
-
-    fn play_b062() -> Action {
+    fn play_minor(card_id: &str) -> Action {
         Action {
             space: Space::MeetingPlace,
             detail: Detail::PlayMinor {
-                card_id: "B062".to_owned(),
+                card_id: card_id.to_owned(),
             },
         }
-    }
-
-    /// `B075-play-minor`: B062 is a minor improvement costing 1 wood. With
-    /// the Workshop in front of its owner, the mandatory 1 wood is credited
-    /// before the cost is paid, so 0 raw wood suffices; without it (or with
-    /// the Workshop owned by the opponent) the same play is rejected and the
-    /// state is unchanged.
-    #[test]
-    fn b075_play_minor_credits_wood_before_paying_the_cost() {
-        let mut game = single_action_game(Some(0));
-        give_hand_card(&mut game, "B062");
-        game.apply(play_b062())
-            .expect("B075's credited wood must fund B062");
-        let played = &game.public.players[0].played_cards;
-        assert!(played.iter().any(|id| id == "B062"));
-        assert_eq!(game.public.players[0].supply.wood, 0);
-        assert_eq!(game.public.players[1].supply.wood, 0);
-        let mut without = single_action_game(None);
-        give_hand_card(&mut without, "B062");
-        let before = without.save_json().unwrap();
-        assert!(
-            without.apply(play_b062()).is_err(),
-            "1 wood is still required"
-        );
-        assert_eq!(without.save_json().unwrap(), before);
-
-        let mut opponent = single_action_game(Some(1));
-        give_hand_card(&mut opponent, "B062");
-        let before = opponent.save_json().unwrap();
-        assert!(opponent.apply(play_b062()).is_err(), "credit is owner-only");
-        assert_eq!(opponent.save_json().unwrap(), before);
-    }
-
-    fn major_action_game(credit_owner: Option<usize>) -> Game {
-        let mut game = single_action_game(credit_owner);
-        while game.public.revealed.len() < 4 {
-            let next = game.hidden_round_deck.remove(0);
-            game.public.revealed.push(next);
-        }
-        game.public.round = 4;
-        // Mirror the scenario harness: swap the Major Improvement round card
-        // into the revealed slot without duplicating it in the hidden deck.
-        if let Some(pos) = game
-            .hidden_round_deck
-            .iter()
-            .position(|&card| card == RoundCard::MajorImprovement)
-        {
-            let swapped = game.public.revealed[0];
-            game.public.revealed[0] = RoundCard::MajorImprovement;
-            game.hidden_round_deck[pos] = swapped;
-        }
-        game
     }
 
     fn buy_well() -> Action {
@@ -325,42 +263,263 @@ mod tests {
         }
     }
 
-    /// `B075-build-major`: Well costs 1 wood + 3 stone; with the credit,
-    /// 0 wood and 3 stone suffice. The credit is granted exactly once per
-    /// build (1 raw wood + 1 credited wood leaves 1 wood, not 2), and only
-    /// the owner receives it.
+    /// Two-seat scenario deck: B075 in `b075_seat`'s hand, a free occupation
+    /// at both seats, a free and a 1-wood minor improvement for seat 0, and
+    /// effect-less fillers for every other slot. Both seats hold the seven
+    /// occupations and seven minor improvements a starting hand requires, and
+    /// seat 0 is the starting player.
+    fn scenario_game(b075_seat: usize) -> Game {
+        let mut definitions = vec![
+            card_definition(),
+            filler("M_WOOD1", CardKind::MinorImprovement, vec![(Good::Wood, 1)]),
+            filler("M_FREE", CardKind::MinorImprovement, vec![]),
+            filler("O_FREE", CardKind::Occupation, vec![]),
+            filler("O_FREE2", CardKind::Occupation, vec![]),
+        ];
+        for index in 0..11 {
+            let id = format!("M_FILL_{index}");
+            definitions.push(filler(&id, CardKind::MinorImprovement, vec![]));
+        }
+        for index in 0..13 {
+            let id = format!("O_FILL_{index}");
+            definitions.push(filler(&id, CardKind::Occupation, vec![]));
+        }
+        let mut seat0 = vec!["M_WOOD1".to_owned(), "M_FREE".to_owned()];
+        let mut seat1: Vec<String> = Vec::new();
+        if b075_seat == 0 {
+            seat0.push(ID.to_owned());
+            for index in 0..4 {
+                seat0.push(format!("M_FILL_{index}"));
+            }
+            for index in 4..11 {
+                seat1.push(format!("M_FILL_{index}"));
+            }
+        } else {
+            seat1.push(ID.to_owned());
+            for index in 0..5 {
+                seat0.push(format!("M_FILL_{index}"));
+            }
+            for index in 5..11 {
+                seat1.push(format!("M_FILL_{index}"));
+            }
+        }
+        seat0.push("O_FREE".to_owned());
+        for index in 0..6 {
+            seat0.push(format!("O_FILL_{index}"));
+        }
+        seat1.push("O_FREE2".to_owned());
+        for index in 6..12 {
+            seat1.push(format!("O_FILL_{index}"));
+        }
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players: 2,
+                seed: 7,
+                additional_action_space_enabled: false,
+            },
+            CardSet { definitions },
+            vec![seat0, seat1],
+            0,
+        )
+        .expect("B075 scenario game")
+    }
+
+    /// Swap an unrevealed round card into the revealed window without
+    /// duplicating it in the hidden deck (the band-test helper): the revealed
+    /// window only ever grows, so the swapped space stays on the board.
+    fn reveal_round_card(game: &mut Game, card: RoundCard) {
+        if game.public.revealed.contains(&card) {
+            return;
+        }
+        let deck = &game.hidden_round_deck;
+        let found = deck.iter().position(|&held| held == card);
+        if let Some(position) = found {
+            let displaced = game.public.revealed[0];
+            game.public.revealed[0] = card;
+            game.hidden_round_deck[position] = displaced;
+        }
+    }
+
+    /// Apply a scenario action that must be legal.
+    fn act(game: &mut Game, action: &Action) {
+        game.apply(action.clone())
+            .unwrap_or_else(|error| panic!("scenario action failed: {error}"));
+    }
+
+    /// Play one effect-less turn for whichever seat is to move.
+    fn fill_turn(game: &mut Game) {
+        let legal = game.legal_spaces();
+        let space = [
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::GrainSeeds,
+        ]
+        .into_iter()
+        .find(|space| legal.contains(space))
+        .expect("a filler action space");
+        act(game, &take(space));
+    }
+
+    /// Stop at `seat`'s next turn where `space` is legal, playing effect-less
+    /// turns for every seat in between.
+    fn wait_for_seat(game: &mut Game, seat: usize, space: Space) {
+        for _ in 0..16 {
+            if game.public.active_player == seat && game.legal_spaces().contains(&space) {
+                return;
+            }
+            fill_turn(game);
+        }
+        panic!("seat {seat} never reached a turn with {space:?} available");
+    }
+
+    /// Play `action` on `seat`'s next turn where its action space is legal.
+    fn seat_turn(game: &mut Game, seat: usize, action: &Action) {
+        wait_for_seat(game, seat, action.space);
+        act(game, action);
+    }
+
+    /// `B075-play-minor`: the printed occupation-1 prerequisite guards the
+    /// play, the Workshop never credits its own play, and afterwards every
+    /// minor improvement is paid from the 1 wood credited beforehand — the
+    /// 1-wood minor is playable from a raw wood stock of 0, and a free minor
+    /// leaves the credited wood in the supply. Without the Workshop the
+    /// identical 0-wood play fails closed and changes nothing.
+    #[test]
+    fn b075_play_minor_credits_wood_before_paying_the_cost() {
+        let mut game = scenario_game(0);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        game.public.players[0].supply.set(Good::Wood, 0);
+
+        let before = game.save_json().expect("scenario save");
+        let blocked = game.apply(play_minor(ID));
+        assert!(
+            blocked.is_err(),
+            "B075 requires at least one played occupation"
+        );
+        let rejected = game.save_json().expect("scenario save");
+        assert_eq!(rejected, before, "a rejected play changes nothing");
+
+        seat_turn(&mut game, 0, &play_occupation("O_FREE"));
+        seat_turn(&mut game, 0, &play_minor(ID));
+        let played = game.public.players[0].played_cards.clone();
+        assert!(played.iter().any(|id| id == ID), "B075 stays played");
+        let clay = game.public.players[0].supply.clay;
+        assert_eq!(clay, 0, "the printed 1 clay is paid at play");
+        let own_play_wood = game.public.players[0].supply.wood;
+        assert_eq!(own_play_wood, 0, "its own play credits no wood");
+
+        seat_turn(&mut game, 0, &play_minor("M_WOOD1"));
+        let played = game.public.players[0].played_cards.clone();
+        assert!(
+            played.iter().any(|id| id == "M_WOOD1"),
+            "the credited wood must fund the 1-wood minor"
+        );
+        let wood = game.public.players[0].supply.wood;
+        assert_eq!(wood, 0, "the credited wood paid the printed wood");
+        let opponent_wood = game.public.players[1].supply.wood;
+        assert_eq!(opponent_wood, 0, "only the owner is credited");
+
+        // A free minor improvement commits the credit without spending it.
+        seat_turn(&mut game, 0, &play_minor("M_FREE"));
+        let wood = game.public.players[0].supply.wood;
+        assert_eq!(wood, 1, "a free minor keeps the credited wood");
+
+        // The scenario seeds supplies between plays, so the recorded event log
+        // no longer replays onto it (`Game::load_json` verifies each event's
+        // prestate hash). Serializing still runs `validate()` on the reached
+        // state, which is the property this test can assert.
+        game.save_json().expect("the reached state validates");
+
+        // Control: without the Workshop the same 0-wood play fails closed.
+        let mut control = scenario_game(1);
+        seat_turn(&mut control, 0, &play_occupation("O_FREE"));
+        wait_for_seat(&mut control, 0, Space::MeetingPlace);
+        control.public.players[0].supply.set(Good::Wood, 0);
+        let before = control.save_json().expect("scenario save");
+        let refused = control.apply(play_minor("M_WOOD1"));
+        assert!(refused.is_err(), "1 wood is still required without B075");
+        let unchanged = control.save_json().expect("scenario save");
+        assert_eq!(unchanged, before, "a refused play changes nothing");
+    }
+
+    /// `B075-build-major`: building a major improvement credits the owner 1
+    /// wood beforehand as well, so the Well (1 wood + 3 stone) is buildable
+    /// from a raw wood stock of 0. The single credit is applied exactly once
+    /// (one raw wood plus the credit pays the printed wood and leaves 1
+    /// wood), and a buyer without the Workshop — including a buyer facing
+    /// only the opponent's copy — cannot pay the printed wood at all.
     #[test]
     fn b075_build_major_credits_wood_before_paying_the_cost() {
-        let mut game = major_action_game(Some(0));
+        let mut game = scenario_game(0);
+        reveal_round_card(&mut game, RoundCard::MajorImprovement);
+        game.public.players[0].supply.set(Good::Clay, 1);
+        seat_turn(&mut game, 0, &play_occupation("O_FREE"));
+        seat_turn(&mut game, 0, &play_minor(ID));
+        wait_for_seat(&mut game, 0, Space::MajorImprovement);
+
+        game.public.players[0].supply.set(Good::Wood, 0);
+        game.public.players[0].supply.set(Good::Stone, 3);
         let hash_before = game.state_hash();
-        game.apply(buy_well())
-            .expect("B075's credited wood must fund the Well");
-        let built = &game.public.players[0].improvements;
-        assert!(built.contains(&Improvement::Well));
-        assert_eq!(game.public.players[0].supply.wood, 0);
-        assert_eq!(game.public.players[0].supply.stone, 0);
-        assert_eq!(game.public.players[1].supply.wood, 0);
-        assert_ne!(game.state_hash(), hash_before);
-        // Two raw wood + one credit pays 1 wood, leaving exactly 1 wood: the
-        // credit is granted once per build, not once per played Workshop.
-        let mut twice = major_action_game(Some(0));
+        act(&mut game, &buy_well());
+        let well = game.public.players[0].improvements.clone();
+        assert!(well.contains(&Improvement::Well), "the Well is built");
+        let wood = game.public.players[0].supply.wood;
+        assert_eq!(wood, 0, "the credited wood paid the printed wood");
+        let stone = game.public.players[0].supply.stone;
+        assert_eq!(stone, 0, "the printed 3 stone are paid");
+        assert_ne!(game.state_hash(), hash_before, "the build changes state");
+        // The scenario seeds supplies between plays, so the recorded event log
+        // no longer replays onto it (`Game::load_json` verifies each event's
+        // prestate hash). Serializing still runs `validate()` on the reached
+        // state, which is the property this test can assert.
+        game.save_json().expect("the reached state validates");
+
+        // One raw wood plus one credited wood pays 1 wood: 1 wood remains.
+        let mut twice = scenario_game(0);
+        reveal_round_card(&mut twice, RoundCard::MajorImprovement);
+        twice.public.players[0].supply.set(Good::Clay, 1);
+        seat_turn(&mut twice, 0, &play_occupation("O_FREE"));
+        seat_turn(&mut twice, 0, &play_minor(ID));
+        wait_for_seat(&mut twice, 0, Space::MajorImprovement);
         twice.public.players[0].supply.set(Good::Wood, 1);
-        twice.apply(buy_well()).expect("Well is affordable");
-        assert_eq!(
-            twice.public.players[0].supply.wood, 1,
-            "the single wood credit is applied exactly once"
+        twice.public.players[0].supply.set(Good::Stone, 3);
+        act(&mut twice, &buy_well());
+        let wood = twice.public.players[0].supply.wood;
+        assert_eq!(wood, 1, "the credit is granted once per build");
+
+        // No Workshop for the buyer: 0 wood plus 3 stone cannot pay 1 wood.
+        let mut without = scenario_game(1);
+        reveal_round_card(&mut without, RoundCard::MajorImprovement);
+        seat_turn(&mut without, 0, &play_occupation("O_FREE"));
+        wait_for_seat(&mut without, 0, Space::MajorImprovement);
+        without.public.players[0].supply.set(Good::Wood, 0);
+        without.public.players[0].supply.set(Good::Stone, 3);
+        let before = without.save_json().expect("scenario save");
+        let refused = without.apply(buy_well());
+        assert!(refused.is_err(), "1 wood is still required without B075");
+        let unchanged = without.save_json().expect("scenario save");
+        assert_eq!(unchanged, before, "a refused build changes nothing");
+
+        // The opponent's Workshop never credits the buyer.
+        let mut opponent = scenario_game(1);
+        reveal_round_card(&mut opponent, RoundCard::MajorImprovement);
+        opponent.public.players[1].supply.set(Good::Clay, 1);
+        seat_turn(&mut opponent, 1, &play_occupation("O_FREE2"));
+        seat_turn(&mut opponent, 1, &play_minor(ID));
+        let rival = opponent.public.players[1].played_cards.clone();
+        assert!(rival.iter().any(|id| id == ID), "seat 1 owns the Workshop");
+        wait_for_seat(&mut opponent, 0, Space::MajorImprovement);
+        opponent.public.players[0].supply.set(Good::Wood, 0);
+        opponent.public.players[0].supply.set(Good::Stone, 3);
+        let before = opponent.save_json().expect("scenario save");
+        let refused = opponent.apply(buy_well());
+        assert!(
+            refused.is_err(),
+            "the opponent's Workshop must not credit the buyer"
         );
-
-        // No Workshop for the buyer: 0 wood + 3 stone cannot pay 1 wood.
-        let mut without = major_action_game(None);
-        let before = without.save_json().unwrap();
-        assert!(without.apply(buy_well()).is_err());
-        assert_eq!(without.save_json().unwrap(), before);
-
-        // Opponent's Workshop does not credit the buyer.
-        let mut opponent = major_action_game(Some(1));
-        let before = opponent.save_json().unwrap();
-        assert!(opponent.apply(buy_well()).is_err());
-        assert_eq!(opponent.save_json().unwrap(), before);
+        let unchanged = opponent.save_json().expect("scenario save");
+        assert_eq!(unchanged, before, "a refused build changes nothing");
     }
 }

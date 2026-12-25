@@ -588,6 +588,21 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                        match condition {
+                            crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                                if crate::action_timing_ops::can_use_anytime_room_build(
+                                    self, player,
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::Simple,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
                         // One canonical free action per purchasable rate: the
                         // rate's cost must fit the supply and its single gain
@@ -1769,6 +1784,16 @@ impl Game {
                     _ => return Err("expected crudite field vegetable discard payload".into()),
                 }
             }
+            crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for granted build room".into());
+                }
+                match condition {
+                    crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                    }
+                }
+            }
             crate::cards::AnytimeActionKind::RenovateClayToStone => {
                 if !matches!(payload, AnytimePayload::Simple) {
                     return Err(
@@ -2003,7 +2028,23 @@ impl Game {
                     self.public.card_stacks.remove(&key);
                 }
                 match top {
-                    crate::card_stack::CardStackToken::Good(good) => p.supply.gain(good, 1),
+                    crate::card_stack::CardStackToken::Good(good) => {
+                        p.supply.gain(good, 1);
+                        // A102 小売人 (Grocer) stacks grain among its goods: a
+                        // bought grain entering the supply is a card-effect
+                        // grain receipt, same as the anytime counter purchase
+                        // above.
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
+                    }
                     crate::card_stack::CardStackToken::Animal(animal) => {
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;

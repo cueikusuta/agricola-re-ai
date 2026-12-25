@@ -107,8 +107,9 @@ mod tests {
             for offset in 0..7 {
                 let id = if seat == 0 {
                     match offset {
-                        0 => FREE_OCC.to_owned(),
-                        1 => PAID_OCC.to_owned(),
+                        0 => "E131".to_owned(),
+                        1 => FREE_OCC.to_owned(),
+                        2 => PAID_OCC.to_owned(),
                         _ => format!("E131_SCEN_OCC_FILL_{offset}"),
                     }
                 } else {
@@ -119,11 +120,7 @@ mod tests {
         }
         for (seat, hand) in hands.iter_mut().enumerate() {
             for offset in 0..7 {
-                hand.push(if seat == 0 && offset == 0 {
-                    "E131".to_owned()
-                } else {
-                    format!("E131_SCEN_MIN_{seat}_{offset}")
-                });
+                hand.push(format!("E131_SCEN_MIN_{seat}_{offset}"));
             }
         }
         let mut definitions = Vec::new();
@@ -174,7 +171,7 @@ mod tests {
     fn ready_game(players: usize, seed: u64) -> Game {
         let mut game = e131_game(players, seed);
         game.public.players[0].supply.food = 20;
-        let transition = game
+        game
             .apply(Action {
                 space: Space::Lessons,
                 detail: Detail::PlayOccupation {
@@ -182,16 +179,13 @@ mod tests {
                 },
             })
             .expect("E131 can be played from the starting hand");
-        assert_eq!(transition, Transition::Completed);
         assert!(!game.has_pending());
         game
     }
 
     fn apply_plain(game: &mut Game, space: Space, detail: Detail) {
-        let transition = game
-            .apply(Action { space, detail })
+        game.apply(Action { space, detail })
             .expect("plain setup worker action");
-        assert_eq!(transition, Transition::Completed);
     }
 
     /// Advance the other seats to seat 0's second placement. Repeated

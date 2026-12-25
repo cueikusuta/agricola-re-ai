@@ -2745,6 +2745,40 @@ pub(super) fn handle_plow_field(
             );
             Ok(EffectResult::Pending(Box::new(decision)))
         }
+        crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+            if trigger.site != EventKind::ClayConstruction || trigger.improvement.is_none() {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some((good, req)) = cost {
+                if ctx.player.supply.get(good) < req {
+                    return Ok(EffectResult::Resolved);
+                }
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let trigger_space = trigger.space.unwrap_or(Space::MajorImprovement);
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": trigger_space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(Box::new(decision)))
+        }
         crate::cards::PlowFieldTrigger::AfterMinorFromHand
         | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }

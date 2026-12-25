@@ -1143,6 +1143,57 @@ impl Game {
                 }
             }
         }
+        // D150 信仰深い配偶者 (Godly Spouse): each time the owner's 2nd
+        // worker placed this round performs a Family Growth action, return
+        // the 1st worker placed this round to home (VacateSpace: the space
+        // empties once it is no longer occupied by anyone else and can be
+        // re-used the same round). Recall from MeetingPlace is forbidden
+        // (BGA bug #118212/#193508, fixed 2026-07-31). The effect fires at
+        // most once per round per owner; the cap lives in
+        // `public.card_uses` (cleared at round start).
+        if let PostWorkMode::Commit(_) = mode {
+            // The two printed Wish-for-Children spaces only; the
+            // engine-specific ModestFamilyGrowth (a 2-player extra action)
+            // is intentionally excluded, matching A026 Sleeping Corner.
+            let is_family_growth = matches!(
+                action.space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+            );
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d150 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D150");
+            let cap_key = format!("D150:once_per_round:{player}");
+            if is_family_growth
+                && worker_ordinal == 2
+                && owns_d150
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
+        }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
