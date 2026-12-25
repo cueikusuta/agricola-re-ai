@@ -35,13 +35,7 @@ fn marginal(n: u32, threshold: u32, first: f64, later: f64) -> f64 {
 
 /// Food conversion factors match the M1 baking rules in engine::bake_allocated.
 fn baking_rate(improvement: Improvement) -> Option<u32> {
-    match improvement {
-        Improvement::Fireplace2 | Improvement::Fireplace3 => Some(2),
-        Improvement::Hearth4 | Improvement::Hearth5 => Some(3),
-        Improvement::ClayOven => Some(5),
-        Improvement::StoneOven => Some(4),
-        _ => None,
-    }
+    crate::baking_capability::major_baking_profile(improvement).map(|profile| profile.food_per_grain)
 }
 
 /// Food conversion factors match engine::cook_value / harvest::animal_food.
@@ -665,6 +659,19 @@ fn project_action_with_card_set(
                 occupancy,
             },
         ) => fence(&mut p, pastures, Some(occupancy))?,
+        (Space::GrainUtilization, Detail::BakeWithSources { baking }) => {
+            if baking.is_empty() {
+                return None;
+            }
+            let quote = crate::baking_capability::quote_baking(
+                baking.iter().map(|entry| (entry.source, entry.grain)),
+                |source| crate::baking_capability::owns_baking_source_in_defs(
+                    &obs.card_definitions, &p, source,
+                ),
+            ).ok()?;
+            p.supply.grain = p.supply.grain.checked_sub(quote.grain)?;
+            p.supply.food = p.supply.food.checked_add(quote.food)?;
+        }
         (Space::GrainUtilization, Detail::SowDetailed { plantings, baking }) => {
             sow(&mut p, plantings);
             for allocation in baking {
@@ -1786,5 +1793,24 @@ impl SpacePolicy for EvaluationPolicy {
             state_weight: 2.0,
         }
         .select(obs, legal, rng)
+    }
+}
+
+#[cfg(test)]
+mod minor_oven_projection_tests {
+    use super::*;
+    use crate::policy::{DetailPolicy, SimpleDetails};
+
+    #[test]
+    fn observed_typed_oven_projection_matches_actual_plain_baking() {
+        let mut game = crate::baking_capability::tests::real_oven_game(6, false);
+        let observation = game.observation(0).unwrap();
+        let action = SimpleDetails.produce(&observation, Space::GrainUtilization).unwrap();
+        let projected = project_action(&observation, &action).unwrap();
+        let food = projected.player.supply.food;
+        let grain = projected.player.supply.grain;
+        game.apply(action).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food);
+        assert_eq!(game.public.players[0].supply.grain, grain);
     }
 }
