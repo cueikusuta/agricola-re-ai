@@ -124,7 +124,9 @@ mod tests {
                 "round_1_to_14_any_player"
             ])
         );
-        assert_eq!(spec["review"]["status"], "needs_resolution");
+        assert_eq!(spec["review"]["status"], "bga_checked");
+        assert_eq!(spec["review"]["implementation_status"], "tested");
+        assert_eq!(spec["review"]["unresolved_fields"], serde_json::json!([]));
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("C155 contract");
         let contract: Vec<&str> = tests["cases"]
