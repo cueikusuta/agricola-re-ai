@@ -193,10 +193,12 @@ mod tests {
 
     // --- Engine-level Meeting Place flow ----------------------------------
     //
-    // A035 (cost: exactly 1 food, no other cost, no on-play choice) is the
-    // before-timing probe: the acting player starts at 0 food, so playing
-    // A035 through Meeting Place can only succeed when the Chairman gain
-    // lands before the action's cost is charged.
+    // A035 (cost: exactly 1 food; prerequisite: two played occupations;
+    // no on-play choice) is the before-timing probe: the acting player
+    // starts at 0 food, so playing A035 through Meeting Place can only
+    // succeed when the Chairman gain lands before the action's cost is
+    // charged. The two prerequisite occupations are seeded as already
+    // played in the probe test below.
 
     fn d139_engine_game() -> (Game, CardSet) {
         let set = card_set_for_game(3, true);
@@ -301,6 +303,27 @@ mod tests {
     fn d139_engine_other_player_meeting_place_gains_food_before_the_action() {
         let (mut game, _set) = d139_engine_game();
         play_d139(&mut game);
+        // A035 requires two played occupations; seat 1 holds A035 but has
+        // played none, so seed two of its dealt occupations as played to
+        // keep the probe focused on the Chairman food timing.
+        let probe_occupations: Vec<String> = game.public.players[1]
+            .hand
+            .iter()
+            .filter(|id| {
+                _set.definition(id)
+                    .is_some_and(|c| c.kind == CardKind::Occupation)
+            })
+            .take(2)
+            .cloned()
+            .collect();
+        assert_eq!(
+            probe_occupations.len(),
+            2,
+            "seat 1 holds at least two occupations to satisfy the A035 prerequisite"
+        );
+        game.public.players[1]
+            .played_cards
+            .extend(probe_occupations);
         set_foods(&mut game, [0, 0, 3]);
 
         game.apply(Action {
