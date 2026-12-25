@@ -1078,6 +1078,33 @@ impl Game {
             };
             return Ok((result, Some(step)));
         }
+        // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
+        // space, take the top good of the five-token pile the card loaded on
+        // play (bottom to top: vegetable, stone, grain, stone, grain). The
+        // printed "each time" makes the take mandatory, so there is no offer
+        // and no per-use cap; an exhausted pile simply takes nothing.
+        //
+        // The typed `CardEffect` vocabulary has no "after I use this space,
+        // take the top of my own ordered pile" variant - its neighbours are
+        // `AfterAnyTakeGainFromCardStack` (any player's take from an
+        // accumulation space, unordered multiset) and
+        // `AnytimeActionKind::TakeTopFromCardStack` (a voluntary purchase) - so
+        // the card declares only `CardStackLoad` and this hook owns the take,
+        // the same split D126 畑の耕作者 records for its harvest take. The hook
+        // sits in the post-After slot (before the placement-completion offers),
+        // so one placement takes exactly one token.
+        let e040_day_laborer = action.space == Space::DayLaborer
+            && self.card_set.enabled()
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner
+                    .played_cards
+                    .iter()
+                    .any(|id| id == crate::e040_bee_statue_ops::E040_CARD_ID)
+            });
+        if e040_day_laborer {
+            let _ =
+                crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
+        }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised
         // board, grant `amount` of `animal` (1 boar; at most once per use).
@@ -1229,6 +1256,20 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) = self.d093_return_placed_person_home_offer(player) {
+                if !order_is_interactive {
+                    // D093 follows the entire After phase like the two offers
+                    // above: keep the headless marker so the one-shot `apply`
+                    // path resolves the printed optional with its decline
+                    // default instead of erroring on an unrepresentable pause.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
             if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
                 if !order_is_interactive {
                     // Same FinishPlacement contract as the B094 offer above:
@@ -1340,6 +1381,93 @@ impl Game {
             },
             String::new(),
             serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// D093 羊調査員 (Sheep Inspector): the printed optional
+    /// 「各労働フェイズに1回、人物のアクションを完了した後で、羊1と食料2を払って
+    /// すでに配置している他の人物を家に戻すことができる」 offer.
+    ///
+    /// Opened at the tail of the `PostWorkMode::Commit` block of
+    /// [`Self::apply_post_work_card_effects`], exactly like the B094 fencing
+    /// offer, so the answer lands after the acting player completed one of
+    /// their own people's actions and before the placement commits
+    /// (`ChainStep::FinishPlacement`).
+    ///
+    /// Candidates are the owner's other currently placed people
+    /// (`round_placement_history::active_spaces_for_player`, filtered through
+    /// `worker_relocation::can_retrieve_worker_from`). The person of the
+    /// triggering action is not among them: its record is written by
+    /// `commit_work_action` after this hook. The Meeting Place is never a
+    /// candidate — the official Lookout "15 Years of Agricola" appendix keeps
+    /// that space at one person per round and forbids card effects from
+    /// reopening it (`allow_meeting_place = false`).
+    ///
+    /// `public.card_uses["D093:once_per_work_phase:{player}"]` is the
+    /// once-per-work-phase cap and is recorded when the owner accepts, never
+    /// when the offer opens or is declined, so a declined offer can still be
+    /// taken on a later own turn of the same work phase. A round holds exactly
+    /// one work phase, which also satisfies the spec's `once_per_round`.
+    pub(crate) fn d093_return_placed_person_home_offer(
+        &self,
+        player: usize,
+    ) -> Option<crate::pending::PendingDecision> {
+        let owner = self.public.players.get(player)?;
+        let (card_id, sheep_cost, food_cost) = owner.played_cards.iter().find_map(|id| {
+            let card = self.card_set.definition(id)?;
+            card.effects.iter().find_map(|effect| match effect {
+                crate::cards::CardEffect::AfterWorkerOptionalReturnPlacedPersonHome {
+                    sheep_cost,
+                    food_cost,
+                } => Some((id.clone(), *sheep_cost, *food_cost)),
+                _ => None,
+            })
+        })?;
+        let cap_key = format!("{card_id}:once_per_work_phase:{player}");
+        if self.public.card_uses.contains_key(&cap_key) {
+            return None;
+        }
+        if owner.supply.food < food_cost
+            || owner.animal_count(crate::model::Animal::Sheep) < sheep_cost
+        {
+            return None;
+        }
+        let candidates: Vec<Space> = self
+            .public
+            .round_placement_history
+            .active_spaces_for_player(player)
+            .into_iter()
+            .filter(|space| {
+                crate::worker_relocation::can_retrieve_worker_from(
+                    &self.public,
+                    player,
+                    *space,
+                    false,
+                )
+            })
+            .collect();
+        if candidates.is_empty() {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: card_id,
+                payload: serde_json::json!({
+                    "type": "d093_return_placed_person_home",
+                    "sheep_cost": sheep_cost,
+                    "food_cost": food_cost,
+                    "candidates": candidates,
+                }),
+            },
+            String::new(),
+            serde_json::json!({
+                "phase": "After",
+                "card_index": 0,
+                "effect_index": 0,
+                "type": "d093_return_placed_person_home",
+            }),
         ))
     }
 

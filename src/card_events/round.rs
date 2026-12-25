@@ -360,6 +360,39 @@ pub(super) fn handle_start_round_gain_if_stone_space_revealed(
     Ok(EffectResult::Resolved)
 }
 
+/// C021 石の心臓 (Heart of Stone): each preparation phase in which a NEW stone
+/// accumulation space (Western/Eastern Quarry round card) appears grows the
+/// owner's family by one member immediately without placing a person, while a
+/// room is free (`rooms + extra_housing > family`, family below the
+/// 5-member cap). `revealed_round_cards.last()` is the round card just
+/// revealed - the same reveal reading `handle_start_round_gain_if_stone_space_revealed`
+/// uses for A096. The round-start dispatch has no player-decision channel and
+/// the printed effect is mandatory (`optional: false`), so the growth lands
+/// deterministically whenever the room condition holds (B089 family).
+pub(super) fn handle_start_round_family_growth_if_stone_space_revealed(
+    ctx: &mut DispatchContext<'_>,
+    trigger_data: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let revealed_now = trigger_data
+        .revealed_round_cards
+        .last()
+        .is_some_and(|card| {
+            matches!(
+                card,
+                crate::model::RoundCard::WesternQuarry | crate::model::RoundCard::EasternQuarry
+            )
+        });
+    if !revealed_now {
+        return Ok(EffectResult::Resolved);
+    }
+    let capacity = ctx.player.rooms() + usize::from(ctx.player.extra_housing);
+    if ctx.player.family < 5 && usize::from(ctx.player.family) < capacity {
+        ctx.player.family += 1;
+        ctx.player.newborns += 1;
+    }
+    Ok(EffectResult::Resolved)
+}
+
 /// B116 岸辺の林業者 (Shoreforester): each time the empty Reed Bank
 /// accumulation space receives its reeds in the preparation phase, gain 1
 /// wood. The engine refills every accumulation space exactly once per round
