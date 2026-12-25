@@ -136,19 +136,36 @@ mod tests {
 
     #[test]
     fn c100_scores_only_for_an_early_play_and_strictly_surplus_rooms() {
-        // The four cases are the executable contract in data/bga-card-tests/C100.json.
-        for (play_round, rooms, people, expected) in [
-            (11, 3, 2, 4), // early play and rooms exceed people
-            (12, 4, 2, 0), // late play forfeits the bonus
-            (5, 2, 3, 0),  // fewer rooms than people
-            (5, 2, 2, 0),  // equality is not strictly greater
-        ] {
-            let player = played_player(play_round, rooms, people);
+        // Execute every case in the authoritative JSON contract rather than
+        // maintaining a second, potentially drifting list of expectations.
+        let contract: serde_json::Value =
+            serde_json::from_str(CONTRACT).expect("C100 test contract JSON");
+        let cases = contract["cases"].as_array().expect("C100 cases");
+        assert_eq!(cases.len(), 4);
+        for case in cases {
+            let setup = &case["setup"];
+            let player = played_player(
+                setup["played_round"].as_u64().expect("play round") as u8,
+                setup["rooms"].as_u64().expect("rooms") as usize,
+                setup["people"].as_u64().expect("people") as u8,
+            );
+            let expected = case["expected"]["points_delta"]
+                .as_i64()
+                .expect("points delta") as i32;
             assert_eq!(
                 bonus(&player),
                 expected,
-                "play round {play_round}, rooms {rooms}, people {people}"
+                "{}",
+                case["id"].as_str().expect("case id")
             );
+        }
+    }
+
+    #[test]
+    fn c100_late_rounds_remain_playable_without_a_bonus() {
+        for play_round in 12..=14 {
+            let player = played_player(play_round, 4, 2);
+            assert_eq!(bonus(&player), 0, "round {play_round}");
         }
     }
 
@@ -161,11 +178,68 @@ mod tests {
                 .count(),
             1
         );
+        assert_eq!(
+            crate::cards::verified_band_c_cards()
+                .iter()
+                .filter(|card| card.id == "C100")
+                .count(),
+            1
+        );
+        assert!(crate::cards::verified_basic_card_set(2)
+            .expect("two-player base set")
+            .definition("C100")
+            .is_none());
+        assert!(crate::registry::build_default_registry()
+            .expect("default registry builds")
+            .get_by_external("C100")
+            .is_some());
         for players in 2..=4 {
             assert_eq!(
                 card_set_for_game(players, true).definition("C100"),
                 Some(&card_definition())
             );
         }
+    }
+
+    #[test]
+    fn c100_dispatcher_records_the_play_round_for_final_scoring() {
+        use crate::card_events::dispatch_play_with_accumulations;
+        use std::collections::BTreeMap;
+
+        let mut cards = crate::cards::CardState::default();
+        let mut players = vec![Player::new(0, 0), Player::new(1, 0)];
+        players[0].played_cards.push("C100".to_owned());
+        let mut card_accumulations = BTreeMap::new();
+        let mut improvement_market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let mut budget = 100;
+        let mut uses = BTreeMap::new();
+        let limits = BTreeMap::new();
+        let mut pending = None;
+
+        dispatch_play_with_accumulations(
+            &set(),
+            0,
+            "C100",
+            0,
+            &mut cards,
+            &mut players,
+            &mut card_accumulations,
+            &mut improvement_market,
+            &mut delayed_well,
+            11,
+            &std::collections::BTreeSet::new(),
+            &mut budget,
+            &mut uses,
+            &limits,
+            &mut pending,
+            false,
+        )
+        .expect("C100 has no on-play effect requiring a board");
+
+        assert_eq!(
+            players[0].played_card_rounds.get("C100").copied(),
+            Some(11)
+        );
     }
 }
