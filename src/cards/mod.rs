@@ -3714,6 +3714,47 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// C042 激しい空腹 (Ravenous Hunger): each time the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds action space), they MAY
+    /// immediately place another unplaced person on an unoccupied
+    /// accumulation space and additionally gain 1 good/animal of the kind
+    /// accumulating there. The after-worker handler
+    /// (`handle_after_worker_space_extra_accumulation_placement`) offers the
+    /// placement as an `after_worker_optional` pending decision naming the
+    /// candidate accumulation spaces; confirmation places the person and
+    /// pays the accumulation plus the printed +1 in
+    /// `model::pending_resume` (the C125 direct-placement shape — the extra
+    /// placement is a rules placement, so other cards' after-worker
+    /// triggers do not fire on it). The headless one-shot path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerSpaceExtraAccumulationPlacement {
+        card_id: String,
+        spaces: Vec<Space>,
+    },
+    /// C021 石の心臓 (Heart of Stone): each preparation phase that reveals a
+    /// NEW stone accumulation space (Western/Eastern Quarry round card),
+    /// grows the owner's family by one member immediately without placing a
+    /// person, provided a room is free. The reveal check is the same reading
+    /// as `StartRoundGainIfStoneSpaceRevealed` (A096); the round-start
+    /// dispatch has no player-decision channel and the printed effect is
+    /// mandatory (`optional: false`), so the growth is applied
+    /// deterministically whenever a room is free and the family is below the
+    /// 5-member cap. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    StartRoundFamilyGrowthIfStoneSpaceRevealed,
+    /// E141 野菜販売人 (Vegetable Vendor): after the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds space), they may optionally
+    /// take one Major or Minor Improvement action at the normal cost. The
+    /// offer rides the shared `PendingKind::MajorOrMinorImprovementAction`
+    /// decision (A095) with `declinable: true`; when no candidate is payable
+    /// the optional offer resolves without pausing (A023/A095 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceOptionalImprovementAction {
+        spaces: Vec<Space>,
+    },
     /// C022 籠椅子 (Basket Chair): when played, the owner may immediately
     /// move the first person they placed this work phase onto this card
     /// (the origin space is vacated; a person on MeetingPlace cannot be
@@ -3779,18 +3820,6 @@ pub(crate) fn apply_on_play_effects_at_round(
     id: &str,
     round: Option<u8>,
 ) -> Result<(), String> {
-    // C140 包装の達人: on play, register the persistent alternative-action rule
-    // letting the owner take a Bake Bread action instead of a Minor Improvement
-    // action (optional; may decline). The rule itself uses the
-    // `AlternativeActionRule` vocabulary (`alt_action_access`); registration is
-    // an id-based hook here so the `CardEffect` enum stays closed for the
-    // exhaustive matches that inspect it elsewhere.
-    if id == "C140" {
-        crate::alt_action_access::register_alternative_action_rule(
-            player,
-            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
-        );
-    }
     apply_on_play_with_receipts(set, player, id, round, |_, _, _| Ok(()))
 }
 
@@ -4005,6 +4034,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+            | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -4732,6 +4762,7 @@ pub(crate) fn apply_on_play_with_receipts(
             _ => {}
         }
     }
+    crate::alt_action_access::register_played_card_alternative(player, id);
     Ok(())
 }
 

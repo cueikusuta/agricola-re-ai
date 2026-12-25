@@ -1084,7 +1084,9 @@ impl Game {
                             )
                     })
                 }
-                Space::FamilyGrowthWithRoom => self.can_grow_on_room_space(me),
+                Space::FamilyGrowthWithRoom => {
+                    self.can_grow_on_room_space(me, Space::FamilyGrowthWithRoom)
+                }
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
                         && !crate::persistent_effects::is_action_prohibited(
@@ -1093,7 +1095,8 @@ impl Game {
                         )
                 }
                 Space::ModestFamilyGrowth => {
-                    self.public.round >= 5 && self.can_grow_on_room_space(me)
+                    self.public.round >= 5
+                        && self.can_grow_on_room_space(me, Space::ModestFamilyGrowth)
                 }
                 Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
@@ -1431,9 +1434,58 @@ impl Game {
         self.public.players[player].bassinet_first_occupied_used = true;
     }
 
-    fn can_grow_on_room_space(&self, p: &Player) -> bool {
+    fn field_doctor_growth_available(&self, p: &Player) -> bool {
+        !self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p)
+    }
+
+    /// E151 (Delivery Nurse) is a live exception on a Wish for Children
+    /// placement, rather than an on-play effect.  The ruling deliberately
+    /// limits it to the no-room case: taking an ordinary room-requiring Wish
+    /// space does not spend the once-per-game opportunity.  Urgent Wish
+    /// already permits growth without a room, so its ordinary growth likewise
+    /// does not spend E151.
+    fn delivery_nurse_growth_available(&self, p: &Player, space: Space) -> bool {
+        if self.public.card_uses_game.contains_key("E151")
+            || !matches!(
+                space,
+                Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth | Space::FamilyGrowthNoRoom
+            )
+            || (space == Space::ModestFamilyGrowth && self.public.round < 5)
+            || !delivery_nurse_allows(p)
+        {
+            return false;
+        }
+
+        let ordinary_growth_available = match space {
+            Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
+                crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+            }
+            Space::FamilyGrowthNoRoom => {
+                p.family < 5
+                    && !crate::persistent_effects::is_action_prohibited(
+                        p,
+                        crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+                    )
+            }
+            _ => return false,
+        };
+        if ordinary_growth_available {
+            return false;
+        }
+
+        // Use the same effective capacity as the ordinary growth gate.  A
+        // card-granted extra bed must prevent E151 from being spent.
+        crate::persistent_effects::effective_housing_capacity(p, self.public.round)
+            <= usize::from(p.family)
+    }
+
+    fn can_grow_on_room_space(&self, p: &Player, space: Space) -> bool {
+        if space == Space::ModestFamilyGrowth && self.public.round < 5 {
+            return false;
+        }
         crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
-            || (!self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p))
+            || self.field_doctor_growth_available(p)
+            || self.delivery_nurse_growth_available(p, space)
     }
 
     // Regular, resumed and preview placements all operate on a speculative copy.
@@ -1444,10 +1496,17 @@ impl Game {
         ) {
             let p = &self.public.players[before.id];
             if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
-                if !self.can_grow_on_room_space(p) {
+                if self.field_doctor_growth_available(p) {
+                    // Preserve E092's existing priority and consumption
+                    // behavior when both once-per-game cards are present.
+                    self.public.card_uses_game.insert("E092".into(), 1);
+                } else if self.delivery_nurse_growth_available(p, action.space) {
+                    self.public.card_uses_game.insert("E151".into(), 1);
+                    return self
+                        .execute_worker_with_field_gains_with_delivery_nurse(before, action);
+                } else {
                     return Err("family growth not permitted".into());
                 }
-                self.public.card_uses_game.insert("E092".into(), 1);
             }
         }
         self.execute_worker_with_field_gains(before, action)
@@ -2611,8 +2670,18 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         )
         .then(|| me.clone())
-        .filter(|p| self.can_grow_on_room_space(p))
-        .and_then(|mut p| grow(&mut p, true, self.public.round).ok().map(|()| p));
+        .filter(|p| self.can_grow_on_room_space(p, space))
+        .and_then(|mut p| {
+            // Match the checked worker's E092-first/E151-second choice when
+            // projecting a family-size-dependent card play.  This is a
+            // read-only player copy, so projecting the exception never spends
+            // either card's public once-per-game ledger entry.
+            let delivery_nurse = !self.field_doctor_growth_available(&p)
+                && self.delivery_nurse_growth_available(&p, space);
+            grow(&mut p, !delivery_nurse, self.public.round)
+                .ok()
+                .map(|()| p)
+        });
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
                 .filter(|id| {
@@ -4468,6 +4537,25 @@ fn field_doctor_allows(p: &Player) -> bool {
     crate::housing_family_exceptions_ops::E092FieldDoctorState::new()
         .try_use_family_growth_without_room(p.rooms() as u32, surrounded)
         .is_ok()
+}
+
+/// The printed animal prerequisite for E151.  Animal holdings on cards and
+/// pets count as animals owned by the player, just as they do for the other
+/// animal-count rules in the model.
+fn delivery_nurse_allows(p: &Player) -> bool {
+    p.played_cards.iter().any(|id| id == "E151")
+        && p.family < 5
+        && !crate::persistent_effects::is_action_prohibited(
+            p,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        )
+        && [
+            crate::model::Animal::Sheep,
+            crate::model::Animal::Boar,
+            crate::model::Animal::Cattle,
+        ]
+        .into_iter()
+        .all(|kind| p.animal_count(kind) > 0)
 }
 
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {

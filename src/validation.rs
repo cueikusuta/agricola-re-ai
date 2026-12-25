@@ -400,6 +400,51 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
     used_added: 0,
 };
 
+/// E125 遅れてきた旅人 (Delayed Wayfarer): playing E125 legitimately raises
+/// the actor's work quota by one mid-round — the round-only extra person
+/// (see `Game::grant_e125_extra_person`). Accept exactly that delta and
+/// nothing else: the actor's quota grows by 1, every other seat is
+/// unchanged, the actor now holds E125 in the played area, and the
+/// temporary-worker ledger grew by exactly one E125 entry for the actor.
+fn e125_quota_grant_delta(pre: &Game, post: &Game, actor: usize) -> bool {
+    let pre_quota = &pre.public.work_quota;
+    let post_quota = &post.public.work_quota;
+    if pre_quota.len() != post_quota.len()
+        || actor >= pre_quota.len()
+        || actor >= post.public.players.len()
+    {
+        return false;
+    }
+    let deltas_ok =
+        pre_quota
+            .iter()
+            .zip(post_quota.iter())
+            .enumerate()
+            .all(|(seat, (before, after))| {
+                let delta = i64::from(*after) - i64::from(*before);
+                if seat == actor {
+                    delta == 1
+                } else {
+                    delta == 0
+                }
+            });
+    if !deltas_ok {
+        return false;
+    }
+    let e125_entries = |game: &Game| {
+        game.public
+            .temporary_workers
+            .get(&actor)
+            .map(|grants| grants.iter().filter(|(source, _)| source == "E125").count())
+            .unwrap_or(0)
+    };
+    e125_entries(post) == e125_entries(pre) + 1
+        && post.public.players[actor]
+            .played_cards
+            .iter()
+            .any(|id| id == "E125")
+}
+
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
     // No current placement or resume transition opens or consumes V10 windows.
     if post.turn_flow != pre.turn_flow {
@@ -448,7 +493,12 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    if post.public.work_quota != pre.public.work_quota {
+    // E125's play is the one legitimate mid-round quota change: the actor's
+    // quota grows by exactly one round-only person (see
+    // `e125_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota
+        && !e125_quota_grant_delta(pre, post, pre.public.active_player)
+    {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
     // 5. Exactly one worker placed by the pre-action active player.
@@ -998,7 +1048,10 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
     if post.public.start_player != pre.public.start_player {
         return Verdict::Unsure;
     }
-    if post.public.work_quota != pre.public.work_quota {
+    // E125's play is the one legitimate mid-round quota change (see
+    // `e125_quota_grant_delta`).
+    if post.public.work_quota != pre.public.work_quota && !e125_quota_grant_delta(pre, post, actor)
+    {
         return Verdict::Fail("work_quota changed mid-round".into());
     }
     // 5. Workers placed MUST NOT change (free actions don't place workers).

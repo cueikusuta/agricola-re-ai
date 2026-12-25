@@ -416,6 +416,15 @@ pub(super) fn resolve_after_worker(
                 trigger_data,
             )?
         }
+        // E141 野菜販売人
+        CardEffect::AfterWorkerSpaceOptionalImprovementAction { spaces } => {
+            handle_after_worker_space_optional_improvement_action(
+                ctx,
+                card_id,
+                spaces,
+                trigger_data,
+            )?
+        }
         // A115 森林官
         CardEffect::AfterWorkerSpaceSowOneField { spaces } => {
             handle_after_worker_space_sow_one_field(ctx, spaces, trigger_data)?

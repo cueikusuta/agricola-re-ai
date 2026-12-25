@@ -302,6 +302,14 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E151": (
+        "Game::delivery_nurse_growth_available admits the once-per-game "
+        "no-room Wish for Children exception only when ordinary growth is "
+        "unavailable because effective housing is full, and "
+        "execute_growth_checked_worker spends its card_uses_game entry before "
+        "the per-action no-room execution path (src/engine.rs; "
+        "src/engine/work.rs; e151_* tests in src/cards/per_card/e151.rs)"
+    ),
     "E093": (
         "Game::grant_e093_extra_person adds one round-only person to the "
         "owner's work quota when the farmyard has no unused space and a person "
@@ -311,6 +319,17 @@ ENGINE_WIRED_EFFECTS = {
         "return to the supply (src/engine/work.rs; src/model.rs start_round; "
         "e093_extra_person_acts_then_returns_to_the_supply in "
         "src/cards/per_card/e093.rs)"
+    ),
+    "E125": (
+        "OnPlayChoiceGain over the four building resources, applied in "
+        "play_occupation_with_fee_impl (the mandatory choice travels as "
+        "PlayOccupationChoice, like B113/B141), and "
+        "Game::grant_e125_extra_person adds one round-only person to the "
+        "owner's work quota in the played round, recorded as ReturnToSupply "
+        "in PublicState::temporary_workers; the round boundary rebuilds the "
+        "quota from Player::family and clears that ledger, so the grant "
+        "never repeats in later rounds (src/engine/work.rs; "
+        "src/model.rs start_round; src/cards/per_card/E125.rs)"
     ),
     "E133": (
         "run_harvest_from_stage applies each owner's BreedingPlan and then "

@@ -116,6 +116,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
                         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+                        | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -613,6 +614,7 @@ pub(crate) fn has_invalid_card_structure(
                         // B132: no good-amount to validate (points only)
                         CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => 1,
                         CardEffect::AfterWorkerSpaceImprovementAction { .. }
+                        | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
                         | CardEffect::AfterWorkerSpaceBakeBread { .. }
                         | CardEffect::GrantActionAfterSpace { .. }
                         | CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. }
@@ -693,6 +695,9 @@ pub(crate) fn has_invalid_card_structure(
                             ..
                         } => (*amount).max(*round14_amount),
                         CardEffect::StartRoundGainIfStoneSpaceRevealed { amount, .. } => *amount,
+                        // C021 石の心臓: family growth grants no supply good, so
+                        // the resource-amount sanity check uses the neutral unit.
+                        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => 1,
                         CardEffect::StartRoundGainIfReedBedReceivedReed { amount, .. } => *amount,
                         CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => *wood_cost,
                         CardEffect::StartRoundBuyCropsIfHarvestRound { offers } => {

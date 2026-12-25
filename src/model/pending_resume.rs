@@ -597,6 +597,155 @@ impl Game {
         Ok(())
     }
 
+    /// C042 激しい空腹 (Ravenous Hunger), confirmed follow-up: place another
+    /// unplaced person on the chosen unoccupied accumulation space, take
+    /// that space's whole accumulation, and additionally gain 1 good (or
+    /// animal, on an animal market) of the accumulating kind from the
+    /// general supply. The resolution payload may name the target as
+    /// `"space"` (and, for animal markets, an explicit `"animal_plan"`);
+    /// without a named target the first still-available candidate recorded
+    /// in the decision payload is used (the A082 fallback precedent). The
+    /// placement counts against the normal worker quota. Runs inside the
+    /// caller's snapshot transaction, so any failure restores the paused
+    /// state unchanged; a decline changes nothing. Level-1 scope (C125
+    /// precedent): the extra placement is a rules placement, so other
+    /// cards' after-worker triggers do not fire on it.
+    fn apply_c042_extra_accumulation_placement(
+        &mut self,
+        pending: &PendingDecision,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if !confirmed {
+            return Ok(());
+        }
+        let owner = pending.player;
+        if owner >= self.public.players.len()
+            || !self.public.players[owner]
+                .played_cards
+                .iter()
+                .any(|id| id == "C042")
+        {
+            return Err("stale C042 decision".into());
+        }
+        // The triggering Vegetable Seeds placement is still uncommitted at
+        // this pause (space_applied == false on a first segment), so it
+        // consumes one quota slot before this extra person can be placed.
+        // A second-segment resume (space_applied == true) already counts it.
+        let triggering_uncommitted = match &pending.continuation {
+            crate::pending::Continuation::PostWork { resume, .. } => !resume.space_applied,
+            _ => false,
+        };
+        let reserved = if triggering_uncommitted { 1 } else { 0 };
+        if self.public.workers_placed[owner] + reserved >= self.public.work_quota[owner] {
+            return Err("C042 requires an unplaced person".into());
+        }
+        let crate::pending::PendingKind::Custom {
+            payload: kind_payload,
+            ..
+        } = &pending.kind
+        else {
+            return Err("C042 decision is not a custom placement offer".into());
+        };
+        let players = self.config.players;
+        let available = self.available_spaces_for_resume();
+        let valid_target = |space: Space| {
+            space.is_accumulation_space(players, true)
+                && !self.public.used.contains(&space)
+                && available.contains(&space)
+        };
+        let chosen = match payload.get("space") {
+            Some(value) => {
+                let space: Space = serde_json::from_value(value.clone())
+                    .map_err(|e| format!("invalid C042 target space: {e}"))?;
+                if !valid_target(space) {
+                    return Err("C042 target is not an available accumulation space".into());
+                }
+                space
+            }
+            None => {
+                let candidates: Vec<Space> = kind_payload
+                    .get("candidate_spaces")
+                    .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    .unwrap_or_default();
+                candidates
+                    .into_iter()
+                    .find(|space| valid_target(*space))
+                    .ok_or("C042 has no available accumulation space")?
+            }
+        };
+        // placement.newborn@1 funnel: this extra placement goes through
+        // record_work_phase_commit like every commit site, so the returning-
+        // home ledger sees its origin and any newborn delta. Snapshot the
+        // pre-effect player for the supply/newborn delta.
+        let before_player = self.public.players[owner].clone();
+        let animal = match chosen {
+            Space::SheepMarket => Some(Animal::Sheep),
+            Space::PigMarket => Some(Animal::Boar),
+            Space::CattleMarket => Some(Animal::Cattle),
+            _ => None,
+        };
+        if let Some(animal) = animal {
+            let market_amount = self
+                .public
+                .animal_accumulations
+                .get(&chosen)
+                .copied()
+                .unwrap_or(0);
+            let total = market_amount + 1;
+            let mut settled = self.public.players[owner].clone();
+            let plan = match payload.get("animal_plan") {
+                Some(value) => serde_json::from_value(value.clone())
+                    .map_err(|e| format!("invalid C042 animal plan: {e}"))?,
+                None => crate::card_events::auto_animal_plan(&settled, animal, total),
+            };
+            crate::engine::place_animals(&mut settled, &plan, total, &self.card_set.definitions)
+                .map_err(|e| format!("C042 animal placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(&self.card_set, &mut settled)?;
+            self.public.players[owner] = settled;
+            self.public.animal_accumulations.remove(&chosen);
+            self.commit_worker_placement(owner, chosen);
+            self.record_work_phase_commit(owner, chosen, &before_player);
+            return Ok(());
+        }
+        let (good, _) = chosen
+            .accumulation_for(players)
+            .ok_or("C042 target is not an accumulation space")?;
+        let native = self.public.accumulations.get(&chosen).copied().unwrap_or(0);
+        let extras = self
+            .public
+            .space_extra_goods
+            .get(&chosen)
+            .cloned()
+            .unwrap_or_default();
+        let mut totals: BTreeMap<Good, u32> = extras;
+        let bonus_total = native.checked_add(1).ok_or("C042 accumulation overflow")?;
+        let existing = totals.get(&good).copied().unwrap_or(0);
+        totals.insert(
+            good,
+            existing
+                .checked_add(bonus_total)
+                .ok_or("C042 accumulation overflow")?,
+        );
+        for (gain_good, amount) in &totals {
+            self.public.players[owner]
+                .supply
+                .get(*gain_good)
+                .checked_add(*amount)
+                .ok_or("resource overflow")?;
+        }
+        self.public.accumulations.remove(&chosen);
+        self.public.space_extra_goods.remove(&chosen);
+        self.commit_worker_placement(owner, chosen);
+        for (gain_good, amount) in &totals {
+            self.public.players[owner].supply.gain(*gain_good, *amount);
+        }
+        // Record after the gains so the returning-home supply delta sees them.
+        self.record_work_phase_commit(owner, chosen, &before_player);
+        Ok(())
     /// C022 籠椅子 (Basket Chair), confirmed follow-up: move the first
     /// person placed this work phase onto this card (origin space
     /// vacated) and grant the immediate extra turn. Two cases, because
@@ -1238,6 +1387,15 @@ impl Game {
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
+                }
+                if matches!(
+                    &pending.kind,
+                    crate::pending::PendingKind::Custom { source_card, payload: p }
+                        if source_card == "C042"
+                            && p.get("action").and_then(|v| v.as_str())
+                                == Some("c042_extra_accumulation_placement")
+                ) {
+                    return self.apply_c042_extra_accumulation_placement(pending, payload);
                 }
                 if pending.is_stock_protector_offer() {
                     let crate::pending::Continuation::PostWork {
