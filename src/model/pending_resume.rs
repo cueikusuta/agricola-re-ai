@@ -789,6 +789,77 @@ impl Game {
         Some(child)
     }
 
+    /// A159 海の指物師 (Joiner of the Sea): resolve the owner's accept/decline
+    /// answer for another player's Fishing / Reed Bank use. Accepting hands the
+    /// acting player 1 of the owner's wood and takes 2 (Fishing) or 3 (Reed
+    /// Bank) food from the common stock; declining changes nothing. The answer
+    /// is `{"accept": bool}`, and every accepted step is re-validated against
+    /// the live state (played card, trigger space, distinct seats, wood).
+    fn apply_a159_joiner_offer(
+        &mut self,
+        pending: &PendingDecision,
+        answer: &serde_json::Value,
+    ) -> Result<(), String> {
+        use crate::multiplayer_and_pass_ops::{apply_marine_carpenter_trade, MarineAccumSpace};
+        let accept = answer
+            .get("accept")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("A159 answer must be {\"accept\": bool}")?;
+        if !accept {
+            // Declining the printed "may" changes nothing.
+            return Ok(());
+        }
+        let Some((source_card, offer)) = pending.a159_joiner_offer() else {
+            return Err("A159 offer is not a custom decision".into());
+        };
+        let actor = offer
+            .get("actor")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|seat| usize::try_from(seat).ok())
+            .ok_or("A159 offer is missing the acting seat")?;
+        let space_value = offer
+            .get("space")
+            .cloned()
+            .ok_or("A159 offer is missing the trigger space")?;
+        let space: Space = serde_json::from_value(space_value)
+            .map_err(|_| "A159 offer names an unknown trigger space".to_string())?;
+        let accumulation = MarineAccumSpace::from_space(space);
+        if accumulation.a159_food_reward().is_none() {
+            return Err("A159 triggers only on Fishing or Reed Bank".into());
+        }
+        let owner_seat = pending.player;
+        if owner_seat == actor {
+            return Err("A159 triggers only when another player uses the space".into());
+        }
+        let owner = self
+            .public
+            .players
+            .get(owner_seat)
+            .ok_or_else(|| format!("A159 owner {owner_seat} is not a valid player"))?;
+        if !owner.played_cards.iter().any(|id| id == source_card) {
+            return Err("A159 owner no longer holds the card".into());
+        }
+        if self.public.players.get(actor).is_none() {
+            return Err(format!("A159 acting player {actor} is not a valid player"));
+        }
+        let (owner_slot, actor_slot) = if owner_seat < actor {
+            let (left, right) = self.public.players.split_at_mut(actor);
+            (&mut left[owner_seat], &mut right[0])
+        } else {
+            let (left, right) = self.public.players.split_at_mut(owner_seat);
+            (&mut right[0], &mut left[actor])
+        };
+        apply_marine_carpenter_trade(
+            owner_seat,
+            actor,
+            accumulation,
+            &mut owner_slot.supply,
+            &mut actor_slot.supply,
+            true,
+        )?;
+        Ok(())
+    }
+
     fn apply_pending_resolution(
         &mut self,
         pending: &PendingDecision,
@@ -1076,6 +1147,14 @@ impl Game {
                 if source_card == "A003" =>
             {
                 crate::paper_knife::answer(self, pending, payload)
+            }
+            // A159 海の指物師: the owner's accept/decline answer to another
+            // player's Fishing / Reed Bank use. `{"accept": false}` is the
+            // printed "may" declined and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.a159_joiner_offer().is_some() =>
+            {
+                self.apply_a159_joiner_offer(pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_e167_dairy_offer() {
