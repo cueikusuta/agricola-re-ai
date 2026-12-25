@@ -43,7 +43,7 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
-    payable_major_cost, schedule_after_major_improvement,
+    payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
@@ -114,7 +114,11 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
     p.card_fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .filter(|(_, field)| {
+            // D075 樹木畑 and E068 サクランボ果樹園: wood-only card fields
+            // sown like grain keep Sow available while the owner holds wood.
+            matches!(field.spec.card_id.as_str(), "D075" | "E068") && p.supply.wood > 0
+        })
         .flat_map(|(index, field)| {
             field
                 .slots
@@ -326,6 +330,54 @@ pub(crate) fn outrider_income(
         .unwrap_or_default()
 }
 
+/// Seats holding a played D139 Chairman whose definition carries the
+/// `D139Chairman` interrupt kind. D139 is a single physical card, so a real
+/// game has at most one such seat; the scan nevertheless reports every
+/// qualifying seat so previews and the commit path agree on custom sets.
+pub(crate) fn d139_owner_seats(
+    defs: &[crate::cards::CardDefinition],
+    public: &PublicState,
+) -> Vec<usize> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    let Some(definition) = defs.iter().find(|card| card.id == "D139") else {
+        return Vec::new();
+    };
+    let is_chairman = definition.effects.iter().any(|effect| {
+        matches!(
+            effect,
+            crate::cards::CardEffect::OtherPlayerInterruptCard { kind }
+                if *kind == OtherPlayerInterruptCardKind::D139Chairman
+        )
+    });
+    if !is_chairman {
+        return Vec::new();
+    }
+    public
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.played_cards.iter().any(|id| id == "D139"))
+        .map(|(seat, _)| seat)
+        .collect()
+}
+
+/// D139 議長 (Chairman) pre-action gain for the acting player: before a
+/// Meeting Place use resolves, the acting player gains 1 food whenever any
+/// seat holds the played Chairman (their own Chairman when they are the
+/// owner, another seat's Chairman otherwise). The non-acting owner's gain
+/// is committed by `grant_placement_income`, which reads the same owner
+/// scan, so preview and commit cannot disagree.
+pub(crate) fn d139_chairman_income(
+    defs: &[crate::cards::CardDefinition],
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    if space != Space::MeetingPlace {
+        return 0;
+    }
+    u32::from(!d139_owner_seats(defs, public).is_empty())
+}
+
 /// One list of the guaranteed pre-placement gains, for both payment previews
 /// and actual payment. A missing space means only unconditional placement
 /// income is available.
@@ -334,7 +386,7 @@ pub(crate) fn placement_income(
     player: &Player,
     public: &PublicState,
     space: Option<Space>,
-) -> [(&'static str, Good, u32); 5] {
+) -> [(&'static str, Good, u32); 6] {
     let (workman_good, workman_amount) = space
         .and_then(|space| workman_placement_gain(defs, player, public, space))
         .unwrap_or((Good::Wood, 0));
@@ -356,6 +408,11 @@ pub(crate) fn placement_income(
             space.map_or(0, |space| stock_protector_income(defs, player, space)),
         ),
         ("A126", workman_good, workman_amount),
+        (
+            "D139",
+            Good::Food,
+            space.map_or(0, |space| d139_chairman_income(defs, public, space)),
+        ),
     ]
 }
 
@@ -487,6 +544,14 @@ impl Game {
             .all(|(i, other)| i == player || other.rooms() > me.rooms())
     }
 
+    fn can_use_pioneering_spirit(&self, player: usize) -> bool {
+        self.card_set.enabled()
+            && self.public.players.get(player).is_some_and(|p| {
+                crate::d023_pioneering_spirit_ops::usable_by_owner(p, self.public.round)
+            })
+            && !self.public.used.contains(&Space::PioneeringSpirit)
+    }
+
     /// Spaces that exist on the board for the current mode/round, before the
     /// unused/extra-exclusivity and per-space rule filters are applied.
     fn space_pool(&self) -> Vec<Space> {
@@ -510,6 +575,9 @@ impl Game {
             ) || self.a162_bassinet_share_allowed(self.public.active_player))
         {
             list.push(Space::ForestClayGap);
+        }
+        if self.can_use_pioneering_spirit(self.public.active_player) {
+            list.push(Space::PioneeringSpirit);
         }
         if self.config.additional_action_space_enabled {
             list.extend(Space::extra_for(players));
@@ -693,6 +761,13 @@ impl Game {
                 // to its owner even though it is already used.
                 || self.d024_second_placement_space(self.public.active_player) == Some(s))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
+                && crate::cards::per_card_generated::b138::can_use_space(
+                    &self.card_set,
+                    &self.public,
+                    players,
+                    self.public.active_player,
+                    s,
+                )
         });
         list
     }
@@ -855,6 +930,15 @@ impl Game {
                 return self.card_space_available_for(s, self.public.active_player)
                     && self.card_space_can_use(s, self.public.active_player);
             }
+            if !crate::cards::per_card_generated::b138::can_use_space(
+                &self.card_set,
+                &self.public,
+                players,
+                self.public.active_player,
+                s,
+            ) {
+                return false;
+            }
             let occupied = self.public.space_occupants.get(&s).copied().unwrap_or(0);
             let is_accumulating = s.accumulation_for(players).is_some();
             // A025 Bassinet: only the first qualifying space is enterable.
@@ -989,7 +1073,10 @@ impl Game {
             return None;
         }
         let first = self.public.first_non_accum_space_used?;
-        if first.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never share targets: their printed
+        // access stays owner-gated even when one other player occupies them.
+        if first.is_virtual_action_space() {
             return None;
         }
         if first == Space::ForestClayGap
@@ -1249,10 +1336,14 @@ impl Game {
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
-        self.record_lasso_first(player, (!space.is_card_action_space()).then_some(space));
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) never enter the A025 "first non-accumulating
+        // space used" record or the B024 lasso first-placement record: their
+        // printed access is not a shared/occupancy exception candidate.
+        self.record_lasso_first(player, (!space.is_virtual_action_space()).then_some(space));
         self.record_d024_first(player);
         if self.public.first_non_accum_space_used.is_none()
-            && !space.is_card_action_space()
+            && !space.is_virtual_action_space()
             && space.accumulation_for(self.config.players).is_none()
         {
             self.public.first_non_accum_space_used = Some(space);
@@ -1364,7 +1455,10 @@ impl Game {
 
     pub(crate) fn occupancy_ignore_allowed(&self, player: usize, space: Space) -> bool {
         use crate::cards::PassiveRule;
-        if space == Space::ForestClayGap || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are not occupancy-exception targets either:
+        // their printed access is defined by the card, not by this rule set.
+        if space == Space::ForestClayGap || space.is_virtual_action_space() {
             return false;
         }
         let ledger = &self.public.space_occupancy_ledger;
@@ -1881,6 +1975,13 @@ impl Game {
         let Some((good, _)) = space.accumulation_for(self.config.players) else {
             return Err("night placement space is not an accumulation space".into());
         };
+        crate::cards::per_card_generated::b138::collect_tax_before_taking(
+            &self.card_set,
+            &mut self.public,
+            self.config.players,
+            owner,
+            space,
+        )?;
         let n = self.public.accumulations.remove(&space).unwrap_or(0);
         self.public.players[owner].supply.gain(good, n);
         self.commit_worker_placement(owner, space);
@@ -1927,11 +2028,26 @@ impl Game {
     /// Shared by `legal_spaces`, the apply gate and `preview_harvest` so every
     /// entry point agrees.
     pub(crate) fn passive_shared_space_allowed(&self, player: usize, space: Space) -> bool {
-        if !self.lasso_allows(player, Some(space)) || space.is_card_action_space() {
+        // Virtual action spaces (shared card-hosted spaces and the owner-only
+        // D023 Pioneering Spirit) are never shared: their printed access stays
+        // owner-gated, so B151/A025-style re-entries stay out of every entry
+        // point (`legal_spaces`, the apply gate and `preview_harvest`).
+        if !self.lasso_allows(player, Some(space)) || space.is_virtual_action_space() {
             return false;
         }
         // D050 対外援助: sharing never reopens a forbidden round space.
         if self.round_action_space_forbidden(player, space) {
+            return false;
+        }
+        // B138 森の守護者: sharing/ignoring occupancy never bypasses the
+        // mandatory pre-use food tax on a wood accumulation space with >= 5 wood.
+        if !crate::cards::per_card_generated::b138::can_use_space(
+            &self.card_set,
+            &self.public,
+            self.config.players,
+            player,
+            space,
+        ) {
             return false;
         }
         if space == Space::ForestClayGap {

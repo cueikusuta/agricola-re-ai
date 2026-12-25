@@ -27,6 +27,11 @@
       "tag": "after_any_player_renovation_to_house_gain_per_room"
     },
     {
+      "variant": "AfterAnyTakeAccumulationCountGain",
+      "phase": "after",
+      "tag": "after_any_take_accumulation_count_gain"
+    },
+    {
       "variant": "AfterAnyTakeGainFromCardStack",
       "phase": "after",
       "tag": "after_any_take_gain_from_card_stack"
@@ -310,6 +315,11 @@
       "variant": "AfterRenovationGainFoodAndPointsIfRoundInRange",
       "phase": "after",
       "tag": "after_renovation_gain_food_and_points_if_round_in_range"
+    },
+    {
+      "variant": "AfterRenovationGainPerStabledPasture",
+      "phase": "after",
+      "tag": "after_renovation_gain_per_stabled_pasture"
     },
     {
       "variant": "AfterRenovationInRounds",
@@ -1097,6 +1107,11 @@
       "tag": "harvest_start_gain_animal_by_fenced_stables"
     },
     {
+      "variant": "HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex",
+      "phase": "after",
+      "tag": "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index"
+    },
+    {
       "variant": "HarvestStartGainIfFields",
       "phase": "after",
       "tag": "harvest_start_gain_if_fields"
@@ -1615,6 +1630,11 @@
       "variant": "ReplantLastCropAfterHarvest",
       "phase": "after",
       "tag": "replant_last_crop_after_harvest"
+    },
+    {
+      "variant": "ReturnFirstPersonOnSecondFamilyGrowth",
+      "phase": "after",
+      "tag": "return_first_person_on_second_family_growth"
     },
     {
       "variant": "ReturningHomeCopyEffect",

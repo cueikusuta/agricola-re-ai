@@ -473,6 +473,67 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn pioneering_spirit_decline_stays_out_of_the_automatic_choice() {
+        // D023 開拓者の魂: the owner-only space is listed through its whole
+        // R3-5 window (engine legality is ownership + round + occupancy), but
+        // its only action there is the plain Renovation, so an owner who can
+        // pay no renovation quote holds a space whose details the automatic
+        // generator cannot produce. The automatic decision must skip the
+        // declined space instead of aborting the whole game with "detail
+        // policy declined" (the m7 seeded performance wave and the seed-901
+        // benchmark pin both aborted there before the fix).
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            player.played_cards.push("D023".into());
+            // Renovation needs 1 reed plus the target materials; with no reed
+            // and no substitute improvement every quote is unaffordable.
+            player.supply.reed = 0;
+            player.supply.clay = 0;
+            player.supply.stone = 0;
+        }
+        game.public.round = 3;
+        assert!(game.legal_spaces().contains(&Space::PioneeringSpirit));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::PioneeringSpirit)
+            .is_none());
+        let legal = game.legal_spaces();
+        // A policy that would take the declined space whenever the engine
+        // offers it: before the fix this decision aborted the game with
+        // "detail policy declined" exactly like the seeded m7 benchmark.
+        struct PrefersPioneeringSpirit;
+        impl SpacePolicy for PrefersPioneeringSpirit {
+            fn select(
+                &self,
+                _: &Observation,
+                legal: &[Space],
+                _: &mut ChaCha8Rng,
+            ) -> Option<Space> {
+                legal
+                    .iter()
+                    .copied()
+                    .find(|&space| space == Space::PioneeringSpirit)
+                    .or_else(|| legal.first().copied())
+            }
+        }
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let (action, _outcome) = resolve_decision(
+            &observation,
+            &legal,
+            &PrefersPioneeringSpirit,
+            &CardChoiceDetails,
+            &mut rng,
+            None,
+        )
+        .expect("the declined space must stay out of the automatic choice");
+        assert_ne!(action.space, Space::PioneeringSpirit);
+        assert!(legal.contains(&action.space));
+    }
+
+    #[test]
     fn decision_observer_does_not_change_the_game() {
         let mut plain = Game::new(Config {
             players: 4,

@@ -24,7 +24,7 @@ mod verified_band_d_tests {
         ));
         for count in [1, 2] {
             let mut game = Game::new(Config::default());
-            game.card_set = std::sync::Arc::new(set());
+            game.replace_card_set(set());
             game.cards.hands[0] = vec!["D075".into()];
             let mut ctx = CardMoveCtx {
                 cards: &mut game.cards,
@@ -3404,69 +3404,10 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
     }
 
-    #[test]
-    fn d145_roof_examiner_major_improvement_threshold_tiers() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Improvement};
-
-        let all_majors = [
-            Improvement::Fireplace2,
-            Improvement::Well,
-            Improvement::ClayOven,
-            Improvement::Joinery,
-            Improvement::Pottery,
-        ];
-        // Spec eligibility is "2": "no", so the dealing pool must drop D145 at
-        // two players and keep it at three, where the trailing
-        // MinimumPlayers(3) guard passes (data/bga-card-specs/D145.json).
-        let pool_2p = crate::cards::card_set_for_game(2, true);
-        assert!(
-            pool_2p.definition("D145").is_none(),
-            "D145 must be dropped from the two-player pool"
-        );
-        let set = crate::cards::card_set_for_game(3, true);
-        assert!(
-            set.definition("D145").is_some(),
-            "D145 must stay in the three-player pool"
-        );
-        let mut hands = vec![vec!["D145".into()], vec![], vec![]];
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut available = set
-                .definitions
-                .iter()
-                .filter(|c| c.id != "D145" && c.kind == kind);
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
-                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
-            }
-        }
-        for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
-        {
-            let mut game = Game::with_cards_and_hands_with_start_player(
-                Config {
-                    players: 3,
-                    seed: 0,
-                    additional_action_space_enabled: false,
-                },
-                set.clone(),
-                hands.clone(),
-                0,
-            )
-            .unwrap();
-            game.public.players[0].improvements = all_majors[..major_count].to_vec();
-            game.apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "D145".into(),
-                },
-            })
-            .unwrap();
-            assert_eq!(
-                game.public.players[0].supply.reed, expected_reed,
-                "D145 reed mismatch for {major_count} major improvements"
-            );
-        }
-    }
+    // D145 Roof Examiner moved to src/cards/per_card/d145.rs (Issue #3549):
+    // its definition and single-card tests now live there. The per-card
+    // definition rejoins through verified_band_d_cards (exact-id chain),
+    // so band-D consumers keep seeing D145 from that pool.
 
     // ---------------- D135 園芸事務長 (Gardening Head Official) ----------------
 

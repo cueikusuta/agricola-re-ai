@@ -28,6 +28,18 @@ pub enum OtherPlayerInterruptCardKind {
     A160LutePlayer,
     C149MaterialRecycler,
     C151SowInstructor,
+    /// C152 人形使い (Puppeteer): when another player uses `Traveling Players`,
+    /// the owner may pay that player 1 food to immediately play an occupation
+    /// without paying its occupation cost. The atomic food transfer is
+    /// `apply_puppeteer_interrupt` in `other_player_interrupt_ops`; the
+    /// interrupt-window decision (accept/decline plus the occupation choice)
+    /// is resolved through the engine's pending-decision machinery.
+    C152Puppeteer,
+    /// C153 原型製作者 (Pattern Maker): each time another player renovates,
+    /// the owner may exchange exactly 2 Wood for 1 Grain, 1 Food, and 1 bonus
+    /// point. No renovation-target restriction — any completed renovation by
+    /// another player qualifies.
+    C153PatternMaker,
     /// C167 家畜買い取り人 (Cattle Buyer): when another player uses `Fencing`, the owner may
     /// buy exactly 1 animal (sheep/boar/cattle) from the common stock for 1/2/2 food.
     C167CattleBuyer,
@@ -41,6 +53,19 @@ pub enum OtherPlayerInterruptCardKind {
     /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
     /// major improvement).
     D161CabbageBuyer,
+    /// D139 議長 (Chairman): whenever the Meeting Place action space is
+    /// used, before that action resolves the owner gains 1 food and the
+    /// player using the space gains 1 food (the owner using it gains 1
+    /// food once). Unlike the other kinds here this is not an optional
+    /// interrupt and is not read by the after-worker interrupt scan; the
+    /// live wiring is the shared pre-placement income point
+    /// (`crate::engine::placement_income` preview plus
+    /// `crate::card_events::grant_placement_income` commit), which lands
+    /// both gains before the action's costs are charged.
+    D139Chairman,
+    /// Miller may buy a baking improvement at normal cost on play.
+    /// Another player's Grain Seeds action grants the owner Bake Bread.
+    E095Miller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -374,6 +399,26 @@ pub fn c149_on_other_stone_renovation(
     owner.supply.pay(Good::Food, 2)?;
     owner.farm[cell].tile = Tile::Room;
     Ok(cell)
+}
+
+/// C153 原型製作者 (Pattern Maker): each time another player renovates, the
+/// owner may exchange exactly 2 Wood for 1 Grain, 1 Food, and 1 bonus point.
+/// The exchange is atomic and skipped (the printed "may" declines) when the
+/// owner has fewer than 2 Wood. Any completed renovation by another player
+/// qualifies regardless of the target house material.
+pub fn c153_exchange_on_other_renovation(
+    owner: &mut Player,
+    actor_seat: usize,
+    owner_seat: usize,
+) -> Result<(), String> {
+    if actor_seat == owner_seat {
+        return Err("C153 triggers only when another player renovates".to_string());
+    }
+    owner.supply.pay(Good::Wood, 2)?;
+    owner.supply.gain(Good::Grain, 1);
+    owner.supply.gain(Good::Food, 1);
+    owner.bonus_points += 1;
+    Ok(())
 }
 
 /// C151 種まきの指導者 (Sow Instructor): returns true when another player uses

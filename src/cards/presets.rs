@@ -2709,10 +2709,11 @@ mod passive_cards_tests {
 
     #[test]
     fn new_mechanism_passives_set_their_engine_flags() {
+        // C016 畑の柵's flag-setting case moved to
+        // src/cards/per_card/c016.rs (Issue #3329) with its definition.
         let cases = [
             ("B030", "palisade_perimeter_fences"),
             ("B038", "future_building_site"),
-            ("C016", "free_field_fences_once"),
             ("E016", "free_outer_edge_fences"),
             ("E033", "must_have_empty_stable_pasture"),
         ];

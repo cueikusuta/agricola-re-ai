@@ -386,6 +386,58 @@ pub(crate) fn settle_family_growth(
     Ok(())
 }
 
+pub(crate) fn e095_miller_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    if space != Space::GrainSeeds {
+        return Ok(None);
+    }
+    for card_owner in (1..players.len()).map(|offset| (actor + offset) % players.len()) {
+        let owner = &players[card_owner];
+        let Some(card_id) = owner.played_cards.iter().find(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects
+                    .contains(&CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::E095Miller,
+                    })
+            })
+        }) else {
+            continue;
+        };
+        if !crate::engine::can_bake_bread(owner) {
+            continue;
+        }
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+        return Ok(Some(PendingDecision::new(
+            0,
+            card_owner,
+            PendingKind::BakeBread {
+                source_card: card_id.clone(),
+                trigger_space: Space::GrainSeeds,
+            },
+            String::new(),
+            serde_json::json!({
+                "card": card_id,
+                "actor": actor,
+                "space": Space::GrainSeeds,
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            }),
+        )));
+    }
+    Ok(None)
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
 pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
@@ -420,6 +472,10 @@ pub(super) fn check_card_use(
 /// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
 ///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
 ///   itself, so it must land before `execute_work` charges the cost).
+/// - D139 議長 (Chairman): before a Meeting Place use resolves, the acting
+///   player gains 1 food (the `placement_income` preview row below) and
+///   every non-acting Chairman owner gains 1 food in the same commit; the
+///   acting owner is not granted twice.
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
@@ -451,6 +507,23 @@ pub(crate) fn grant_placement_income(
             limits.get(id).copied().unwrap_or(u32::MAX),
         )?;
         public.players[actor].supply.set(good, total);
+        if id == "D139" {
+            // The Chairman owner's gain rides the same pre-action commit as
+            // the acting player's previewed gain. The owner scan is the
+            // engine's `d139_owner_seats`, so commit and preview agree; a
+            // single physical D139 means at most one non-acting owner.
+            for owner_seat in crate::engine::d139_owner_seats(&set.definitions, public) {
+                if owner_seat == actor {
+                    continue;
+                }
+                let owner_total = public.players[owner_seat]
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                public.players[owner_seat].supply.set(good, owner_total);
+            }
+        }
     }
     Ok(())
 }

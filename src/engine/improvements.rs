@@ -87,7 +87,7 @@ pub(super) fn major_cost_with_cards(
     Ok(apply_global_major_discounts(p, after_scoped))
 }
 
-fn payable_major_cost_with_cards(
+pub(crate) fn payable_major_cost_with_cards(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
     i: Improvement,
