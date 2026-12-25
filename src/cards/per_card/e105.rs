@@ -700,9 +700,10 @@ mod tests {
         assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
         game.validate()
             .expect("post-renovation state must validate");
-        for event in &game.log.events[start_events..] {
+        let replay_events = &game.log.events[start_events..];
+        for i in 0..replay_events.len() {
             replayed
-                .apply_recorded(event)
+                .apply_recorded_at(replay_events, i, false)
                 .expect("replaying interactive E105 renovation events must succeed");
         }
         assert_eq!(replayed.state_hash(), game.state_hash());
