@@ -286,6 +286,11 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
             .validate(&game.card_set, &game.public.players)
             .expect("CardState::validate must succeed");
     });
+    let location_stats = batched_stats(repeats, || {
+        game.cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+            .expect("CardState::validate_location_invariant must succeed");
+    });
     // C5: how much of the card overhead is the definition vector alone?  The
     // archived baselines imply it is not the dominant term; measuring it here
     // keeps that assumption honest without touching the search path.
@@ -422,6 +427,7 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "cardset_validate": stats_json(&cardset_validate_stats),
         "card_definitions_clone": stats_json(&card_definitions_clone_stats),
         "cardstate_validate": stats_json(&cardstate_validate_stats),
+        "validate_location_invariant": stats_json(&location_stats),
         "definition_lookup_mean_us": definition_lookup_total_us,
         "definition_lookup_worst_us": definition_lookup_worst_us,
         "observation": stats_json(&observation_stats),
@@ -765,4 +771,32 @@ fn main() {
         "{}",
         serde_json::to_string_pretty(&output).expect("baseline JSON")
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agricola_re_ai::cards::CardKind;
+
+    #[test]
+    fn sample_game_preserves_multitype_in_scale_openings() {
+        for limit in [60, 120, 280] {
+            let game = Game::with_cards(cardless_config(2, false), card_set_with_limit(limit))
+                .expect("scale opening");
+            let obs = game.observation(game.public.active_player).unwrap();
+            let multi: Vec<_> = obs
+                .card_definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MultiType)
+                .map(|card| card.id.clone())
+                .collect();
+            if limit == 280 {
+                assert!(!multi.is_empty(), "exercise the mixed catalog regression");
+            }
+            let mut rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+            let sampled = mcts::sample_game(&obs, &mut rng).expect("sample scale opening");
+            assert!(sampled.cards.undealt.ends_with(&multi));
+            assert_eq!(sampled.observation(obs.player_id).unwrap(), obs);
+        }
+    }
 }

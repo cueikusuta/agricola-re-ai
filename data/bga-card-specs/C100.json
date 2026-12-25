@@ -45,12 +45,32 @@
   },
   "effects": [
     {
+      "trigger": "on_play",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "record_card_play_round",
+            "notes": "Record the real round; the early condition is checked only at final scoring."
+          }
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "permanent",
+      "snapshot": "before_event",
+      "order": 0,
+      "decision_owner": "none"
+    },
+    {
       "trigger": "end_scoring",
       "conditions": [
         {
-          "predicate": "raw_text",
+          "predicate": "card_play_round_lte",
           "params": {
-            "text": "このカードをラウンド11以前に出していること（JA ページ・Compendium v4.1 ともに得点条件として明記）"
+            "round": 11
           }
         },
         {
@@ -71,19 +91,17 @@
       "frequency": "end_of_game",
       "duration": "instant",
       "snapshot": "live_state",
-      "order": 0,
+      "order": 1,
       "decision_owner": "none",
-      "notes": "Both BGA wiki and Compendium v4.1 agree: no play prerequisite (card may be played in rounds 12-14 for 0 bonus), and at final scoring the owner gains 4 bonus points if both (1) this card was played in round 11 or before and (2) the owner's house rooms strictly exceed their family members."
+      "notes": "Both the printed ledger text and the third-party sources agree: no play prerequisite (the card may be played in rounds 12-14 for 0 bonus), and at final scoring the owner gains 4 bonus points if both (1) this card was played in round 11 or before and (2) the owner's physical house rooms strictly exceed their family members."
     }
   ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "vocabulary/engine blocker (V02): evaluating 'played_round <= 11' at end_scoring has no registered predicate in the active vocabulary (round_number supports n/min only, round_in checks current round, and V02 round_lte is an unimplemented proposal that checks current round rather than the round a card was played); raw_text retains the resolved play-window condition until a played_round_lte predicate and per-card play-round tracking are registered"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "C100-early-play-rooms-exceed",
       "C100-late-play-no-bonus",
@@ -91,8 +109,8 @@
       "C100-rooms-equal-people"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics resolved via Compendium v4.1 (p.33) and BGA wiki (?p=2989): no play prerequisite (playable in rounds 12-14 without bonus); if played in round 11 or before and at final scoring house rooms strictly exceed people, gain 4 bonus points (stacks with stone-house scoring cards; non-house room slots like Den Builder are not house rooms). Cost: none. Prereq: none. Printed points: 0. Ban: none. Kept needs_resolution solely due to missing played_round_lte predicate / play-round state tracking in active vocabulary."
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "Implemented in src/cards/per_card/c100.rs with ScoreBonusRule::RoomsExceedPeoplePlayedByRound11 and the existing Player::played_card_rounds ledger used by D099/E140. The on-play record and card_play_round_lte predicate replace the former raw_text blocker. Physical Tile::Room count is compared strictly with player.family; housing_capacity and the exclusive stone-house arbitration are not used. Sources: the printed ledger card_text is normative; third-party BGA wiki https://agricola.cloudfree.jp/?p=2989 (checked 2026-12-13, non-official) and Unofficial Compendium v4.1 p.33 https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1 (checked 2026-12-13, non-official) agree on round <= 11, rooms > people, +4, and no play restriction in rounds 12-14. Cost: none. Prereq: none. Printed points: 0. Ban: none."
   }
 }
