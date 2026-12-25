@@ -9,7 +9,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.sync_card_ledger import derive_status, is_unwired, parse_unwired_rule  # noqa: E402
+from scripts.card_impl_diff import collect_per_card_sources, collect_sources, index_cards  # noqa: E402
+from scripts.sync_card_ledger import (  # noqa: E402
+    REGISTRY_RS,
+    derive_status,
+    is_unwired,
+    owning_test_evidence,
+    parse_unwired_rule,
+)
 
 REGISTRY_SNIPPET = """
     fn has_unwired_gameplay_effect(&self) -> bool {
@@ -123,6 +130,32 @@ class DeriveStatusTest(unittest.TestCase):
 
     def test_dispatchable_without_owning_test_is_implemented(self):
         self.assertEqual(derive_status("A001", [definition()], self.rule, set()), "implemented")
+
+    def test_band_d_disjunction_preserves_tested_d056(self):
+        sources = collect_per_card_sources(ROOT / "src/cards/per_card")
+        sources["src/cards/band_d.rs"] = """\
+pub fn verified_band_d_cards() -> Vec<CardDefinition> {
+    vec![].into_iter().chain(crate::cards::all_per_card_definitions()
+        .into_iter().filter(|card| card.id == "D056" || card.id == "D114"),
+    ).collect()
+}
+"""
+        definitions, _ = index_cards(sources)
+        rows = [row for row in definitions if row["card_id"] == "D056"]
+        self.assertEqual(derive_status("D056", rows, self.rule, {"D056"}), "tested")
+
+    def test_real_tree_preserves_d056_and_recognizes_d114_in_band_d(self):
+        definitions, _ = index_cards(collect_sources())
+        rule = parse_unwired_rule(REGISTRY_RS.read_text(encoding="utf-8"))
+        rule = (rule[0], rule[1] - {"Passive"}, rule[2], rule[3])
+        evidence = owning_test_evidence()
+        by_card = {}
+        for row in definitions:
+            by_card.setdefault(row["card_id"], []).append(row)
+        self.assertEqual(by_card["D056"][0]["registered_pools"], ["verified_band_d_cards"])
+        self.assertEqual(derive_status("D056", by_card["D056"], rule, evidence), "tested")
+        self.assertEqual(by_card["D114"][0]["registered_pools"], ["verified_band_d_cards"])
+        self.assertEqual(derive_status("D114", by_card["D114"], rule, evidence), "tested")
 
 
 if __name__ == "__main__":

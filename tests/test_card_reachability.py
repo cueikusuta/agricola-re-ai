@@ -16,6 +16,8 @@ from scripts.audit_card_reachability import (
     unknown_conflicts,
     _production,
 )
+from scripts.card_impl_diff import collect_sources, index_cards
+from scripts.per_card_audit_sources import registered_per_card_pool, registered_per_card_routes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -247,6 +249,85 @@ class ReachabilityFixtureTest(unittest.TestCase):
                     compare_runtime(self.report, payload)
 
 
+class PerCardFilterTest(unittest.TestCase):
+    pool = "verified_band_d_cards"
+
+    def routes(self, predicate, suffix=""):
+        source = (
+            f"pub fn {self.pool}() -> Vec<CardDefinition> {{\n"
+            "    vec![].into_iter().chain(crate::cards::all_per_card_definitions()\n"
+            f"        .into_iter().filter(|card| {predicate}){suffix},\n"
+            "    ).collect()\n}\n"
+        )
+        sources = {"src/cards/band_d.rs": source}
+        self.assertIsNone(registered_per_card_pool(sources, {self.pool}))
+        return registered_per_card_routes(sources, {self.pool})
+
+    def test_exact_id_disjunction(self):
+        for predicate, expected in (
+            ('card.id == "D056" || card.id == "D114"', {"D056", "D114"}),
+            ('''{
+                ((card.id == "D056") ||
+                    (card.id == "D114" || (card.id == "D009")))
+            }''', {"D056", "D114", "D009"}),
+        ):
+            with self.subTest(predicate=predicate):
+                route, = self.routes(predicate)
+                self.assertEqual(route.required_ids, expected)
+                for card_id in expected:
+                    self.assertTrue(route.covers(card_id))
+                self.assertFalse(route.covers("D055"))
+
+    def test_conjunction_keeps_prefix_and_exclusions(self):
+        route, = self.routes('''!card.id.starts_with('C') && card.id != "D056" && card.id != "D114"''')
+        self.assertTrue(route.covers("D055"))
+        for card_id in ("C010", "D056", "D114"):
+            self.assertFalse(route.covers(card_id))
+
+    def test_contradictory_or_unverifiable_filters_have_no_route(self):
+        either = 'card.id == "D056" || card.id == "D114"'
+        for predicate in (
+            'card.id == "D056" && card.id == "D114"',
+            f'{either} && card.id != "D056"',
+            f'card.id != "D056" && ({either})',
+            'card.id == "D056" || card.id != "D114"',
+            '''card.id.starts_with('C') || card.id == "D056"''',
+            'card.id == "D056" || eligible(card)',
+            'eligible(card.id == "D056" || card.id == "D114")',
+            'card.id == "D056" ||',
+            'card.id == "D056") || (card.id == "D114"',
+            '(card.id == "D056" || card.id == "D114"',
+            'card.id == "D056" || card.id == "D114")',
+            'card.id == "D056||D114"',
+            'card.id == "NOT_A_CARD" || card.id == "D114"',
+            r'card.id != "D05\u{36}"',
+        ):
+            with self.subTest(predicate=predicate):
+                self.assertEqual(self.routes(predicate), [])
+        self.assertEqual(self.routes(either, ".take(1)"), [])
+        pre_filter_source = """\
+pub fn verified_band_d_cards() -> Vec<CardDefinition> {
+    vec![]
+        .into_iter()
+        .chain(
+            crate::cards::all_per_card_definitions()
+                .into_iter()
+                .skip(1)
+                .filter(|card| card.id == "D056" || card.id == "D114"),
+        )
+        .collect()
+}
+"""
+        self.assertEqual(registered_per_card_routes({"src/cards/band_d.rs": pre_filter_source}, {"verified_band_d_cards"}), [])
+        for repeated in ('card.id == "D056" && card.id == "D056"', 'card.id == "D056" || card.id == "D056"'):
+            with self.subTest(repeated=repeated):
+                route, = self.routes(repeated)
+                self.assertEqual(route.required_ids, frozenset({"D056"}))
+        contradictory_route, = self.routes('card.id == "D056" && card.id != "D056"')
+        self.assertFalse(contradictory_route.covers("D056"))
+        self.assertFalse(contradictory_route.covers("D055"))
+
+
 class ReachabilityRepositoryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -271,6 +352,16 @@ class ReachabilityRepositoryTest(unittest.TestCase):
             counts["total_ids"],
         )
         self.assertGreater(counts["defined"], 0)
+
+    def test_per_card_definitions_reach_only_their_own_band(self):
+        definitions, _ = index_cards(collect_sources())
+        for card_id, band in (("D056", "d"), ("D114", "d"), ("C010", "c"), ("A010", "a")):
+            with self.subTest(card_id=card_id):
+                self.assertEqual(self.report["ids"][card_id]["state"], "defined")
+                rows = [row for row in definitions if row["card_id"] == card_id]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["registered_pools"], [f"verified_band_{band}_cards"])
+                self.assertTrue(rows[0]["implemented"])
 
 
 if __name__ == "__main__":
