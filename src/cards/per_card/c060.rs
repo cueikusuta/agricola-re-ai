@@ -88,7 +88,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        all_per_card_definitions, can_play, card_set_for_game, default_registry, play,
+        all_per_card_definitions, can_play, card_set_for_game, default_registry,
         verified_band_c_cards, CardEffect, CardKind, CardRequirement, CardSet, Good,
         PostPlayDestination,
     };
@@ -246,6 +246,7 @@ mod tests {
         player.supply.set(Good::Clay, 2);
         player.supply.set(Good::Food, 0);
         player.improvements.push(Improvement::StoneOven);
+        game.public.improvement_market.retain(|i| *i != Improvement::StoneOven);
         game.apply(crate::engine::Action { space: crate::model::Space::MeetingPlace, detail: crate::engine::Detail::PlayMinor { card_id: CARD.to_owned() } })
             .expect("playing C060 in a live game");
         let player = &game.public.players[0];
