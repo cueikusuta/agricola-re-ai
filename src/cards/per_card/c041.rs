@@ -395,4 +395,22 @@ mod tests {
             &declined.public.players[0].supply,
         );
     }
+
+    /// C108 居候: the owner skips the whole harvest and has no feeding
+    /// phase, so the post-feeding exchange must not resolve for them even
+    /// with leftover food and an accepted choice. The declined control runs
+    /// the same skipped harvest, so both supplies stay identical.
+    #[test]
+    fn c041_exchange_does_not_fire_for_a_c108_skipped_owner() {
+        let mut skipped_declined = setup(6);
+        skipped_declined.public.players[0].c108_next_harvest_skip.arm();
+        let declined = run_harvest(skipped_declined, None);
+        let mut skipped_accepted = setup(6);
+        skipped_accepted.public.players[0].c108_next_harvest_skip.arm();
+        let accepted = run_harvest(skipped_accepted, Some(0));
+        assert_same_supply(
+            &accepted.public.players[0].supply,
+            &declined.public.players[0].supply,
+        );
+    }
 }

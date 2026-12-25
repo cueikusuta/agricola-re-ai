@@ -2960,6 +2960,15 @@ fn execute_harvest_spend_resources(
                 continue;
             }
             for (player_index, plan) in plans.iter().enumerate() {
+                // C108 居候: the owner skips the whole harvest (field,
+                // feeding, and breeding phases), so no harvest spend-choice
+                // resolves for them - matching every sibling feeding-phase
+                // handler. Without this the post-feeding C041 exchange (and
+                // the pre-feeding D133/D155 exchanges) would fire for a
+                // player who has no feeding phase this harvest.
+                if players[player_index].c108_next_harvest_skip.armed {
+                    continue;
+                }
                 if !players[player_index].played_cards.contains(&definition.id) {
                     continue;
                 }
