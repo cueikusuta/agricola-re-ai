@@ -5,9 +5,9 @@
 use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
 use crate::cards::{
     AnytimeActionKind, AnytimeExchangeRate, AnytimeFrequency, AnytimeSpec, AnytimeWindowKind,
-    CardDefinition, CardEffect, CardKind, CommitBoundary, PostPlayDestination,
+    CardDefinition, CardEffect, CardKind, CardRequirement, CommitBoundary, PostPlayDestination,
 };
-use crate::model::{Animal, Good};
+use crate::model::{Animal, Good, Improvement};
 
 /// One "return a good for food" option of a [`FarmAnimalExchangeRule`].
 fn food_option(amount: u32) -> FarmAnimalExchangeOption {
@@ -85,8 +85,10 @@ fn cattle_action() -> AnytimeActionKind {
 
 /// Returns the CardDefinition for A060 東洋かまど (Oriental Fireplace).
 ///
-/// The ledger row is the operating authority: one printed point, no resource
-/// cost, and three conversions the owner may use at any time (1 vegetable ->
+/// The ledger row is the operating authority: one printed point, a returned
+/// Fireplace or Cooking Hearth as the printed cost (modelled as the
+/// prerequisite below), and three conversions the owner may use at any time
+/// (1 vegetable ->
 /// 4 food, 1 sheep -> 3 food, 1 cattle -> 5 food; the pig is excluded) plus a
 /// Bake Bread conversion (1 grain -> 2 food). The printed wording is sourced
 /// from data/bga-card-specs/A060.json references (Lookout Farmers of the Moor
@@ -94,6 +96,14 @@ fn cattle_action() -> AnytimeActionKind {
 /// page https://agricola.cloudfree.jp/?p=3365.
 ///
 /// Implemented here with existing vocabulary only (no new variants):
+/// - the printed return cost (one Fireplace or Cooking Hearth) is modelled
+///   the way D059 掘り土窯 and D060 大製陶所 model their return costs: as
+///   `CardRequirement::HasImprovementAnyOf` over the four returnable
+///   improvements named in the spec `play.cost_expr` (`fireplace_2` /
+///   `fireplace_3` / `hearth_4` / `hearth_5`), because a return *cost* has no
+///   `CardDefinition::cost` / `PlayCostAtom` representation (`PlayCostAtom`
+///   only carries goods, animals and stables). The prerequisite only reads
+///   ownership; executing the return is the V08 engine task below.
 /// - the three anytime conversions ride the V10 `Anytime` mechanism. The
 ///   vegetable rate is `AnytimeActionKind::Exchange` (single rate, so the
 ///   engine offers it as one unit per use) and the two animal rates ride
@@ -107,14 +117,12 @@ fn cattle_action() -> AnytimeActionKind {
 /// Deliberately NOT claimed here (each stays in the spec's
 /// `review.unresolved_fields`, and the card keeps `review.status:
 /// needs_resolution`):
-/// - Cost. The printed cost is returning one Fireplace or Cooking Hearth to
-///   its major-improvement supply-board space (spec `play.cost_expr`:
-///   `return_improvement` over fireplace_2 / fireplace_3 / hearth_4 /
-///   hearth_5). `CardDefinition::cost` is a `(Good, u32)` list and
-///   `PlayCostAtom` only offers goods, animals and stables, so "return an
-///   improvement" has no vocabulary. `cost` therefore stays empty instead of
-///   being filled with an invented resource price; executing the return is the
-///   V08 engine task.
+/// - Executing the return itself. The prerequisite only requires *owning*
+///   one of the four returnable improvements; no engine path removes it from
+///   the owner and pushes it back to the major-improvement supply board yet
+///   (V08 `return_improvement`, the same hold-open as D059 and D060). `cost`
+///   therefore stays empty instead of being filled with an invented resource
+///   price.
 /// - The Bake Bread rate (1 grain -> 2 food). It replaces the owner's baking
 ///   facility rate, i.e. it is per grain and unbounded inside one Bake Bread
 ///   action, while the only bake-bread exchange hook
@@ -143,6 +151,16 @@ pub fn card_definition() -> CardDefinition {
         cost: vec![],
         points: 1,
         effects: vec![
+            CardEffect::Prerequisite {
+                rule: CardRequirement::HasImprovementAnyOf {
+                    improvements: vec![
+                        Improvement::Fireplace2,
+                        Improvement::Fireplace3,
+                        Improvement::Hearth4,
+                        Improvement::Hearth5,
+                    ],
+                },
+            },
             CardEffect::Anytime(own_turn_envelope(vegetable_action())),
             CardEffect::Anytime(own_turn_envelope(sheep_action())),
             CardEffect::Anytime(own_turn_envelope(cattle_action())),
@@ -156,13 +174,13 @@ mod tests {
     use super::card_definition;
     use crate::action_timing_ops::{FarmAnimalExchangeOption, FarmAnimalExchangeRule};
     use crate::cards::{
-        all_per_card_definitions, card_set_for_game, default_registry, verified_band_a_cards,
-        verified_basic_card_set, AnytimeActionKind, AnytimeFrequency, AnytimeSpec,
-        AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CommitBoundary,
-        PostPlayDestination,
+        all_per_card_definitions, can_play, card_set_for_game, default_registry,
+        verified_band_a_cards, verified_basic_card_set, AnytimeActionKind, AnytimeFrequency,
+        AnytimeSpec, AnytimeWindowKind, CardDefinition, CardEffect, CardKind, CardRequirement,
+        CardSet, CommitBoundary, PostPlayDestination,
     };
     use crate::engine::{AnytimePayload, FreeAction};
-    use crate::model::{Animal, Config, Game, Good};
+    use crate::model::{Animal, Config, Game, Good, Improvement, Player};
     use crate::multi_type_hearth_ops::{
         oriental_fireplace_anytime_rate, HearthConvertible, ORIENTAL_FIREPLACE_VP,
     };
@@ -177,12 +195,14 @@ mod tests {
         "/data/bga-card-tests/A060.json"
     ));
 
+    /// Effect index of the printed 「かまどか調理場を返す」 prerequisite.
+    const PREREQUISITE_EFFECT: usize = 0;
     /// Effect index of the vegetable rate.
-    const VEGETABLE_EFFECT: u8 = 0;
+    const VEGETABLE_EFFECT: u8 = 1;
     /// Effect index of the sheep rate.
-    const SHEEP_EFFECT: u8 = 1;
+    const SHEEP_EFFECT: u8 = 2;
     /// Effect index of the cattle rate.
-    const CATTLE_EFFECT: u8 = 2;
+    const CATTLE_EFFECT: u8 = 3;
 
     fn anytime(definition: &CardDefinition, index: usize) -> &AnytimeSpec {
         match definition.effects.get(index) {
@@ -221,10 +241,27 @@ mod tests {
         assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
 
-        assert_eq!(definition.effects.len(), 3);
-        let vegetable = anytime(&definition, 0);
-        let sheep = anytime(&definition, 1);
-        let cattle = anytime(&definition, 2);
+        // Prerequisites: a Fireplace or Cooking Hearth to return (the spec
+        // `play.cost_expr` options), modelled as ownership like D059/D060.
+        assert_eq!(definition.effects.len(), 4);
+        match &definition.effects[PREREQUISITE_EFFECT] {
+            CardEffect::Prerequisite { rule } => {
+                let expected = CardRequirement::HasImprovementAnyOf {
+                    improvements: vec![
+                        Improvement::Fireplace2,
+                        Improvement::Fireplace3,
+                        Improvement::Hearth4,
+                        Improvement::Hearth5,
+                    ],
+                };
+                assert_eq!(rule, &expected);
+            }
+            other => panic!("unexpected A060 prerequisite effect: {other:?}"),
+        }
+
+        let vegetable = anytime(&definition, usize::from(VEGETABLE_EFFECT));
+        let sheep = anytime(&definition, usize::from(SHEEP_EFFECT));
+        let cattle = anytime(&definition, usize::from(CATTLE_EFFECT));
         for spec in [vegetable, sheep, cattle] {
             assert_eq!(spec.allowed_windows.len(), 2);
             assert!(spec.allowed_windows.contains(&AnytimeWindowKind::OwnTurnBeforeWork));
@@ -261,7 +298,7 @@ mod tests {
 
         // Only the three printed anytime rates are defined; the printed bake
         // rate has no vocabulary yet (see the card doc comment).
-        for effect in &definition.effects {
+        for effect in &definition.effects[1..] {
             assert!(matches!(effect, CardEffect::Anytime(_)));
         }
 
@@ -308,6 +345,48 @@ mod tests {
         let boar = HearthConvertible::Animal(Animal::Boar);
         assert_eq!(oriental_fireplace_anytime_rate(boar), None);
         assert_eq!(card_definition().points, ORIENTAL_FIREPLACE_VP as i32);
+    }
+
+    /// The printed 「かまどか調理場を返す」 cost is expressed as ownership of
+    /// one of the four returnable improvements (spec `play.cost_expr`
+    /// options): a player with any of them may play the card, a player with
+    /// only a non-returnable improvement (or none) may not, and the
+    /// prerequisite reads ownership only — nothing is returned yet (the V08
+    /// return execution stays open, see the card doc comment).
+    #[test]
+    fn a060_return_prerequisite_needs_a_fireplace_or_a_cooking_hearth() {
+        let set = CardSet {
+            definitions: verified_band_a_cards(),
+        };
+        let definition = card_definition();
+
+        for improvement in [
+            Improvement::Fireplace2,
+            Improvement::Fireplace3,
+            Improvement::Hearth4,
+            Improvement::Hearth5,
+        ] {
+            let mut owner = Player::new(0, 0);
+            owner.improvements.push(improvement);
+            assert!(
+                can_play(&set, &definition, &owner, 1, 0),
+                "{improvement:?} is a printed return cost"
+            );
+            // The prerequisite only reads ownership: nothing is returned.
+            assert_eq!(owner.improvements, vec![improvement]);
+        }
+
+        for improvement in [Improvement::ClayOven, Improvement::StoneOven, Improvement::Well] {
+            let mut owner = Player::new(0, 0);
+            owner.improvements.push(improvement);
+            assert!(
+                !can_play(&set, &definition, &owner, 1, 0),
+                "{improvement:?} cannot pay this card's printed return cost"
+            );
+        }
+
+        let bare = Player::new(0, 0);
+        assert!(!can_play(&set, &definition, &bare, 1, 0));
     }
 
     #[test]
