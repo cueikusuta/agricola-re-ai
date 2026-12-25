@@ -1936,6 +1936,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // chain drops D114 for the same reason, and since Issue #3549 (D145
     // 屋根点検者) the chain also drops D145 for the same reason: band D
     // chains that per-card file itself. Every other non-A
+    // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1952,6 +1953,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D056"
                     && card.id != "A039"
                     && card.id != "D114"
+                    && card.id != "D015"
                     && card.id != "D145"
             }),
     )
