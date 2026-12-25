@@ -3674,6 +3674,20 @@ pub enum CardEffect {
     AfterAnyTakeAccumulationCountGain {
         tiers: Vec<(u32, Vec<(Good, u32)>)>,
     },
+    /// D093 羊調査員 (Sheep Inspector): once per work phase, after the owner
+    /// completed one of their own people's actions, the owner MAY pay
+    /// `sheep_cost` sheep (from the farm) and `food_cost` food to return one
+    /// other already placed person home (reuse allowed in the same work
+    /// phase; the Meeting Place is never offered). Resolved by the engine's
+    /// inline post-work offer in `engine/card_hooks.rs`; the generic
+    /// after-worker dispatch never fires it. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay byte-identical.
+    AfterWorkerOptionalReturnPlacedPersonHome {
+        /// Sheep paid from the farm (printed: 1).
+        sheep_cost: u32,
+        /// Food paid from supply (printed: 2).
+        food_cost: u32,
+    },
     /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
     /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
     /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
@@ -4739,6 +4753,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D093 羊調査員: the optional 1 sheep + 2 food recall is offered
+            // after the owner's own worker placement
+            // (`engine/card_hooks.rs`), never while playing the card.
+            CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -720,6 +720,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_worker_optional_take_other_accumulation",
             &[WorkerPlaced],
         ),
+        // D093 羊調査員: resolved by the engine's inline post-work offer;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_return_placed_person_home",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_building_resource",

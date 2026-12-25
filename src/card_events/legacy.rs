@@ -462,6 +462,11 @@ pub fn apply_on_play_effects_legacy(
             // while playing the card. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D093 羊調査員: the optional 1 sheep + 2 food recall belongs to
+            // the owner's after-worker offer (`engine/card_hooks.rs`); playing
+            // the card never pays or returns anyone. Listed explicitly so the
+            // legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
             // B168 牧畜の達人: the animal grant belongs to the
             // after-renovation dispatch (resolve_build_and_card_hooks);
             // playing the card never gains an animal. Listed explicitly so

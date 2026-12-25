@@ -163,6 +163,14 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
                         // C163 素材運び: one tier row pays per take action.
                         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 1,
+
+                        // D093 羊調査員: an optional payment (1 sheep + 2 food)
+                        // that grants no good; the printed cost bounds the
+                        // sanity check, like the other cost-carrying arms.
+                        CardEffect::AfterWorkerOptionalReturnPlacedPersonHome {
+                            sheep_cost,
+                            food_cost,
+                        } => (*sheep_cost).max(*food_cost),
                         // C081: the dedicated after-worker scan grants at most
                         // one token per good per action, so the per-kind
                         // threshold list bounds the ceiling.

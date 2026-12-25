@@ -667,6 +667,11 @@
       "tag": "after_worker_optional_pay_good_gain_animal"
     },
     {
+      "variant": "AfterWorkerOptionalReturnPlacedPersonHome",
+      "phase": "after",
+      "tag": "after_worker_optional_return_placed_person_home"
+    },
+    {
       "variant": "AfterWorkerOptionalTakeBuildingResource",
       "phase": "after",
       "tag": "after_worker_optional_take_building_resource"

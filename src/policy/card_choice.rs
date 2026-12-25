@@ -220,6 +220,14 @@ fn card_priority(
                                                                 CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
+                                                                // D093 羊調査員: a paid once-per-work-phase recall
+                                                                // (1 sheep + 2 food) that reopens one placement per
+                                                                // round. The printed cost halves the same-round
+                                                                // re-placement value D150 gets for free, so value it a
+                                                                // quarter of a placement-equivalent.
+                                                                CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {
+                                                                    card_good_value(Good::Food) * horizon / 4
+                                                                }
                                                                 // One animal at most, and only while the owner keeps
                                                                 // none at home: value a quarter of the animal.
                                                                 CardEffect::AfterWorkerAnimalMarketAdjacentGain { animal, .. }
