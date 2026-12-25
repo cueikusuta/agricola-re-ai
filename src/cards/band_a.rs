@@ -1937,9 +1937,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // 屋根点検者) the chain also drops D145 for the same reason: band D
     // chains that per-card file itself. Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
-    // A122 (Issue #3223) is dropped here because verified_worker_bonus_cards
-    // reuses its per-card definition at its former position, so collecting
-    // it here too would register A122 twice.
+    // A122 (Issue #3223) joins through this chain like every other
+    // per-card file; verified_worker_bonus_cards reuses the same
+    // definition for the basic preset, and the registry merge folds the
+    // identical variants by player count.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1958,7 +1959,6 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
-                    && card.id != "A122"
             }),
     )
     .collect()
