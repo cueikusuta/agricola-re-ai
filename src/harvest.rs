@@ -2511,11 +2511,19 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 }
             }
             FeedSource::Sheep => {
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
+                let before = p.animal_count(Animal::Sheep);
+                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first);
+                cooked_goods += before - p.animal_count(Animal::Sheep);
             }
-            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
+            FeedSource::Boar => {
+                let before = p.animal_count(Animal::Boar);
+                feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first);
+                cooked_goods += before - p.animal_count(Animal::Boar);
+            }
             FeedSource::Cattle => {
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
+                let before = p.animal_count(Animal::Cattle);
+                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first);
+                cooked_goods += before - p.animal_count(Animal::Cattle);
             }
         }
     }
@@ -3146,5 +3154,8 @@ mod d071_replant_plan_tests;
 /// covers the serialized pending bytes. Serializing a `false`/declined
 /// default would change those bytes and reject every pre-field save on load
 /// (the "saved game bookkeeping integrity mismatch" failure).
+#[cfg(test)]
+mod feeding_plan_save_compat_tests;
+ping integrity mismatch" failure).
 #[cfg(test)]
 mod feeding_plan_save_compat_tests;

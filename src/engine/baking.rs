@@ -88,6 +88,11 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         if entry.grain > cap {
             return Err("oven baking cap exceeded".into());
         }
+        if entry.improvement.is_cooking() {
+            cooking_grain = cooking_grain
+                .checked_add(entry.grain)
+                .ok_or("grain count overflow")?;
+        }
         total = total
             .checked_add(entry.grain)
             .ok_or("grain count overflow")?;

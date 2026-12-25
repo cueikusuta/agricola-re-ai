@@ -257,6 +257,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertNotIn("D020", hard)  # cost/points match spec; only informational finding.
         self.assertNotIn("D043", hard)  # printed point fixed (#2128).
         self.assertNotIn("D056", hard)  # engine-wired, not a missing effect.
+        self.assertNotIn("C053", hard)  # engine-wired batch bonus, not a missing effect.
         self.assertNotIn("D082", hard)  # animal payment, not comparable as goods.
         self.assertIn("kind-differs-from-spec", hard["C117"])
         self.assertNotIn("B021", hard)  # Printed wood cost fixed in PR #2621.

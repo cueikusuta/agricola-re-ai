@@ -234,6 +234,15 @@ ENGINE_WIRED_EFFECTS = {
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "C053": (
+        "d_round_and_cooking_ops::apply_gypsy_crock_bonus fires from the "
+        "anytime cook/crop conversions, market-cook accommodation, animal "
+        "play-cost cooking and cooking-improvement baking "
+        "(src/engine/anytime.rs; src/engine/animals.rs; "
+        "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
+        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
     "D075": (
         "play_from_hand_in_round registers one card field with two wood-only "
         "planting slots (src/card_zones.rs); ordinary sowing and field-phase "

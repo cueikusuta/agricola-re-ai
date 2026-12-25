@@ -1,7 +1,9 @@
 //! Round-start hand-comparison, cooking bonus, harvest-round grain, and greenhouse vegetable
-//! helpers for `D048`, `D056`, `D067`, `D069`, and `E085`.
+//! helpers for `C053`, `D048`, `D056`, `D067`, `D069`, and `E085`.
 //!
 //! Covered cards:
+//! - `C053` 三つ足やかん (Gypsy's Crock): Whenever you use a cooking improvement to convert
+//!   2 goods into food at the same time, gain 1 additional food.
 //! - `D048` 市民のはりぼて (Civic Facade): Before the start of each round, if you have more
 //!   occupations than improvements in hand, gain 1 food.
 //! - `D056` 屠畜場 (Fatstock Stretcher): Whenever you convert a sheep or wild boar into food using
@@ -122,6 +124,30 @@ pub fn slaughterhouse_bonus_per_animal(owner: &Player, animal: Animal) -> u32 {
 /// sheep or wild boar converted. Returns the food granted.
 pub fn apply_slaughterhouse_bonus(owner: &mut Player, animal: Animal, animals_cooked: u32) -> u32 {
     let bonus = slaughterhouse_bonus_per_animal(owner, animal).saturating_mul(animals_cooked);
+    if bonus > 0 {
+        owner.supply.gain(Good::Food, bonus);
+    }
+    bonus
+}
+
+/// Computes the bonus food `C053` 三つ足やかん (Gypsy's Crock) grants for one
+/// use of a cooking improvement: 1 additional food per pair of goods
+/// converted to food at the same time in that single use
+/// (`goods_converted / 2`), for the card owner only. Goods includes animals.
+pub fn gypsy_crock_bonus_food(owner: &Player, goods_converted: u32) -> u32 {
+    if !owner.played_cards.iter().any(|id| id == "C053") {
+        return 0;
+    }
+    goods_converted / 2
+}
+
+/// Applies the `C053` 三つ足やかん (Gypsy's Crock) bonus for one completed
+/// cooking-improvement use outside the harvest feeding phase: the owner gains
+/// 1 additional food per pair of goods converted at the same time. Returns
+/// the food granted. (The feeding phase uses `gypsy_crock_bonus_food`
+/// directly so the bonus joins the owed split, like the D056 bonus.)
+pub fn apply_gypsy_crock_bonus(owner: &mut Player, goods_converted: u32) -> u32 {
+    let bonus = gypsy_crock_bonus_food(owner, goods_converted);
     if bonus > 0 {
         owner.supply.gain(Good::Food, bonus);
     }
