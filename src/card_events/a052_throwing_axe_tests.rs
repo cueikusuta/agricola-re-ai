@@ -505,6 +505,7 @@ fn plow_field_no_double_execution_with_multiple_triggerable() {
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     resolve_phase(
         &mut ctx,

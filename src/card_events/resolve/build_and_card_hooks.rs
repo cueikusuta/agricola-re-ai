@@ -192,13 +192,15 @@ pub(super) fn resolve_build_and_card_hooks(
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterOtherPlayerWorkerGain { .. }
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
-        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => {
             panic!(
                 "{:?} should be handled in special dispatch, not generic phase resolution",
                 effect

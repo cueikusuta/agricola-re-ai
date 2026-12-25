@@ -1,7 +1,7 @@
 //! M3: information-safe, re-determinized Monte Carlo tree search.
 //! A fresh hidden round order is sampled from the public revealed cards for
 //! each simulation. No Game reference (or hidden RNG) enters SpacePolicy.
-use crate::cards::{CardKind, CardSet, CardState};
+use crate::cards::{CardKind, CardSet, CardState, IndexedCardSet};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
@@ -179,7 +179,7 @@ enum PrecomputedSampling {
 /// once instead of per simulation.
 pub struct SearchCardTemplate<'a> {
     obs: &'a Observation,
-    pub(crate) card_set: Arc<CardSet>,
+    pub(crate) card_set: Arc<IndexedCardSet>,
     card_use_limits: BTreeMap<String, u32>,
     unrevealed_by_stage: [Vec<RoundCard>; 6],
     sampling: Option<PrecomputedSampling>,
@@ -190,9 +190,9 @@ impl<'a> SearchCardTemplate<'a> {
     /// round stages once for a single decision. Binding `&'a Observation` makes
     /// passing a mismatched observation to [`Self::sample_game`] unrepresentable.
     pub fn from_observation(obs: &'a Observation) -> Self {
-        let card_set = Arc::new(CardSet {
-            definitions: obs.card_definitions.clone(),
-        });
+        let card_set = Arc::new(IndexedCardSet::from_definitions(
+            obs.card_definitions.clone(),
+        ));
         let card_use_limits = obs
             .card_definitions
             .iter()
@@ -223,7 +223,7 @@ impl<'a> SearchCardTemplate<'a> {
     }
 }
 
-fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSampling> {
+fn precompute_sampling(obs: &Observation, set: &IndexedCardSet) -> Option<PrecomputedSampling> {
     let players = obs.public.players.len();
     if obs.player_id >= players || obs.hand_counts.len() != players {
         return None;
@@ -242,19 +242,6 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
             return None;
         }
         return Some(PrecomputedSampling::Cardless { players });
-    }
-
-    // Build an O(1) lookup table once for this decision while rejecting
-    // duplicate card IDs in `set.definitions` (matching validate_location_invariant).
-    let mut def_by_id =
-        std::collections::HashMap::<&str, (CardKind, i32)>::with_capacity(set.definitions.len());
-    for card in &set.definitions {
-        if def_by_id
-            .insert(card.id.as_str(), (card.kind, card.points))
-            .is_some()
-        {
-            return None;
-        }
     }
 
     // Other seats' discard counts are public, but their discard IDs are not.
@@ -276,7 +263,7 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
         .chain(&obs.hand)
         .chain(&obs.own_discarded)
     {
-        if !def_by_id.contains_key(id.as_str()) || !known.insert(id.as_str()) {
+        if set.definition_index(id).is_none() || !known.insert(id.as_str()) {
             return None;
         }
     }
@@ -292,9 +279,9 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
         let mut counts = [0usize; 2];
         let mut points = 0i32;
         for id in &player.played_cards {
-            let &(kind, pts) = def_by_id.get(id.as_str())?;
-            points += pts;
-            match kind {
+            let card = set.definition(id)?;
+            points += card.points;
+            match card.kind {
                 CardKind::Occupation => counts[0] += 1,
                 CardKind::MinorImprovement => counts[1] += 1,
                 CardKind::MultiType => {}
@@ -309,8 +296,7 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
     // MultiType cards have no private hand/discard role; fail closed if present.
     let mut observer_hand_per_kind = [0usize; 2];
     for id in &obs.hand {
-        let &(kind, _) = def_by_id.get(id.as_str())?;
-        match kind {
+        match set.definition(id)?.kind {
             CardKind::Occupation => observer_hand_per_kind[0] += 1,
             CardKind::MinorImprovement => observer_hand_per_kind[1] += 1,
             CardKind::MultiType => return None,
@@ -320,8 +306,7 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
         return None;
     }
     for id in &obs.own_discarded {
-        let &(kind, _) = def_by_id.get(id.as_str())?;
-        if kind == CardKind::MultiType {
+        if set.definition(id)?.kind == CardKind::MultiType {
             return None;
         }
     }
@@ -331,7 +316,11 @@ fn precompute_sampling(obs: &Observation, set: &CardSet) -> Option<PrecomputedSa
     let mut base_pool_occ = Vec::new();
     let mut base_pool_minor = Vec::new();
     let mut base_undealt_multitype = Vec::new();
-    for card in &set.definitions {
+    for (idx, card) in set.definitions().iter().enumerate() {
+        // The index keeps the first occurrence. Sampling must reject duplicate IDs.
+        if set.definition_index(&card.id) != Some(idx) {
+            return None;
+        }
         if known.contains(card.id.as_str()) {
             continue;
         }
@@ -519,7 +508,7 @@ pub(crate) fn finish_sampled_cards(
 fn sample_private_cards_with_set(
     obs: &Observation,
     rng: &mut ChaCha8Rng,
-    set: &CardSet,
+    set: &IndexedCardSet,
 ) -> Option<CardState> {
     let players = obs.public.players.len();
     if obs.player_id >= players || obs.hand_counts.len() != players {
@@ -724,7 +713,7 @@ pub fn sample_game_with_template(
         ai: ChaCha8Rng::seed_from_u64(action_seed),
     };
 
-    // CardSet shared via Arc across all simulations of one decision.
+    // Share the same index across all simulations of one decision.
     let card_set = Arc::clone(&template.card_set);
 
     // well_food_schedule lives in obs.public.well_food_schedule; delayed_well
@@ -814,7 +803,7 @@ pub(crate) fn rollout_with_cache(
     game: &mut Game,
     rng: &mut ChaCha8Rng,
     deadline: Option<Instant>,
-    obs_cache: &mut Option<(Arc<CardSet>, Vec<crate::cards::CardDefinition>)>,
+    obs_cache: &mut Option<(Arc<IndexedCardSet>, Vec<crate::cards::CardDefinition>)>,
 ) -> Result<bool, String> {
     let details = CardChoiceDetails;
     let evaluation_weights = WeightedEvaluationPolicy {
@@ -2383,6 +2372,7 @@ mod tests {
             let g_template = template
                 .sample_game(&mut full_b)
                 .expect("template sample_game");
+            assert!(Arc::ptr_eq(&g_template.card_set, &template.card_set));
             assert_eq!(g_template.state_hash(), g_direct.state_hash());
             assert_eq!(g_template.hidden_round_deck, g_direct.hidden_round_deck);
             assert_eq!(g_template.cards, g_direct.cards);

@@ -387,9 +387,27 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
             black_box(&sampled);
         });
 
-    // Linear `CardSet::definition` lookup: mean over every definition id and
-    // the worst case (the last definition in the vector). The lookup result
-    // is consumed through black_box so the linear search cannot be elided.
+    // IndexedCardSet index-construction cost alone (move a pre-cloned CardSet
+    // in and out of the closure so `CardSet::clone` does not contaminate the
+    // HashMap build timing or allocation counters).
+    let mut build_slot = Some(game.card_set.card_set().clone());
+    let indexed_card_set_build_stats = batched_stats(repeats, || {
+        let set = build_slot.take().expect("card set slot populated");
+        let indexed = agricola_re_ai::cards::IndexedCardSet::new(set);
+        black_box(&indexed);
+        build_slot = Some(indexed.into_card_set());
+    });
+    let mut alloc_slot = Some(game.card_set.card_set().clone());
+    let (indexed_card_set_build_allocs, indexed_card_set_build_bytes) =
+        allocations_per_call(repeats, || {
+            let set = alloc_slot.take().expect("card set slot populated");
+            let indexed = agricola_re_ai::cards::IndexedCardSet::new(set);
+            black_box(&indexed);
+            alloc_slot = Some(indexed.into_card_set());
+        });
+
+    // O(1) `IndexedCardSet::definition` lookup: mean over every definition id
+    // and the last definition in the vector (formerly linear worst case).
     let ids: Vec<String> = game
         .card_set
         .definitions
@@ -446,6 +464,9 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "card_definitions_clone": stats_json(&card_definitions_clone_stats),
         "cardstate_validate": stats_json(&cardstate_validate_stats),
         "validate_location_invariant": stats_json(&location_stats),
+        "indexed_card_set_build": stats_json(&indexed_card_set_build_stats),
+        "indexed_card_set_build_allocations": indexed_card_set_build_allocs,
+        "indexed_card_set_build_allocated_bytes": indexed_card_set_build_bytes,
         "definition_lookup_mean_us": definition_lookup_total_us,
         "definition_lookup_worst_us": definition_lookup_worst_us,
         "observation": stats_json(&observation_stats),

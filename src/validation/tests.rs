@@ -517,7 +517,7 @@ fn tampered_non_actor_pet_declines() {
 #[test]
 fn tampered_card_set_swap_declines() {
     let (pre, mut post) = mid_round_pair();
-    post.card_set = std::sync::Arc::new(crate::cards::CardSet::default());
+    post.replace_card_set(crate::cards::CardSet::default());
     assert_eq!(check_incremental(&post, &pre), Verdict::Unsure);
 }
 

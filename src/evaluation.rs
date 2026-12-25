@@ -946,6 +946,13 @@ mod projection_tests {
     fn lantern_house_projection_counts_only_remaining_cards() {
         let mut obs = observed(|p| p.supply.wood = 1);
         obs.card_definitions = crate::cards::new_mechanism_card_definitions(2);
+        // C016 畑の柵 lives in src/cards/per_card/c016.rs since Issue #3329;
+        // the hand below still carries it as the second remaining card.
+        obs.card_definitions.extend(
+            crate::cards::all_per_card_definitions()
+                .into_iter()
+                .filter(|card| card.id == "C016"),
+        );
         obs.hand = vec!["C035".into(), "C016".into()];
         obs.hand_counts[obs.player_id] = obs.hand.len();
         let action = Action {
