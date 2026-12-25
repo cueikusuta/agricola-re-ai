@@ -42,7 +42,8 @@ mod tests {
         CardEffect, CardKind, PassiveRule, PostPlayDestination,
     };
     use crate::engine::{
-        build_room_with_reed_discount, can_build_room_with_reed_discount, can_renovate,
+        build_room_with_reed_discount, can_build_room_with_reed_discount,
+        can_renovate_player_with_cost,
     };
     use crate::model::{Good, House, Player, Tile};
 
@@ -243,7 +244,7 @@ mod tests {
         p.supply.wood = 1;
         p.supply.reed = 1;
         assert!(
-            !can_renovate(&p),
+            !can_renovate_player_with_cost(&p, crate::cards::RenovateCost::Normal, None),
             "D015 only replaces the clay-room building cost, never a renovation"
         );
     }
