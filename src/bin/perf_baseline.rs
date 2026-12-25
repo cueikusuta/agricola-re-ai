@@ -369,6 +369,24 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         black_box(&sampled);
     });
 
+    // Template-reused sample_game timing and allocations (per-decision steady state).
+    let sample_template = mcts::SearchCardTemplate::from_observation(&obs);
+    let mut template_rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+    let sample_game_with_template_stats = batched_stats(sample_repeats, || {
+        let sampled = sample_template
+            .sample_game(&mut template_rng)
+            .expect("sample_game_with_template must succeed for the baseline position");
+        black_box(&sampled);
+    });
+    let mut template_rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+    let (sample_game_with_template_allocs, sample_game_with_template_bytes) =
+        allocations_per_call(sample_repeats, || {
+            let sampled = sample_template
+                .sample_game(&mut template_rng)
+                .expect("sample_game_with_template must succeed for the baseline position");
+            black_box(&sampled);
+        });
+
     // IndexedCardSet index-construction cost alone (move a pre-cloned CardSet
     // in and out of the closure so `CardSet::clone` does not contaminate the
     // HashMap build timing or allocation counters).
@@ -461,6 +479,9 @@ fn scenario_metrics(name: &str, game: &Game, use_cards: bool, advance_info: Valu
         "sample_game": stats_json(&sample_game_stats),
         "sample_game_allocations": sample_game_allocs,
         "sample_game_allocated_bytes": sample_game_bytes,
+        "sample_game_with_template": stats_json(&sample_game_with_template_stats),
+        "sample_game_with_template_allocations": sample_game_with_template_allocs,
+        "sample_game_with_template_allocated_bytes": sample_game_with_template_bytes,
     })
 }
 

@@ -7,13 +7,15 @@ use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
     Space,
 };
-use crate::policy::{CardChoiceDetails, DetailPolicy, GreedyPolicy, SpacePolicy};
+use crate::policy::{CardChoiceDetails, GreedyPolicy, SpacePolicy};
 #[cfg(test)]
 use crate::registry::EventKind;
 use crate::score::standings_for_game;
 use rand::{seq::SliceRandom, Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+#[cfg(test)]
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -145,15 +147,49 @@ pub(crate) fn short_hand_kind_counts(
 /// Rebuild the hidden card partition from the observing player's information.
 /// Unknown cards are shuffled separately by kind; opponent cards are never copied
 /// from the real Game, even when the caller has a reference to that Game.
-/// Precomputed per-search card metadata shared across all simulations of a
-/// single MCTS/PUCT decision so `obs.card_definitions` is not cloned per sample.
-pub(crate) struct SearchCardTemplate {
-    card_set: Arc<IndexedCardSet>,
-    card_use_limits: BTreeMap<String, u32>,
+/// Precomputed per-seat draw targets derived solely from public observation counts.
+struct OpponentDrawPlan {
+    seat: usize,
+    target_occ: usize,
+    target_minor: usize,
+    total_hand: usize,
+    discard_count: usize,
 }
 
-impl SearchCardTemplate {
-    pub(crate) fn from_observation(obs: &Observation) -> Self {
+/// Observation-invariant private-card sampling plan precomputed once per search decision.
+enum PrecomputedSampling {
+    Cardless {
+        players: usize,
+    },
+    WithCards {
+        players: usize,
+        observer_id: usize,
+        observer_hand: Vec<String>,
+        observer_discarded: Vec<String>,
+        base_pool_occ: Vec<String>,
+        base_pool_minor: Vec<String>,
+        base_undealt_multitype: Vec<String>,
+        opponent_plans: Vec<OpponentDrawPlan>,
+    },
+}
+
+/// Precomputed per-search card and round-deck metadata shared across all
+/// simulations of a single MCTS/PUCT decision so `obs.card_definitions`,
+/// known-card sets, per-kind pools, and unrevealed round stages are computed
+/// once instead of per simulation.
+pub struct SearchCardTemplate<'a> {
+    obs: &'a Observation,
+    pub(crate) card_set: Arc<IndexedCardSet>,
+    card_use_limits: BTreeMap<String, u32>,
+    unrevealed_by_stage: [Vec<RoundCard>; 6],
+    sampling: Option<PrecomputedSampling>,
+}
+
+impl<'a> SearchCardTemplate<'a> {
+    /// Precompute observation-invariant card pools, draw targets, and unrevealed
+    /// round stages once for a single decision. Binding `&'a Observation` makes
+    /// passing a mismatched observation to [`Self::sample_game`] unrepresentable.
+    pub fn from_observation(obs: &'a Observation) -> Self {
         let card_set = Arc::new(IndexedCardSet::from_definitions(
             obs.card_definitions.clone(),
         ));
@@ -162,9 +198,272 @@ impl SearchCardTemplate {
             .iter()
             .filter_map(|card| card.use_limit.map(|limit| (card.id.clone(), limit)))
             .collect();
+        let unrevealed_by_stage = std::array::from_fn(|idx| {
+            let stage = (idx + 1) as u8;
+            RoundCard::ALL
+                .iter()
+                .copied()
+                .filter(|c| c.stage() == stage && !obs.public.revealed.contains(c))
+                .collect::<Vec<_>>()
+        });
+        let sampling = precompute_sampling(obs, &card_set);
         Self {
+            obs,
             card_set,
             card_use_limits,
+            unrevealed_by_stage,
+            sampling,
+        }
+    }
+
+    /// Sample a full game state consistent with the bound observation while
+    /// preserving the exact RNG sequence and distribution of [`sample_game`].
+    pub fn sample_game(&self, rng: &mut ChaCha8Rng) -> Option<Game> {
+        sample_game_with_template(self, rng)
+    }
+}
+
+fn precompute_sampling(obs: &Observation, set: &IndexedCardSet) -> Option<PrecomputedSampling> {
+    let players = obs.public.players.len();
+    if obs.player_id >= players || obs.hand_counts.len() != players {
+        return None;
+    }
+    let discard_count = |seat| obs.discard_counts.get(seat).copied().unwrap_or(0);
+    if (!obs.discard_counts.is_empty() && obs.discard_counts.len() != players)
+        || obs.own_discarded.len() != discard_count(obs.player_id)
+    {
+        return None;
+    }
+    if !set.enabled() {
+        if obs.hand_counts.iter().any(|&n| n != 0)
+            || !obs.hand.is_empty()
+            || obs.discard_counts.iter().any(|&n| n != 0)
+        {
+            return None;
+        }
+        return Some(PrecomputedSampling::Cardless { players });
+    }
+
+    // Other seats' discard counts are public, but their discard IDs are not.
+    let mut known = std::collections::HashSet::<&str>::with_capacity(
+        obs.hand.len()
+            + obs.own_discarded.len()
+            + obs
+                .public
+                .players
+                .iter()
+                .map(|p| p.played_cards.len())
+                .sum::<usize>(),
+    );
+    for id in obs
+        .public
+        .players
+        .iter()
+        .flat_map(|p| p.played_cards.iter())
+        .chain(&obs.hand)
+        .chain(&obs.own_discarded)
+    {
+        if set.definition_index(id).is_none() || !known.insert(id.as_str()) {
+            return None;
+        }
+    }
+
+    // Verify public card_points and discard-history invariants (matching
+    // `CardState::validate_in_game` / `validate_location_invariant`) and count
+    // dealable played cards per seat.
+    let mut played_per_kind = Vec::with_capacity(players);
+    for (seat, player) in obs.public.players.iter().enumerate() {
+        if discard_count(seat) > 0 && !player.has_discarded_from_hand {
+            return None;
+        }
+        let mut counts = [0usize; 2];
+        let mut points = 0i32;
+        for id in &player.played_cards {
+            let card = set.definition(id)?;
+            points += card.points;
+            match card.kind {
+                CardKind::Occupation => counts[0] += 1,
+                CardKind::MinorImprovement => counts[1] += 1,
+                CardKind::MultiType => {}
+            }
+        }
+        if points != player.card_points {
+            return None;
+        }
+        played_per_kind.push(counts);
+    }
+
+    // MultiType cards have no private hand/discard role; fail closed if present.
+    let mut observer_hand_per_kind = [0usize; 2];
+    for id in &obs.hand {
+        match set.definition(id)?.kind {
+            CardKind::Occupation => observer_hand_per_kind[0] += 1,
+            CardKind::MinorImprovement => observer_hand_per_kind[1] += 1,
+            CardKind::MultiType => return None,
+        }
+    }
+    if observer_hand_per_kind[0] + observer_hand_per_kind[1] != obs.hand_counts[obs.player_id] {
+        return None;
+    }
+    for id in &obs.own_discarded {
+        if set.definition(id)?.kind == CardKind::MultiType {
+            return None;
+        }
+    }
+
+    // Single pass over definitions to partition unknown Occupation, MinorImprovement,
+    // and unplayed MultiType IDs in exact definition order.
+    let mut base_pool_occ = Vec::new();
+    let mut base_pool_minor = Vec::new();
+    let mut base_undealt_multitype = Vec::new();
+    for (idx, card) in set.definitions().iter().enumerate() {
+        // The index keeps the first occurrence. Sampling must reject duplicate IDs.
+        if set.definition_index(&card.id) != Some(idx) {
+            return None;
+        }
+        if known.contains(card.id.as_str()) {
+            continue;
+        }
+        match card.kind {
+            CardKind::Occupation => base_pool_occ.push(card.id.clone()),
+            CardKind::MinorImprovement => base_pool_minor.push(card.id.clone()),
+            CardKind::MultiType => base_undealt_multitype.push(card.id.clone()),
+        }
+    }
+
+    // Precompute deterministic per-seat draw counts (independent of RNG).
+    let mut remaining_occ = base_pool_occ.len();
+    let mut remaining_minor = base_pool_minor.len();
+    let mut opponent_plans = Vec::with_capacity(players.saturating_sub(1));
+    for i in 0..players {
+        if i == obs.player_id {
+            continue;
+        }
+        let total_hand = obs.hand_counts[i];
+        let seat_discards = discard_count(i);
+        let total_hidden = total_hand.checked_add(seat_discards)?;
+        let expected = played_per_kind[i].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n));
+        let stock = [remaining_occ, remaining_minor];
+        let (target_occ, target_minor) = if total_hidden < expected[0] + expected[1] {
+            let later: Vec<_> = ((i + 1)..players)
+                .filter(|&seat| seat != obs.player_id)
+                .map(|seat| {
+                    (
+                        played_per_kind[seat].map(|n| INITIAL_HAND_PER_KIND.saturating_sub(n)),
+                        obs.hand_counts[seat].saturating_add(discard_count(seat)),
+                    )
+                })
+                .collect();
+            short_hand_kind_counts(total_hidden, expected, stock, stock, &later)?
+        } else {
+            unshortened_hand_kind_counts(total_hidden, expected, stock)?
+        };
+        if target_occ > remaining_occ
+            || target_minor > remaining_minor
+            || target_occ + target_minor != total_hidden
+        {
+            return None;
+        }
+        remaining_occ -= target_occ;
+        remaining_minor -= target_minor;
+        opponent_plans.push(OpponentDrawPlan {
+            seat: i,
+            target_occ,
+            target_minor,
+            total_hand,
+            discard_count: seat_discards,
+        });
+    }
+
+    Some(PrecomputedSampling::WithCards {
+        players,
+        observer_id: obs.player_id,
+        observer_hand: obs.hand.clone(),
+        observer_discarded: obs.own_discarded.clone(),
+        base_pool_occ,
+        base_pool_minor,
+        base_undealt_multitype,
+        opponent_plans,
+    })
+}
+
+fn sample_private_cards_from_template(
+    template: &SearchCardTemplate<'_>,
+    rng: &mut ChaCha8Rng,
+) -> Option<CardState> {
+    let plan = template.sampling.as_ref()?;
+    match plan {
+        PrecomputedSampling::Cardless { players } => Some(CardState {
+            discarded: Default::default(),
+            hands: vec![Vec::new(); *players],
+            undealt: Vec::new(),
+        }),
+        PrecomputedSampling::WithCards {
+            players,
+            observer_id,
+            observer_hand,
+            observer_discarded,
+            base_pool_occ,
+            base_pool_minor,
+            base_undealt_multitype,
+            opponent_plans,
+        } => {
+            // Shuffle index slices rather than `Vec<String>`: `SliceRandom::shuffle`
+            // depends solely on slice length, so RNG consumption and permutation
+            // order are bit-for-bit identical while avoiding String swaps.
+            let mut occ_idx: Vec<usize> = (0..base_pool_occ.len()).collect();
+            let mut minor_idx: Vec<usize> = (0..base_pool_minor.len()).collect();
+            occ_idx.shuffle(rng);
+            minor_idx.shuffle(rng);
+
+            let mut hands = vec![Vec::new(); *players];
+            hands[*observer_id] = observer_hand.clone();
+            let mut discarded = BTreeMap::new();
+            if !observer_discarded.is_empty() {
+                discarded.insert(*observer_id, observer_discarded.clone());
+            }
+
+            let mut occ_pos = 0usize;
+            let mut minor_pos = 0usize;
+            for draw in opponent_plans {
+                let mut hand = Vec::with_capacity(draw.target_occ + draw.target_minor);
+                for &idx in &occ_idx[occ_pos..occ_pos + draw.target_occ] {
+                    hand.push(base_pool_occ[idx].clone());
+                }
+                occ_pos += draw.target_occ;
+                for &idx in &minor_idx[minor_pos..minor_pos + draw.target_minor] {
+                    hand.push(base_pool_minor[idx].clone());
+                }
+                minor_pos += draw.target_minor;
+                if draw.discard_count > 0 {
+                    hand.shuffle(rng);
+                    discarded.insert(draw.seat, hand.split_off(draw.total_hand));
+                }
+                hands[draw.seat] = hand;
+            }
+
+            let mut undealt = Vec::with_capacity(
+                (occ_idx.len() - occ_pos)
+                    + (minor_idx.len() - minor_pos)
+                    + base_undealt_multitype.len(),
+            );
+            for &idx in &occ_idx[occ_pos..] {
+                undealt.push(base_pool_occ[idx].clone());
+            }
+            for &idx in &minor_idx[minor_pos..] {
+                undealt.push(base_pool_minor[idx].clone());
+            }
+            undealt.extend(base_undealt_multitype.iter().cloned());
+
+            let cards = CardState {
+                hands,
+                undealt,
+                discarded,
+            };
+            debug_assert!(cards
+                .validate_in_game(&template.card_set, &template.obs.public.players)
+                .is_ok());
+            Some(cards)
         }
     }
 }
@@ -205,6 +504,7 @@ pub(crate) fn finish_sampled_cards(
     cards.validate_in_game(set, players)
 }
 
+#[cfg(test)]
 fn sample_private_cards_with_set(
     obs: &Observation,
     rng: &mut ChaCha8Rng,
@@ -380,25 +680,26 @@ fn sample_private_cards_with_set(
 /// at hidden state.
 pub fn sample_game(obs: &Observation, rng: &mut ChaCha8Rng) -> Option<Game> {
     let template = SearchCardTemplate::from_observation(obs);
-    sample_game_with_template(obs, rng, &template)
+    template.sample_game(rng)
 }
 
-pub(crate) fn sample_game_with_template(
-    obs: &Observation,
+/// Sample a full game state using a precomputed [`SearchCardTemplate`].
+///
+/// Precomputed card pools, draw targets, and stage lists are reused across
+/// simulations while preserving the exact RNG sequence and distribution of
+/// [`sample_game`].
+pub fn sample_game_with_template(
+    template: &SearchCardTemplate<'_>,
     rng: &mut ChaCha8Rng,
-    template: &SearchCardTemplate,
 ) -> Option<Game> {
+    let obs = template.obs;
     let seed: u64 = rng.gen();
-    let cards = sample_private_cards_with_set(obs, rng, &template.card_set)?;
+    let cards = sample_private_cards_from_template(template, rng)?;
 
     // Build the hidden round deck: all unrevealed cards, shuffled by stage.
-    let mut deck = Vec::new();
-    for stage in 1..=6 {
-        let mut remaining = RoundCard::ALL
-            .iter()
-            .copied()
-            .filter(|c| c.stage() == stage && !obs.public.revealed.contains(c))
-            .collect::<Vec<_>>();
+    let mut deck = Vec::with_capacity(RoundCard::ALL.len());
+    for stage_cards in &template.unrevealed_by_stage {
+        let mut remaining = stage_cards.clone();
         remaining.shuffle(rng);
         deck.extend(remaining);
     }
@@ -412,7 +713,7 @@ pub(crate) fn sample_game_with_template(
         ai: ChaCha8Rng::seed_from_u64(action_seed),
     };
 
-    // CardSet shared via Arc across all simulations of one decision.
+    // Share the same index across all simulations of one decision.
     let card_set = Arc::clone(&template.card_set);
 
     // well_food_schedule lives in obs.public.well_food_schedule; delayed_well
@@ -494,6 +795,16 @@ pub fn rollout(
     rng: &mut ChaCha8Rng,
     deadline: Option<Instant>,
 ) -> Result<bool, String> {
+    let mut obs_cache = None;
+    rollout_with_cache(game, rng, deadline, &mut obs_cache)
+}
+
+pub(crate) fn rollout_with_cache(
+    game: &mut Game,
+    rng: &mut ChaCha8Rng,
+    deadline: Option<Instant>,
+    obs_cache: &mut Option<(Arc<IndexedCardSet>, Vec<crate::cards::CardDefinition>)>,
+) -> Result<bool, String> {
     let details = CardChoiceDetails;
     let evaluation_weights = WeightedEvaluationPolicy {
         prior_weight: 0.5,
@@ -512,27 +823,39 @@ pub fn rollout(
             return Ok(true);
         }
         let id = game.public.active_player;
-        let obs = game.observation(id)?;
+        let obs = game.observation_cached(id, obs_cache)?;
         let legal = game.legal_spaces();
         if legal.is_empty() {
+            game.recycle_observation_definitions(obs, obs_cache);
             return Err("rollout has no legal move".into());
         }
         // Evaluation-guided playout, with a cheaper tactical fallback.
-        // Reusing the winning Action from select_action_with_details avoids
-        // calling details.produce twice per evaluation step.
-        let action = if rng.gen_range(0..4) == 0 {
-            let space = greedy
+        // Passing `Some(game.card_set.as_ref())` and recycling `obs.card_definitions`
+        // avoids deep-cloning the full card definition vector on every ply and
+        // every candidate action while keeping decisions bit-for-bit identical.
+        let action_result = if rng.gen_range(0..4) == 0 {
+            greedy
                 .select(&obs, &legal, rng)
-                .ok_or("rollout policy failed")?;
-            details
-                .produce(&obs, space)
-                .ok_or("rollout detail failed")?
+                .ok_or("rollout policy failed")
+                .and_then(|space| {
+                    details
+                        .produce_with_card_set(&obs, space, Some(game.card_set.as_ref()))
+                        .ok_or("rollout detail failed")
+                })
         } else {
             evaluation_weights
-                .select_action_with_details(&obs, &legal, rng, &details)
-                .ok_or("rollout policy failed")?
-                .1
+                .select_action_with_card_choice(
+                    &obs,
+                    &legal,
+                    rng,
+                    &details,
+                    Some(game.card_set.as_ref()),
+                )
+                .map(|(_, action)| action)
+                .ok_or("rollout policy failed")
         };
+        game.recycle_observation_definitions(obs, obs_cache);
+        let action = action_result?;
         game.apply(action)?;
     }
     Err("rollout move limit reached".into())
@@ -696,6 +1019,10 @@ impl MctsPolicy {
         let mut nodes = vec![Node::new(player_count)];
         let detail_policy = CardChoiceDetails;
         let card_template = SearchCardTemplate::from_observation(obs);
+        let mut obs_cache = Some((
+            Arc::clone(&card_template.card_set),
+            obs.card_definitions.clone(),
+        ));
         let mut simulations_completed = 0usize;
         let mut timed_out = false;
 
@@ -706,7 +1033,7 @@ impl MctsPolicy {
                     break;
                 }
             }
-            let Some(mut game) = sample_game_with_template(obs, rng, &card_template) else {
+            let Some(mut game) = card_template.sample_game(rng) else {
                 continue;
             };
             let mut path = vec![0usize];
@@ -751,14 +1078,20 @@ impl MctsPolicy {
                         .map(|(space, _)| space)
                         .unwrap_or(moves[0])
                 };
-                let observation = match game.observation(actor) {
+                let observation = match game.observation_cached(actor, &mut obs_cache) {
                     Ok(o) => o,
                     Err(_) => {
                         valid = false;
                         break;
                     }
                 };
-                let Some(action) = detail_policy.produce(&observation, choice) else {
+                let action = detail_policy.produce_with_card_set(
+                    &observation,
+                    choice,
+                    Some(game.card_set.as_ref()),
+                );
+                game.recycle_observation_definitions(observation, &mut obs_cache);
+                let Some(action) = action else {
                     valid = false;
                     break;
                 };
@@ -786,7 +1119,7 @@ impl MctsPolicy {
             if !valid {
                 continue;
             }
-            match rollout(&mut game, rng, deadline) {
+            match rollout_with_cache(&mut game, rng, deadline, &mut obs_cache) {
                 Ok(true) => {}
                 Ok(false) => {
                     timed_out = true;
@@ -1996,5 +2329,177 @@ mod tests {
         // initial food (start player 2, other 3).
         assert_eq!(game.public.players[0].supply.food, 2);
         assert_eq!(game.public.players[1].supply.food, 3);
+    }
+
+    #[test]
+    fn template_sampling_matches_direct_sampling_bit_for_bit_across_variants() {
+        use crate::cards::{
+            card_set_for_game, verified_basic_card_set, CardDefinition, CardKind,
+            PostPlayDestination,
+        };
+
+        // 1. Standard 2p/3p/4p pools (including MultiType cards in the full catalog).
+        for players in 2..=4 {
+            let card_set = card_set_for_game(players, true);
+            let game = Game::with_cards(
+                Config {
+                    players,
+                    seed: 700 + players as u64,
+                    additional_action_space_enabled: false,
+                },
+                card_set,
+            )
+            .expect("valid game");
+            let obs = game.observation(0).expect("obs");
+            let template = SearchCardTemplate::from_observation(&obs);
+
+            let mut rng_a = ChaCha8Rng::seed_from_u64(0xCAFE_0000 + players as u64);
+            let mut rng_b = ChaCha8Rng::seed_from_u64(0xCAFE_0000 + players as u64);
+            for _ in 0..8 {
+                let direct_cards =
+                    sample_private_cards_with_set(&obs, &mut rng_a, &template.card_set)
+                        .expect("direct sample");
+                let fast_cards = sample_private_cards_from_template(&template, &mut rng_b)
+                    .expect("template sample");
+                assert_eq!(fast_cards, direct_cards);
+                assert_eq!(rng_a.gen::<u64>(), rng_b.gen::<u64>());
+            }
+
+            // Full sample_game parity (including unrevealed_by_stage round deck & state_hash).
+            let mut full_a = ChaCha8Rng::seed_from_u64(0xBEEF_0000 + players as u64);
+            let mut full_b = ChaCha8Rng::seed_from_u64(0xBEEF_0000 + players as u64);
+            let g_direct = sample_game(&obs, &mut full_a).expect("direct sample_game");
+            let g_template = template
+                .sample_game(&mut full_b)
+                .expect("template sample_game");
+            assert!(Arc::ptr_eq(&g_template.card_set, &template.card_set));
+            assert_eq!(g_template.state_hash(), g_direct.state_hash());
+            assert_eq!(g_template.hidden_round_deck, g_direct.hidden_round_deck);
+            assert_eq!(g_template.cards, g_direct.cards);
+            assert_eq!(full_a.gen::<u64>(), full_b.gen::<u64>());
+        }
+
+        // 2. Mid-game position with played cards, revealed round cards, observer
+        // own_discarded, and opponent discard_counts > 0 (exercises hand.shuffle + split_off).
+        let base_game = Game::with_cards(
+            Config {
+                players: 2,
+                seed: 91,
+                additional_action_space_enabled: false,
+            },
+            verified_basic_card_set(2).expect("2p pool"),
+        )
+        .expect("game");
+        let base_obs = base_game.observation(0).expect("obs");
+
+        let mut mid_obs = base_obs.clone();
+        let played_card = mid_obs.hand.remove(0);
+        let played_pts = mid_obs
+            .card_definitions
+            .iter()
+            .find(|c| c.id == played_card)
+            .expect("played def")
+            .points;
+        mid_obs.public.players[0].played_cards.push(played_card);
+        mid_obs.public.players[0].card_points += played_pts;
+        let own_disc = mid_obs.hand.remove(0);
+        mid_obs.own_discarded = vec![own_disc];
+        mid_obs.hand_counts = vec![mid_obs.hand.len(), base_obs.hand_counts[1] - 2];
+        mid_obs.discard_counts = vec![1, 2];
+        mid_obs.public.players[0].has_discarded_from_hand = true;
+        mid_obs.public.players[1].has_discarded_from_hand = true;
+        mid_obs.public.revealed.push(RoundCard::SheepMarket);
+        mid_obs.public.revealed.push(RoundCard::Fencing);
+        let mid_tpl = SearchCardTemplate::from_observation(&mid_obs);
+        let mut mid_rng_a = ChaCha8Rng::seed_from_u64(0xD15C_A12D);
+        let mut mid_rng_b = ChaCha8Rng::seed_from_u64(0xD15C_A12D);
+        for _ in 0..8 {
+            let direct_cards =
+                sample_private_cards_with_set(&mid_obs, &mut mid_rng_a, &mid_tpl.card_set)
+                    .expect("mid direct sample");
+            let fast_cards = sample_private_cards_from_template(&mid_tpl, &mut mid_rng_b)
+                .expect("mid template sample");
+            assert_eq!(fast_cards, direct_cards);
+            assert_eq!(mid_rng_a.gen::<u64>(), mid_rng_b.gen::<u64>());
+        }
+
+        // 3. Fail-closed cases: missing has_discarded_from_hand (observer & opponent),
+        // wrong card_points, duplicate definitions, and MultiType in hand/discard.
+        let mut rng_err = ChaCha8Rng::seed_from_u64(11);
+
+        // Observer discard without has_discarded_from_hand must fail closed.
+        let mut no_hist_obs = mid_obs.clone();
+        no_hist_obs.public.players[0].has_discarded_from_hand = false;
+        assert!(SearchCardTemplate::from_observation(&no_hist_obs)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // Opponent discard without has_discarded_from_hand must fail closed.
+        let mut no_hist_opp = mid_obs.clone();
+        no_hist_opp.public.players[1].has_discarded_from_hand = false;
+        assert!(SearchCardTemplate::from_observation(&no_hist_opp)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // Wrong card_points must be rejected.
+        let mut bad_points_obs = base_obs.clone();
+        bad_points_obs.public.players[0].card_points += 5;
+        assert!(SearchCardTemplate::from_observation(&bad_points_obs)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // Duplicate definition IDs must be rejected.
+        let mut dup_def_obs = base_obs.clone();
+        let dup = dup_def_obs.card_definitions[0].clone();
+        dup_def_obs.card_definitions.push(dup);
+        assert!(SearchCardTemplate::from_observation(&dup_def_obs)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // MultiType injected into own_discarded (with valid discard history) must fail closed.
+        let mut mt_discard_obs = base_obs.clone();
+        mt_discard_obs.card_definitions.push(CardDefinition {
+            id: "MT_TEST".into(),
+            kind: CardKind::MultiType,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        });
+        mt_discard_obs.own_discarded = vec!["MT_TEST".into()];
+        mt_discard_obs.discard_counts = vec![1, 0];
+        mt_discard_obs.public.players[0].has_discarded_from_hand = true;
+        assert!(SearchCardTemplate::from_observation(&mt_discard_obs)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // MultiType injected into obs.hand must also fail closed.
+        let mut mt_hand_obs = base_obs.clone();
+        mt_hand_obs.card_definitions.push(CardDefinition {
+            id: "MT_HAND".into(),
+            kind: CardKind::MultiType,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        });
+        mt_hand_obs.hand.push("MT_HAND".into());
+        mt_hand_obs.hand_counts[0] += 1;
+        assert!(SearchCardTemplate::from_observation(&mt_hand_obs)
+            .sample_game(&mut rng_err)
+            .is_none());
+
+        // 3. Cached observation reuse produces field-for-field identical Observation.
+        let mut cache = None;
+        for _ in 0..4 {
+            let cached_obs = base_game
+                .observation_cached(0, &mut cache)
+                .expect("cached obs");
+            let fresh_obs = base_game.observation(0).expect("fresh obs");
+            assert_eq!(cached_obs, fresh_obs);
+            base_game.recycle_observation_definitions(cached_obs, &mut cache);
+        }
     }
 }
