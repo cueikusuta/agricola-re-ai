@@ -1106,6 +1106,18 @@ impl PendingDecision {
             if source_card == "B094" && payload["type"] == "b094_followup")
     }
 
+    /// A159 海の指物師: `Some(offer)` when this decision is the owner's
+    /// accept/decline offer for another player's Fishing / Reed Bank use.
+    pub(crate) fn a159_joiner_offer(&self) -> Option<(&String, &serde_json::Value)> {
+        let PendingKind::Custom { source_card, payload } = &self.kind else {
+            return None;
+        };
+        if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" {
+            return Some((source_card, payload));
+        }
+        None
+    }
+
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
     }
@@ -1414,6 +1426,20 @@ impl PendingKind {
             } if source_card == "B082" && payload["type"] == "asset_value_purchase" => {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({"purchase":null}),
+                })
+            }
+            // A159 海の指物師: the printed 「渡せば…得る」 is a "may", so the
+            // one-shot headless path DECLINES it (the B016/C152 precedent) and
+            // simulations never hand away wood without a decision. Interactive
+            // callers still receive the owner's accept/decline choice, and the
+            // decline travels as a real `pending_resolution` event so replay
+            // stays exact.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A159" && payload["type"] == "a159_joiner_of_the_sea" => {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"accept": false}),
                 })
             }
             // A015: the handler only lists legal stable sites; take the first.

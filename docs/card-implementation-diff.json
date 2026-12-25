@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 690,
-    "default_registry_cards": 675,
-    "code_definitions": 692,
+    "code_cards": 694,
+    "default_registry_cards": 679,
+    "code_definitions": 696,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 659,
+    "cards_with_findings": 663,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 646,
+    "cards_with_informational_findings_only": 650,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 263,
+      "effect-hook-differs-from-spec": 267,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 638,
+      "preliminary-says-unimplemented": 642,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -173,6 +173,7 @@
       "A156",
       "A157",
       "A158",
+      "A159",
       "A160",
       "A161",
       "A162",
@@ -9425,6 +9426,58 @@
       "implemented": true,
       "files": [
         "src/cards/band_a.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A159",
+      "name_ja": "海の指物師",
+      "name_en": "Joiner of the Sea",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a159"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a159.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -40791,6 +40844,7 @@
       "per_card_a099",
       "per_card_a127",
       "per_card_a131",
+      "per_card_a159",
       "per_card_b014",
       "per_card_b015",
       "per_card_b018",
