@@ -317,7 +317,6 @@ mod tests {
     fn d134_owner_using_fishing_gains_one_bonus_point() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
-        let food_before = game.public.players[0].supply.food;
         let points_before = game.public.players[0].bonus_points;
 
         let fillers = [
