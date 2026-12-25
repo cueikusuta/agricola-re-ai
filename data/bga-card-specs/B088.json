@@ -76,8 +76,10 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "bga_checked",
-    "unresolved_fields": [],
+    "status": "needs_resolution",
+    "unresolved_fields": [
+      "effects[0].steps[1] grant_action build_fences: deferred until the shared grant_action base (PendingKind::GrantAction BuildFences, PR #917) lands in main; fence-edge selection is a player decision that an immediate effect cannot express, so this PR implements only the free-renovate step and the card has no src/cards definition yet (implementation stays not_started). Sources: printed card text (ledger card_text, agricola.cloudfree.jp ?p=3169); project rule decision 2026-12-18 option A (commonization-first)."
+    ],
     "test_case_ids": [
       "B088-normal",
       "B088-not-triggered"

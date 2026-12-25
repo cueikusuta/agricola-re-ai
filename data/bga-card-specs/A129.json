@@ -81,7 +81,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "After Farm Expansion or Grain Seeds: may use the other space with the same person, even if occupied."
   }
 }

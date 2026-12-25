@@ -168,7 +168,7 @@ fn assert_replay(g: &Game) {
 }
 
 fn score(g: &Game, seat: usize) -> i32 {
-    score_with_cards(&g.public.players[seat], &g.card_set).categories["bonus_points"]
+    score_with_cards(agricola_re_ai::score::ScoringInput::new(&g.public.players[seat], g.cards.hands[seat].len()), &g.card_set).categories["bonus_points"]
 }
 
 #[test]
@@ -341,6 +341,9 @@ fn resolve_moonshine(
             previous_accumulations: None,
             previous_animal_accumulations: None,
             worker_ordinal: 1,
+            animal_accumulations_mut: None,
+            space_extra_goods: None,
+            player_count: 2,
         },
         2,
         seats,
@@ -466,7 +469,7 @@ fn stored_bonus_is_verified_for_each_seat_even_without_prodigy() {
     let g = game(2, false, false);
     // Remove E098 from the definition set and deal again; both use the same
     // pool from a recorded setup, so no fixture mutates accepted play history.
-    let mut set = (*g.card_set).clone();
+    let mut set = g.card_set.card_set().clone();
     set.definitions.retain(|d| d.id != "E098");
     let mut hands = g.cards.hands.clone();
     if let Some((p, i)) = hands

@@ -8,8 +8,8 @@ while the ledger records 292 implemented/tested cards and the source only holds
 card id:
 
 ``defined``
-    an ``id:`` line exists in a file that defines a ``verified_*`` collector
-    called by ``build_default_registry()`` (the registry sources).
+    an ``id:`` line exists in a registered collector's source file, or in
+    a per-card definition reached through the build.rs collector.
 ``orphan_definition``
     an ``id:`` line exists, but only outside the registry sources (for example
     a test helper such as ``post_play_destination.rs``).
@@ -47,13 +47,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+from scripts.analyze_card_unlocks import (  # noqa: E402
+    find_out_of_line_cfg_test_paths,
+    strip_cfg_test_and_comments,
+)
+from scripts.per_card_audit_sources import (  # noqa: E402
+    CARD_ID_EXPRESSION,
+    PER_CARD_DEFINITION,
+    card_id_constants,
+    is_per_card_source,
+    registered_per_card_routes,
+    rustfmt_public_function_body,
+)
 
 CARD_ID = re.compile(r'"([A-E]\d{3})"')
-DEFINITION = re.compile(r'(?:^\s+|\{\s*)id:\s*"([A-E]\d{3})"', re.M)
+DEFINITION = re.compile(rf"(?:^\s+|\{{\s*)id:\s*{CARD_ID_EXPRESSION}(?=\s*[,}}])", re.M)
 FUNCTION = re.compile(r"\bfn (\w+)")
 COLLECTOR_CALL = re.compile(r"crate::cards::(verified_\w+)\s*\(")
 COLLECTOR_DEF = re.compile(r"\bfn (verified_\w+)\s*\(")
+TOP_LEVEL_FN = re.compile(r"^(?:pub )?fn (\w+)\s*\(", re.M)
+FN_CALL = re.compile(r"\b([a-z_]\w+)\s*\(")
 
 KNOWN_CONFLICTS = ROOT / "data" / "card-reachability-known-conflicts.json"
 LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
@@ -61,7 +74,39 @@ PRODUCTION_DRIVERS = ("Game::apply", "start_round", "Action {")
 
 
 def _production(files: dict[str, str]) -> dict[str, str]:
-    return {name: strip_cfg_test_and_comments(text) for name, text in files.items()}
+    test_only = find_out_of_line_cfg_test_paths(files)
+    return {
+        name: "" if name in test_only else strip_cfg_test_and_comments(text)
+        for name, text in files.items()
+    }
+
+
+def _rust_function_body(source: str, name: str) -> str | None:
+    """Body of one top-level (pub or private) rustfmt-formatted Rust function."""
+    function = re.search(
+        rf"^(?:pub )?fn {re.escape(name)}\([^\n]*\)[^\n{{]*\{{(.*?)^\}}",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    return function[1] if function else None
+
+
+def _delegated_builder_bodies(registry: str, builder: str) -> list[str]:
+    """Bodies of same-file functions the registry builder delegates to.
+
+    The OnceLock-memoized ``build_default_registry`` checks the cache and
+    delegates the collector calls to a private uncached helper; follow that
+    indirection so the registered source set stays the same.
+    """
+    top_level = set(TOP_LEVEL_FN.findall(registry))
+    names = {name for name in FN_CALL.findall(builder) if name in top_level}
+    names.discard("build_default_registry")
+    bodies = []
+    for name in sorted(names):
+        body = _rust_function_body(registry, name)
+        if body is not None:
+            bodies.append(body)
+    return bodies
 
 
 def registry_collectors(production: dict[str, str]) -> dict[str, str]:
@@ -69,7 +114,18 @@ def registry_collectors(production: dict[str, str]) -> dict[str, str]:
     registry = production.get("src/registry.rs")
     if registry is None:
         raise ValueError("src/registry.rs not found")
-    called = sorted(set(COLLECTOR_CALL.findall(registry)))
+    builder = rustfmt_public_function_body(registry, "build_default_registry")
+    if builder is None:
+        raise ValueError("build_default_registry not found in src/registry.rs")
+    called = sorted(set(COLLECTOR_CALL.findall(builder)))
+    if not called:
+        called = sorted(
+            {
+                name
+                for body in _delegated_builder_bodies(registry, builder)
+                for name in COLLECTOR_CALL.findall(body)
+            }
+        )
     if not called:
         raise ValueError("build_default_registry calls no verified_* collector")
     located: dict[str, str] = {}
@@ -89,31 +145,38 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
     """Classify card ids. ``sources`` are already comment/test stripped."""
     collectors = registry_collectors(sources)
     registry_files = set(collectors.values())
+    per_card_routes = registered_per_card_routes(sources, collectors)
+
+    def is_registered(path: str, owner: str, card_id: str) -> bool:
+        return path in registry_files or (
+            is_per_card_source(path)
+            and owner == PER_CARD_DEFINITION
+            and any(route.covers(card_id) for route in per_card_routes)
+        )
 
     definition_sites: dict[str, list[tuple[str, str]]] = {}
     for path, text in sources.items():
+        constants = card_id_constants(text)
         functions = [(match.start(), match.group(1)) for match in FUNCTION.finditer(text)]
         for match in DEFINITION.finditer(text):
+            card_id = match["literal"] or constants.get(match["constant"])
+            if card_id is None:
+                continue
             owner = ""
             for start, name in functions:
                 if start > match.start():
                     break
                 owner = name
-            definition_sites.setdefault(match.group(1), []).append((path, owner))
-    definition_locations = {
-        cid: [path for path, _ in sites] for cid, sites in definition_sites.items()
+            definition_sites.setdefault(card_id, []).append((path, owner))
+    defined = {
+        cid for cid, sites in definition_sites.items()
+        if any(is_registered(path, owner, cid) for path, owner in sites)
     }
-
-    defined = {cid for cid, where in definition_locations.items() if set(where) & registry_files}
-    orphan = {
-        cid
-        for cid, where in definition_locations.items()
-        if cid not in defined and any(p not in registry_files for p in where)
-    }
+    orphan = set(definition_sites) - defined
     all_ids = set()
     for text in sources.values():
         all_ids.update(CARD_ID.findall(text))
-    all_ids.update(definition_locations)
+    all_ids.update(definition_sites)
     all_ids.update(ledger)
     reference_only = all_ids - defined - orphan
 
@@ -139,8 +202,14 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
         ids[cid] = {
             "state": state,
             "integration_tested": cid in tested,
-            "defined_in": sorted({p for p in definition_locations.get(cid, []) if p in registry_files}),
-            "orphan_in": sorted({p for p in definition_locations.get(cid, []) if p not in registry_files}),
+            "defined_in": sorted({
+                path for path, owner in definition_sites.get(cid, [])
+                if is_registered(path, owner, cid)
+            }),
+            "orphan_in": sorted({
+                path for path, owner in definition_sites.get(cid, [])
+                if not is_registered(path, owner, cid)
+            }),
         }
 
     status_counts: dict[str, int] = {}

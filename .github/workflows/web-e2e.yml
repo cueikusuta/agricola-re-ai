@@ -9,6 +9,8 @@ on:
       # Exercise the actual browser when either UI markup or its Web API changes.
       - 'web/**'
       - 'src/web.rs'
+      - 'src/web/**'
+      - '!src/web/tests.rs'
       - 'tests/e2e/**'
       - 'package.json'
       - '.github/workflows/web-e2e.yml'
@@ -38,6 +40,7 @@ jobs:
       - name: Build local web server
         run: cargo build --locked
       - name: Launch server and wait for readiness
+        id: server_start
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +51,28 @@ jobs:
             fi
             sleep 0.25
           done
-          cat /tmp/agricola-web-e2e.log
           exit 1
       - name: Playwright browser scenarios
+        id: chromium_tests
         run: npm run test:e2e
+      - name: Show web server diagnostics on failure
+        if: ${{ failure() && (steps.server_start.outcome == 'failure' || steps.chromium_tests.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          log=/tmp/agricola-web-e2e.log
+          if [[ ! -r "$log" || ! -s "$log" ]]; then
+            echo "Web server log is missing, empty, or unreadable."
+            exit 0
+          fi
+          # Error details may include request or save data. Emit only fixed labels and counts.
+          tail -n 120 -- "$log" | awk '
+            /^Agricola local UI: / { ready++ }
+            /^UI request error:/ { request++ }
+            /^UI connection error:/ { connection++ }
+            /^web UI error:/ { fatal++ }
+            /^thread .* panicked at / { panic++ }
+            /^Web CPU decision exceeded / { cpu++ }
+            END {
+              printf "Recent web server events (last 120 lines): ready=%d request_errors=%d connection_errors=%d fatal_errors=%d panics=%d cpu_timeouts=%d\n", ready, request, connection, fatal, panic, cpu
+            }'

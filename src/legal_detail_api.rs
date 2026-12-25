@@ -9,6 +9,15 @@
 //! - Strictly read-only free-action dry-run evaluation (`dry_run_free_action`).
 //! - AI observation boundary verification ensuring hidden hands, internal RNG seeds,
 //!   and unrevealed future round order are never leaked.
+//!
+//! Issue #2651 clarification: `validate_detail_submission` below is a pure
+//! payload-shape check over caller-supplied fields (for example the
+//! `adjacency_satisfied` / `contiguous_and_unobstructed` booleans). It is
+//! **not** the engine legality authority and its `Ok` never authorizes a
+//! commit. Legality against a real `Game` goes through
+//! `crate::legal_action_api` dry-runs (`Game::apply` / `apply_free` on a
+//! clone), `Game::validate_action` / `Game::validate_free`, and the
+//! `Episode` describe/preview/commit API in `crate::api`.
 
 use crate::model::{Animal, Good, Supply};
 use serde::{Deserialize, Serialize};
@@ -290,9 +299,14 @@ pub fn dry_run_free_action(
     })
 }
 
-/// Shared legality validator used identically by Human UI and CPU search.
+/// Pure payload-shape validator over caller-supplied fields, shared by the
+/// human-UI and CPU-search *submission shapes* in this module.
 ///
-/// Accepts all legal detail actions regardless of whether `SimpleDetails` generated them.
+/// This does not consult a `Game`: facts such as adjacency or occupancy are
+/// inputs, not engine-derived results. Engine legality for a concrete
+/// `Action` / `FreeAction` is decided by `Game::validate_action`,
+/// `Game::validate_free`, and the dry-run/commit paths in
+/// `crate::legal_action_api` and `crate::api` (Issue #2651).
 pub fn validate_detail_submission(
     submission: &DetailSubmission,
 ) -> Result<DetailValidationResult, DetailRejectionReason> {

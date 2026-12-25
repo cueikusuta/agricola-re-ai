@@ -314,24 +314,13 @@ fn a108_played_via_lessons_then_forest_exchange_replays_exactly() {
         set.definition("A108").is_some(),
         "A108 must be part of the implemented card pool"
     );
+    // Reuse the ID-pinned filler roster shared with `web_game_with_mushroom`
+    // so this Lessons/replay fixture stays independent of `card_set_for_game`
+    // ordering as well; `CardState::from_hands` fails loudly if any pinned
+    // roster card leaves the pool.
     let mut hands: Vec<Vec<String>> = vec![Vec::new(), Vec::new()];
-    let occupations: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::Occupation && card.id != "A108")
-        .map(|card| card.id.clone())
-        .collect();
-    let minors: Vec<String> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .map(|card| card.id.clone())
-        .collect();
-    assert!(
-        occupations.len() >= 14,
-        "the pool must fill two 7-occupation hands"
-    );
-    assert!(minors.len() >= 14, "the pool must fill two 7-minor hands");
+    let occupations = FILLER_OCCUPATIONS.map(str::to_owned);
+    let minors = FILLER_MINORS.map(str::to_owned);
     hands[0].push("A108".to_string());
     hands[0].extend_from_slice(&occupations[0..6]);
     hands[0].extend_from_slice(&minors[0..7]);
@@ -516,24 +505,39 @@ fn web_a108_game() -> Game {
     web_game_with_mushroom(None)
 }
 
+/// The exact filler roster the previous pool-index slices dealt for
+/// `card_set_for_game(2, true)`: the first 13 occupations (A108 excluded) and
+/// the first 14 minor improvements of the CardId-sorted 2-player pool, pinned
+/// by card ID. The old fixture sliced `set.definitions` by index, so inserting
+/// one new pool card (A003 ペーパーナイフ) shifted every hand, and the CPU
+/// seat's policy flow changed with it (it began playing A011 at Meeting Place
+/// and taking Forest in round 2, zeroing the accumulation the replay test
+/// asserts — Issue #2426, refiled as #2731). Pinning the roster by ID makes
+/// the fixture independent of the pool order; `CardState::from_hands` still
+/// rejects a roster card that leaves the pool, so a future pool change fails
+/// loudly here instead of silently re-shifting the hands. The roster is
+/// cross-checked against the committed browser fixture hands
+/// (`tests/e2e/fixtures/a108-mushroom-saves.json.gz`).
+const FILLER_OCCUPATIONS: [&str; 13] = [
+    "A085", "A086", "A087", "A088", "A091", "A093", "A095", "A096", "A098", "A099", "A101", "A103",
+    "A104",
+];
+const FILLER_MINORS: [&str; 14] = [
+    "A001", "A002", "A004", "A005", "A006", "A007", "A008", "A009", "A011", "A012", "A013", "A014",
+    "A015", "A016",
+];
+
 fn web_game_with_mushroom(companion: Option<&str>) -> Game {
     let set = card_set_for_game(2, true);
-    let occupations: Vec<_> = set
-        .definitions
+    // The companion (A115/A091) joins seat zero's hand explicitly, so it must
+    // not reappear among the fillers (from_hands rejects duplicates). A115 is
+    // not part of the roster at all; the filter is a no-op for it.
+    let occupations: Vec<String> = FILLER_OCCUPATIONS
         .iter()
-        .filter(|card| {
-            card.kind == CardKind::Occupation
-                && card.id != "A108"
-                && companion != Some(card.id.as_str())
-        })
-        .map(|card| card.id.clone())
+        .filter(|id| companion != Some(**id))
+        .map(|id| (*id).to_owned())
         .collect();
-    let minors: Vec<_> = set
-        .definitions
-        .iter()
-        .filter(|card| card.kind == CardKind::MinorImprovement)
-        .map(|card| card.id.clone())
-        .collect();
+    let minors: Vec<String> = FILLER_MINORS.iter().map(|id| (*id).to_owned()).collect();
     let mut hands = [vec!["A108".to_owned()], Vec::new()];
     if let Some(id) = companion {
         hands[0].push(id.to_owned());
@@ -570,6 +574,17 @@ fn web_session_for(game: &Game) -> agricola_re_ai::web::Session {
     session
 }
 
+/// Restore a web session from a full save (including session/clock state).
+/// Used for save/load roundtrip tests.
+fn web_session_from_save(save: &serde_json::Value) -> agricola_re_ai::web::Session {
+    let mut session = agricola_re_ai::web::Session::new(
+        serde_json::from_value(save["game"]["config"].clone()).unwrap(),
+    )
+    .unwrap();
+    session.import_save(save).unwrap();
+    session
+}
+
 /// A production card, played through Lessons, stops the normal Web turn
 /// before the optional exchange instead of silently declining it.
 #[test]
@@ -583,12 +598,12 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
     })
     .unwrap();
 
-    // Capture the engine pause produced by the identical Forest use on a
-    // headless twin, so the exchange is measured from the paused state
-    // (Forest payout included) instead of the pre-work snapshot. The web
-    // session runs advance_cpu after the decision, so CPU choices / a new
-    // round's Forest accumulation must not be attributed to this decision
-    // (same approach as origin/main).
+    // The web stages the exchange on an uncommitted clone and refuses to save
+    // while that staged choice is pending (`Session::save_block_reason`), so
+    // the supply at the offer cannot be exported. Replay the same engine pause
+    // headlessly instead: the session imports this state verbatim and stages
+    // Forest through the identical `apply_with_decisions` call, so the staged
+    // game at the offer equals this twin (Forest's own payout included).
     let mut pause_game = game.clone();
     let paused = pause_game
         .apply_with_decisions(Action {
@@ -624,6 +639,9 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
             .resolve_decision(&json!({"decision_id":cancelled_id,"a108_exchange":accept}))
             .is_err());
         assert_eq!(session.view(), offered);
+        // Measure the exchange from the pause, not from the pre-work snapshot:
+        // `resolve_decision` also runs `advance_cpu`, so everything after the
+        // decision follows the CPU's later choices rather than this card.
         session
             .resolve_decision(&json!({"decision_id":id,"a108_exchange":accept}))
             .unwrap();
@@ -653,8 +671,10 @@ fn web_a108_owner_choices_are_not_defaulted_and_replay() {
             pause_wood - u64::from(accept)
         );
         // The exchanged wood's destination (back onto the space) is pinned by
-        // the dedicated space-accumulation tests. Reading the accumulation
-        // here would describe the CPU's later round instead of this decision.
+        // `a108_forest_round1_exchange_returns_wood_to_space` and
+        // `a108_normal_copse_exchange_returns_wood_to_space`. Reading the
+        // accumulation here would describe the CPU's later round instead of
+        // this decision.
         assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
 }
@@ -733,7 +753,7 @@ fn web_a108_final_worker_exchanges_before_manual_feeding() {
         let saved = session.export_save().unwrap();
         let resumed = Game::load_json(&saved["game"].to_string()).unwrap();
         assert_eq!(resumed.public.round, 5);
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+        assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
     }
     assert_eq!(controls[0].0, controls[1].0 + 1);
     assert_eq!(controls[0].1 + 2, controls[1].1);
@@ -805,7 +825,7 @@ fn web_a108_does_not_skip_a115_mandatory_sow_in_either_order() {
                 remaining: 3
             }
         ));
-        assert_eq!(web_session_for(&resumed).export_save().unwrap(), save);
+        assert_eq!(web_session_from_save(&save).export_save().unwrap(), save);
     }
 }
 
@@ -882,7 +902,7 @@ fn web_a108_keeps_a091_paid_plow_optional_in_the_same_work() {
                 owner.supply.food,
                 game.public.players[0].supply.food + 2 - 3 * u32::from(plow)
             );
-            assert_eq!(web_session_for(&resumed).export_save().unwrap(), saved);
+            assert_eq!(web_session_from_save(&saved).export_save().unwrap(), saved);
         }
     }
 }

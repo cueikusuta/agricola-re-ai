@@ -71,7 +71,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Occupation. Cost 0, no prereqs, 0 VP, weak ban. Resolved semantics (2026-12-14): Mandatory (optional=false, decision_owner=none), permanent, frequency=every_use. Each time the owner takes >=4 building resources (wood, clay, reed, stone; excludes food/grain/vegetable) OR >=4 animals (sheep, boar, cattle) from an accumulation space, gain 1 food. Removed non-standard placeholder trigger/predicate (on_take_from_accumulation / per_use / snapshot=after_event) and set effects=null pending V01/V02/V03 vocabulary and engine support."
   }
 }
