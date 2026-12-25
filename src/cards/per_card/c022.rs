@@ -112,7 +112,6 @@ mod tests {
             Space::ClayPit,
             Space::CattleMarket,
             Space::ReedBank,
-            Space::Forest,
         ]
         .into_iter()
         .find(|space| legal.contains(space))
@@ -156,7 +155,7 @@ mod tests {
         assert_eq!(spec["card_id"], CARD);
         assert_eq!(definition.id, CARD);
         assert_eq!(definition.kind, CardKind::MinorImprovement);
-        assert_eq!(definition.points, spec["play"]["printed_points"].as_i64().unwrap());
+        assert_eq!(i64::from(definition.points), spec["play"]["printed_points"].as_i64().unwrap());
         assert_eq!(definition.cost, vec![(Good::Reed, 1)], "printed cost is 1 reed");
         assert_eq!(
             definition.effects,
