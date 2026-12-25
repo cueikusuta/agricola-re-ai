@@ -132,7 +132,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "effects (V01/V04 vocabulary/engine blocker): before_worker_space trigger with action-tag space matching (Build Fences / Build Rooms spaces, including potential V13 card action spaces such as D127) and player-chosen variable_up_to=2 exchange (0/1/2 wood -> reed, V04 multi_rate_exchange) are not yet in core vocabulary/engine."
+      "effects (V01/V04 live wiring): the per-card definition (src/cards/per_card/D119.rs, riding ActionTimingEffect::OptionalGainOrOneForOneExchange in src/action_timing_ops.rs) expresses the printed either/or offer exactly, but the live before-worker dispatch window (V01) still reads only OptionalExchangeGood, so RegisteredCard::has_unwired_gameplay_effect keeps D119 out of the deal pool, and the V13 action-tag matching for card action spaces carrying Build Fences / Build Rooms (e.g. D127 稼ぎ頭) is still missing."
     ],
     "test_case_ids": [
       "D119-choose-wood",
@@ -144,6 +144,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "ルール解釈確定（Compendium v4.1 p.39 / PlayAgricola id=6773 / BGA forum t=46343）: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（通常盤面では fencing / farm_expansion / farm_redevelopment）使用直前に、木材2獲得か木材2までを1:1で葦に交換（0/1/2個を任意選択）のいずれかを選べる。B087 や B093 のようにカード効果で付与された非スペースのアクションでは発火しない。残課題は V01 before_worker_space タイミング・アクション種別スペース一致（V13カードスペース含む）および V04 可変交換数量選択の語彙・エンジン不足のみ。"
+    "notes": "ルール解釈確定（Compendium v4.1 p.39 / PlayAgricola id=6773 / BGA forum t=46343）: 「柵の建設」または「部屋の建設」アクションを含むアクションスペース（通常盤面では fencing / farm_expansion / farm_redevelopment）使用直前に、木材2獲得か木材2までを1:1で葦に交換（0/1/2個を任意選択）のいずれかを選べる。B087 や B093 のようにカード効果で付与された非スペースのアクションでは発火しない。実装（Issue #3301 / src/cards/per_card/D119.rs）: スペースをキーにした PassiveRule::ActionTiming 1本で上記の二者択一を表現し、所有者の回答は GainOrExchangeChoice として apply_gain_or_exchange_choice に渡す（共有の apply_timing_rule_effect は所有者の代わりに分岐を選ばず拒否する）。残課題は V01 ライブ配線（before_worker_space の決定窓）と V13 カードアクションスペースのアクション種別一致のみで、完了までは deal pool から除外される。"
   }
 }
