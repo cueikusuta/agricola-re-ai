@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CARD_EFFECT_SOURCE = ROOT / "src" / "cards" / "mod.rs"
 LEGACY_SOURCE = ROOT / "src" / "card_events" / "legacy.rs"
 
-# 現状の差集合（全バリアント 284 件 − legacy 投影側が参照 46 件 = 238 件）を
+# 現状の差集合（全バリアント 374 件 − legacy 投影側が参照 113 件 = 261 件）を
 # そのまま初期値としてチェックインする。新規バリアント追加時は、このリストに
 # 追記する前に「legacy 投影側で本当に無視してよいか」を必ず確認すること。
 UNHANDLED_ALLOWLIST = frozenset(
@@ -46,7 +46,7 @@ UNHANDLED_ALLOWLIST = frozenset(
     "ConvertAnimalToFoodCattle",
     # E142 executes an explicit feeding exchange in the harvest engine.
     "HarvestFeedingExchange",
-    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerGain",
+    "AdditionalPlayCostInRounds", "AfterAnimalAcquisitionBonusPoints", "AfterAnimalMarketOptionalBuySameAnimal", "AfterAnyImprovementPlaceOnCard", "AfterAnyWoodRoomBuildGain", "AfterAnyWorkerBonusPoints", "AfterAnyWorkerGain",
     "AfterAnyWorkerGainByCountIfNotActor", "AfterAnyWorkerOthersGain", "AfterAnyWorkerPigMarketGain", "AfterAnyWorkerPigMarketGainAnimal", "AfterAnyWorkerPlaceOnCard", "AfterAnyWorkerQuarryGain", "AfterAnyWorkerWoodlandPairGain", "AfterBakeBreadGainIfAnimal",
     "AfterBakeBreadOptionalExchange", "AfterBuildRoomOptionalFamilyGrowth", "AfterCardPlayGainFromCard", "AfterClayConstructionGain", "AfterClaySpacePlaceClayToPlow", "AfterFenceBuildExchange",
     "AfterFenceBuildStable", "AfterFenceNewPastureGain", "AfterFencePlaceSheepOnLargePasture", "AfterFireplaceUpgradeGain", "AfterGrainUtilizationPlaceFoodForBonusPoint", "AfterHarvestBakeGain",
@@ -90,6 +90,10 @@ UNHANDLED_ALLOWLIST = frozenset(
     "OnPlayPlaceFieldTilesOnCard", "OnPlayPlaceFoodOnChosenFutureRound", "OnPlayPlaceOnCard", "OnPlayPlaceOnRoundSpaces", "OnPlayPlowUpTo", "OnPlayReturnStablesForGood",
     "OnPlayScheduleNonWoodHouse", "OnPlaySiteManagerPurchase", "OpenAirFarmer", "OtherPlayerInterruptCard", "OtherPlayerReactionCard", "PendingProbe",
     "PlaceClayOnUnusedFarmyard", "PlayCostPerFamilyMember", "PlowField", "Prerequisite", "ReplantLastCropAfterHarvest", "ReturningHomeCopyEffect", "ReturningHomeGainIf",
+    # D150 fires in the live engine after the worker placement (same
+    # shape as D165); the legacy on-play projection has no round-placement
+    # state, so it stays unhandled by design.
+    "ReturnFirstPersonOnSecondFamilyGrowth",
     "ReturningHomeGainPointsPerNewbornFromSpace", "RoundEndGainIfBoardWoodEmpty",
     "SkipNextHarvest", "SowYieldDelta", "SpecialBreed", "StableFertilizerExtraHarvest", "StartRoundBuildStableIfStoneHouse", "StartRoundBuyCropsIfHarvestRound",
     "StartRoundBuyGoodForFamilyFood", "StartRoundCardChoice", "StartRoundChooseExchange", "StartRoundCollectOwnRoundSpace", "StartRoundCopyUnusedRoundSpace", "StartRoundExchangeForFoodAndPoints",
