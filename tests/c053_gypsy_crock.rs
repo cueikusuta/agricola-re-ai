@@ -199,6 +199,140 @@ fn c053_plays_for_two_clay_and_stays_in_the_played_area() {
     assert!(poor.played_cards.is_empty());
 }
 
+/* ------------------------------------------------------- anytime free cook */
+
+/// Contract C053-normal: cooking 2 sheep in one anytime action (one use of
+/// the fireplace) grants 1 additional food; cooking 1 sheep in a separate
+/// action grants none (contract C053-one-good).
+#[test]
+fn c053_anytime_cook_batch_grants_one_extra_food_per_pair() {
+    fn setup(with_c053: bool, sheep: u32) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        if with_c053 {
+            give_played_card(&mut game, owner, "C053");
+        }
+        give_improvement(&mut game, owner, Improvement::Fireplace2);
+        game.public.players[owner].supply.food = 0;
+        add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Sheep), sheep);
+        (game, owner)
+    }
+
+    let (mut game, owner) = setup(true, 3);
+    game.apply_free(
+        owner,
+        FreeAction::CookAnimal {
+            animal: Animal::Sheep,
+            source: AnimalLocation::Pasture(0),
+            quantity: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 5,
+        "2 cooked sheep: fireplace 2 x 2 + C053 pair bonus 1"
+    );
+    game.apply_free(
+        owner,
+        FreeAction::CookAnimal {
+            animal: Animal::Sheep,
+            source: AnimalLocation::Pasture(0),
+            quantity: 1,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 7,
+        "a separate single-sheep cook forms a 1-good batch: no pair bonus"
+    );
+    game.validate().unwrap();
+
+    // Four goods at once grant 2 additional food (per-pair reading).
+    let (mut game, owner) = setup(true, 4);
+    game.apply_free(
+        owner,
+        FreeAction::CookAnimal {
+            animal: Animal::Sheep,
+            source: AnimalLocation::Pasture(0),
+            quantity: 4,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 10,
+        "4 cooked sheep: fireplace 4 x 2 + C053 pair bonus 2"
+    );
+
+    // Without C053 the same batch yields the plain fireplace rate only.
+    let (mut control, owner) = setup(false, 2);
+    control
+        .apply_free(
+            owner,
+            FreeAction::CookAnimal {
+                animal: Animal::Sheep,
+                source: AnimalLocation::Pasture(0),
+                quantity: 2,
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        control.public.players[owner].supply.food, 4,
+        "no C053, no extra food"
+    );
+}
+
+/* --------------------------------------------- anytime crop conversion */
+
+/// Converting 2 vegetables through the fireplace in one anytime action
+/// grants 1 additional food; raw 1:1 vegetable conversions (no cooking
+/// improvement) never count.
+#[test]
+fn c053_converting_fireplace_vegetables_grants_one_extra_food_per_pair() {
+    fn setup(with_c053: bool, with_fireplace: bool) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        if with_c053 {
+            give_played_card(&mut game, owner, "C053");
+        }
+        if with_fireplace {
+            give_improvement(&mut game, owner, Improvement::Fireplace2);
+        }
+        let p = &mut game.public.players[owner];
+        p.supply.food = 0;
+        p.supply.vegetable = 2;
+        (game, owner)
+    }
+
+    let (mut game, owner) = setup(true, true);
+    game.apply_free(
+        owner,
+        FreeAction::ConvertCrop {
+            good: Good::Vegetable,
+            quantity: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        game.public.players[owner].supply.food, 5,
+        "fireplace turns 2 vegetables into 2 x 2 food, C053 adds 1"
+    );
+    game.validate().unwrap();
+
+    let (mut raw, owner) = setup(true, false);
+    raw.apply_free(
+        owner,
+        FreeAction::ConvertCrop {
+            good: Good::Vegetable,
+            quantity: 2,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        raw.public.players[owner].supply.food, 2,
+        "raw vegetables convert 1:1 without a cooking improvement: no bonus"
+    );
+}
+
 /* -------------------------------------------------------- harvest feeding */
 
 fn feeding_setup(with_c053: bool) -> (Game, usize) {
