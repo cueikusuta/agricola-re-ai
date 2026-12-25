@@ -4668,8 +4668,24 @@ pub(crate) fn gain_worker_goods(player: &mut Player, goods: &[(Good, u32)]) -> R
 
 /// Deterministic, already-public effects on a recorded worker action.
 pub fn after_worker(set: &CardSet, player: &mut Player, space: Space) -> Result<(), String> {
+    after_worker_for_definitions(&set.definitions, player, space)
+}
+
+/// Borrowed-slice variant of [`after_worker`] so observation projection avoids
+/// cloning the full `CardDefinition` vector on every candidate action.
+pub(crate) fn after_worker_for_definitions(
+    definitions: &[CardDefinition],
+    player: &mut Player,
+    space: Space,
+) -> Result<(), String> {
+    if player.played_cards.is_empty() {
+        return Ok(());
+    }
     for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
+        let card = definitions
+            .iter()
+            .find(|card| card.id == id)
+            .ok_or("unknown played card")?;
         for effect in &card.effects {
             if let CardEffect::AfterWorkerGain {
                 space: trigger,
@@ -5187,8 +5203,25 @@ pub fn after_worker_if_used(
     space: Space,
     used: &BTreeSet<Space>,
 ) -> Result<(), String> {
+    after_worker_if_used_for_definitions(&set.definitions, player, space, used)
+}
+
+/// Borrowed-slice variant of [`after_worker_if_used`] so observation projection
+/// avoids cloning the full `CardDefinition` vector on every candidate action.
+pub(crate) fn after_worker_if_used_for_definitions(
+    definitions: &[CardDefinition],
+    player: &mut Player,
+    space: Space,
+    used: &BTreeSet<Space>,
+) -> Result<(), String> {
+    if player.played_cards.is_empty() {
+        return Ok(());
+    }
     for id in player.played_cards.clone() {
-        let card = set.definition(&id).ok_or("unknown played card")?;
+        let card = definitions
+            .iter()
+            .find(|card| card.id == id)
+            .ok_or("unknown played card")?;
         for effect in &card.effects {
             if let CardEffect::AfterWorkerGainIfUsed {
                 space: trigger,
