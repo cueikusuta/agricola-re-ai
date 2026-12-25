@@ -157,7 +157,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Cost confirmed as fixed 1 wood + 1 stone via BGA wiki (?p=2706) and Compendium v4.1 (base ledger had unknown due to '+' formatting, not an alternative cost). Updated round_start collection to take_all_goods_from_round_space for multi-trigger stacking. Kept needs_resolution due to missing formal vocabulary for action-space wood-gain trigger/predicate and non-on_play V09 round-space placement."
+    "implementation_status": "tested",
+    "notes": "Cost confirmed as fixed 1 wood + 1 stone via BGA wiki (?p=2706) and Compendium v4.1 (base ledger had unknown due to '+' formatting, not an alternative cost). Updated round_start collection to take_all_goods_from_round_space for multi-trigger stacking. Kept needs_resolution due to missing formal vocabulary for action-space wood-gain trigger/predicate and non-on_play V09 round-space placement. Implemented (Issue #3372) with existing vocabulary only: AfterWorkerSpacePlaceOnRoundSpaces over the wood-giving action spaces (forest/copse/grove/forest_clay_gap, +1 round) plus StartRoundCollectOwnRoundSpace; the trigger is space membership rather than a stock diff because wood granted by a card during a work turn does not count as gained from an action space (BGG thread 3448283, 2025-01-26, unofficial forum ruling). D116's owner-only wood space has no reachable Action in the engine and is a recorded boundary. Owning unit tests: src/cards/per_card/e047.rs (e047_*), contract cases data/bga-card-tests/E047.json."
   }
 }
