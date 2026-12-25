@@ -63,6 +63,13 @@ pub enum SpendResourceTrigger {
     HarvestFieldPhase,
     /// During each harvest's feeding phase, before feeding (e.g. D108).
     HarvestFeeding,
+    /// After each harvest's feeding phase completes, before breeding — the
+    /// printed 「収穫の食料供給フェイズの後に」 window (e.g. C041). Runs
+    /// plan-driven through `FeedingPlan::spend_choices` at the same point as
+    /// the D076 post-feeding relief, so the exchange only sees food left over
+    /// after the meal payment. Appended at the enum tail for serde
+    /// compatibility.
+    HarvestAfterFeeding,
 }
 
 /// One declarative spend-resource option on [`CardEffect::SpendResource`].

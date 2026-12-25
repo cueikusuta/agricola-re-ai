@@ -727,7 +727,8 @@ impl CardRegistryBuilder {
                     crate::cards::SpendResourceTrigger::AfterBakeBread => EventKind::AfterBakeBread,
                     crate::cards::SpendResourceTrigger::HarvestStart
                     | crate::cards::SpendResourceTrigger::HarvestFieldPhase
-                    | crate::cards::SpendResourceTrigger::HarvestFeeding => continue,
+                    | crate::cards::SpendResourceTrigger::HarvestFeeding
+                    | crate::cards::SpendResourceTrigger::HarvestAfterFeeding => continue,
                 },
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
