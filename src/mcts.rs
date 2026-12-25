@@ -1,7 +1,7 @@
 //! M3: information-safe, re-determinized Monte Carlo tree search.
 //! A fresh hidden round order is sampled from the public revealed cards for
 //! each simulation. No Game reference (or hidden RNG) enters SpacePolicy.
-use crate::cards::{CardKind, CardState, IndexedCardSet};
+use crate::cards::{CardKind, CardSet, CardState, IndexedCardSet};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
