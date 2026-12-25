@@ -3713,6 +3713,10 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// C107 Baker: on playing THIS card, may take a Bake Bread action (dispatch_play dedicated scan, shared PendingKind::BakeBread, can_bake_bread gate). Appended at enum tail.
+    OnPlayBakeBread,
+    /// C107 Baker: at start of each feeding phase, may take a Bake Bread action. Plan-driven via FeedingPlan::c107_bake_bread in harvest.rs. Appended after OnPlayBakeBread.
+    HarvestFeedingBakeBread,
 }
 
 impl CardEffect {
@@ -4704,6 +4708,8 @@ pub(crate) fn apply_on_play_with_receipts(
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            CardEffect::OnPlayBakeBread => {}
+            CardEffect::HarvestFeedingBakeBread => {}
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}

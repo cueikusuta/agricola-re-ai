@@ -129,6 +129,7 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayPlowUpTo { .. }
         | CardEffect::OnPlayGain { .. }
         | CardEffect::OnPlayGainBegging { .. }
+        | CardEffect::OnPlayBakeBread
         | CardEffect::OnPlayBuildMajorImprovement { .. }
         | CardEffect::OnPlayGainChoice { .. }
         | CardEffect::OnPlayGainPerStored { .. }
@@ -373,6 +374,7 @@ pub(super) fn resolve_effect(
         | CardEffect::HarvestFeedingGainIfHouse { .. }
         | CardEffect::HarvestFeedingEndGainIfNoFood { .. }
         | CardEffect::HarvestFeedingOptionalExchange { .. }
+        | CardEffect::HarvestFeedingBakeBread
         | CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. }
         | CardEffect::AfterSowGainPerStable { .. }
         | CardEffect::AfterSowGainIfVegetableSown { .. }
