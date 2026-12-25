@@ -467,6 +467,11 @@ fn card_priority(
                 | CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
                     card_good_value(*good) * i64::from(*amount) * horizon / 2
                 }
+                CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => {
+                    // Family growth is worth about 12 food-equivalent, the
+                    // same estimate the AfterWorkerSpaceFamilyGrowth arm uses.
+                    12 * horizon / 2
+                }
                 CardEffect::StartRoundBuildStableIfStoneHouse { wood_cost } => {
                     // One stable per round costs 1 wood on the printed card, so
                     // the saved wood is the value of the ability.
@@ -890,6 +895,12 @@ fn card_priority(
                                 CardEffect::AfterWorkerSpaceImprovementAction { must_spend_stone, .. } => {
                                     // Improvement action with stone requirement
                                     if *must_spend_stone { horizon * 8 } else { horizon * 5 }
+                                }
+                                // E141 野菜販売人: an optional granted "Major or
+                                // Minor Improvement" action with no stone
+                                // requirement, valued like the A095 grant.
+                                CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. } => {
+                                    horizon * 5
                                 }
                                 CardEffect::AfterWorkerSpaceBakeBread { .. } => {
                                     // Additional bake action; value depends on grain/improvements
