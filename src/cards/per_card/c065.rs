@@ -68,7 +68,7 @@ mod tests {
     use crate::card_events::{dispatch_play, dispatch_start_round};
     use crate::cards::{
         all_per_card_definitions, apply_minor_choice, can_play, card_set_for_game,
-        validate_minor_choice, verified_band_a_cards, CardEffect, CardKind, CardSet, CardState,
+        validate_minor_choice, verified_band_c_cards, CardEffect, CardKind, CardSet, CardState,
         PostPlayDestination, RoundSpaceTargets,
     };
     use crate::model::{Good, Player, RoundSpacePayload};
@@ -83,11 +83,12 @@ mod tests {
         "/data/bga-card-tests/C065.json"
     ));
 
-    /// The shared band-A pool: build.rs auto-collection wires every per-card file
-    /// into `all_per_card_definitions()`, which `verified_band_a_cards` appends.
+    /// The shared band-C pool: build.rs auto-collection wires every per-card file
+    /// into `all_per_card_definitions()`, which `verified_band_c_cards` appends
+    /// (band A deliberately drops `C`-prefixed ids, as for C060/C069).
     fn c065_set() -> CardSet {
         CardSet {
-            definitions: verified_band_a_cards(),
+            definitions: verified_band_c_cards(),
         }
     }
 
@@ -215,7 +216,7 @@ mod tests {
     }
 
     /// The per-card wiring: build.rs collects this file exactly once into
-    /// `all_per_card_definitions()`, joins the band-A pool and every player-count
+    /// `all_per_card_definitions()`, joins the band-C pool and every player-count
     /// deal, and the default registry indexes its play and round-start events.
     #[test]
     fn c065_is_collected_by_the_generated_per_card_registration() {
@@ -226,8 +227,8 @@ mod tests {
         assert_eq!(collected.len(), 1);
         assert_eq!(collected[0], card_definition());
         assert!(
-            verified_band_a_cards().iter().any(|card| card.id == ID),
-            "C065 must be collected into verified_band_a_cards"
+            verified_band_c_cards().iter().any(|card| card.id == ID),
+            "C065 must be collected into verified_band_c_cards"
         );
         for players in 2..=4 {
             assert!(
@@ -339,7 +340,7 @@ mod tests {
     #[test]
     fn c065_alternative_cost_is_3_wood_or_3_clay() {
         let set = c065_set();
-        let card = set.definition(ID).expect("C065 in the band-A pool");
+        let card = set.definition(ID).expect("C065 in the band-C pool");
         let mut p = Player::new(0, 0);
         assert!(!can_play(&set, card, &p, 1, 0), "no resources at all");
         p.supply.wood = 2;
