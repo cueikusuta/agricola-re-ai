@@ -49,7 +49,10 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use crate::card_events::{dispatch_after_worker_with_previous, dispatch_start_round};
-    use crate::cards::{all_per_card_definitions, verified_band_a_cards, CardSet};
+    use crate::cards::{
+        all_per_card_definitions, verified_band_a_cards, CardEffect, CardKind, CardSet,
+        PostPlayDestination,
+    };
     use crate::model::{Good, Player, RoundSpacePayload, Space};
     use crate::pending::Transition;
 
