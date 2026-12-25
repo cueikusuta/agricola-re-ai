@@ -533,6 +533,7 @@ pub(super) fn resolve_after_worker(
         // in `apply_post_work_card_effects`, so the generic resolver no-ops it.
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
