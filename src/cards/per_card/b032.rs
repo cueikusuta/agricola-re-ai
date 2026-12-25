@@ -43,19 +43,16 @@ use crate::model::{Crop, Good};
 /// B032-exchange-5).
 ///
 /// Rulings checked 2026-12-25 (AGENTS.md item 3). The printed text is the
-/// primary source; no B032-specific official FAQ entry was found.
-/// - AgricolaDB (https://db.agricolajp.dev/AG2/card/B032/, unofficial card
-///   database, checked 2026-12-25) prints the same Japanese sentence.
-/// - The designer's card page (http://playagricola.com/Agricola/Cards/index.php?id=8210,
-///   unofficial, checked 2026-12-25) carries the same English sentence; its
-///   2017-10-19 errata note records the tiers changing from 1/2/3 to 1/3/5
-///   grain, so the current 1/3/5 text is the one implemented.
-/// - The Unofficial Agricola Revised Edition Compendium v4.1 (unofficial,
-///   community document found by web search 2026-12-25) prints the same B032
-///   sentence with no errata entry.
-/// - The BGA Japanese card wiki (https://agricola.cloudfree.jp/?p=3225,
-///   unofficial, checked 2026-12-25) matches the ledger row: minor improvement,
-///   prerequisite 小麦畑1, cost 1 clay, no printed points.
+/// primary source; no B032-specific official FAQ entry was found. Unofficial
+/// sources checked: AgricolaDB (https://db.agricolajp.dev/AG2/card/B032/)
+/// prints the same Japanese sentence; the designer's card page
+/// (http://playagricola.com/Agricola/Cards/index.php?id=8210) carries the same
+/// English sentence and its 2017-10-19 errata records the tiers changing from
+/// 1/2/3 to 1/3/5 grain, so the current 1/3/5 text is the one implemented; the
+/// Unofficial Agricola Revised Edition Compendium v4.1 (community document found
+/// by web search 2026-12-25) prints the same sentence with no errata entry; and
+/// the BGA Japanese card wiki (https://agricola.cloudfree.jp/?p=3225) matches the
+/// ledger row (minor improvement, prerequisite 小麦畑1, cost 1 clay, 0 points).
 /// No source contradicts the ledger text, so no ruling question is open.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
@@ -115,6 +112,14 @@ mod tests {
     };
     use crate::engine::{ActionWindow, AnytimePayload, FreeAction};
     use crate::model::{Config, Crop, Game, Good, Player, Space, Tile};
+
+    /// Amount of `wanted` in a cost/gain list, 0 when absent.
+    fn amount_of(goods: &[(Good, u32)], wanted: Good) -> u32 {
+        goods
+            .iter()
+            .find(|(good, _)| *good == wanted)
+            .map_or(0, |(_, amount)| *amount)
+    }
 
     const CARD: &str = "B032";
     const SPEC: &str = include_str!(concat!(
@@ -536,42 +541,34 @@ mod tests {
         assert_eq!(definition.cost, vec![(Good::Clay, 1)]);
         assert_eq!(definition.points, 0);
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
-        match definition.effects.as_slice() {
-            [CardEffect::Prerequisite { rule }, CardEffect::Anytime(spec)] => {
-                assert_eq!(
-                    *rule,
-                    CardRequirement::MinimumCropFields {
-                        crop: Crop::Grain,
-                        number: 1,
-                    }
-                );
-                match &spec.action {
-                    AnytimeActionKind::ExchangeWithPoints { rates, .. } => {
-                        let tiers: Vec<(u32, u32, u32)> = rates
-                            .iter()
-                            .map(|rate| {
-                                let grain = rate
-                                    .cost
-                                    .iter()
-                                    .find(|(good, _)| *good == Good::Grain)
-                                    .map(|(_, amount)| *amount)
-                                    .unwrap_or(0);
-                                let food = rate
-                                    .gain
-                                    .iter()
-                                    .find(|(good, _)| *good == Good::Food)
-                                    .map(|(_, amount)| *amount)
-                                    .unwrap_or(0);
-                                (grain, food, rate.points)
-                            })
-                            .collect();
-                        assert_eq!(tiers, vec![(1, 3, 0), (3, 4, 1), (5, 5, 2)]);
-                    }
-                    other => panic!("unexpected B032 anytime action: {other:?}"),
-                }
+        assert_eq!(definition.effects.len(), 2);
+        let CardEffect::Prerequisite { rule } = &definition.effects[0] else {
+            panic!("B032 must open with its 小麦畑1 prerequisite");
+        };
+        assert_eq!(
+            *rule,
+            CardRequirement::MinimumCropFields {
+                crop: Crop::Grain,
+                number: 1,
             }
-            other => panic!("unexpected B032 effects: {other:?}"),
-        }
+        );
+        let CardEffect::Anytime(spec) = &definition.effects[1] else {
+            panic!("B032 must carry its anytime exchange");
+        };
+        let AnytimeActionKind::ExchangeWithPoints { rates, .. } = &spec.action else {
+            panic!("B032 must use the points exchange action");
+        };
+        let tiers: Vec<(u32, u32, u32)> = rates
+            .iter()
+            .map(|rate| {
+                (
+                    amount_of(&rate.cost, Good::Grain),
+                    amount_of(&rate.gain, Good::Food),
+                    rate.points,
+                )
+            })
+            .collect();
+        assert_eq!(tiers, vec![(1, 3, 0), (3, 4, 1), (5, 5, 2)]);
     }
 
     /// The printed 「ボーナス0/1/2点」 is a scoring bonus, not printed card
