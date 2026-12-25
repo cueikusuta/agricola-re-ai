@@ -338,7 +338,9 @@ class ReachabilityRepositoryTest(unittest.TestCase):
 
     def test_per_card_definitions_reach_only_their_own_band(self):
         definitions, _ = index_cards(collect_sources())
-        for card_id, band in (("D056", "d"), ("D114", "d"), ("C010", "c"), ("A010", "a")):
+        for card_id, band in (
+            ("D056", "d"), ("D114", "d"), ("C010", "c"), ("A010", "a"), ("B138", "a"),
+        ):
             with self.subTest(card_id=card_id):
                 self.assertEqual(self.report["ids"][card_id]["state"], "defined")
                 rows = [row for row in definitions if row["card_id"] == card_id]

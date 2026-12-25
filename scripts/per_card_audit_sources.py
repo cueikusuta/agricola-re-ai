@@ -11,6 +11,12 @@ BAND_A_COLLECTOR = "verified_band_a_cards"
 PER_CARD_COLLECTOR = "all_per_card_definitions"
 PER_CARD_DIR = PurePosixPath("src/cards/per_card")
 
+CARD_ID_CONST = re.compile(r"""\bconst\s+([A-Za-z_]\w*)\s*:\s*&\s*(?:'static\s+)?str\s*=\s*"([A-E][0-9]{3})"\s*;""")
+CARD_ID_EXPRESSION = (
+    r'(?:"(?P<literal>[A-E][0-9]{3})"|(?P<constant>[A-Za-z_]\w*))'
+    r'(?:\.(?:to_owned|to_string|into)\(\))?'
+)
+
 # `src/cards/band_*.rs`, the only card modules allowed to chain the
 # generated per-card collector into a registered pool.
 BAND_SOURCE = re.compile(r"src/cards/band_[a-z0-9_]+\.rs")
@@ -31,6 +37,16 @@ PER_CARD_PREFIX_TERM = re.compile(r"(!?)\s*card\.id\.starts_with\('([A-Z])'\)")
 PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([A-Z][0-9]{3})"')
 PER_CARD_ID_INCLUSION_TERM = re.compile(r'card\.id\s*==\s*"([A-Z][0-9]{3})"')
 PER_CARD_OR_TERM = re.compile(r"([\s(]*)" + PER_CARD_ID_INCLUSION_TERM.pattern + r"([\s)]*)")
+
+
+def card_id_constants(source: str) -> dict[str, str]:
+    """Resolve only unambiguous names within one comment/test-stripped file."""
+    constants = {}
+    ambiguous = set()
+    for name, card_id in CARD_ID_CONST.findall(source):
+        if constants.setdefault(name, card_id) != card_id:
+            ambiguous.add(name)
+    return {name: cid for name, cid in constants.items() if name not in ambiguous}
 
 
 def is_per_card_source(path: str) -> bool:
