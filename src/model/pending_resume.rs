@@ -806,7 +806,10 @@ impl Game {
                 }
                 Ok(())
             }
-            (PendingKind::ChooseGain { .. }, PendingResolution::ChooseGain { chosen }) => {
+            (
+                PendingKind::ChooseGain { source_card, .. },
+                PendingResolution::ChooseGain { chosen },
+            ) => {
                 let player = &mut self.public.players[pending.player];
                 if pending.wares_salesman_options().is_some() {
                     let mut supply = player.supply.clone();
@@ -817,18 +820,70 @@ impl Game {
                     player.supply = supply;
                     return Ok(());
                 }
-                let next = player
-                    .supply
+                let before_work_bonus = if pending
+                    .context
+                    .get("phase")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("BeforeWork")
+                {
+                    let bonus_good: Good = pending
+                        .context
+                        .get("bonus_good")
+                        .cloned()
+                        .and_then(|v| serde_json::from_value(v).ok())
+                        .ok_or("missing bonus_good in BeforeWork ChooseGain context")?;
+                    let bonus_amount = pending
+                        .context
+                        .get("bonus_amount")
+                        .and_then(serde_json::Value::as_u64)
+                        .and_then(|n| u32::try_from(n).ok())
+                        .ok_or("missing bonus_amount in BeforeWork ChooseGain context")?;
+                    Some((bonus_good, bonus_amount))
+                } else {
+                    None
+                };
+                let mut supply = player.supply.clone();
+                let next = supply
                     .get(chosen.good)
                     .checked_add(chosen.amount)
                     .ok_or("resource overflow")?;
-                player.supply.set(chosen.good, next);
+                supply.set(chosen.good, next);
+                if let Some((bonus_good, bonus_amount)) = before_work_bonus {
+                    let next_bonus = supply
+                        .get(bonus_good)
+                        .checked_add(bonus_amount)
+                        .ok_or("resource overflow")?;
+                    supply.set(bonus_good, next_bonus);
+                }
+                player.supply = supply;
                 if chosen.good == Good::Grain {
                     crate::card_events::settle_game_grain_receipt(
                         self,
                         pending.player,
                         chosen.amount,
                         crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                if let Some((Good::Grain, bonus_amount)) = before_work_bonus {
+                    crate::card_events::settle_game_grain_receipt(
+                        self,
+                        pending.player,
+                        bonus_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                if before_work_bonus.is_some() {
+                    crate::card_events::consume_budget(&mut self.event_budget)?;
+                    let limit = self
+                        .card_use_limits
+                        .get(source_card)
+                        .copied()
+                        .unwrap_or(u32::MAX);
+                    crate::card_events::check_card_use(
+                        &mut self.public.card_uses,
+                        source_card,
+                        crate::registry::EventKind::WorkerPlaced,
+                        limit,
                     )?;
                 }
                 Ok(())

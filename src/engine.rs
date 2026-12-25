@@ -443,6 +443,94 @@ pub(crate) fn placement_payer<'a>(
         .unwrap_or(std::borrow::Cow::Borrowed(player))
 }
 
+/// If `player` owns E105 開拓者 (Pioneer) (or any card carrying
+/// `BeforeWorkerChoiceAndGainIfMostRecentRoundCard`) AND `space` is the
+/// action space of the most recently revealed round card, returns the
+/// fixed bonus `(Good, u32)` and the offered flat good options `(Good, u32)`.
+pub(crate) fn pre_worker_most_recent_round_choice(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> Option<(Good, u32, Vec<(Good, u32)>)> {
+    let latest = public.revealed.last()?;
+    if Space::from(*latest) != space {
+        return None;
+    }
+    for id in &player.played_cards {
+        let Some(def) = defs.iter().find(|card| card.id == *id) else {
+            continue;
+        };
+        for effect in &def.effects {
+            if let crate::cards::CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+                options,
+                bonus_good,
+                bonus_amount,
+            } = effect
+            {
+                let flat_options: Vec<(Good, u32)> = options
+                    .iter()
+                    .filter(|opt| opt.per_animal.is_none())
+                    .map(|opt| (opt.good, opt.amount))
+                    .collect();
+                if !flat_options.is_empty() {
+                    return Some((*bonus_good, *bonus_amount, flat_options));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Candidate projected payers for entering `space`: normally just the
+/// guaranteed `placement_payer`, plus one projected payer per offered
+/// building-resource option (each carrying the fixed bonus good) when
+/// E105's `BeforeWorkerChoiceAndGainIfMostRecentRoundCard` triggers on `space`.
+pub(crate) fn candidate_placement_payers<'a>(
+    defs: &[crate::cards::CardDefinition],
+    player: &'a Player,
+    public: &PublicState,
+    space: Space,
+) -> Vec<std::borrow::Cow<'a, Player>> {
+    let base = placement_payer(defs, player, public, Some(space));
+    let Some((bonus_good, bonus_amount, options)) =
+        pre_worker_most_recent_round_choice(defs, player, public, space)
+    else {
+        return vec![base];
+    };
+    let mut candidates = Vec::with_capacity(options.len());
+    for (good, amount) in options {
+        let mut projected = base.as_ref().clone();
+        let Some(after_bonus) = projected.supply.get(bonus_good).checked_add(bonus_amount) else {
+            continue;
+        };
+        let Some(after_choice) = projected.supply.get(good).checked_add(amount) else {
+            continue;
+        };
+        projected.supply.set(bonus_good, after_bonus);
+        projected.supply.set(good, after_choice);
+        candidates.push(std::borrow::Cow::Owned(projected));
+    }
+    if candidates.is_empty() {
+        vec![base]
+    } else {
+        candidates
+    }
+}
+
+/// Returns true if `predicate` holds for at least one candidate payer entering `space`.
+pub(crate) fn any_placement_payer(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+    predicate: impl Fn(&Player) -> bool,
+) -> bool {
+    candidate_placement_payers(defs, player, public, space)
+        .iter()
+        .any(|payer| predicate(payer.as_ref()))
+}
+
 /// Wrapper for `construction::can_renovate_with_cost` with a distinct name
 /// used by the `on_play_real_actions` module.
 pub(crate) fn can_renovate_player_with_cost(
@@ -813,22 +901,24 @@ impl Game {
                     && self.engine_card_prereqs_met(c, self.public.active_player)
             })
         };
-        let round_space_payer = |space| {
-            let mut payer = placement_payer(
+        let round_space_payers = |space| {
+            let mut payers = candidate_placement_payers(
                 &self.card_set.definitions,
                 &self.public.players[self.public.active_player],
                 &self.public,
-                Some(space),
+                space,
             );
-            // C112 can supply the first grain for the action being selected.
-            if matches!(space, Space::GrainUtilization | Space::Cultivation)
-                && me.supply.food > 0
-                && payer.supply.grain == 0
-                && me.played_cards.iter().any(|id| id == "C112")
-            {
-                payer.to_mut().supply.grain = 1;
+            for payer in &mut payers {
+                // C112 can supply the first grain for the action being selected.
+                if matches!(space, Space::GrainUtilization | Space::Cultivation)
+                    && payer.supply.food > 0
+                    && payer.supply.grain == 0
+                    && me.played_cards.iter().any(|id| id == "C112")
+                {
+                    payer.to_mut().supply.grain = 1;
+                }
             }
-            payer
+            payers
         };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -974,24 +1064,22 @@ impl Game {
                         || affordable_room_bundle(me, 0, Some(self.public.round)).is_some()
                 }
                 Space::Fencing => {
-                    checked_placement_payer(&self.card_set.definitions, me, &self.public, Some(s))
-                        .is_some_and(|payer| can_fence(&payer))
+                    any_placement_payer(&self.card_set.definitions, me, &self.public, s, can_fence)
                 }
                 Space::GrainUtilization => {
-                    let payer = round_space_payer(s);
-                    can_sow(&payer)
-                        || can_bake(&payer)
-                        || self.can_unlock_bake_before_work(self.public.active_player)
-                        || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
+                    round_space_payers(s).iter().any(|payer| {
+                        can_sow(payer)
+                            || can_bake(payer)
+                            || (me.played_cards.iter().any(|id| id == "B026") && can_fence(payer))
+                    }) || self.can_unlock_bake_before_work(self.public.active_player)
                 }
-                Space::MajorImprovement => {
-                    let payer = round_space_payer(s);
+                Space::MajorImprovement => round_space_payers(s).iter().any(|payer| {
                     can_buy(
                         &self.card_set.definitions,
-                        &payer,
+                        payer,
                         &self.public.improvement_market,
-                    ) || minor_affordable(&payer)
-                }
+                    ) || minor_affordable(payer)
+                }),
                 Space::Lessons => own_cards.iter().any(|c| {
                     c.kind == crate::cards::CardKind::Occupation
                         && crate::cards::can_play_in_context(
@@ -1019,7 +1107,17 @@ impl Game {
                             )
                     })
                 }
-                Space::FamilyGrowthWithRoom => self.can_grow_on_room_space(me),
+                Space::FamilyGrowthWithRoom => {
+                    self.can_grow_on_room_space(me)
+                        || (!self.public.card_uses_game.contains_key("E092")
+                            && any_placement_payer(
+                                &self.card_set.definitions,
+                                me,
+                                &self.public,
+                                s,
+                                field_doctor_allows,
+                            ))
+                }
                 Space::FamilyGrowthNoRoom => {
                     me.family < 5
                         && !crate::persistent_effects::is_action_prohibited(
@@ -1030,16 +1128,17 @@ impl Game {
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5 && self.can_grow_on_room_space(me)
                 }
-                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
+                Space::Cultivation => {
+                    available_field(me) || round_space_payers(s).iter().any(|payer| can_sow(payer))
+                }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
-                    let payer = placement_payer(
-                        &self.card_set.definitions,
-                        &self.public.players[self.public.active_player],
-                        &self.public,
-                        Some(s),
-                    );
-                    can_renovate(&payer)
-                        || action_renovation_payment(&payer, None, Some(&self.card_set)).is_some()
+                    candidate_placement_payers(&self.card_set.definitions, me, &self.public, s)
+                        .iter()
+                        .any(|payer| {
+                            can_renovate(payer)
+                                || action_renovation_payment(payer, None, Some(&self.card_set))
+                                    .is_some()
+                        })
                 }
                 _ => true,
             }
@@ -2552,13 +2651,19 @@ impl Game {
             return vec![];
         }
         let player = &self.public.players[self.public.active_player];
-        let payer = placement_payer(
-            &self.card_set.definitions,
-            player,
-            &self.public,
-            Some(space),
-        );
-        work_renovation_quotes(&payer, &self.card_set)
+        let mut seen_targets = Vec::new();
+        let mut quotes = Vec::new();
+        for payer in
+            candidate_placement_payers(&self.card_set.definitions, player, &self.public, space)
+        {
+            for quote in work_renovation_quotes(&payer, &self.card_set) {
+                if !seen_targets.contains(&quote.target) {
+                    seen_targets.push(quote.target);
+                    quotes.push(quote);
+                }
+            }
+        }
+        quotes
     }
 
     /// Bounded, read-only fencing suggestions for the active player. It does
@@ -2573,8 +2678,20 @@ impl Game {
     pub(crate) fn fence_hints_for(&self, space: Space) -> crate::hints::FenceHints {
         use crate::hints::{FenceHints, FenceProposal};
         let owner = &self.public.players[self.public.active_player];
-        let payer =
-            checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space));
+        let payer = if pre_worker_most_recent_round_choice(
+            &self.card_set.definitions,
+            owner,
+            &self.public,
+            space,
+        )
+        .is_some()
+        {
+            candidate_placement_payers(&self.card_set.definitions, owner, &self.public, space)
+                .into_iter()
+                .max_by_key(|candidate| candidate.fence_material_budget())
+        } else {
+            checked_placement_payer(&self.card_set.definitions, owner, &self.public, Some(space))
+        };
         let Some(payer) = payer else {
             return FenceHints {
                 available_wood: owner.supply.wood,
@@ -2846,7 +2963,159 @@ impl Game {
                 );
             }
         }
-        next.execute_growth_checked_worker(&self.public.players[player], &action)?;
+        let mut already_executed_worker = false;
+        let mut before_worker_player = self.public.players[player].clone();
+        if next.card_set.enabled() {
+            if let Some((card_id, choice_options, bonus_good, bonus_amount)) =
+                pre_worker_most_recent_round_choice(
+                    &next.card_set.definitions,
+                    &next.public.players[player],
+                    &next.public,
+                    action.space,
+                )
+            {
+                // Validate that `action` succeeds with at least one offered
+                // building-resource choice + the fixed bonus good BEFORE any
+                // pause or state mutation, so illegal details fail closed.
+                let mut first_err: Option<String> = None;
+                let mut first_viable: Option<Good> = None;
+                for opt in &choice_options {
+                    let mut trial = next.clone();
+                    trial.event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+                    let Some(after_bonus) = trial.public.players[player]
+                        .supply
+                        .get(bonus_good)
+                        .checked_add(bonus_amount)
+                    else {
+                        first_err.get_or_insert_with(|| "resource overflow".to_string());
+                        continue;
+                    };
+                    let Some(after_choice) = trial.public.players[player]
+                        .supply
+                        .get(opt.good)
+                        .checked_add(opt.amount)
+                    else {
+                        first_err.get_or_insert_with(|| "resource overflow".to_string());
+                        continue;
+                    };
+                    trial.public.players[player]
+                        .supply
+                        .set(bonus_good, after_bonus);
+                    trial.public.players[player]
+                        .supply
+                        .set(opt.good, after_choice);
+                    let trial_before = trial.public.players[player].clone();
+                    match trial.execute_growth_checked_worker(&trial_before, &action) {
+                        Ok(()) => {
+                            if first_viable.is_none() {
+                                first_viable = Some(opt.good);
+                            }
+                        }
+                        Err(err) => {
+                            if first_err.is_none() {
+                                first_err = Some(err);
+                            }
+                        }
+                    }
+                }
+                let Some(viable_good) = first_viable else {
+                    return Err(first_err.unwrap_or_else(|| {
+                        "no valid building resource choice for E105".to_string()
+                    }));
+                };
+                let gain_options: Vec<crate::pending::GainOption> = choice_options
+                    .iter()
+                    .filter(|opt| opt.per_animal.is_none())
+                    .map(|opt| crate::pending::GainOption {
+                        good: opt.good,
+                        amount: opt.amount,
+                    })
+                    .collect();
+                if allow_pause && !matches!(resolution, WorkResolution::ReplayComplete) {
+                    let decision = crate::pending::PendingDecision::new(
+                        0,
+                        player,
+                        crate::pending::PendingKind::ChooseGain {
+                            source_card: card_id.to_owned(),
+                            options: gain_options,
+                        },
+                        String::new(),
+                        serde_json::json!({
+                            "card": card_id,
+                            "phase": "BeforeWork",
+                            "bonus_good": bonus_good,
+                            "bonus_amount": bonus_amount,
+                        }),
+                    );
+                    return self.commit_before_work_pause_decision(
+                        next,
+                        Box::new(decision),
+                        player,
+                        &action,
+                        &forced,
+                        &forced_breeding,
+                        usize::MAX,
+                        crate::pending::BeforeWorkStage::Actor,
+                        0,
+                        before,
+                        record,
+                    );
+                }
+                // Headless `apply()` / `ReplayComplete` / `LiveWebRoundBoundary`:
+                // grant the first viable building-resource choice + fixed bonus
+                // good directly BEFORE `execute_growth_checked_worker` so both
+                // affordability and replay hashes stay exact with no pause.
+                let chosen_opt = gain_options
+                    .iter()
+                    .find(|opt| opt.good == viable_good)
+                    .expect("viable_good came from gain_options");
+                let player_state = &mut next.public.players[player];
+                let after_bonus = player_state
+                    .supply
+                    .get(bonus_good)
+                    .checked_add(bonus_amount)
+                    .ok_or("resource overflow")?;
+                let after_choice = player_state
+                    .supply
+                    .get(chosen_opt.good)
+                    .checked_add(chosen_opt.amount)
+                    .ok_or("resource overflow")?;
+                player_state.supply.set(bonus_good, after_bonus);
+                player_state.supply.set(chosen_opt.good, after_choice);
+                if chosen_opt.good == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        &mut next,
+                        player,
+                        chosen_opt.amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                if bonus_good == Good::Grain {
+                    crate::card_events::settle_game_grain_receipt(
+                        &mut next,
+                        player,
+                        bonus_amount,
+                        crate::trigger_phase::GainSource::CardEffect,
+                    )?;
+                }
+                before_worker_player = next.public.players[player].clone();
+                crate::card_events::consume_budget(&mut next.event_budget)?;
+                crate::card_events::check_card_use(
+                    &mut next.public.card_uses,
+                    card_id,
+                    crate::registry::EventKind::WorkerPlaced,
+                    next.card_use_limits
+                        .get(card_id)
+                        .copied()
+                        .unwrap_or(u32::MAX),
+                )?;
+                next.execute_growth_checked_worker(&before_worker_player, &action)?;
+                already_executed_worker = true;
+            }
+        }
+        if !already_executed_worker {
+            next.execute_growth_checked_worker(&self.public.players[player], &action)?;
+        }
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
                 Transition::Paused(Box::new(play_pending)),
@@ -2856,7 +3125,7 @@ impl Game {
             next.apply_post_work_card_effects(
                 player,
                 &action,
-                &self.public.players[player],
+                &before_worker_player,
                 PostWorkMode::Commit(offer_trigger_order),
                 &self.public.accumulations,
                 &self.public.animal_accumulations,
@@ -3525,14 +3794,21 @@ impl Game {
         let pre_work_accum = next.public.accumulations.clone();
         let pre_work_animal_accum = next.public.animal_accumulations.clone();
         next.execute_growth_checked_worker(&pre_work_player, &completion.action)?;
-        let (card_transition, pause_step) = next.apply_post_work_card_effects(
-            player,
-            &completion.action,
-            &pre_work_player,
-            PostWorkMode::Commit(true),
-            &pre_work_accum,
-            &pre_work_animal_accum,
-        )?;
+        let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
+            (
+                Transition::Paused(Box::new(play_pending)),
+                Some(crate::pending::ChainStep::AfterWorker),
+            )
+        } else {
+            next.apply_post_work_card_effects(
+                player,
+                &completion.action,
+                &pre_work_player,
+                PostWorkMode::Commit(true),
+                &pre_work_accum,
+                &pre_work_animal_accum,
+            )?
+        };
         let (card_transition, pause_step) =
             next.defer_last_work_occupation_offer(player, card_transition, pause_step);
         if let Transition::Paused(mut pending) = card_transition {

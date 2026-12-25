@@ -174,8 +174,26 @@ pub(crate) fn has_invalid_card_structure(
                             .unwrap_or(0),
                         // Choice-based single grants: option lists are bounded,
                         // report the printed single unit for the sanity check.
-                        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. }
-                        | CardEffect::AfterWorkerRoundGatedGain { .. }
+                        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard {
+                            options,
+                            bonus_good: _,
+                            bonus_amount,
+                        } => {
+                            if options.is_empty()
+                                || options.iter().any(|o| o.amount == 0)
+                                || *bonus_amount == 0
+                            {
+                                0
+                            } else {
+                                options
+                                    .iter()
+                                    .map(|o| o.amount)
+                                    .max()
+                                    .unwrap_or(1)
+                                    .saturating_add(*bonus_amount)
+                            }
+                        }
+                        CardEffect::AfterWorkerRoundGatedGain { .. }
                         | CardEffect::AfterWorkerChoiceGain { .. }
                         | CardEffect::AfterClaySpacePlaceClayToPlow
                         | CardEffect::AfterReedBankExchangeReedForVegetable
@@ -449,6 +467,25 @@ pub(crate) fn has_invalid_card_structure(
                         }
                         CardEffect::OnPlayChoiceGain { options } => {
                             options.iter().map(|o| o.amount).max().unwrap_or(1)
+                        }
+                        CardEffect::OnPlayChoiceAndBonusGain {
+                            options,
+                            bonus_good: _,
+                            bonus_amount,
+                        } => {
+                            if options.is_empty()
+                                || options.iter().any(|o| o.amount == 0)
+                                || *bonus_amount == 0
+                            {
+                                0
+                            } else {
+                                options
+                                    .iter()
+                                    .map(|o| o.amount)
+                                    .max()
+                                    .unwrap_or(1)
+                                    .saturating_add(*bonus_amount)
+                            }
                         }
                         CardEffect::OnPlayEachPlayerChooseGain {
                             good_options,

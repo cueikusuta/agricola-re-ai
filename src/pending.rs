@@ -1210,6 +1210,23 @@ impl PendingDecision {
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
         }
+        // E105 開拓者 (Pioneer): mandatory building-resource choice (wood /
+        // clay / reed / stone) both on play and before using the most recently
+        // revealed action space. The one-shot headless path and CPU seats take
+        // the first offered option (wood, or the first viable resource when
+        // paying for the space); interactive callers receive the full choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E105" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
         // E167: each affected player's sheep/food choice is mandatory, so
         // the one-shot headless path takes the first offered option for
         // every queued player in turn order (the E144 precedent);

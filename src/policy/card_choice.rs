@@ -1012,6 +1012,7 @@ fn card_priority(
                                 // C006/C007 on-play effects: stone placement and choice gain
                                 // are resolved at play time; heuristic assigns neutral value.
                                 CardEffect::OnPlayChoiceGain { .. }
+                                | CardEffect::OnPlayChoiceAndBonusGain { .. }
                                 | CardEffect::OnPlayImmediateAction { .. }
                                 | CardEffect::OnPlayReturnStablesForGood { .. } => 0,
                                 // E167: the owner gains the printed extra
@@ -1698,13 +1699,12 @@ fn preferred_card(
     if obs.hand.is_empty() {
         return None;
     }
-    let payer = crate::engine::placement_payer(
+    let candidates = crate::engine::candidate_placement_payers(
         &obs.card_definitions,
         obs.public.players.get(obs.player_id)?,
         &obs.public,
-        Some(space),
+        space,
     );
-    let player = payer.as_ref();
     let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
     let owned_set;
     let set = match shared_card_set {
@@ -1723,27 +1723,32 @@ fn preferred_card(
         .iter()
         .filter_map(|id| {
             let card = set.definition(id)?;
-            let mut grown;
-            // The engine resolves a family growth BEFORE paying and playing
-            // the follow-up minor (the family-growth work flow calls grow()
-            // and only then pay_for_card_play), so every playability check at
-            // these spaces must use the post-growth state. The family-scaled
-            // cost projection (B036) needs the +1 family member, and a
-            // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
-            // would otherwise pass here with the pre-growth family and fail
-            // in the engine after the growth fills the last room.
-            let player = if after_family_growth {
-                grown = player.clone();
-                grown.family = grown.family.checked_add(1)?;
-                &grown
-            } else {
-                player
-            };
-            if card.kind != kind
-                || !crate::cards::can_play_in_context(set, card, player, play_context, fee)
-            {
-                return None;
-            }
+            let player: std::borrow::Cow<'_, Player> = candidates.iter().find_map(|payer| {
+                let mut grown;
+                // The engine resolves a family growth BEFORE paying and playing
+                // the follow-up minor (the family-growth work flow calls grow()
+                // and only then pay_for_card_play), so every playability check at
+                // these spaces must use the post-growth state. The family-scaled
+                // cost projection (B036) needs the +1 family member, and a
+                // room-vs-family prerequisite (D021 男児希望's HasEmptyRoom)
+                // would otherwise pass here with the pre-growth family and fail
+                // in the engine after the growth fills the last room.
+                let player = if after_family_growth {
+                    grown = payer.as_ref().clone();
+                    grown.family = grown.family.checked_add(1)?;
+                    &grown
+                } else {
+                    payer.as_ref()
+                };
+                if card.kind == kind
+                    && crate::cards::can_play_in_context(set, card, player, play_context, fee)
+                {
+                    Some(std::borrow::Cow::Owned(player.clone()))
+                } else {
+                    None
+                }
+            })?;
+            let player = player.as_ref();
             // A010 板張りの小屋: cards printed 大きい進歩-only are legal only
             // through the Major Improvement action channel. The boardless
             // `can_play_in_context` defers that check to the play dispatcher
