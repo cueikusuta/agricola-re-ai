@@ -1725,6 +1725,27 @@ impl PublicState {
         quota.saturating_add(granted)
     }
 
+    /// Ordinary placements excluding workers whose action consumed an A092
+    /// grant. This is useful at adoption-offer boundaries, where raw
+    /// `workers_placed` also includes adopted actions.
+    pub fn a092_ordinary_placed(&self, seat: usize) -> u8 {
+        let placed = self.workers_placed.get(seat).copied().unwrap_or(0);
+        let adopted = self
+            .players
+            .get(seat)
+            .map(|player| player.special_ops.a092_adopted_placements)
+            .unwrap_or(0);
+        placed.saturating_sub(adopted)
+    }
+
+    /// Total A092 placements accepted and consumed by this seat this round.
+    pub fn a092_granted_workers(&self, seat: usize) -> u8 {
+        self.players
+            .get(seat)
+            .map(|player| player.special_ops.a092_adopted_placements)
+            .unwrap_or(0)
+    }
+
     /// Whether `seat` still has an ordinary or A092-adopted placement available.
     pub fn a092_seat_has_worker(&self, seat: usize) -> bool {
         self.workers_placed.get(seat).copied().unwrap_or(0)

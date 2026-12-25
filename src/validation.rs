@@ -30,7 +30,7 @@
 //! explicitly excluded from incremental checks and is only validated by
 //! `check_full` (if at all) — documented here per review P1-A.
 
-use crate::engine::expected_active_player;
+use crate::engine::{expected_active_player, expected_active_player_for_public};
 use crate::model::{Game, Space, Tile};
 
 /// Result of incremental validation.
@@ -311,7 +311,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
     let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
-        && post.public.a092_seat_has_worker(actor)
+        && post.public.workers_placed[actor] < post.public.work_quota[actor]
     {
         actor
     } else {
@@ -729,7 +729,7 @@ pub(crate) fn check_stock_protector_followup(
 ) -> Result<(), String> {
     let actor = pre.public.active_player;
     if post.public.active_player != actor
-        || !post.public.a092_seat_has_worker(actor)
+        || post.public.workers_placed[actor] >= post.public.work_quota[actor]
         || post.public.round != pre.public.round
     {
         return Err("invalid B094 turn continuation".into());
@@ -738,7 +738,7 @@ pub(crate) fn check_stock_protector_followup(
     // is reachable only from the resolved, actor-owned B094 continuation.
     let mut ordinary = post.clone();
     ordinary.public.active_player =
-        expected_active_player_for_public(actor, &ordinary.public);
+        crate::engine::expected_active_player(actor, &ordinary.public.workers_placed, &ordinary.public.work_quota);
     if placement_already_applied {
         check_incremental_resume_completion_or_full(&ordinary, pre)?;
     } else {

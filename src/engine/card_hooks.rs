@@ -1243,8 +1243,7 @@ impl Game {
             &self.public.players[player],
             space,
         ) == 0
-            || placed + u8::from(!placement_already_applied)
-                >= self.public.a092_effective_work_quota(player)
+            || placed + u8::from(!placement_already_applied) >= self.public.work_quota[player]
         {
             return None;
         }

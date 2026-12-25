@@ -453,7 +453,7 @@ impl Game {
         turn_state.free_action_stables_this_turn = 0;
         let stage = self.lasso_stage(current);
         let repeat = matches!(stage, MARKET_FIRST | OTHER_FIRST)
-            && self.public.a092_seat_has_worker(current);
+            && self.public.workers_placed[current] < self.public.work_quota[current];
         if let Some(slot) = self.public.consecutive_bonus_remaining.get_mut(current) {
             *slot = if repeat && stage == OTHER_FIRST {
                 MARKET_REQUIRED
@@ -467,7 +467,7 @@ impl Game {
         // engine expresses the printed simultaneous placement.
         let simultaneous_stage = self.d024_stage(current);
         let simultaneous_repeat = simultaneous_stage == SIMULTANEOUS_FIRST_PLACED
-            && self.public.a092_seat_has_worker(current);
+            && self.public.workers_placed[current] < self.public.work_quota[current];
         self.public.players[current]
             .special_ops
             .simultaneous_placement_stage = if simultaneous_repeat {
@@ -486,6 +486,7 @@ impl Game {
         if let Some(extra_player) = self.immediate_extra_worker_player.take() {
             if extra_player < n
                 && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+                && self.public.players[extra_player].special_ops.a092_next_worker_adopted == 0
             {
                 self.public.active_player = extra_player;
                 return Ok(());
@@ -552,7 +553,9 @@ impl Game {
     }
 
     fn lasso_eligible(&self, player: usize) -> bool {
-        let quota = self.public.a092_effective_work_quota(player);
+        // B024's consecutive pair is limited to ordinary family workers; an
+        // A092-adopted action does not grant another B024 placement.
+        let quota = self.public.work_quota[player];
         let remaining = quota.saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
@@ -625,7 +628,10 @@ impl Game {
     fn d024_eligible(&self, player: usize) -> bool {
         let remaining = self
             .public
-            .a092_effective_work_quota(player)
+            .work_quota
+            .get(player)
+            .copied()
+            .unwrap_or(0)
             .saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
