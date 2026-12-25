@@ -1372,21 +1372,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                 rule: PassiveRule::ClayPlasterer,
             }],
         ),
-        // D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
-        // 0 points, no prerequisites. Each time a clay room is built the
-        // owner may pay clay 2 + wood 1 + reed 1 instead of clay 5 + reed 2.
-        // Spec: data/bga-card-specs/D015.json (`when_buying`, optional);
-        // non-stacking with D121 per docs/rule-decisions.md (2026-12-06
-        // batch). The charge site (`engine::construction`) consults
-        // `played_cards`, like D121, so the passive handler is a no-op.
-        card(
-            "D015",
-            CardKind::MinorImprovement,
-            vec![(Good::Wood, 2)],
-            vec![CardEffect::Passive {
-                rule: PassiveRule::ClaySupportsClayRoomCostOverride,
-            }],
-        ),
+        // D015 lives in src/cards/per_card/d015.rs (Issue #3551); the
+        // exact-id chain at the tail of this function registers it once.
         // D091 鋤手 (Plowman): reserve a field after 4, 7, and 10 rounds.
         CardDefinition {
             id: "D091".to_owned(),
@@ -1723,7 +1710,8 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113, and D114 種商人 since Issue #3155. Only those ids are
+    // Issue #3113, D114 種商人 since Issue #3155, and D015 since Issue #3551.
+    // Only those ids are
     // chained — every other protected consumer of this function must keep
     // seeing exactly today's card list — and verified_band_a_cards() drops
     // the ids by exact id, so the registered pools collect each card exactly
@@ -1732,7 +1720,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056" || card.id == "D114"),
+            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D015"),
     )
     .collect()
 }
