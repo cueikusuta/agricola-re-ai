@@ -402,10 +402,12 @@ mod tests {
                 .iter()
                 .filter(|card| card.kind == kind && card.id != CARD && card.id != PLAIN_OCC);
             for hand in &mut hands {
-                let filled = usize::from(
-                    hand.iter()
-                        .any(|id| set.definition(id).is_some_and(|card| card.kind == kind)),
-                );
+                // Count, not `any`: seat 0 already holds two occupations
+                // (D137 itself plus the plain filler occupation).
+                let filled = hand
+                    .iter()
+                    .filter(|id| set.definition(id).is_some_and(|card| card.kind == kind))
+                    .count();
                 hand.extend(remaining.by_ref().take(7 - filled).map(|card| card.id.clone()));
             }
         }
