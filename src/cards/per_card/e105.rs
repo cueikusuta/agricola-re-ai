@@ -185,11 +185,7 @@ mod tests {
     fn e105_played_and_latest(players: usize, target: RoundCard) -> (Game, Vec<Vec<String>>) {
         let seed = (0..1024)
             .find(|&seed| {
-                let g = Game::new(Config {
-                    seed,
-                    additional_action_space_enabled: false,
-                    players,
-                });
+                let (g, _) = game_with_seed(players, seed);
                 g.hidden_round_deck.iter().rev().position(|&c| c == target)
                     == Some(target_earliest_offset(target))
             })
@@ -236,11 +232,7 @@ mod tests {
     fn round2_seed_with_latest(players: usize, target: RoundCard) -> u64 {
         (0..512)
             .find(|&seed| {
-                let g = Game::new(Config {
-                    seed,
-                    additional_action_space_enabled: false,
-                    players,
-                });
+                let (g, _) = game_with_seed(players, seed);
                 g.hidden_round_deck.iter().rev().nth(1).copied() == Some(target)
             })
             .expect("stage 1 round cards must appear in Round 2")
