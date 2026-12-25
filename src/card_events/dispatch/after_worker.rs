@@ -1098,7 +1098,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
-        worker_is_last: worker_is_last,
+        worker_is_last,
     };
 
     if matches!(

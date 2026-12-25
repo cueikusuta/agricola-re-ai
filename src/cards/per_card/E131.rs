@@ -43,9 +43,7 @@ mod tests {
     use crate::engine::{Action, Detail};
     use crate::model::{Config, Game, Good, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
-    use crate::space_use_extra_action_ops::{
-        is_e131_trigger_space, E131_OCCUPATION_FOOD_COST,
-    };
+    use crate::space_use_extra_action_ops::{is_e131_trigger_space, E131_OCCUPATION_FOOD_COST};
 
     const PAID_OCC: &str = "E131_SCEN_OCC_PAID";
     const FREE_OCC: &str = "E131_SCEN_OCC_FREE";
@@ -171,14 +169,13 @@ mod tests {
     fn ready_game(players: usize, seed: u64) -> Game {
         let mut game = e131_game(players, seed);
         game.public.players[0].supply.food = 20;
-        game
-            .apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "E131".to_owned(),
-                },
-            })
-            .expect("E131 can be played from the starting hand");
+        game.apply(Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: "E131".to_owned(),
+            },
+        })
+        .expect("E131 can be played from the starting hand");
         assert!(!game.has_pending());
         game
     }
@@ -206,7 +203,12 @@ mod tests {
         assert_eq!(game.public.workers_placed[0], 1);
     }
 
-    fn last_person_action(game: &mut Game, players: usize, space: Space, detail: Detail) -> Transition {
+    fn last_person_action(
+        game: &mut Game,
+        players: usize,
+        space: Space,
+        detail: Detail,
+    ) -> Transition {
         advance_to_owner_second(game, players);
         game.apply_with_decisions(Action { space, detail })
             .expect("last-person worker action")
@@ -225,9 +227,9 @@ mod tests {
     }
 
     fn resolve(game: &mut Game, detail: Option<Detail>) -> Transition {
-        game.resolve_pending_and_resume(
-            PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
-        )
+        game.resolve_pending_and_resume(PendingResolution::AfterWorkerPlaceWoodPlayOccupation {
+            detail,
+        })
         .expect("E131 resolution succeeds")
     }
 
@@ -241,10 +243,8 @@ mod tests {
         assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
         match definition.effects.as_slice() {
-            [
-                CardEffect::Prerequisite { rule },
-                CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces },
-            ] => {
+            [CardEffect::Prerequisite { rule }, CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { spaces }] =>
+            {
                 assert_eq!(*rule, CardRequirement::MinimumPlayers(3));
                 assert_eq!(
                     spaces,
@@ -442,8 +442,17 @@ mod tests {
         give_played_card(&mut game, 0, "E131");
         game.public.players[0].supply.food = 20;
         game.public.work_quota = vec![2; 4];
-        for _ in 0..7 {
-            apply_plain(&mut game, Space::Forest, Detail::None);
+        let setup_spaces = [
+            Space::Forest,
+            Space::ClayPit,
+            Space::ReedBank,
+            Space::Fishing,
+            Space::GrainSeeds,
+            Space::DayLaborer,
+            Space::Grove,
+        ];
+        for space in setup_spaces {
+            apply_plain(&mut game, space, Detail::None);
         }
         assert_eq!(game.public.active_player, 3);
         assert_eq!(game.public.workers_placed, vec![2, 2, 2, 1]);
