@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/**'
+      - 'tests_harness/*.rs'
+      - 'build.rs'
+      - 'Cargo.toml'
       - '.github/workflows/**'
       # Check ledger consistency and report generation on card-only PRs too.
       - 'src/cards/**'

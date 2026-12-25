@@ -13,10 +13,12 @@ use agricola_re_ai::cards::{
     PostPlayDestination,
 };
 use agricola_re_ai::model::{Good, Player, Supply};
-use agricola_re_ai::on_play_immediate_batch_ops::{apply_e078_sleight_of_hand, ImmediateOnPlayKind};
+use agricola_re_ai::on_play_immediate_batch_ops::{
+    apply_e078_sleight_of_hand, ImmediateOnPlayKind,
+};
 use agricola_re_ai::on_play_immediate_ops::{
-    apply_sleight_of_hand_exchange, BuildingResourceExchangeError,
-    SLEIGHT_OF_HAND_MAX_EXCHANGE, SLEIGHT_OF_HAND_MIN_OCCUPATIONS,
+    apply_sleight_of_hand_exchange, BuildingResourceExchangeError, SLEIGHT_OF_HAND_MAX_EXCHANGE,
+    SLEIGHT_OF_HAND_MIN_OCCUPATIONS,
 };
 
 const ID: &str = "E078";
@@ -70,7 +72,10 @@ fn e078_definition_matches_ledger_spec_and_contract() {
     assert_eq!(spec["effects"][0]["trigger"], "on_play");
     assert_eq!(spec["effects"][0]["optional"], true);
     assert_eq!(spec["effects"][0]["steps"][0]["params"]["up_to"], 4);
-    assert_eq!(spec["effects"][0]["steps"][0]["params"]["mode"], "equal_number_any_to_any");
+    assert_eq!(
+        spec["effects"][0]["steps"][0]["params"]["mode"],
+        "equal_number_any_to_any"
+    );
     assert_eq!(
         spec["effects"][0]["steps"][0]["params"]["goods"],
         serde_json::json!(["wood", "clay", "reed", "stone"])
@@ -79,7 +84,10 @@ fn e078_definition_matches_ledger_spec_and_contract() {
     let contract: serde_json::Value = serde_json::from_str(CONTRACT).expect("E078 contract JSON");
     assert_eq!(contract["card_id"], ID);
     assert_eq!(contract["cases"][0]["id"], "E078-exchange-4");
-    assert_eq!(contract["cases"][0]["expected"], serde_json::json!({"wood": 0, "clay": 4}));
+    assert_eq!(
+        contract["cases"][0]["expected"],
+        serde_json::json!({"wood": 0, "clay": 4})
+    );
     assert_eq!(contract["cases"][1]["id"], "E078-exchange-partial");
     assert_eq!(
         contract["cases"][1]["expected"],
@@ -192,7 +200,9 @@ fn e078_exchange_enforces_activation_gate_range_and_atomicity() {
     supply.set(Good::Wood, 3);
     assert_eq!(
         apply_sleight_of_hand_exchange(&mut supply, 3, &[(Good::Food, 1)], &[(Good::Stone, 1)]),
-        Err(BuildingResourceExchangeError::NonBuildingResource(Good::Food))
+        Err(BuildingResourceExchangeError::NonBuildingResource(
+            Good::Food
+        ))
     );
     assert_eq!(
         apply_sleight_of_hand_exchange(&mut supply, 3, &[(Good::Wood, 2)], &[(Good::Stone, 1)]),
