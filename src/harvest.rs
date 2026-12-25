@@ -2855,9 +2855,7 @@ fn execute_harvest_feeding_exchanges(
                 .farm
                 .iter()
                 .filter(|cell| {
-                    cell.stable
-                        && matches!(cell.tile, Tile::Empty)
-                        && cell.stable_animal.is_none()
+                    cell.stable && matches!(cell.tile, Tile::Empty) && cell.stable_animal.is_none()
                 })
                 .count() as u32;
             let conversions = plan.c049_buys.min(unfenced_empty).min(player.supply.grain);
