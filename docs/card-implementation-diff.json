@@ -538,6 +538,7 @@
       "D114",
       "D116",
       "D117",
+      "D119",
       "D120",
       "D121",
       "D122",
@@ -32413,6 +32414,60 @@
       }
     },
     {
+      "card_id": "D119",
+      "name_ja": "森の労役者",
+      "name_en": "Wood Barterer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d119"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D119.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D120",
       "name_ja": "粘土配達人",
       "name_en": "Clay Deliveryman",
@@ -41036,6 +41091,7 @@
       "per_card_d108",
       "per_card_d113",
       "per_card_d114",
+      "per_card_d119",
       "per_card_d122",
       "per_card_d133",
       "per_card_d137",
