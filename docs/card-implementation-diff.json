@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 690,
-    "default_registry_cards": 675,
-    "code_definitions": 692,
+    "code_cards": 695,
+    "default_registry_cards": 680,
+    "code_definitions": 697,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 659,
+    "cards_with_findings": 664,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 646,
+    "cards_with_informational_findings_only": 651,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 263,
+      "effect-hook-differs-from-spec": 267,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 13,
+      "effect-wired-outside-definition": 14,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
       "not-in-default-registry": 15,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 638,
+      "preliminary-says-unimplemented": 643,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -250,6 +250,7 @@
       "B080",
       "B081",
       "B082",
+      "B083",
       "B084",
       "B086",
       "B089",
@@ -383,6 +384,7 @@
       "C094",
       "C095",
       "C098",
+      "C100",
       "C101",
       "C102",
       "C103",
@@ -547,6 +549,7 @@
       "D133",
       "D135",
       "D136",
+      "D137",
       "D138",
       "D140",
       "D141",
@@ -619,6 +622,7 @@
       "E067",
       "E071",
       "E072",
+      "E073",
       "E075",
       "E076",
       "E077",
@@ -655,6 +659,7 @@
       "E122",
       "E124",
       "E127",
+      "E128",
       "E129",
       "E132",
       "E135",
@@ -14820,6 +14825,70 @@
       }
     },
     {
+      "card_id": "B083",
+      "name_ja": "泥溜り",
+      "name_en": "Muddy Puddles",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "clay",
+          "amount": 2
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_b083"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/b083.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "B084",
       "name_ja": "どんぐりいっぱいのカゴ",
       "name_en": "Acorns Basket",
@@ -23113,6 +23182,61 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "C100",
+      "name_ja": "使用人頭",
+      "name_en": "Butler",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "end_scoring"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "end_scoring",
+        "on_play"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c100"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c100.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -32900,6 +33024,65 @@
       }
     },
     {
+      "card_id": "D137",
+      "name_ja": "交易教師",
+      "name_en": "Trade Teacher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d137"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d137.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D138",
       "name_ja": "動物好き",
       "name_en": "Pet Lover",
@@ -37369,6 +37552,64 @@
       }
     },
     {
+      "card_id": "E073",
+      "name_ja": "大鎌",
+      "name_en": "Scythe",
+      "kind_code": "minor_improvement",
+      "kind_ledger": "minor_improvement",
+      "kind_spec": "minor_improvement",
+      "cost_code": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec": [
+        {
+          "good": "wood",
+          "amount": 1
+        }
+      ],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [],
+      "effects_state": [
+        "empty"
+      ],
+      "hooks_spec": [
+        "harvest_field_phase"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e073"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e073.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-wired-outside-definition"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-wired-outside-definition"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E074",
       "name_ja": "トネリコの木",
       "name_en": "Ash Trees",
@@ -39262,6 +39503,56 @@
       }
     },
     {
+      "card_id": "E128",
+      "name_ja": "馬具屋",
+      "name_en": "Saddler",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_improvement"
+      ],
+      "players_code": null,
+      "players_spec": null,
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_e128"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/e128.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "E129",
       "name_ja": "模倣者",
       "name_en": "Imitator",
@@ -40651,12 +40942,14 @@
       "per_card_b076",
       "per_card_b078",
       "per_card_b081",
+      "per_card_b083",
       "per_card_b084",
       "per_card_b091",
       "per_card_b096",
       "per_card_b101",
       "per_card_b119",
       "per_card_b120",
+      "per_card_b138",
       "per_card_b157",
       "per_card_b166",
       "per_card_b168",
@@ -40667,6 +40960,7 @@
       "per_card_c057",
       "per_card_c069",
       "per_card_c087",
+      "per_card_c100",
       "per_card_c101",
       "per_card_c125",
       "per_card_c152",
@@ -40704,15 +40998,18 @@
       "per_card_d114",
       "per_card_d122",
       "per_card_d133",
+      "per_card_d137",
       "per_card_d147",
       "per_card_d155",
       "per_card_d156",
       "per_card_d166",
       "per_card_e047",
+      "per_card_e073",
       "per_card_e075",
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
+      "per_card_e128",
       "per_card_e142",
       "per_card_e152",
       "per_card_e167",

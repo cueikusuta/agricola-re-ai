@@ -1,6 +1,13 @@
-use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind, CardSet};
+#[path = "support/card_deal.rs"]
+mod card_deal;
+
+use agricola_re_ai::cards::{can_play, card_set_for_game, CardKind};
 use agricola_re_ai::engine::{Action, Detail};
-use agricola_re_ai::model::{Config, Game, Player, Space};
+use agricola_re_ai::model::{Game, Player, Space};
+use card_deal::{
+    assert_normally_dealt_in_pool, assert_normally_dealt_in_standard_pool, expanded_pool,
+    game_with_explicit_cards, game_with_explicit_cards_from_pool,
+};
 
 fn accept(game: &mut Game, space: Space, detail: Detail) {
     let round = game.public.round;
@@ -30,60 +37,24 @@ fn rest_of_round(game: &mut Game, owner: usize) {
     }
 }
 
-fn standard_deal() -> Game {
-    let deck = card_set_for_game(2, true);
-    // The deal pool grows as cards are implemented, and each addition reshuffles
-    // every seed's hands, so the first seed that deals Credit to the start
-    // player keeps moving (310 after the Issue #573 on-play batch). Widen the
-    // search window like tests/b122_mineralogist.rs; the card must stay
-    // normally dealt, never hand-pinned.
-    (1..=2048)
-        .find_map(|seed| {
-            let game = Game::with_cards(
-                Config {
-                    seed,
-                    ..Config::default()
-                },
-                deck.clone(),
-            )
-            .unwrap();
-            let first = game.public.active_player;
-            game.cards.hands[first]
-                .iter()
-                .any(|id| id == "A054")
-                .then_some(game)
-        })
-        .expect("Credit is normally dealt")
-}
-
-fn deal_with_sculpture_course(deck: CardSet) -> Game {
-    let mut hands = vec![vec!["A054".into(), "B053".into()], vec![]];
-    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-        let mut pool = deck
-            .definitions
-            .iter()
-            .filter(|card| card.kind == kind && !["A054", "B053"].contains(&card.id.as_str()));
-        for (seat, hand) in hands.iter_mut().enumerate() {
-            let dealt = if seat == 0 && kind == CardKind::MinorImprovement {
-                2
-            } else {
-                0
-            };
-            hand.extend(pool.by_ref().take(7 - dealt).map(|card| card.id.clone()));
-        }
-    }
-    Game::with_cards_and_hands_with_start_player(Config::default(), deck, hands, 0).unwrap()
-}
-
 fn assert_saved_game_replays(game: &Game) {
     let save = game.save_json().unwrap();
     assert_eq!(Game::load_json(&save).unwrap().save_json().unwrap(), save);
 }
 
 #[test]
+fn credit_is_normally_dealt_in_standard_pool() {
+    for players in 2..=4 {
+        let (game, seat, _scanned) = assert_normally_dealt_in_standard_pool(players, "A054");
+        assert!(game.cards.hands[seat].iter().any(|id| id == "A054"));
+    }
+}
+
+#[test]
 fn credit_pays_once_or_begs_at_non_harvest_round_end_only() {
-    let mut game = standard_deal();
+    let mut game = game_with_explicit_cards(2, 1, 0, &[&["A054"], &[]]);
     let owner = game.public.active_player;
+    assert_eq!(owner, 0);
     let before = game.public.players[owner].supply.food;
     accept(&mut game, Space::MeetingPlace, minor("A054"));
     assert_eq!(game.public.players[owner].supply.food, before + 5);
@@ -114,8 +85,7 @@ fn credit_pays_once_or_begs_at_non_harvest_round_end_only() {
 
 #[test]
 fn end_of_round_food_is_available_for_credit_even_if_the_debt_card_was_played_first() {
-    let deck = card_set_for_game(2, true);
-    let mut game = deal_with_sculpture_course(deck);
+    let mut game = game_with_explicit_cards(2, 1, 0, &[&["A054", "B053"], &[]]);
     accept(&mut game, Space::MeetingPlace, minor("A054"));
     accept(&mut game, Space::DayLaborer, Detail::None);
     accept(&mut game, Space::GrainSeeds, Detail::None);
@@ -161,4 +131,23 @@ fn credit_has_the_printed_three_occupation_limit_and_no_purchase_cost() {
             .push(occupations.next().unwrap().id.clone());
         assert!(!can_play(&deck, card, &owner, 1, 0));
     }
+}
+
+#[test]
+fn credit_effect_and_deal_stay_stable_under_840_card_pool_growth() {
+    let expanded = expanded_pool(card_set_for_game(2, true), 420);
+    assert!(expanded.definitions.len() >= 840);
+
+    // Explicit-hand effect test stays O(1) and deterministic even at 840 cards.
+    let mut game = game_with_explicit_cards_from_pool(&expanded, 2, 1, 0, &[&["A054"], &[]]);
+    assert_eq!(game.card_set.definitions.len(), 28);
+    let before = game.public.players[0].supply.food;
+    accept(&mut game, Space::MeetingPlace, minor("A054"));
+    assert_eq!(game.public.players[0].supply.food, before + 5);
+    rest_of_round(&mut game, 0);
+    assert_eq!(game.public.players[0].supply.food, before + 4);
+
+    // Lightweight standard-deal scan still finds a valid Game::with_cards deal at 840 cards.
+    let (dealt_game, seat, _scanned) = assert_normally_dealt_in_pool(expanded, 2, "A054");
+    assert!(dealt_game.cards.hands[seat].iter().any(|id| id == "A054"));
 }
