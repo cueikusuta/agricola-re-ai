@@ -309,8 +309,10 @@ mod tests {
         .expect("the placement must be legal");
     }
 
-    /// The D134 owner uses Fishing themselves (round 1, seat 0 starts):
-    /// +1 card_point, and the Fishing payout still lands in the supply.
+    /// The D134 owner uses Fishing themselves: +1 card_point, and the
+    /// Fishing payout still lands in the supply. The opening seat is
+    /// driven off the engine's active player (it varies between runs),
+    /// so advance with empty spaces until the owner (seat 0) moves.
     #[test]
     fn d134_owner_using_fishing_gains_one_bonus_point() {
         let mut game = setup(true);
@@ -318,6 +320,13 @@ mod tests {
         let food_before = game.public.players[0].supply.food;
         let points_before = game.public.players[0].card_points;
 
+        let fillers = [Space::DayLaborer, Space::GrainSeeds];
+        let mut filler = fillers.iter();
+        while game.public.active_player != 0 {
+            let space = *filler.next().expect("a filler space per placement");
+            let active = game.public.active_player;
+            place(&mut game, active, space);
+        }
         place(&mut game, 0, Space::Fishing);
 
         let owner = &game.public.players[0];
@@ -336,16 +345,27 @@ mod tests {
 
     /// Contract case D134-opponent-uses-fishing-gain-point: ANOTHER seat's
     /// Fishing use pays the D134 owner (seat 0) and nobody else; the actor
-    /// gains only the Fishing payout, no point.
+    /// gains only the Fishing payout, no point. The opponent seat is the
+    /// next non-owner seat the engine puts on move: drive placements off
+    /// the active player until a non-owner moves, then that seat fishes.
     #[test]
     fn d134_opponent_using_fishing_pays_the_owner_not_the_actor() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
         let owner_before = game.public.players[0].card_points;
-        let actor_before = game.public.players[1].card_points;
 
+        let fillers = [Space::DayLaborer, Space::Forest];
+        let mut filler = fillers.iter();
+        while game.public.active_player != 0 {
+            let space = *filler.next().expect("a filler space per placement");
+            let active = game.public.active_player;
+            place(&mut game, active, space);
+        }
         place(&mut game, 0, Space::DayLaborer);
-        place(&mut game, 1, Space::Fishing);
+        let actor = game.public.active_player;
+        assert_ne!(actor, 0, "the next mover is an opponent");
+        let actor_before = game.public.players[actor].card_points;
+        place(&mut game, actor, Space::Fishing);
 
         assert_eq!(
             game.public.players[0].card_points,
@@ -353,24 +373,30 @@ mod tests {
             "an opponent's Fishing use pays the owner 1 bonus point"
         );
         assert_eq!(
-            game.public.players[1].card_points,
+            game.public.players[actor].card_points,
             actor_before,
             "the Fishing user gains no bonus point"
         );
-        assert!(game.public.players[1].supply.food >= 1, "round-1 Fishing pays 1 food");
+        assert!(
+            game.public.players[actor].supply.food >= 1,
+            "round-1 Fishing pays 1 food"
+        );
         game.validate().expect("state stays valid");
     }
 
     /// A non-Fishing use (any seat, any space) pays nothing: the trigger is
-    /// the printed Fishing space only.
+    /// the printed Fishing space only. Drive the placements off the
+    /// active player so the test does not depend on the opening seat.
     #[test]
     fn d134_non_fishing_use_pays_nothing() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
         let before = game.public.players[0].card_points;
 
-        place(&mut game, 0, Space::DayLaborer);
-        place(&mut game, 1, Space::Forest);
+        let first = game.public.active_player;
+        place(&mut game, first, Space::DayLaborer);
+        let second = game.public.active_player;
+        place(&mut game, second, Space::Forest);
 
         assert_eq!(
             game.public.players[0].card_points,
@@ -387,7 +413,10 @@ mod tests {
     fn d134_each_fishing_use_pays_its_own_point_across_rounds() {
         let mut game = setup(true);
         game.start_round().expect("round 1 must start");
-        place(&mut game, 0, Space::Fishing);
+        // First Fishing use: whoever the engine puts on move fishes, and
+        // the point still lands on the owner (seat 0).
+        let first = game.public.active_player;
+        place(&mut game, first, Space::Fishing);
         assert_eq!(game.public.players[0].card_points, 1);
 
         // Finish round 1 by driving placements off the engine's own active
@@ -429,13 +458,15 @@ mod tests {
     }
 
     /// The point is the owner's card effect: without D134 in play, Fishing
-    /// uses pay nobody a point.
+    /// uses pay nobody a point. Drive the placement off the active
+    /// player so the test does not depend on the opening seat.
     #[test]
     fn d134_fishing_without_ownership_pays_no_point() {
         let mut game = setup(false);
         game.start_round().expect("round 1 must start");
 
-        place(&mut game, 0, Space::Fishing);
+        let first = game.public.active_player;
+        place(&mut game, first, Space::Fishing);
 
         assert_eq!(game.public.players[0].card_points, 0, "no card, no point");
         assert_eq!(game.public.players[1].card_points, 0);
