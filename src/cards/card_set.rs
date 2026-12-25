@@ -237,6 +237,7 @@ impl CardSet {
                         | CardEffect::AfterWorkerAccumulationCountGain { .. }
                         | CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. }
                         | CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+                        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
                         | CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. }
                         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }

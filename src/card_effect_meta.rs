@@ -1192,6 +1192,9 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             EffectMeta::new(TriggerPhase::After, "harvest_start_free_occupation")
         }
+        CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+            EffectMeta::new(TriggerPhase::After, "return_first_person_on_second_family_growth")
+        }
         CardEffect::StartRoundPlowFieldIfHouse { .. } => {
             EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
         }
