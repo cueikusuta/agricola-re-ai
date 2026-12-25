@@ -301,6 +301,7 @@ fn round_start_trigger_data_structure() {
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // These fields are used by the handlers:
