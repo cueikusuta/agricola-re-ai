@@ -336,6 +336,10 @@ mod tests {
             place(&mut game, active, space);
         }
         let food_before = game.public.players[0].supply.food;
+        // The exact pile is engine state: read it before placing, and
+        // expect the whole accumulation (never `+ 1` blindly - round 1
+        // adds 1, but the live pile can exceed the printed base).
+        let fishing_pile = game.public.accumulations.get(&Space::Fishing).copied().unwrap_or(0);
         place(&mut game, 0, Space::Fishing);
 
         let owner = &game.public.players[0];
@@ -346,8 +350,8 @@ mod tests {
         );
         assert_eq!(
             owner.supply.food,
-            food_before + 1,
-            "the round-1 Fishing payout (1 food) still lands"
+            food_before + fishing_pile,
+            "the Fishing accumulation pile still lands in full"
         );
         game.validate().expect("state stays valid");
     }
