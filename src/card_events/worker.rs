@@ -4360,7 +4360,8 @@ pub(super) fn handle_spend_resource(
         }
         crate::cards::SpendResourceTrigger::HarvestStart
         | crate::cards::SpendResourceTrigger::HarvestFieldPhase
-        | crate::cards::SpendResourceTrigger::HarvestFeeding => {
+        | crate::cards::SpendResourceTrigger::HarvestFeeding
+        | crate::cards::SpendResourceTrigger::HarvestAfterFeeding => {
             return Ok(EffectResult::Resolved);
         }
     };

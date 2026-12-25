@@ -64,10 +64,24 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
+<<<<<<< HEAD
 | `effect-hook-differs-from-spec` | 情報提供 | 283 |
+||||||| 4543a5fca
+| `effect-hook-differs-from-spec` | 情報提供 | 274 |
+=======
+| `effect-hook-differs-from-spec` | 情報提供 | 284 |
+>>>>>>> origin/main
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
+<<<<<<< HEAD
 | `effect-hook-unresolved-in-code` | **重い** | 3 |
 | `effect-wired-outside-definition` | 情報提供 | 20 |
+||||||| 4543a5fca
+| `effect-hook-unresolved-in-code` | **重い** | 2 |
+| `effect-wired-outside-definition` | 情報提供 | 17 |
+=======
+| `effect-hook-unresolved-in-code` | **重い** | 3 |
+| `effect-wired-outside-definition` | 情報提供 | 19 |
+>>>>>>> origin/main
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
@@ -482,6 +496,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | C038 | キリスト教 | Christianity | minor_improvement/minor_improvement/minor_improvement | 0/0 | 2/2 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C039 | アトリエボート | Studio Boat | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | after_worker_space, prerequisite/after_worker_space | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented` |
 | C040 | ズタ袋 | Canvas Sack | minor_improvement/minor_improvement/minor_improvement | 0/未記録 | 1/1 | on_play, prerequisite/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `spec-cost-not-comparable` |
+| C041 | 農産店 | Farm Store | minor_improvement/minor_improvement/minor_improvement | clay2 wood2/clay2 wood2 | 0/0 | other/after_harvest_feeding | 未記録/2, 3, 4 | resolved | c041.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C043 | 農舎 | Farm Building | minor_improvement/minor_improvement/minor_improvement | clay1 reed1/clay1 reed1 | 1/1 | other, round_start/major_improvement_built | 未記録/2, 3, 4 | resolved | c043.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | C044 | 鶏小屋 | Chicken Coop | minor_improvement/minor_improvement/minor_improvement | reed1/未記録 | 1/1 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | band_c.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec`, `spec-cost-not-comparable` |
 | C045 | シチュー | Stew | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | after_worker_space, round_start/after_worker_space | 未記録/2, 3, 4 | resolved | c045.rs; pool=verified_band_c_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
