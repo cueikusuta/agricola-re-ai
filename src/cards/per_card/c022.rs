@@ -243,7 +243,7 @@ mod tests {
         assert_eq!(game.public.round_placement_history.player_placement_count(0), 1);
         until_active(&mut game, 0);
 
-        let transition = play_c022(&mut game, Space::Forest);
+        let transition = play_c022(&mut game, Space::MajorImprovement);
         assert_c022_offer(&transition);
         let transition = game
             .resolve_pending_and_resume(PendingResolution::Custom {
@@ -273,7 +273,7 @@ mod tests {
         // frees them to place again immediately.
         let mut game = opening(2);
         until_active(&mut game, 0);
-        let transition = play_c022(&mut game, Space::Forest);
+        let transition = play_c022(&mut game, Space::MajorImprovement);
         assert_c022_offer(&transition);
         let transition = game
             .resolve_pending_and_resume(PendingResolution::Custom {
@@ -291,7 +291,7 @@ mod tests {
     fn c022_decline_changes_nothing() {
         let mut game = opening(2);
         until_active(&mut game, 0);
-        let transition = play_c022(&mut game, Space::Forest);
+        let transition = play_c022(&mut game, Space::MajorImprovement);
         assert_c022_offer(&transition);
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: json!({"confirmed": false}),
@@ -314,7 +314,7 @@ mod tests {
         })
         .unwrap();
         until_active(&mut game, 0);
-        let transition = play_c022(&mut game, Space::Forest);
+        let transition = play_c022(&mut game, Space::MajorImprovement);
         assert!(
             !matches!(transition, Transition::Paused(_)),
             "no C022 offer from MeetingPlace"
@@ -325,7 +325,7 @@ mod tests {
     fn c022_headless_default_declines() {
         let mut game = opening(2);
         until_active(&mut game, 0);
-        let transition = play_c022(&mut game, Space::Forest);
+        let transition = play_c022(&mut game, Space::MajorImprovement);
         let Transition::Paused(offer) = transition else {
             panic!("C022 offer should pause the play");
         };
