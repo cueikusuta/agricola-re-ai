@@ -1672,6 +1672,9 @@ pub fn execute_returning_home_queue(
     if game.public.returning_home.is_stage_completed(stage) {
         return Ok(Transition::Completed);
     }
+    if stage == ReturningHomeStage::DuringReturningHome {
+        game.public.returning_home.workers_returned = true;
+    }
     sort_simultaneous_effects(&mut effects, game.public.start_player, &game.public.players);
     execute_sorted_queue(game, stage, effects, 0)
 }
