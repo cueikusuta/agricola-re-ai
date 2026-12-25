@@ -73,10 +73,14 @@ mod tests {
     }
 
     /// A player whose played area holds C021 with `rooms` room tiles on the
-    /// farm and `family` family members.
+    /// farm and `family` family members. The default farm starts with two
+    /// rooms, so every cell is cleared first to make the room count exact.
     fn owner_with_rooms(rooms: usize, family: u8) -> Player {
         let mut player = Player::new(0, 0);
         player.played_cards.push(ID.to_owned());
+        for cell in player.farm.iter_mut() {
+            cell.tile = Tile::Empty;
+        }
         for cell in player.farm.iter_mut().take(rooms) {
             cell.tile = Tile::Room;
         }
