@@ -417,6 +417,7 @@ fn card_priority(
                 | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
                 | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                 | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+                | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
                 | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                 | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
                 | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }

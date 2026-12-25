@@ -4568,6 +4568,48 @@ pub(super) fn handle_after_worker_space_extra_accumulation_placement(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`
+/// (printed: Fishing or Reed Bank), offer the optional 1-food payment that
+/// places another unplaced person on this card and grants the chosen
+/// reward. The offer is made only while the owner can pay the food. The
+/// payment, placement, and reward are applied in
+/// `model::pending_resume` (`apply_d103_place_person_on_card`).
+pub(super) fn handle_after_worker_space_place_person_on_card_for_resources(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    food_cost: u32,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    if ctx.player.supply.get(Good::Food) < food_cost {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "place_person_on_card_for_resources",
+                "space": space,
+                "cost_food": food_cost,
+                "reward_options": ["stone_3", "grain_1_vegetable_1"],
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 pub(super) fn handle_after_worker_space_place_and_build_fences(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,

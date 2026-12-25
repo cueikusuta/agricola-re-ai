@@ -1643,6 +1643,7 @@ impl PendingKind {
                         | "C130",
                     Some("after_worker_optional")
                 ) | ("D092", Some("optional_family_growth_penalty"))
+                    | ("D103", Some("after_worker_optional"))
                     | ("A093", Some("optional_family_growth_after_room"))
                     // A164 柴刈り and E166 肉焼き名人: optional resource-for-animal
                     // exchanges are DECLINED on the one-shot headless path,

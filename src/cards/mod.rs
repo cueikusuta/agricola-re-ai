@@ -3733,6 +3733,18 @@ pub enum CardEffect {
         card_id: String,
         spaces: Vec<Space>,
     },
+    /// D103 運河の船頭 (Canal Boatman): after the owner uses one of `spaces`,
+    /// offer the optional payment of `food_cost` food to place another
+    /// unplaced person from home on this card, and grant the reward the
+    /// owner chooses (3 stone, or 1 grain + 1 vegetable). The after-worker
+    /// handler offers it as an `after_worker_optional` pending decision;
+    /// confirmation runs `model::pending_resume` (the C042 shape). The
+    /// headless one-shot path declines. Appended at the enum tail.
+    AfterWorkerSpacePlacePersonOnCardForResources {
+        card_id: String,
+        spaces: Vec<Space>,
+        food_cost: u32,
+    },
 }
 
 impl CardEffect {
@@ -4000,6 +4012,7 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
             | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
             | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
+            | CardEffect::AfterWorkerSpacePlacePersonOnCardForResources { .. }
             | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
             | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
