@@ -2757,6 +2757,100 @@ mod passive_cards_tests {
             end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             2
         );
+        p.played_cards = vec!["B100".into(), "A116".into()];
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1,
+            "A116's printed text qualifies"
+        );
+        p.played_cards.swap(0, 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0,
+            "A116 was played too early"
+        );
+    }
+
+    #[test]
+    fn b100_a116_normal_play_order_scores_at_game_end_and_replays() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game};
+
+        let set = card_set_for_game(2, true);
+        let mut hands = vec![vec!["B100".to_owned(), "A116".to_owned()], Vec::new()];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut fillers = set
+                .definitions
+                .iter()
+                .filter(|card| card.kind == kind && !matches!(card.id.as_str(), "B100" | "A116"));
+            for hand in &mut hands {
+                let existing = if kind == CardKind::Occupation {
+                    hand.len()
+                } else {
+                    0
+                };
+                hand.extend(
+                    (&mut fillers)
+                        .take(7 - existing)
+                        .map(|card| card.id.clone()),
+                );
+            }
+        }
+        for (order, expected) in [(["B100", "A116"], 1), (["A116", "B100"], 0)] {
+            let mut game = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 2,
+                    seed: 2400,
+                    additional_action_space_enabled: false,
+                },
+                set.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            for round in 1..=14 {
+                assert_eq!(game.public.round, round);
+                assert_eq!(game.public.active_player, 0);
+                let first = if let Some(&card_id) = order.get(usize::from(round - 1)) {
+                    Action {
+                        space: Space::Lessons,
+                        detail: Detail::PlayOccupation {
+                            card_id: card_id.into(),
+                        },
+                    }
+                } else {
+                    Action {
+                        space: Space::Forest,
+                        detail: Detail::None,
+                    }
+                };
+                game.apply(first).unwrap();
+                for space in [Space::ClayPit, Space::DayLaborer, Space::ReedBank] {
+                    game.apply(Action {
+                        space,
+                        detail: Detail::None,
+                    })
+                    .unwrap();
+                }
+            }
+            assert!(game.public.finished);
+            assert_eq!(
+                game.public.players[0].played_cards,
+                order.map(str::to_owned)
+            );
+            let inputs = crate::score::scoring_inputs_for_game(&game).unwrap();
+            let score = crate::score::score_with_cards(inputs[0], &game.card_set);
+            assert_eq!(score.categories["card_bonus"], expected);
+            let standings = crate::score::standings_for_game(&game).unwrap();
+            assert_eq!(standings.scores[0].categories["card_bonus"], expected);
+            let replay = Game::load_json(&game.save_json().unwrap()).unwrap();
+            assert_eq!(replay.public, game.public);
+            let inputs = crate::score::scoring_inputs_for_game(&replay).unwrap();
+            let score = crate::score::score_with_cards(inputs[0], &replay.card_set);
+            assert_eq!(score.categories["card_bonus"], expected);
+            let standings = crate::score::standings_for_game(&replay).unwrap();
+            assert_eq!(standings.scores[0].categories["card_bonus"], expected);
+        }
     }
 
     #[test]
