@@ -4350,9 +4350,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::Swagman
                 | PassiveRule::BassinetFirstOccupied
-                | PassiveRule::LargeScaleFarmer => {
+                | PassiveRule::LargeScaleFarmer
+                | PassiveRule::JobContract => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
-                    // B150: the two-space move is read live by the engine commit path.
+                    // B150/C023: the two-space use is read live by the engine commit path.
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
                     player.has_sleeping_corner = true;
