@@ -16,13 +16,33 @@ python3 scripts/card_impl_diff.py
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
+<<<<<<< HEAD
+| `src/cards/*.rs` が定義するカードID | 666 |
+| 同・定義の総数（人数別バリアントを含む） | 668 |
+| 既定レジストリに登録されたID | 654 |
+||||||| 525820369
+| `src/cards/*.rs` が定義するカードID | 664 |
+| 同・定義の総数（人数別バリアントを含む） | 666 |
+| 既定レジストリに登録されたID | 652 |
+=======
 | `src/cards/*.rs` が定義するカードID | 724 |
 | 同・定義の総数（人数別バリアントを含む） | 726 |
 | 既定レジストリに登録されたID | 712 |
+>>>>>>> origin/main
 | 一次台帳が「実装済み」と主張するID | 52 |
+<<<<<<< HEAD
+| 差分が1件以上あるカード | 635 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 622 |
+||||||| 525820369
+| 差分が1件以上あるカード | 633 |
+| うち**重い差分**（下記3節） | 12 |
+| 情報提供の差分だけのカード | 620 |
+=======
 | 差分が1件以上あるカード | 693 |
 | うち**重い差分**（下記3節） | 13 |
 | 情報提供の差分だけのカード | 679 |
+>>>>>>> origin/main
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -33,8 +53,16 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
+<<<<<<< HEAD
+- コードにあるが一次台帳が未実装と主張するID: 614 件
+- `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
+||||||| 525820369
+- コードにあるが一次台帳が未実装と主張するID: 612 件
+- `build_default_registry()` に未接続のID: A036, A039, B149, C016, C035, C117, C132, D009, E016, E033, E036, E096
+=======
 - コードにあるが一次台帳が未実装と主張するID: 672 件
 - `build_default_registry()` に未接続のID: A036, A039, B149, C035, C117, C132, D009, D024, E016, E033, E036, E096
+>>>>>>> origin/main
 - うち旧A/B固定回帰用のみ: B149
 
 全登録数は人数条件を適用した実対局の配布枚数とは異なる。公式照合の状態で配布セットを分けない。
@@ -64,7 +92,13 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
+<<<<<<< HEAD
+| `effect-hook-differs-from-spec` | 情報提供 | 249 |
+||||||| 525820369
+| `effect-hook-differs-from-spec` | 情報提供 | 248 |
+=======
 | `effect-hook-differs-from-spec` | 情報提供 | 284 |
+>>>>>>> origin/main
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 3 |
 | `effect-wired-outside-definition` | 情報提供 | 19 |
@@ -74,8 +108,16 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 12 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
+<<<<<<< HEAD
+| `preliminary-says-unimplemented` | 情報提供 | 614 |
+| `spec-cost-not-comparable` | 情報提供 | 16 |
+||||||| 525820369
+| `preliminary-says-unimplemented` | 情報提供 | 612 |
+| `spec-cost-not-comparable` | 情報提供 | 16 |
+=======
 | `preliminary-says-unimplemented` | 情報提供 | 672 |
 | `spec-cost-not-comparable` | 情報提供 | 19 |
+>>>>>>> origin/main
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
 ### 3.1 重い差分の全件
@@ -389,7 +431,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B100 | 散らかし屋 | Clutterer | occupation/occupation/occupation | 0/0 | 0/0 | end_scoring/end_scoring | 未記録/2, 3, 4 | resolved | mod.rs; pool=new_mechanism_card_definitions | `preliminary-says-unimplemented` |
 | B101 | 建具大工 | Furniture Carpenter | occupation/occupation/occupation | 0/0 | 0/0 | harvest_field_phase/harvest_start | 未記録/2, 3, 4 | resolved | b101.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B102 | 女性顧問 | Consultant | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_simple_occupations | `player-count-variants` |
-| B103 | 畑の取引人 | Field Merchant | occupation/occupation/occupation | 0/0 | 0/0 | on_play/after_improvement_declined, on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| B103 | 畑の取引人 | Field Merchant | occupation/occupation/occupation | 0/0 | 0/0 | on_play/after_improvement_declined, on_play | 未記録/2, 3, 4 | resolved | B103.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B104 | 夢羊病者 | Sheep Walker | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B105 | 箱造り | Case Builder | occupation/occupation/occupation | 0/0 | 0/0 | on_play/on_play | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented` |
 | B106 | 清廉潔白な人 | Moral Crusader | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_cards | `preliminary-says-unimplemented` |
