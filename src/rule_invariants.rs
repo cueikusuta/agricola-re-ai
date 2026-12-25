@@ -209,9 +209,7 @@ fn check_player_invariants(
     player: &Player,
     work_quota: u8,
     workers_placed: u8,
-    a092_granted: u8,
-    a092_adopted: u8,
-    a092_next: u8,
+    a092: &crate::card_special_ops::CardSpecialOpsState,
     out: &mut Vec<InvariantViolation>,
 ) {
     if player.farm.len() != FARM_CELLS {
@@ -278,6 +276,9 @@ fn check_player_invariants(
         ));
     }
 
+    let a092_granted = a092.a092_granted_workers;
+    let a092_adopted = a092.a092_adopted_placements;
+    let a092_next = a092.a092_next_worker_adopted;
     let ordinary_placed = workers_placed.saturating_sub(a092_adopted);
     if work_quota > player.family
         || ordinary_placed > work_quota
@@ -541,9 +542,7 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
             player,
             quota,
             placed,
-            ops.a092_granted_workers,
-            ops.a092_adopted_placements,
-            ops.a092_next_worker_adopted,
+            ops,
             &mut violations,
         );
     }

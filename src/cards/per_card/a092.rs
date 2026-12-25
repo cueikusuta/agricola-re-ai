@@ -192,9 +192,9 @@ fn validate_live_offer(game: &Game, pending: &PendingDecision) -> Result<u8, Str
     Ok(round)
 }
 
-fn stored_plans(
-    pending: &PendingDecision,
-) -> Result<Option<(Vec<FeedingPlan>, Vec<BreedingPlan>)>, String> {
+type HarvestPlanPair = (Vec<FeedingPlan>, Vec<BreedingPlan>);
+
+fn stored_plans(pending: &PendingDecision) -> Result<Option<HarvestPlanPair>, String> {
     match (
         pending.context.get("feeding"),
         pending.context.get("breeding"),

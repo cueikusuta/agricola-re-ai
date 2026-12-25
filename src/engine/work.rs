@@ -551,8 +551,6 @@ impl Game {
     }
 
     fn lasso_eligible(&self, player: usize) -> bool {
-        // B024's consecutive pair is limited to ordinary family workers; an
-        // A092-adopted action does not grant another B024 placement.
         let quota = self.public.work_quota[player];
         let remaining = quota.saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
@@ -624,13 +622,8 @@ impl Game {
     /// and exactly those 2 remain in the round quota. Playing D024 is an
     /// ordinary turn and never creates this offer by itself.
     fn d024_eligible(&self, player: usize) -> bool {
-        let remaining = self
-            .public
-            .work_quota
-            .get(player)
-            .copied()
-            .unwrap_or(0)
-            .saturating_sub(self.public.workers_placed[player]);
+        let remaining =
+            self.public.work_quota[player].saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
             .iter()
