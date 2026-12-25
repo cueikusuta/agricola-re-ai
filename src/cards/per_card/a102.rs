@@ -199,7 +199,10 @@ mod tests {
     }
 
     /// Game where seat 0 has played A102 through the Lessons action (so the
-    /// engine's on-play stack loader ran), with `food` food in supply.
+    /// engine's on-play stack loader ran), with `food` food in supply. Playing
+    /// a worker rotates `active_player` to seat 1, so the fixture restores
+    /// seat 0 as active to place the contract's anytime purchases in the
+    /// owner's own-turn window (same shared V10 window as D114).
     fn game_with_a102_played(food: u32) -> Game {
         let mut game = game_with_a102_in_hand(2);
         game.apply(Action {
@@ -209,6 +212,7 @@ mod tests {
             },
         })
         .expect("A102 has no cost and no prerequisite");
+        game.public.active_player = 0;
         game.public.players[0].supply.food = food;
         game.public.players[0].supply.grain = 0;
         game.public.players[0].supply.vegetable = 0;
