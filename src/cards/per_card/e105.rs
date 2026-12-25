@@ -353,7 +353,7 @@ mod tests {
     fn e105_on_play_interactive_choice_all_four_building_resources() {
         for chosen_good in [Good::Wood, Good::Clay, Good::Reed, Good::Stone] {
             let (mut game, hands) = game_with_seed(2, 11);
-            assert_eq!(game.public.players[0].supply.get(Good::Food), 0);
+            let food_before = game.public.players[0].supply.get(Good::Food);
             assert_eq!(game.public.players[0].supply.get(chosen_good), 0);
 
             let tr = game
@@ -407,7 +407,10 @@ mod tests {
                 .any(|c| c == "E105"));
             assert!(loaded.public.used.contains(&Space::Lessons));
             assert_eq!(loaded.public.players[0].supply.get(chosen_good), 1);
-            assert_eq!(loaded.public.players[0].supply.get(Good::Food), 1);
+            assert_eq!(
+                loaded.public.players[0].supply.get(Good::Food),
+                food_before + 1
+            );
             assert!(loaded.pending.is_none());
             assert_save_load_and_replay(&loaded, &hands);
         }
@@ -417,6 +420,7 @@ mod tests {
     fn e105_on_play_headless_apply_second_occupation_fee_and_extra_lessons() {
         // 1st occupation on Lessons (0 fee): gains default Wood(1) + Food(1).
         let (mut game, hands) = game_with_seed(2, 12);
+        let food_before = game.public.players[0].supply.get(Good::Food);
         game.apply(act(
             Space::Lessons,
             Detail::PlayOccupation {
@@ -425,11 +429,15 @@ mod tests {
         ))
         .expect("headless apply playing E105 on Lessons must succeed");
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
-        assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Food),
+            food_before + 1
+        );
         assert_save_load_and_replay(&game, &hands);
 
-        // ExtraLessons (3-player, fee 2 food): fails closed with 0 food.
+        // ExtraLessons (3-player, fee 2 food): fails closed when food is 0.
         let (mut game_fail, _) = game_with_seed(3, 14);
+        game_fail.public.players[0].supply.set(Good::Food, 0);
         assert!(game_fail.available_spaces().contains(&Space::ExtraLessons));
         assert!(!game_fail.legal_spaces().contains(&Space::ExtraLessons));
         assert!(game_fail
