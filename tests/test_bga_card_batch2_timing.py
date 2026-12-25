@@ -38,13 +38,16 @@ class Batch2TimingRegression(unittest.TestCase):
         self.assertEqual(overlapping["expected"]["owner_food_delta"], 2)
         self.assertEqual(overlapping["expected"]["food_round_markers_by_card_after"]["A111"], 0)
 
-    def test_unresolved_effects_are_blocked(self) -> None:
-        for card in ("A092",):
-            with self.subTest(card=card):
-                spec = get(card)
-                self.assertEqual(spec["review"]["status"], "needs_resolution")
-                self.assertTrue(spec["review"]["unresolved_fields"])
-                self.assertIsNone(spec["effects"])
+    def test_a092_separate_grant_contract_is_checked(self) -> None:
+        spec = get("A092")
+        self.assertEqual(spec["review"]["status"], "bga_checked")
+        self.assertEqual(spec["review"]["unresolved_fields"], [])
+        params = spec["effects"][0]["steps"][0]["params"]
+        self.assertTrue(params["ordinary_work_quota_unchanged"])
+        self.assertEqual(params["adoption_ledger"], "separate_grant_and_adopted_placement")
+        cases = {case["id"]: case for case in get("A092", "bga-card-tests")["cases"]}
+        self.assertIn("A092-timing-contract", cases)
+        self.assertTrue(cases["A092-timing-contract"]["expected"]["save_load_replay_equal"])
 
     def test_portmonger_a103_resolved_to_bga_checked(self) -> None:
         spec = get("A103")

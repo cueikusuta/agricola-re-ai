@@ -18,7 +18,7 @@
       "effect-hook-differs-from-spec": 263,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
-      "effect-wired-outside-definition": 13,
+      "effect-wired-outside-definition": 14,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
@@ -6249,7 +6249,9 @@
       "effects_state": [
         "empty"
       ],
-      "hooks_spec": null,
+      "hooks_spec": [
+        "after_family_growth"
+      ],
       "players_code": null,
       "players_spec": [
         2,
@@ -6270,13 +6272,15 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "not-in-default-registry",
+        "effect-wired-outside-definition"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "not-in-default-registry",
+          "effect-wired-outside-definition"
         ],
         "parser_gap": []
       }

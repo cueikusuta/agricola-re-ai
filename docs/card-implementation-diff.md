@@ -69,7 +69,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `effect-hook-differs-from-spec` | 情報提供 | 263 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
-| `effect-wired-outside-definition` | 情報提供 | 13 |
+| `effect-wired-outside-definition` | 情報提供 | 14 |
 | `kind-differs-from-audit-ledger` | **重い** | 1 |
 | `kind-differs-from-preliminary-ledger` | **重い** | 1 |
 | `kind-differs-from-spec` | **重い** | 1 |
@@ -105,6 +105,7 @@ Issue #115 が名指しした高リスクカードの在処:
 
 配線の存在を示す。カードルール全体や通常対局の動作を検証したという意味ではない。
 
+- **A092**: PublicState::a092_effective_work_quota adds only the separate A092 grant total, while offer/apply_resolution/resume in src/cards/per_card/a092.rs record the adopted worker and ReturningHomeRoundLedger::adopt_newborn reclassifies the newborn
 - **A162**: Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); execute_work grants the fixed reward through the ordinary worker path (src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)
 - **B024**: next_worker_or_round consumes consecutive_bonus_remaining so the owner places again in the same work phase when one of the two consecutive placements can use a livestock market, and grant_b024_consecutive_bonus arms the bonus when the owner's work turn starts (src/engine/work.rs; src/model.rs PublicState::consecutive_bonus_remaining; src/cards/band_b_tests.rs b024_lasso_tests)
 - **B029**: commit_worker_placement records the 授業 (Lessons) half and the cooking-conversion sites record the pot-improvement half (src/engine.rs commit_worker_placement; src/engine/anytime.rs CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs pay_animal_play_cost; src/special_rule_cards_ops.rs award; src/cards/per_card/b029.rs)
@@ -217,7 +218,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | A088 | 生け垣管理人 | Hedge Keeper | occupation/occupation/occupation | 0/0 | 0/0 | passive/after_worker_space | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_passive_cards | `effect-hook-differs-from-spec` |
 | A090 | 鋤職人 | Plow Driver | occupation/occupation/occupation | 0/0 | 0/0 | round_start/round_start | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_cards | `preliminary-says-unimplemented` |
 | A091 | 焼畑農家 | Shifting Cultivator | occupation/occupation/occupation | 0/0 | 0/0 | other/after_worker_space | 未記録/2, 3, 4 | resolved | a091.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
-| A092 | 養父母 | Adoptive Parents | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/未記録 | 未記録/2, 3, 4 | empty | a092.rs; 未登録=per_card_a092 | `preliminary-says-unimplemented`, `not-in-default-registry` |
+| A092 | 養父母 | Adoptive Parents | occupation/occupation/occupation | 0/0 | 0/0 | （なし）/after_family_growth | 未記録/2, 3, 4 | empty | a092.rs; 未登録=per_card_a092 | `preliminary-says-unimplemented`, `not-in-default-registry`, `effect-wired-outside-definition` |
 | A093 | ベッド造り | Bed Maker | occupation/occupation/occupation | 0/0 | 0/0 | other/after_room_construction | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | A095 | 釣り師 | Angler | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/after_worker_space | 未記録/2, 3, 4 | resolved | band_a.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | A096 | 受注生産職人 | Task Artisan | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play, stone_accumulation_space_revealed | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
