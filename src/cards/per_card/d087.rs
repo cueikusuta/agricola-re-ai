@@ -454,4 +454,39 @@ mod tests {
         assert_supplies_unchanged(&game);
         game.validate().expect("valid game state after D087");
     }
+
+    /// Representative trigger regression for「あなたの家が5部屋以上になり次第」:
+    /// the `minimum_rooms: 5` gate reads the owner's live room count, so D087
+    /// grants nothing at four rooms (even on an otherwise legal build site)
+    /// and opens immediately when a fifth room is added. The granted room is
+    /// one free room of the current house material, once per game, including
+    /// a stone house (`stone_only: false`).
+    #[test]
+    fn d087_trigger_follows_the_live_room_count_from_four_to_five() {
+        let mut game = game_with_d087(House::Stone, 4);
+        assert!(game.legal_anytime_actions(0).is_empty());
+        assert_rejected(&mut game, room_action(2));
+        assert_eq!(game.public.players[0].rooms(), 4);
+        assert_eq!(game.public.card_uses_game.get(CARD), None);
+
+        // Crossing the threshold through ordinary play enables the anytime
+        // grant on the live state; `card_text` does not require D087 to be
+        // played only after the house already has five rooms.
+        game.public.players[0].farm[2].tile = Tile::Room;
+        assert_eq!(game.public.players[0].rooms(), 5);
+        let action = room_action(7);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+
+        game.apply_free(0, action.clone())
+            .expect("D087 builds its free room once the fifth room exists");
+        let player = &game.public.players[0];
+        assert_eq!(player.rooms(), 6);
+        assert_eq!(player.farm[7].tile, Tile::Room);
+        assert_eq!(player.house, House::Stone);
+        assert_supplies_unchanged(&game);
+        assert_eq!(game.public.card_uses_game.get(CARD), Some(&1));
+        assert!(game.legal_anytime_actions(0).is_empty());
+        assert_rejected(&mut game, action);
+        game.validate().expect("valid game state after D087");
+    }
 }
