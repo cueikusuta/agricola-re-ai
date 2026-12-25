@@ -44,7 +44,7 @@ pub fn card_definition() -> CardDefinition {
 #[cfg(test)]
 mod tests {
     use super::card_definition;
-    use crate::cards::{all_per_card_definitions, card_set_for_game, CardKind, PostPlayDestination};
+    use crate::cards::{all_per_card_definitions, card_set_for_game, CardKind, IndexedCardSet, PostPlayDestination};
 
     const CARD: &str = "E068";
     const SPEC: &str = include_str!(concat!(
@@ -161,9 +161,9 @@ mod tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
+        game.card_set = std::sync::Arc::new(IndexedCardSet::new(CardSet {
             definitions: vec![card_definition()],
-        });
+        }));
         game.cards.hands[0] = vec!["E068".to_owned()];
         let mut improvement_market = Vec::new();
 
@@ -255,9 +255,9 @@ mod tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
+        game.card_set = std::sync::Arc::new(IndexedCardSet::new(CardSet {
             definitions: vec![card_definition()],
-        });
+        }));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E068".into());
