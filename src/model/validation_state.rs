@@ -131,8 +131,25 @@ pub fn validate_search_public(
     }
 
     // Finished game checks
-    if public.finished && (public.round != 14 || public.workers_placed != public.work_quota) {
-        return Err("game ended before all workers were placed".into());
+    if public.finished {
+        // Mirror of `Game::validate`: returned C022-hosted workers no
+        // longer count in `workers_placed` after the boundary drain.
+        let returned = |seat: usize| {
+            public
+                .round_placement_history
+                .returned_hosted_workers
+                .iter()
+                .filter(|worker| worker.player == seat && worker.card_id != "TEMPORARY_SUPPLY")
+                .count()
+        };
+        let finished_ok = public.round == 14
+            && public.workers_placed.iter().enumerate().all(|(seat, &placed)| {
+                usize::from(placed) + returned(seat)
+                    == usize::from(public.work_quota.get(seat).copied().unwrap_or(0))
+            });
+        if !finished_ok {
+            return Err("game ended before all workers were placed".into());
+        }
     }
     // Same shared-space rule as `Game::validate` (see the comment there):
     // an occupancy record makes the placement count authoritative, while
@@ -143,7 +160,17 @@ pub fn validate_search_public(
         .values()
         .map(|&n| usize::from(n))
         .sum();
-    let placements_ok = if public.space_occupants.is_empty() {
+    // Mirror of `Game::validate`: workers currently hosted on a played
+    // card (C022) count in `workers_placed` but hold no action space.
+    let hosted: usize = public
+        .round_placement_history
+        .card_hosted_workers
+        .iter()
+        .filter(|worker| worker.card_id != "TEMPORARY_SUPPLY")
+        .count();
+    let placements_ok = if hosted > 0 {
+        occupants + hosted == placed && public.used.len() <= placed
+    } else if public.space_occupants.is_empty() {
         public.used.len() == placed
     } else {
         occupants == placed && public.used.len() <= placed

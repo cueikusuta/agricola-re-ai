@@ -191,6 +191,7 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayAddGoodToSingleRemainingFields
         | CardEffect::OnPlayPlowZigzagField
         | CardEffect::OnPlayReturnWorkerFromSpace { .. }
+        | CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn
         | CardEffect::OnPlayDiscardGrainFieldForWood { .. }
         | CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. }
         | CardEffect::OnPlayAddStoneToEmptyFields { .. }

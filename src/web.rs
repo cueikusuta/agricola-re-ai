@@ -1402,6 +1402,15 @@ impl Session {
                     }
                 }
             }
+            Some("c022_first_person") => {
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("籠椅子の移動を受諾するか辞退してください。")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed": confirmed}),
+                }
+            }
             Some("a168_d092_growth") => {
                 let confirmed = input["confirmed"]
                     .as_bool()
@@ -2514,6 +2523,21 @@ impl Session {
                     "options": options,
                     "optional": optional,
                 }),
+                PendingKind::Custom { .. }
+                    if pending.player == 0 && pending.is_c022_offer() =>
+                {
+                    let from_space = match &pending.kind {
+                        PendingKind::Custom { payload, .. } => payload.get("from_space").cloned(),
+                        _ => None,
+                    };
+                    json!({
+                        "type": "c022_first_person",
+                        "decision_id": pending.id,
+                        "source_card": "C022",
+                        "player": 0,
+                        "from_space": from_space,
+                    })
+                },
                 _ if a073_sow(pending, 0) => a073_view(pending.id),
                 _ => json!({"type": "unsupported"}),
             }),

@@ -1601,6 +1601,9 @@ fn card_priority(
                                 } => card_good_value(*good) * i64::from(*other_amount),
                                 CardEffect::OnPlayPlowUpTo { maximum, .. } =>
                                     policy_card_field_sites(player, *maximum).len() as i64 * 9,
+                                // C022: the optional immediate move plus an
+                                // extra placement is a full work-turn value.
+                                CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => horizon * 6,
                                 CardEffect::LazybonesReserveStables { .. } => 6,
                                 CardEffect::HarvestStartBuyAnimalPerPasture { .. } => 2,
                                 CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse {

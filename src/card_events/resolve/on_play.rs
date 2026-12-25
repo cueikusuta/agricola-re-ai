@@ -458,6 +458,11 @@ pub(super) fn resolve_on_play(
             // Engine play arm executes worker return against PublicState.used_by_player.
             EffectResult::Resolved
         }
+        CardEffect::OnPlayMoveFirstPersonToCardAndExtraTurn => {
+            // Engine play arm offers the optional move against
+            // `round_placement_history` (apply_post_play_engine_effects).
+            EffectResult::Resolved
+        }
         CardEffect::OnPlayDiscardGrainFieldForWood { wood_per_grain } => {
             crate::pass_left_special_ops::apply_e004_lightning_strike(ctx.player, *wood_per_grain)?;
             EffectResult::Resolved

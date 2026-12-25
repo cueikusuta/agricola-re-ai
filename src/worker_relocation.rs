@@ -121,6 +121,12 @@ pub struct RoundPlacementHistory {
     /// Workers currently hosted on played cards (e.g. D103) this round.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub card_hosted_workers: Vec<CardHostedWorker>,
+    /// Workers hosted on played cards (e.g. C022) that were already
+    /// returned home at the returning-home boundary this round. Kept so
+    /// the full validator's finished-game accounting can still prove
+    /// every worker was placed; cleared with the rest of the history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returned_hosted_workers: Vec<CardHostedWorker>,
     /// Seat whose placement explicitly kept its work turn open (B094).
     /// Lives in public state so search positions retain the same action window.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,6 +149,7 @@ impl RoundPlacementHistory {
         self.records.clear();
         self.blocked_after_retrieval.clear();
         self.card_hosted_workers.clear();
+        self.returned_hosted_workers.clear();
         self.retained_work_turn_for = None;
     }
 
