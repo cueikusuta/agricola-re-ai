@@ -429,6 +429,12 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // E163 女パトロン: the mandatory building-resource choice belongs
+            // to dispatch_play's after-occupation scan
+            // (PendingKind::ChooseGain); playing the card itself grants
+            // nothing. Listed explicitly so the legacy coverage guard sees
+            // the variant's disposition.
+            CardEffect::AfterOccupationChooseGain { .. } => {}
             // B076 天井: the cancellation belongs to the after-renovation
             // dispatch; playing the card never removes anything. Listed
             // explicitly so the legacy coverage guard sees the variant's

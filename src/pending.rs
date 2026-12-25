@@ -1196,6 +1196,22 @@ impl PendingDecision {
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen });
         }
+        // E163 女パトロン (Patroness): the building-resource choice after a
+        // later occupation play is mandatory, so the one-shot headless path
+        // takes the first offered option (wood, the printed order) — the same
+        // E144 precedent. Interactive callers still receive the choice.
+        if let PendingKind::ChooseGain {
+            source_card,
+            options,
+        } = &self.kind
+        {
+            if source_card == "E163" {
+                return options
+                    .first()
+                    .cloned()
+                    .map(|chosen| PendingResolution::ChooseGain { chosen });
+            }
+        }
         // E167: each affected player's sheep/food choice is mandatory, so
         // the one-shot headless path takes the first offered option for
         // every queued player in turn order (the E144 precedent);

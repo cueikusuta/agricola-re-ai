@@ -390,6 +390,7 @@ pub(super) fn resolve_effect(
         CardEffect::AfterOccupationGainPerFoodCost { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterOccupationChooseGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread
         | CardEffect::CardStackLoad { .. }
@@ -2433,6 +2434,10 @@ fn resolve_build_and_card_hooks(
         // scan for improvements owns it.
         CardEffect::AfterImprovementPlayedGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationGain { .. } => EffectResult::Resolved,
+        // E163 女パトロン: dispatch_play's after-occupation scan owns the
+        // mandatory building-resource choice (PendingKind::ChooseGain), so the
+        // generic phase scan resolves as a no-op (never a second grant).
+        CardEffect::AfterOccupationChooseGain { .. } => EffectResult::Resolved,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectResult::Resolved,
         // Never fires via the generic phase scan; dispatch_play's
         // occupation-play scan owns the B025 bake grant (PendingKind::BakeBread).

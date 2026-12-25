@@ -337,6 +337,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AllPlayerEndGameBonus { .. }
         | CardEffect::AfterImprovementPlayedGain { .. }
         | CardEffect::AfterOccupationGain { .. }
+        | CardEffect::AfterOccupationChooseGain { .. }
         | CardEffect::AfterOccupationBuildStableAtCounts { .. }
         | CardEffect::AfterOccupationBakeBread => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
@@ -1577,6 +1578,10 @@ fn farm_and_other_condition_holds(
         CardEffect::AllPlayerEndGameBonus { .. } => false,
         CardEffect::AfterImprovementPlayedGain { .. } => false,
         CardEffect::AfterOccupationGain { .. } => false,
+        // E163 女パトロン: dispatch_play's after-occupation scan owns the
+        // building-resource choice (PendingKind::ChooseGain), so the generic
+        // phase scan never fires it.
+        CardEffect::AfterOccupationChooseGain { .. } => false,
         CardEffect::AfterOccupationBuildStableAtCounts { .. } => false,
         // B025: dispatch_play's occupation-play scan owns the bake grant
         // (PendingKind::BakeBread), so the generic phase scan never fires it.

@@ -1611,6 +1611,55 @@ pub fn dispatch_play_with_board_spaces<'a>(
                     }
                 }
             }
+            // E163 女パトロン (Patroness): each time the owner plays an
+            // occupation AFTER this card, the owner gains one building
+            // resource (wood / clay / reed / stone) of choice. The printed
+            // effect is mandatory (`optional: false`,
+            // data/bga-card-specs/E163.json), so the scan opens the shared
+            // `PendingKind::ChooseGain` decision for the acting player — the
+            // owner — and the ordinary resolution path credits the chosen
+            // good. The trigger is the same owner-side, non-retroactive scan
+            // as C068/C116: it walks the cards played BEFORE the new
+            // occupation, so E163 itself, occupations played before it and
+            // other players' occupations never fire it. The mandatory choice
+            // keeps the single pending slot ahead of the optional B025 bake
+            // offer below.
+            if ctx.pending.is_none() {
+                'e163_scan: for id in &played[..owned] {
+                    let Some(card) = card_set.definition(id) else {
+                        continue;
+                    };
+                    for effect in &card.effects {
+                        let CardEffect::AfterOccupationChooseGain { options } = effect else {
+                            continue;
+                        };
+                        consume_budget(ctx.event_budget)?;
+                        let limit = ctx
+                            .card_use_limits
+                            .get(id.as_str())
+                            .copied()
+                            .unwrap_or(u32::MAX);
+                        check_card_use(ctx.card_uses, id, trigger.event_kind, limit)?;
+                        *ctx.pending = Some(PendingDecision::new(
+                            0,
+                            player,
+                            crate::pending::PendingKind::ChooseGain {
+                                source_card: id.clone(),
+                                options: options
+                                    .iter()
+                                    .map(|&(good, amount)| crate::pending::GainOption {
+                                        good,
+                                        amount,
+                                    })
+                                    .collect(),
+                            },
+                            String::new(),
+                            serde_json::json!({ "card": id, "occupation": new_card_id }),
+                        ));
+                        break 'e163_scan;
+                    }
+                }
+            }
             // B025 パン焼き棒 (Bread Paddle): after the owner plays an
             // occupation, the owner may immediately take 1 Bake Bread action.
             // B025 is a minor improvement, so the scan covers the EARLIER
