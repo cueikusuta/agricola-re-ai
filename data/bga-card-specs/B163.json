@@ -102,7 +102,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Ledger card_text 「部屋2つだけの家に住んでいるのが自分だけなら、木材3、レンガ2、葦1、石材1を得る（ただし一度だけ）。」 has no play-time trigger, so the 2026-12-06 batch moves the effect to a passive, once-per-game check: it resolves at play if the condition already holds and otherwise the first time it holds later in the game (same encoding family as D087). The resource name is standardized brick -> clay. bga_checked is third-party BGA wiki cross-check, not official Lookout verification."
   }
 }

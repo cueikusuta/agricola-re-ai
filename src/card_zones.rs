@@ -225,7 +225,6 @@ fn remove_from_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
         CardZone::Hand { player } => {
             if let Some(pos) = ctx.cards.hands[player].iter().position(|x| x == id) {
                 ctx.cards.hands[player].remove(pos);
-                ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
             }
         }
         CardZone::Played { player } => {
@@ -250,7 +249,6 @@ fn add_to_zone(ctx: &mut CardMoveCtx<'_>, id: &str, zone: CardZone) {
         CardZone::Undealt => ctx.cards.undealt.push(id.to_string()),
         CardZone::Hand { player } => {
             ctx.cards.hands[player].push(id.to_string());
-            ctx.players[player].hand_size = ctx.cards.hands[player].len() as u32;
         }
         CardZone::Played { player } => {
             let played = &mut ctx.players[player].played_cards;
@@ -378,7 +376,26 @@ pub fn play_from_hand_in_round(
     round: u8,
 ) -> Result<(), CardZoneError> {
     play_from_hand(ctx, player, id)?;
-    // E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
+    if id == "D075" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain(id, 1, 2),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // E068 サクランボ果樹園 (Cherry Orchard): the played card itself is one
+    // wood-only field (`card_as_field`, `data/bga-card-specs/E068.json`:
+    // counts/plants as 1, wood sown & harvested like grain). Same shape as
+    // the D075 registration above, except this card plants as 1 field, not
+    // 2. The last-wood vegetable grant is wired in the harvest field phase.
+    if id == "E068" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::wood_like_grain(id, 1, 1),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // B113 苗床の管理人, B141 畑の世話人 and E072 アーティチョーク畑 (Artichoke Field): the played card itself is one
     // standard field (`card_as_field`, `data/bga-card-specs/E072.json`).
     // Every engine play path — the action-space arms and the granted-action
     // resolvers alike — funnels through this zone move, so the virtual field
@@ -386,23 +403,59 @@ pub fn play_from_hand_in_round(
     // can address it. Duplicate registration fails closed (a deck holds one
     // copy), and the spec is the shared `CardFieldSpec::standard` shape
     // (counts/plants as 1, any crop, normal sow/harvest stacks).
-    if id == "E072" {
+    if matches!(id, "B113" | "B141" | "E072") {
         crate::card_field::register_card_field(
             &mut ctx.players[player],
-            crate::card_field::CardFieldSpec::standard("E072"),
+            crate::card_field::CardFieldSpec::standard(id),
         )
         .map_err(CardZoneError::InvalidMove)?;
     }
+    // C070 レタス畑 (Lettuce Patch): the played card itself is one vegetable-
+    // only field (`card_as_field`, `data/bga-card-specs/C070.json`), not a
+    // farmyard grid cell. Same shape as the E072 registration above: every
+    // engine play path funnels through this zone move, so the virtual field
+    // is registered exactly once per play, before any later sow or harvest
+    // can address it. Duplicate registration fails closed (a deck holds one
+    // copy), and the spec is the shared `CardFieldSpec::vegetable_only`
+    // shape (counts/plants as 1, vegetables only, vegetable stack sizes).
+    if id == "C070" {
+        crate::card_field::register_card_field(
+            &mut ctx.players[player],
+            crate::card_field::CardFieldSpec::vegetable_only("C070"),
+        )
+        .map_err(CardZoneError::InvalidMove)?;
+    }
+    // D025 魔女の踊り場 (Witch's Dance Floor): one of the card's three roles is
+    // a sowable field — the played card itself, never a farmyard tile (ledger
+    // `card_text` 「このカードは種をまける畑であり」, `post_play.notes` of
+    // `data/bga-card-specs/D025.json`, docs/rule-decisions.md 2026-12-14
+    // Lane-C Batch C0 and 2026-12-21 `multi_type_counting`). The registration
+    // rides this same funnel as C070/D075/B113/B141/E072, so every engine play
+    // path installs the field exactly once before any later Sow can address it
+    // through `engine::card_field_sow_cell`. The shared
+    // [`crate::multi_role_card_ops::register_on_play_card_field`] helper is a
+    // no-op for every other card, and its `CardFieldSpec::standard` shape
+    // (counts/plants as 1 field, grain or vegetable, standard stack sizes) is
+    // the printed "sowable field" role. The other two roles are unaffected:
+    // the fireplace side still grants NO conversion or baking (Lookout dev
+    // errata for the English misprint, BGG #2592254), and counting the card
+    // toward the occupation / fireplace roles stays fail-closed until the
+    // per-check role choice exists (BGG #2555413).
+    crate::multi_role_card_ops::register_on_play_card_field(&mut ctx.players[player], id)
+        .map_err(CardZoneError::InvalidMove)?;
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
-    if crate::cards::card_definition(id).is_some_and(|card| {
-        card.effects.iter().any(|effect| {
-            matches!(
-                effect,
-                crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
-            )
+    if crate::cards::default_registry()
+        .get_by_external(id)
+        .is_some_and(|card| {
+            card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    crate::cards::CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. }
+                )
+            })
         })
-    }) {
+    {
         crate::bonus_scoring_ops::record_card_play_round(&mut ctx.players[player], id, round);
     }
     Ok(())

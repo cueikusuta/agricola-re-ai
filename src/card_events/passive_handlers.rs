@@ -107,6 +107,9 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::MinimumImprovements(min) => {
             crate::cards::improvement_count_in_front(ctx.card_set, p) >= u32::from(*min)
         }
+        crate::cards::CardRequirement::MinimumMajorImprovements(min) => {
+            p.improvements.len() >= usize::from(*min)
+        }
         crate::cards::CardRequirement::NoHandDiscard => !p.has_discarded_from_hand,
         crate::cards::CardRequirement::HouseIs(house) => p.house == *house,
         crate::cards::CardRequirement::ExactRoomCount(n) => p.rooms() == usize::from(*n),
@@ -148,6 +151,12 @@ pub(super) fn handle_prerequisite(
             p.occupied_stables() >= usize::from(*min)
         }
         crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any one of
+        // the listed improvements satisfies the OR (same semantics as
+        // cards::play_cost::prerequisites_met_in_context).
+        crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
+            improvements.iter().any(|imp| p.improvements.contains(imp))
+        }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p
                 .played_cards
@@ -213,9 +222,47 @@ pub(super) fn handle_prerequisite(
         // a granted "Major or Minor Improvement" action is still an
         // improvement action, so it stays playable (the same unattributable
         // reading B059 食料箱 documents for `played_on_space = None`).
+        // B018 草地鍬 「ストックに建設資材1」: the D022 reading — a combined
+        // wood/clay/reed/stone stock count. Judged at play time, before the
+        // printed cost is paid: this Replace phase runs on the working clone
+        // after the play transaction (printed cost payment + hand->played
+        // zone move) was applied, so the printed cost's building materials
+        // are added back to recover the play-time stock. Cards without a
+        // printed building-material cost are unaffected.
+        crate::cards::CardRequirement::MinimumBuildingMaterials(min) => {
+            let printed: std::collections::BTreeMap<crate::model::Good, u32> = ctx
+                .card_set
+                .definition(card_id)
+                .map(|card| {
+                    card.cost
+                        .iter()
+                        .filter(|&(good, _)| {
+                            crate::predicate_expr::BUILDING_RESOURCES.contains(good)
+                        })
+                        .copied()
+                        .collect()
+                })
+                .unwrap_or_default();
+            crate::predicate_expr::BUILDING_RESOURCES
+                .iter()
+                .map(|&good| p.supply.get(good) + printed.get(&good).copied().unwrap_or(0))
+                .sum::<u32>()
+                >= u32::from(*min)
+        }
+        // C081 資源拠点 「ストックに葦1と石材1」: per-good stock minimum,
+        // judged against the live post-placement stock (the play validator
+        // already rejected unaffordable plays before the card moved).
+        crate::cards::CardRequirement::ResourceAtLeast { good, number } => {
+            p.supply.get(*good) >= *number
+        }
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),
+        // D021 男児希望: the ledger prerequisite 「家に人物がいない」 — a room
+        // without a person (built rooms strictly exceed the family size). The
+        // play transaction does not change either number, so the post-play
+        // clone reads the same values the play-time validator saw.
+        crate::cards::CardRequirement::HasEmptyRoom => p.rooms() > usize::from(p.family),
     };
 
     if !ok {
@@ -265,7 +312,9 @@ pub(super) fn handle_passive(
         }
         // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
         // reset at round start; nothing to do on play.
-        crate::cards::PassiveRule::BassinetFirstOccupied => {}
+        crate::cards::PassiveRule::Swagman
+        | crate::cards::PassiveRule::BassinetFirstOccupied
+        | crate::cards::PassiveRule::LargeScaleFarmer => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -325,12 +374,18 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        // D021 男児希望: the Meeting Place arm reads the permission live from
+        // the played card definitions; no player state is written.
+        crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
         // D081 屋根梯子: each renovation pays `n` less reed. The engine's
         // renovation gate and payment consult the accumulated field.
         crate::cards::PassiveRule::RenovationReedDiscount(n) => p.renovation_reed_discount += n,
+        // C125 夜間労働者: the placement offer is created by the engine's
+        // round-start path and read live through played-card scans.
+        crate::cards::PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
         // E017 地ならし鋤: sown field stacks start `per_field` goods lower.
         // Consulted by `engine::sow` through `Player::sow_yield_delta`; the
         // 1-good sowing payment is unchanged.
@@ -361,8 +416,33 @@ pub(super) fn handle_passive(
                 material_to: *material_to,
                 max_per_action: *max_per_action,
             }),
-        crate::cards::PassiveRule::ForbidRenovation => p.renovation_forbidden = true,
+        crate::cards::PassiveRule::ForbidRenovation => {
+            p.renovation_forbidden = true;
+            crate::persistent_effects::register_action_prohibition(
+                p,
+                crate::persistent_effects::ActionProhibition::new(
+                    card_id,
+                    crate::persistent_effects::ActionProhibitionKind::ForbidRenovation,
+                ),
+            );
+        }
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
+        crate::cards::PassiveRule::TemporaryHousing { until_round } => {
+            // A127 間借り人: the card houses 1 person only through the
+            // `until_round` (round 9) returning-home phase. Playing it after
+            // that deadline grants no housing and arms no expiry removal.
+            if ctx.round <= *until_round {
+                crate::persistent_effects::register_temporary_housing(
+                    p,
+                    crate::persistent_effects::TemporaryHousingRule::new(
+                        card_id,
+                        1,
+                        *until_round,
+                        true,
+                    ),
+                );
+            }
+        }
         crate::cards::PassiveRule::StrawThatchedRoof => {
             crate::persistent_effects::register_cost_waiver(
                 p,
@@ -388,6 +468,8 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::WoodenHutExtender
         | crate::cards::PassiveRule::ClayPlasterer
         | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
+        | crate::cards::PassiveRule::BunkBeds
+        | crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(_)
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

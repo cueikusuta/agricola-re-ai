@@ -15,7 +15,9 @@ nothing compared that statement with the code. This tool does only that:
   registers from those only reachable through another preset;
 * compares each card with the audit ledger, the preliminary catalog, the BGA
   spec JSON (`data/bga-card-specs/<ID>.json`) and the base ledger, and writes
-  the differences to `docs/card-implementation-diff.json` / `.md`.
+  the differences to `target/card-audit/card-implementation-diff.json` / `.md`.
+  The Card implementation report workflow publishes both files as a GitHub
+  Actions artifact named for the audited commit SHA.
 
 It never decides which side is right. A difference is a finding for review, not
 a rule change: the preliminary classification, the spec JSON and the code can
@@ -28,6 +30,8 @@ Usage::
     python3 scripts/card_impl_diff.py                      # rewrite both reports
     python3 scripts/card_impl_diff.py --stdout             # JSON to stdout
     python3 scripts/card_impl_diff.py --check              # exit 1 on id drift
+    python3 scripts/card_impl_diff.py --check-reports      # verify both reports without writing
+    python3 scripts/card_impl_diff.py --check-runtime-report card_pool_report.json
     python3 scripts/card_impl_diff.py --sample-size 16     # stratified sample
 """
 from __future__ import annotations
@@ -46,8 +50,10 @@ if str(ROOT) not in sys.path:
 
 from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
 from scripts.per_card_audit_sources import (  # noqa: E402
+    CARD_ID_EXPRESSION,
+    card_id_constants,
     is_per_card_source,
-    registered_per_card_pool,
+    registered_per_card_routes,
 )
 
 CARDS_DIR = ROOT / "src" / "cards"
@@ -57,8 +63,9 @@ PRELIMINARY = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
 AUDIT = ROOT / "docs" / "card-catalog-ae-audit.csv"
 BASE_LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS_DIR = ROOT / "data" / "bga-card-specs"
-DEFAULT_JSON = ROOT / "docs" / "card-implementation-diff.json"
-DEFAULT_MARKDOWN = ROOT / "docs" / "card-implementation-diff.md"
+REPORT_DIR = ROOT / "target" / "card-audit"
+DEFAULT_JSON = REPORT_DIR / "card-implementation-diff.json"
+DEFAULT_MARKDOWN = REPORT_DIR / "card-implementation-diff.md"
 
 UNIMPLEMENTED = "未実装または未照合"
 IMPLEMENTED_REFERENCES = {
@@ -85,6 +92,7 @@ KIND_EXPRESSIONS = {
 VARIANT_FAMILIES = (
     ("AfterRenovation", "after_renovation"),
     ("AfterOtherPlayerRenovation", "after_renovation"),
+    ("AfterAnyPlayerRenovation", "after_renovation"),
     ("AfterOtherPlayerRoomBuildGain", "after_room_construction"),
     ("AfterClayConstruction", "after_clay_construction"),
     ("AfterImprovement", "after_improvement"),
@@ -180,15 +188,150 @@ PARSER_GAP_FINDINGS = {"effect-hook-not-modelled-in-parser"}
 # citation must point at the code that actually runs, and a card whose wiring
 # is later removed belongs back in the hard findings.
 ENGINE_WIRED_EFFECTS = {
+    "A162": (
+        "Game::space_pool admits the Forest/Clay Pit gap for its owner (src/engine.rs); "
+        "execute_work grants the fixed reward through the ordinary worker path "
+        "(src/engine/work.rs; a162_live_tests in src/card_action_space_ops.rs)"
+    ),
+    "B029": (
+        "commit_worker_placement records the 授業 (Lessons) half and the "
+        "cooking-conversion sites record the pot-improvement half "
+        "(src/engine.rs commit_worker_placement; src/engine/anytime.rs "
+        "CookAnimal/ConvertCrop; src/engine/baking.rs bake_allocated; "
+        "src/engine/animals.rs place_animals; src/field_sow_occ_ops.rs "
+        "pay_animal_play_cost; src/special_rule_cards_ops.rs award; "
+        "src/cards/per_card/b029.rs)"
+    ),
+    "B024": (
+        "next_worker_or_round consumes consecutive_bonus_remaining so the "
+        "owner places again in the same work phase when one of the two "
+        "consecutive placements can use a livestock market, and "
+        "grant_b024_consecutive_bonus arms the bonus when the owner's work "
+        "turn starts (src/engine/work.rs; "
+        "src/model.rs PublicState::consecutive_bonus_remaining; "
+        "src/cards/band_b_tests.rs b024_lasso_tests)"
+    ),
+    "D024": (
+        "next_worker_or_round consumes simultaneous_placement_stage so the "
+        "owner places the 4th person immediately after the 3rd with no "
+        "interleaved turn, grant_d024_simultaneous_offer arms the offer at "
+        "the 3rd-person turn when the owner has exactly 4 family members, "
+        "and d024_second_placement_space re-opens the 3rd person's space "
+        "for the 4th (src/engine/work.rs; "
+        "src/card_special_ops.rs CardSpecialOpsState::simultaneous_placement_stage; "
+        "src/cards/per_card/d024.rs d024_simultaneous_pair tests)"
+    ),
+    "D048": (
+        "d_round_and_cooking_ops::resolve_civic_facade_round_start compares the "
+        "owner's private hand before round-start effects in "
+        "card_events::dispatch_start_round_with_accumulations; "
+        "civic_facade_can_play enforces the minimum of three rooms through "
+        "cards::play_cost::prerequisites_met_in_context "
+        "(src/d_round_and_cooking_ops.rs; src/cards/per_card/d048.rs)"
+    ),
     "D056": (
         "d_round_and_cooking_ops::apply_slaughterhouse_bonus fires from the "
         "kitchen, oven and hearth cook actions (src/d_round_and_cooking_ops.rs; "
         "tests/d056_slaughterhouse.rs; ledger status `tested`)"
     ),
+    "C053": (
+        "d_round_and_cooking_ops::apply_gypsy_crock_bonus fires from the "
+        "anytime cook/crop conversions, market-cook accommodation, animal "
+        "play-cost cooking and cooking-improvement baking "
+        "(src/engine/anytime.rs; src/engine/animals.rs; "
+        "src/field_sow_occ_ops.rs; src/engine/baking.rs), and harvest "
+        "feeding settles one cooked batch through gypsy_crock_bonus_food "
+        "(src/harvest.rs; tests/c053_gypsy_crock.rs)"
+    ),
+    "D075": (
+        "play_from_hand_in_round registers one card field with two wood-only "
+        "planting slots (src/card_zones.rs); ordinary sowing and field-phase "
+        "harvest consume and yield wood through this field (src/engine.rs; "
+        "src/harvest.rs; src/cards/band_d_tests.rs d075_normal_sow_and_harvest). "
+        "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
+        "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
+    ),
+    "D116": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
+    "E161": (
+        "card action space registration, placement, fee payment, and effect "
+        "execution are wired via PublicState::card_action_spaces and "
+        "Detail::UseCardActionSpace (src/card_action_space.rs; src/engine/work.rs)"
+    ),
+    "C070": (
+        "play_from_hand_in_round registers the vegetable-only card field "
+        "(src/card_zones.rs); each vegetable that field yields in a field "
+        "phase may be turned into 4 food via FeedingPlan::c070_cook "
+        "(src/harvest.rs; src/cards/band_c_tests.rs)"
+    ),
     "E072": (
         "play_from_hand_in_round registers the standard card field "
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
+    "E068": (
+        "play_from_hand_in_round registers the wood-only card field "
+        "(src/card_zones.rs); wood sowing reaches it through "
+        "wood_sow_cells (src/engine.rs), and the field phase grants 1 "
+        "vegetable only when the last wood is harvested from this card "
+        "(src/harvest.rs; src/cards/per_card/e068.rs)"
+    ),
+    "E112": (
+        "the owner's per-field grain retention choices ride "
+        "FeedingPlan::e112_leave_crop_fields, validated in "
+        "harvest_fields_with_plan and applied by the field-phase yield loop "
+        "in harvest_fields_for_plans, which keeps the grain token on each "
+        "selected standing grain field and grants 1 grain from the general "
+        "supply instead (src/harvest.rs; src/cards/band_e_tests.rs)"
+    ),
+    "E073": (
+        "the owner's single-field full harvest rides "
+        "FeedingPlan::e073_full_harvest_field, validated in "
+        "harvest_fields_with_plan and applied by the field-phase yield loop in "
+        "harvest_fields_for_plans, which takes ALL standing crops from the one "
+        "chosen planted field while every other field keeps the normal "
+        "single-crop harvest (src/harvest.rs; src/cards/per_card/e073.rs "
+        "e073_* tests)"
+    ),
+    "E092": (
+        "Game::can_grow_on_room_space admits the room-less growth through "
+        "field_doctor_allows, and execute_growth_checked_worker spends the "
+        "once-per-game use in card_uses_game (src/engine.rs; "
+        "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
+    ),
+    "E093": (
+        "Game::grant_e093_extra_person adds one round-only person to the "
+        "owner's work quota when the farmyard has no unused space and a person "
+        "remains in the supply, and records the ReturnToSupply grant in "
+        "PublicState::temporary_workers; Game::start_round rebuilds the quota "
+        "from Player::family and clears that ledger, which is the printed "
+        "return to the supply (src/engine/work.rs; src/model.rs start_round; "
+        "e093_extra_person_acts_then_returns_to_the_supply in "
+        "src/cards/per_card/e093.rs)"
+    ),
+    "E133": (
+        "run_harvest_from_stage applies each owner's BreedingPlan and then "
+        "calls per_card_generated::e133::award_breeding_phase_bonus, which "
+        "adds the printed tier to Player::bonus_points (src/harvest.rs; "
+        "e133_* tests in src/cards/per_card/E133.rs)"
+    ),
+    "E156": (
+        "dispatch_play_with_accumulations_and_space fires the minor/multi-type "
+        "printed-cost event (and the A027/C095 on-play major build) after the "
+        "play, the clay-construction dispatcher reports in-scan free builds, "
+        "and the shared buy sites call trigger_claypit_owner_improvement "
+        "(scanning OTHER seats' played cards for E156) "
+        "(src/card_events/dispatch/play.rs; "
+        "src/card_events/dispatch/construction.rs dispatch_clay_construction_phases; "
+        "src/card_events/dispatch.rs trigger_claypit_owner_improvement / "
+        "trigger_claypit_owner_for_new_improvements; src/engine/work.rs buy sites; "
+        "src/engine/improvements.rs granted buys; src/engine/site_manager.rs D095; "
+        "src/engine/anytime.rs E027; src/model/pending_resume.rs B027/MajorOrMinor; "
+        "src/model/pending_resume/post_work.rs clay-construction resume; "
+        "e156_* tests in src/cards/per_card/e156.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
@@ -208,7 +351,7 @@ SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
 # duplicate variants or loop back into the caller.
 SKIP_CALLS = {"vec", "CardEffect", "CardRequirement", "Some", "matches", "if"}
 CARD_FIELD_NAMES = ("id", "kind", "cost", "points", "effects")
-CARD_ID_RE = re.compile(r'"([A-E]\d{3})"(?:\.(?:to_owned|to_string|into)\(\))?')
+CARD_ID_RE = re.compile(r'"([A-E][0-9]{3})"')
 REPORT_NOTE = (
     "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。"
 )
@@ -796,6 +939,13 @@ class SourceIndex:
 
         for file, code in self.sources.items():
             bindings = self.bindings[file]
+            constants = card_id_constants(code)
+
+            def resolve_id(expression: str) -> str | None:
+                match = re.fullmatch(CARD_ID_EXPRESSION, expression.strip())
+                if not match:
+                    return None
+                return match["literal"] or constants.get(match["constant"])
 
             def record(
                 *,
@@ -845,11 +995,11 @@ class SourceIndex:
                 helper: str | None,
             ) -> None:
                 resolved = {key: substitute(value, mapping) for key, value in fields.items()}
-                identifier = CARD_ID_RE.fullmatch(resolved.get("id", "").strip())
+                identifier = resolve_id(resolved.get("id", ""))
                 if identifier is None:
                     return
                 record(
-                    card_id=identifier.group(1),
+                    card_id=identifier,
                     offset=offset,
                     helper=helper,
                     kind_expression=resolved.get("kind", ""),
@@ -870,7 +1020,7 @@ class SourceIndex:
                 if helper_file != file:
                     continue
                 for offset, arguments in find_calls(code, helper_name):
-                    if not any(CARD_ID_RE.fullmatch(argument) for argument in arguments):
+                    if not any(resolve_id(argument) for argument in arguments):
                         continue
                     helper = by_arity.get(len(arguments))
                     if helper is None:
@@ -1048,10 +1198,10 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
     definitions = index.definitions()
     definitions.sort(key=lambda item: (item["card_id"], item["file"], item["offset"]))
     registered = set(index.registered_names(REGISTRY_USAGE))
-    per_card_pool = registered_per_card_pool(sources, registered)
+    per_card_routes = registered_per_card_routes(sources, registered)
     # Keep parsed card definitions visible even when the generated collector
     # is not actually returned into the registry.
-    graph_sources = sources if per_card_pool else {
+    graph_sources = sources if per_card_routes else {
         file: source for file, source in sources.items() if file != PER_CARD_GENERATED_SOURCE
     }
     reachable = function_call_graph(graph_sources, REGISTRY_USAGE)
@@ -1081,8 +1231,12 @@ def index_cards(sources: dict[str, str]) -> tuple[list[dict], dict]:
         )
         in_registry = any(fn.name in reachable for fn in applicable)
         if is_per_card_source(definition["file"]):
-            in_registry = in_registry and per_card_pool is not None
-            definition["registered_pools"] = [per_card_pool] if in_registry else []
+            pools = [
+                route.pool for route in per_card_routes
+                if route.covers(definition["card_id"])
+            ]
+            in_registry = in_registry and bool(pools)
+            definition["registered_pools"] = pools if in_registry else []
         definition["in_default_registry"] = in_registry
         definition["implemented"] = in_registry or (
             definition["card_id"].startswith(("A", "B"))
@@ -1613,12 +1767,12 @@ def render_markdown(report: dict) -> str:
     lines = [
         "# 実装×台帳 一対一差分レポート（Issue #115 / M10-DATA）",
         "",
-        "再生成:",
+        "正本は GitHub Actions の `Card implementation report` が保存する "
+        "Artifact `card-implementation-diff-<SHA>`。同じ SHA で次のコマンドを実行すると、"
+        "`target/card-audit/` に JSON と Markdown を再生成できる。",
         "",
         "```sh",
-        "python3 scripts/card_impl_diff.py \\",
-        "  --json docs/card-implementation-diff.json \\",
-        "  --markdown docs/card-implementation-diff.md",
+        "python3 scripts/card_impl_diff.py",
         "```",
         "",
         f"**{REPORT_NOTE}**",
@@ -1743,6 +1897,21 @@ def render_markdown(report: dict) -> str:
                 "記録のみ行い、後続Issueの入力とする。",
             ]
         )
+    wired_rows = [
+        row for row in report["cards"]
+        if "effect-wired-outside-definition" in row["finding_class"]["informational"]
+    ]
+    if wired_rows:
+        lines.extend([
+            "",
+            "### 3.2 カード定義外にある実装の根拠",
+            "",
+            "配線の存在を示す。カードルール全体や通常対局の動作を検証したという意味ではない。",
+            "",
+        ])
+        for row in wired_rows:
+            card_id = row["card_id"]
+            lines.append(f"- **{card_id}**: {ENGINE_WIRED_EFFECTS[card_id]}")
     lines.extend(
         [
             "",
@@ -1835,6 +2004,28 @@ def render_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def load_runtime_ids(path: Path) -> set[str]:
+    """Read the M10 definition list without silently collapsing duplicates."""
+    def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"duplicate JSON field: {key}")
+            fields[key] = value
+        return fields
+
+    payload = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    ids = payload.get("defined_card_ids") if isinstance(payload, dict) else None
+    if not isinstance(ids, list) or any(
+        not isinstance(cid, str) or not re.fullmatch(r"[A-E][0-9]{3}", cid) for cid in ids
+    ):
+        raise ValueError("defined_card_ids must be a list of A-E card IDs (e.g. B138)")
+    duplicates = sorted(cid for cid, count in Counter(ids).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"duplicate defined_card_ids: {duplicates}")
+    return set(ids)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", type=Path, default=DEFAULT_JSON)
@@ -1851,31 +2042,83 @@ def main(argv: list[str] | None = None) -> int:
         help="exit 1 when the ledger and the code disagree on ids or declarations",
     )
     parser.add_argument(
+        "--check-reports",
+        action="store_true",
+        help="verify the existing JSON and Markdown reports without writing to them",
+    )
+    parser.add_argument(
+        "--check-runtime-report",
+        type=Path,
+        metavar="PATH",
+        help="compare default registry IDs with card_pool_report JSON without writing reports",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print the JSON report instead of writing the default files",
     )
     args = parser.parse_args(argv)
+    if args.check_reports and args.stdout:
+        parser.error("--check-reports and --stdout cannot be combined")
     if args.sample_size < 0:
         print("card implementation diff failed: sample-size must be >= 0", file=sys.stderr)
         return 2
+    if args.check_runtime_report:
+        try:
+            runtime_ids = load_runtime_ids(args.check_runtime_report)
+        except (OSError, ValueError) as exc:
+            print(f"invalid runtime report {args.check_runtime_report}: {exc}", file=sys.stderr)
+            return 2
     try:
         report = build_report(sample_size=args.sample_size)
     except (OSError, ParseError, KeyError, ValueError) as exc:
         print(f"card implementation diff failed: {exc}", file=sys.stderr)
         return 2
-    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.check_runtime_report:
+        implemented = {row["card_id"] for row in report["cards"] if row["implemented"]}
+        static_ids = implemented.difference(report["consistency"]["code_ids_not_in_default_registry"])
+        if static_ids != runtime_ids:
+            print(
+                f"default registry mismatch: static_only={sorted(static_ids - runtime_ids)} "
+                f"runtime_only={sorted(runtime_ids - static_ids)}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"default registry parity: static={len(static_ids)} runtime={len(runtime_ids)}",
+            file=sys.stderr if args.stdout else sys.stdout,
+        )
+    if args.stdout or args.check_reports or not args.check_runtime_report:
+        text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    stale_reports = False
     if args.stdout:
         sys.stdout.write(text)
-    else:
+    elif args.check_reports:
+        for path, expected in ((args.json, text), (args.markdown, render_markdown(report))):
+            try:
+                actual = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeError) as exc:
+                print(f"cannot read generated report {path}: {exc}", file=sys.stderr)
+                stale_reports = True
+                continue
+            if actual != expected:
+                print(f"stale generated report: {path}", file=sys.stderr)
+                stale_reports = True
+    elif not args.check_runtime_report:
         args.json.parent.mkdir(parents=True, exist_ok=True)
-        args.json.write_text(text, encoding="utf-8")
+        args.json.write_text(text, encoding="utf-8", newline="\n")
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
-        args.markdown.write_text(render_markdown(report), encoding="utf-8")
+        args.markdown.write_text(render_markdown(report), encoding="utf-8", newline="\n")
     if args.check and not report["consistency"]["ok"]:
         print("ledger and code disagree:", file=sys.stderr)
         print(
             json.dumps(report["consistency"], ensure_ascii=False, indent=2),
+            file=sys.stderr,
+        )
+        return 1
+    if stale_reports:
+        print(
+            "regenerate the reports without --check-reports for the same revision",
             file=sys.stderr,
         )
         return 1

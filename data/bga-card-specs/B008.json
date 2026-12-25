@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Pay the printed 1 grain when playing B008, then gain 1 vegetable immediately and pass the card left without another payment. Lookout Games, Agricola Revised Edition rulebook, p. 11, illustrates B008."
   }
 }

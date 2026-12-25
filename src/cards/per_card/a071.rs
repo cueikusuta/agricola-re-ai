@@ -16,10 +16,9 @@ use crate::model::Good;
 ///
 /// The four own-turn windows of Issue #2774 are declared here. The engine
 /// (`Game::current_action_window`) opens the turn-start window
-/// (`OwnTurnBeforeWork`) and, once the player has placed a worker this round
-/// while still holding the turn, the after-placement window
-/// (`OwnTurnAfterWork`); the latter is reached by mid-turn continuations
-/// (B094 confirmed fencing follow-up, extra-action returns). The two harvest
+/// (`OwnTurnBeforeWork`) and opens the after-placement window
+/// (`OwnTurnAfterWork`) when a placement explicitly keeps the turn open
+/// (B094 confirmed fencing follow-up). The two harvest
 /// sub-windows and the printed "anytime" timing on other players' turns stay
 /// unsupported until the V10 boundary wiring lands (Issue #2636).
 /// Spec: data/bga-card-specs/A071.json.
@@ -184,17 +183,11 @@ mod tests {
     #[test]
     fn a071_moves_one_crop_in_own_turn_after_work_state() {
         let mut game = game_with_a071();
-        // Mid-turn continuation state: the player already placed a worker
-        // this round (B094 confirmed follow-up / extra-action return) and
-        // still owns the turn without an open decision.
+        // Unit fixture for an explicitly retained turn. The real B094 path
+        // is exercised separately below.
         game.public.work_quota[0] = 2;
-        game.public.workers_placed[0] = 1;
-        // A placement already committed this round must leave its used-space
-        // record behind, or the placements invariant inside `apply_free`'s
-        // check_full rejects the crafted mid-turn state ("worker placements
-        // do not match used spaces"). DayLaborer is always available, so the
-        // used-set subset check stays satisfied.
-        game.public.used.insert(Space::DayLaborer);
+        game.commit_worker_placement(0, Space::DayLaborer);
+        game.public.round_placement_history.retained_work_turn_for = Some(0);
         assert_eq!(
             game.current_action_window(0),
             ActionWindow::OwnTurnAfterWork
@@ -303,7 +296,10 @@ mod tests {
         game.pending = Some(PendingDecision::new(
             1,
             0,
-            PendingKind::HarvestFeedingPlans,
+            PendingKind::Custom {
+                source_card: "test".into(),
+                payload: serde_json::Value::Null,
+            },
             game.state_hash(),
             serde_json::Value::Null,
         ));

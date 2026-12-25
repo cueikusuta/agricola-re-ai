@@ -9,12 +9,16 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
         // when using Farmland action, may plow 1 additional field from here.
         CardDefinition {
             post_play: PostPlayDestination::PlayedArea,
-            use_limit: Some(2), // Can be used twice per game
+            // The two field tiles are the lifetime limit, spent on placement only.
+            use_limit: None,
             id: "B019".to_owned(),
             kind: minor,
             cost: vec![(Good::Wood, 2)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(1),
+                },
                 CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
                 CardEffect::AfterWorkerPlowExtraFromCard {
                     space: Space::Farmland,
@@ -37,21 +41,15 @@ pub fn verified_band_b_counter_cards() -> Vec<CardDefinition> {
             cost: vec![(Good::Wood, 3)],
             points: 0,
             effects: vec![
+                CardEffect::Prerequisite {
+                    rule: super::CardRequirement::MinimumOccupations(1),
+                },
                 CardEffect::OnPlayPlaceOnCard {
                     good: Good::Food,
                     amount: 4,
                 },
-                CardEffect::AfterWorkerGainFromCard {
-                    space: Space::GrainUtilization,
-                    good: Good::Food,
-                    amount: 1,
-                },
-                CardEffect::CardEmptyTrigger {
-                    good: Good::Food,
-                    // "家族を増やす。住む場所がなくてもよい": one family member
-                    // without the usual room requirement.
-                    effect: Box::new(CardEffect::GrowFamilyNoRoom),
-                },
+                // Positive stock receipts drive the transfer and empty trigger
+                // through card_events::react_to_stock_receipt, not a space-use proxy.
             ],
         },
         // B048 森の石 (Forest Stone): place 2 food on card; each use of wood
@@ -288,32 +286,10 @@ pub fn verified_band_c_counter_cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// D-deck counter cards (D020, D118, D158)
+/// D-deck counter cards (D118, D158)
 pub fn verified_band_d_counter_cards() -> Vec<CardDefinition> {
-    let minor = CardKind::MinorImprovement;
     let occupation = CardKind::Occupation;
     vec![
-        // D020 折り返し鋤 (Turnwrest Plow): place 2 field tiles on card; each use
-        // of Farmland or Cultivation action may plow up to 2 additional fields from here.
-        CardDefinition {
-            post_play: PostPlayDestination::PlayedArea,
-            use_limit: None,
-            id: "D020".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Wood, 2), (Good::Stone, 1)],
-            points: 0,
-            effects: vec![
-                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Farmland,
-                    max: 2,
-                },
-                CardEffect::AfterWorkerPlowExtraFromCard {
-                    space: Space::Cultivation,
-                    max: 2,
-                },
-            ],
-        },
         // D118 唐変木 (Bonehead): on play place 6 wood on card; each time you play
         // a card (including this), gain 1 wood from card.
         CardDefinition {

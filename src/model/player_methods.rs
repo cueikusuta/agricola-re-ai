@@ -25,6 +25,7 @@ impl Player {
             improvements: vec![],
             played_cards: vec![],
             work_phase_used_spaces: BTreeSet::new(),
+            cookery_lesson_turn: CookeryLessonTurnActivity::default(),
             card_points: 0,
             bonus_points: 0,
             animal_acquisition_bonus_points: 0,
@@ -55,9 +56,9 @@ impl Player {
             has_discarded_from_hand: false,
             sheep_gained_excluding_breeding: 0,
             sheep_converted_to_food: false,
+            e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
-            hand_size: 0,
             prohibit_hand_discard: false,
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,
@@ -72,8 +73,10 @@ impl Player {
             unfenced_stable_bonus: 0,
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
+            granted_sow_actions: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
+            granted_actions: Vec::new(),
             card_play_rounds: BTreeMap::new(),
             renovation_forbidden: false,
             card_housing_latches: BTreeSet::new(),
@@ -102,9 +105,12 @@ impl Player {
             cost_waivers: Vec::new(),
             future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
             ),
+            round_start_plans: crate::future_delivery_ops::RoundStartPlanState::default(),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            under_crop_overlay: Default::default(),
+            e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }
     }
@@ -523,6 +529,93 @@ impl Player {
             });
     }
 
+    // A stable may be built by the placement itself or by an A015/D089 answer
+    // inside its continuation. Both paths compare with the same pre-placement
+    // ledger, so resuming a scan cannot grant a second copy for that move.
+    pub(crate) fn award_stable_build_round_good(
+        &mut self,
+        before: &Player,
+        round: u8,
+        card_id: &str,
+        effect: &crate::cards::CardEffect,
+    ) {
+        use crate::cards::CardEffect;
+        let (good, amount, rounds) = match *effect {
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+                (Good::Food, amount, rounds)
+            }
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => (good, amount, rounds),
+            _ => return,
+        };
+        let payload = RoundSpacePayload::Good { good, amount };
+        if !before.played_cards.iter().any(|id| id == card_id)
+            || self.occupied_stables() <= before.occupied_stables()
+        {
+            return;
+        }
+        let copies = |player: &Player, target: u8| {
+            player
+                .round_space_deliveries
+                .get(&target)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    entry.card_id == card_id && entry.payload == payload && entry.action.is_none()
+                })
+                .count()
+        };
+        for offset in 1..=rounds {
+            let Some(target) = round.checked_add(offset).filter(|&target| target <= 14) else {
+                break;
+            };
+            if copies(self, target) == copies(before, target) {
+                self.schedule_round_space_delivery(target, card_id, payload);
+            }
+        }
+    }
+
+    /// Record the owner's pre-round choice for an optional round-start card
+    /// effect (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision (PR #385 finding (c)), so the
+    /// choice is set before the round opens and consumed by the card's
+    /// round-start handler. Recording again for the same card and round
+    /// overwrites the previous choice.
+    pub fn record_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+        choice: crate::future_delivery_ops::RoundStartPlanChoice,
+    ) {
+        self.round_start_plans
+            .plans_by_card_and_round
+            .entry(card_id.to_owned())
+            .or_default()
+            .insert(round, choice);
+    }
+
+    /// Take (consume) the recorded choice for `card_id` at `round`, if any.
+    /// The consumed entry is removed so a stale plan can never repeat in a
+    /// later round; plans for other rounds and cards stay untouched.
+    pub fn take_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+    ) -> Option<crate::future_delivery_ops::RoundStartPlanChoice> {
+        let by_card = &mut self.round_start_plans.plans_by_card_and_round;
+        let choice = by_card
+            .get_mut(card_id)
+            .and_then(|rounds| rounds.remove(&round));
+        if by_card.get(card_id).is_some_and(|rounds| rounds.is_empty()) {
+            by_card.remove(card_id);
+        }
+        choice
+    }
+
     /// Reserve material belonging to the player. Unlike ordinary scheduled
     /// grants, goods are removed from stock at placement time. The round must
     /// still be in the future, and a stable must exist in the owner's supply.
@@ -625,7 +718,8 @@ impl Player {
         Ok(())
     }
 
-    /// Built stables and pieces reserved on round spaces both consume supply.
+    /// Built stables, pieces reserved on round spaces, and E148 stables
+    /// reserved on action spaces all consume the four-piece supply.
     pub fn stables_committed(&self) -> usize {
         self.occupied_stables()
             + self
@@ -634,6 +728,13 @@ impl Player {
                 .flatten()
                 .filter(|entry| entry.payload == RoundSpacePayload::Stable)
                 .count()
+            + self.e148_reserved_spaces.len()
+    }
+    /// Unbuilt stables currently available in the player's personal supply
+    /// (`4 - stables_budget_used()`; E148 reservations isolate their stables
+    /// from every other build path through this count).
+    pub fn available_stables(&self) -> usize {
+        self.stables_remaining_in_stock()
     }
 
     /// Total stables accounted for against the personal 4-stable limit:
@@ -900,8 +1001,58 @@ impl Player {
         } else {
             self.pasture_with_stable_bonus
         };
-        base.saturating_add(bonus)
-            .saturating_add(self.pasture_capacity_bonus)
+        let capacity = base
+            .saturating_add(bonus)
+            .saturating_add(self.pasture_capacity_bonus);
+        if !self.card_fields.is_empty() && self.b072_field(p).is_some() {
+            capacity.saturating_sub(p.cells.len() as u32)
+        } else {
+            capacity
+        }
+    }
+
+    pub(crate) fn b072_field(&self, p: &Pasture) -> Option<&crate::card_field::CardField> {
+        let key = format!("B072-pasture-{}", p.id);
+        self.card_fields.iter().find(|cf| cf.spec.card_id == key)
+    }
+
+    /// A complete rebuild can renumber pastures. Keep each B072 field on
+    /// the same farm spaces; never reassign it to the pasture that happens
+    /// to inherit the old ID. Split/removal has no established card ruling.
+    pub(crate) fn rebind_b072_fields(&self, rebuilt: &mut Self) -> Result<(), String> {
+        for field in &mut rebuilt.card_fields {
+            let Some(id) = field.spec.card_id.strip_prefix("B072-pasture-") else {
+                continue;
+            };
+            let id: u8 = id.parse().map_err(|_| "invalid B072 pasture field ID")?;
+            let previously_sown = self
+                .pastures
+                .iter()
+                .find(|pasture| pasture.id == id)
+                .ok_or("B072 field has no original pasture")?;
+            let same_pasture = rebuilt
+                .pastures
+                .iter()
+                .find(|pasture| previously_sown.has_same_cells(&pasture.cells))
+                .ok_or("fencing cannot change the boundaries of a B072 field")?;
+            field.spec.card_id = format!("B072-pasture-{}", same_pasture.id);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn can_sow_b072(&self, p: &Pasture) -> bool {
+        if !(1..=2).contains(&p.cells.len()) || !self.played_cards.iter().any(|id| id == "B072") {
+            return false;
+        }
+        match self.b072_field(p) {
+            Some(field) => field.empty_slots() > 0,
+            None => {
+                p.quantity
+                    <= self
+                        .pasture_capacity(p)
+                        .saturating_sub(p.cells.len() as u32)
+            }
+        }
     }
     /// How many animals one unfenced stable can hold: 1 by the base rule,
     /// raised by E012 家畜の寝床 (and later C089 厩の親方 for one chosen stable).
@@ -991,14 +1142,35 @@ impl Player {
 
     /// D-3 (`docs/vocab-design/housing-and-renovation-exceptions.md`): single source of
     /// truth for person-housing capacity, combining built rooms, permanent bonuses
-    /// (`extra_housing`), live derived room bonuses (`homekeeper_extra_capacity`), and
-    /// active card-housing latches (`card_housing_latches`). Distinct from [`Self::rooms`],
-    /// which counts physical room tiles for renovation cost and end-game scoring.
+    /// (`extra_housing`), live room bonuses, and active card-housing latches
+    /// (`card_housing_latches`). Distinct from [`Self::rooms`], which counts physical
+    /// room tiles for renovation cost and end-game scoring.
     pub fn housing_capacity(&self) -> usize {
-        self.rooms()
+        let rooms = self.rooms();
+        // Bunk Beds turn four rooms into room for five people. A fifth
+        // physical room already provides that space; this is not a sixth bed.
+        let house_capacity = if rooms == 4 && self.played_cards.iter().any(|id| id == "C010") {
+            5
+        } else {
+            rooms
+        };
+        house_capacity
             + usize::from(self.extra_housing)
             + usize::from(self.homekeeper_extra_capacity())
             + self.card_housing_latches.len()
+            + usize::from(self.e085_counts_as_room())
+    }
+
+    /// E085 皮なめし職人 (Master Tanner): live 「食料＝部屋数で1人用の部屋」 check.
+    /// The printed text is a present-tense condition (「…部屋の数と同じになり次第、
+    /// このカードは人物1人が住める部屋になる」), so the card counts as a room only
+    /// while the food on it equals the physical room count; the threshold is
+    /// re-reached after building more rooms (the BGA wiki reading). Compares
+    /// against `rooms()` (physical Room tiles), not the card's own room.
+    pub fn e085_counts_as_room(&self) -> bool {
+        self.e085_food_on_card > 0
+            && self.e085_food_on_card == self.rooms() as u32
+            && self.played_cards.iter().any(|id| id == "E085")
     }
 
     /// D-4: latch `card_id` as an active card-housing slot (idempotent).

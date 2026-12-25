@@ -76,11 +76,11 @@ fn writing_chamber_pays_two_wood_and_preserves_negative_categories_on_reload() {
         assert_eq!(p.supply.wood, 1);
         assert_eq!(restored.save_json().unwrap(), saved);
         let base = score(p);
-        let with = score_with_cards(p, &restored.card_set);
+        let with = score_with_cards(agricola_re_ai::score::ScoringInput::new(p, restored.cards.hands[p.id].len()), &restored.card_set);
         assert_eq!(with.total, base.total + 7);
         assert_eq!(with.categories["unused"], base.categories["unused"]);
         assert_eq!(
-            score_with_cards(&restored.public.players[1], &restored.card_set).categories
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(&restored.public.players[1], restored.cards.hands[1].len()), &restored.card_set).categories
                 ["card_bonus"],
             0
         );
@@ -126,7 +126,7 @@ fn writing_chamber_counts_penalties_without_netting_positive_scores() {
     // Pasture/vegetables/crops/animals are still some negative categories.
     p.played_cards = vec!["C031".into(), "D037".into()];
     p.card_points = 2;
-    let award = |p: &Player| score_with_cards(p, &set).categories["card_bonus"];
+    let award = |p: &Player| score_with_cards(agricola_re_ai::score::ScoringInput::new(p, 0), &set).categories["card_bonus"];
     assert_eq!(award(&p), 6);
     p.supply.vegetable = 1;
     assert_eq!(award(&p), 5);

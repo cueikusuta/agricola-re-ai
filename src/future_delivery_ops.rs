@@ -96,6 +96,41 @@ impl FutureDeliveryWindowState {
     }
 }
 
+/// The owner's pre-recorded choice for an optional round-start card effect
+/// (A090 field plow / B097 hand-card play / B135 given animal / C064 grain
+/// payment). The round-start dispatcher cannot pause for a decision (a pause
+/// there would brick the round boundary, PR #385 finding (c)), so the choice
+/// is recorded in `Player::round_start_plans` before the round opens and
+/// consumed by the card's round-start handler. Without a recorded plan the
+/// effect stays dormant: no pending, no resource change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoundStartPlanChoice {
+    /// Pay the effect's cost and apply its scheduled gains this round.
+    Pay,
+    /// Deliberately skip the optional effect this round (dormant no-op).
+    Skip,
+    /// Future use: pick a concrete target by id (hand card, animal, ...).
+    Select(String),
+}
+
+/// Per-card, per-round ledger of pre-recorded round-start choices. String
+/// card ids and integer round keys keep `serde_json` output deterministic
+/// (same shape as [`FutureDeliveryWindowState`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoundStartPlanState {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plans_by_card_and_round: BTreeMap<String, BTreeMap<u8, RoundStartPlanChoice>>,
+}
+
+impl RoundStartPlanState {
+    pub fn is_empty(&self) -> bool {
+        self.plans_by_card_and_round
+            .values()
+            .all(BTreeMap::is_empty)
+    }
+}
+
 /// Rule describing a once-per-round (or bounded-per-round) optional resource
 /// payment that atomically schedules future-round deliveries.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

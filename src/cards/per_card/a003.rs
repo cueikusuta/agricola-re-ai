@@ -17,30 +17,10 @@ use crate::model::Good;
 /// is never placed in front of the owner: it moves to the left neighbour's
 /// hand (spec `post_play.destination = left_neighbor_hand`).
 ///
-/// Implementation rides the shared B003 密造酒 vocabulary
-/// (`CardEffect::OnPlayDrawPlayOrPassOccupation`); the handler
-/// (`card_events::on_play::handle_moonshine`) already
-/// - draws only from the hand's OCCUPATIONS,
-/// - REPLACES the drawn occupation's own play cost with the effect's fee
-///   (here fee 0 = 「職業コストを払わずに」: the printed cost is never paid),
-/// - applies the drawn occupation's own on-play effects, player-count gains
-///   and printed points like a normal play, and
-/// - passes the knife itself left through
-///   `card_zones::handle_post_play_destination`.
+/// The effect keeps the registry's existing draw-play vocabulary, but A003
+/// itself uses the owner-choice Paper Knife continuation, not Moonshine's
+/// Auto choice or its distinct pass-the-drawn-occupation branch.
 ///
-/// Determinism: the printed draw is random three-then-one-of-three
-/// (spec `decision_owner: random`); random-3 then random-1-of-3 is uniformly
-/// random over the hand, and the engine substitutes the documented
-/// ID-sorted-first policy for it — the same policy B003 pins as
-/// 「A003 と同じ方針」 (`handle_moonshine` comment,
-/// docs/audit/B003-scenario-coverage-2026-12-20.md,
-/// docs/b003-pr730-split-audit.md). The unchosen candidates stay in hand.
-///
-/// Known shared-vocabulary edge: while the owner is under
-/// `PassiveRule::ForbidOccupationPlay`, the shared Auto fallback passes the
-/// DRAWN occupation to the left neighbour instead of leaving it in hand
-/// (A003 prints no pass clause for the drawn card; the fallback is B003's
-/// printed branch, recorded here as the vocabulary-level deviation).
 ///
 /// Spec: data/bga-card-specs/A003.json, test contract:
 /// data/bga-card-tests/A003.json. The ledger keeps
@@ -96,7 +76,7 @@ mod tests {
             [CardEffect::OnPlayDrawPlayOrPassOccupation { food_cost }] => {
                 assert_eq!(
                     *food_cost, 0,
-                    "the drawn occupation must be played without paying its cost"
+                    "the optional occupation play waives its occupation fee"
                 );
             }
             other => panic!("unexpected A003 effects: {other:?}"),
@@ -114,12 +94,14 @@ mod tests {
         let effect = &spec["effects"][0];
         assert_eq!(effect["trigger"], "on_play");
         assert_eq!(effect["frequency"], "once_per_play");
-        assert_eq!(effect["decision_owner"], "random");
+        assert_eq!(effect["decision_owner"], "owner");
         let step = &effect["steps"][0]["params"];
-        assert_eq!(step["kind"], "pick_random_from_hand");
+        assert_eq!(step["kind"], "owner_choose_subset_then_draw_one");
         assert_eq!(step["pool"], "occupation");
-        assert_eq!(step["sample_size"], 3);
-        assert_eq!(step["then"], "play_free");
+        assert_eq!(step["choose_count"], 3);
+        assert_eq!(step["when_fewer"], "use_all");
+        assert_eq!(step["draw_count"], 1);
+        assert_eq!(step["then"], "may_play_without_occupation_fee");
         for players in ["2", "3", "4"] {
             assert_eq!(spec["bga"]["eligibility"][players], "yes");
         }
@@ -138,7 +120,7 @@ mod tests {
             .map(|id| id.as_str().expect("case id"))
             .collect();
         assert_eq!(contract, spec_ids, "spec ids must match the contract");
-        for required in ["A003-normal", "A003-few-cards"] {
+        for required in ["A003-normal", "A003-few-cards", "A003-decline"] {
             assert!(contract.contains(&required), "{required} must stay");
         }
     }
@@ -260,7 +242,10 @@ mod tests {
         assert_eq!(game.public.active_player, seat);
         game.apply(play_minor_action())
             .expect("A003 must be playable here");
-        assert!(!game.has_pending(), "the free play never pauses");
+        assert!(
+            !game.has_pending(),
+            "the headless API answers both Paper Knife choices"
+        );
     }
 
     fn take(game: &mut Game, seat: usize, space: Space) {
@@ -293,18 +278,23 @@ mod tests {
             wood_before - 1,
             "the knife's own 1 wood is paid"
         );
-        // The ID-sorted-first hand occupation is played immediately, free, and
-        // its own on-play gain and printed points apply like a normal play.
-        assert_eq!(owner.played_cards, vec!["A003_SCEN_OCC_00".to_owned()]);
+        // Headless picks its first three legal candidates, then uses the
+        // same reproducible draw as a player interacting through Web.
+        assert_eq!(owner.played_cards.len(), 1);
+        assert!(["A003_SCEN_OCC_00", "A003_SCEN_OCC_01", "A003_SCEN_OCC_02"]
+            .contains(&owner.played_cards[0].as_str()));
         assert_eq!(owner.supply.grain, grain_before + 1);
         assert_eq!(owner.card_points, 2);
         // The knife never stays in front of the owner; the unchosen candidates
         // (including the other sampled ones) stay in the owner's hand.
         assert!(!game.cards.hands[0].iter().any(|id| id == CARD));
         assert!(game.cards.hands[1].iter().any(|id| id == CARD));
-        assert!(game.cards.hands[0]
-            .iter()
-            .any(|id| id == "A003_SCEN_OCC_01"));
+        for candidate in ["A003_SCEN_OCC_00", "A003_SCEN_OCC_01", "A003_SCEN_OCC_02"] {
+            assert_ne!(
+                game.cards.hands[0].iter().any(|id| id == candidate),
+                owner.played_cards[0] == candidate
+            );
+        }
         assert_eq!(game.cards.hands[0].len(), hand_len_before - 2);
         game.validate().expect("state stays valid after the play");
     }
@@ -340,11 +330,13 @@ mod tests {
         take(&mut game, 2, Space::DayLaborer);
         play_a003(&mut game, 3);
 
-        // Seat 3 holds the last group of sorted occupations (21..27), so the
-        // deterministic draw is 21 and the free play applies its payout.
+        // Seat 3's default nomination is the first three of its group;
+        // its chosen card is sampled within that group.
         let owner = &game.public.players[3];
         assert_eq!(owner.supply.wood, wood_before - 1);
-        assert_eq!(owner.played_cards, vec!["A003_SCEN_OCC_21".to_owned()]);
+        assert_eq!(owner.played_cards.len(), 1);
+        assert!(["A003_SCEN_OCC_21", "A003_SCEN_OCC_22", "A003_SCEN_OCC_23"]
+            .contains(&owner.played_cards[0].as_str()));
         assert!(!game.cards.hands[3].iter().any(|id| id == CARD));
         assert!(game.cards.hands[0].iter().any(|id| id == CARD));
         game.validate()
@@ -397,6 +389,9 @@ mod tests {
                 previous_accumulations: None,
                 previous_animal_accumulations: None,
                 worker_ordinal: 1,
+                animal_accumulations_mut: None,
+                space_extra_goods: None,
+                player_count: 2,
             },
             0,
             num_players,

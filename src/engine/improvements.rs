@@ -87,7 +87,7 @@ pub(super) fn major_cost_with_cards(
     Ok(apply_global_major_discounts(p, after_scoped))
 }
 
-fn payable_major_cost_with_cards(
+pub(crate) fn payable_major_cost_with_cards(
     defs: &[crate::cards::CardDefinition],
     p: &Player,
     i: Improvement,
@@ -258,6 +258,13 @@ impl Game {
             crate::card_events::building_resources_converted_to_food_by_improvement(item),
             None,
         );
+        // E156 粘土坑所有者: a granted-action build is a 「建設」 for
+        // other players' Claypit Owner (printed cost).
+        crate::card_events::trigger_claypit_owner_improvement(
+            player_id,
+            &mut self.public.players,
+            &item.cost(),
+        )?;
         Ok(())
     }
 }
@@ -346,6 +353,13 @@ pub(crate) fn buy_major_for_on_play(
         crate::card_events::building_resources_converted_to_food_by_improvement(item),
         None,
     );
+    // E156 粘土坑所有者: an on-play major build is a 「建設」 for
+    // other players' Claypit Owner (printed cost).
+    crate::card_events::trigger_claypit_owner_improvement(
+        player_id,
+        &mut game.public.players,
+        &item.cost(),
+    )?;
     Ok(exchanged)
 }
 
@@ -415,7 +429,7 @@ pub(super) fn buy_improvement_on_space(
     let paid_supply = {
         let credit = crate::cards::payer_before_improvement_cost(card_defs, p)?;
         let mut supply = credit.supply.clone();
-        if exchange.is_none() {
+        let costs = if exchange.is_none() {
             let costs = payable_major_cost_with_plan_on_space(
                 card_defs,
                 &credit,
@@ -424,12 +438,16 @@ pub(super) fn buy_improvement_on_space(
                 substitution_plan,
                 active_space,
             )?;
-            for (good, n) in costs {
-                supply.pay(good, n)?;
+            for (good, n) in &costs {
+                supply.pay(*good, *n)?;
             }
-        }
-        supply
+            costs
+        } else {
+            BTreeMap::new()
+        };
+        (supply, costs)
     };
+    let (paid_supply, paid_costs) = paid_supply;
     if let Some(old) = exchange {
         if substitution_plan.is_some_and(|plan| !plan.is_empty()) {
             return Err(
@@ -448,6 +466,12 @@ pub(super) fn buy_improvement_on_space(
     p.supply = paid_supply;
     market.remove(pos);
     p.improvements.push(item);
+    // Emit V01 AfterImprovement trigger event for major improvements.
+    crate::trigger_phase::emit_after_improvement_event(
+        item,
+        true, // is_major
+        &paid_costs,
+    );
     if item == Improvement::Well {
         for r in round + 1..=14u8.min(round.saturating_add(5)) {
             delayed_well.entry(r).or_default().push(p.id);
@@ -464,6 +488,7 @@ pub(super) fn buy_improvement_on_space(
     } else {
         bake_bread(p, instant_bake)?;
     }
+    grant_after_improvement_printed_cost_gain(p, card_defs, &item.cost())?;
     grant_animals_after_major_improvement(p, card_defs)?;
     schedule_after_major_improvement(p, card_defs, round);
     Ok(())
@@ -510,6 +535,56 @@ pub(crate) fn schedule_after_major_improvement(
             }
         }
     }
+}
+
+/// D080 レンガハンマー (Brick Hammer): after the owner resolves an improvement
+/// whose PRINTED cost contains at least `cost_min_amount` of `cost_good`, grant
+/// `amount` of `good` (printed: printed clay >= 2 -> 1 stone).
+///
+/// `printed_cost` is the built improvement's printed cost —
+/// `Improvement::cost()` for a major, `cards::printed_minor_improvement_cost`
+/// for a minor. Discounts, substitutions and the goods actually handed over
+/// never change the judgment, and only the OWNER's cards are scanned. Called
+/// from the `buy_improvement` funnel (every paid major build) and from the
+/// granted/free major builds that bypass it, so a build is counted exactly
+/// once per improvement added to a player.
+pub(crate) fn grant_after_improvement_printed_cost_gain(
+    player: &mut Player,
+    definitions: &[crate::cards::CardDefinition],
+    printed_cost: &[(Good, u32)],
+) -> Result<()> {
+    for id in player.played_cards.clone() {
+        let Some(card) = definitions.iter().find(|card| card.id == id) else {
+            continue;
+        };
+        for effect in &card.effects {
+            let crate::cards::CardEffect::AfterImprovementGainIfPrintedCost {
+                good,
+                amount,
+                cost_good,
+                cost_min_amount,
+            } = *effect
+            else {
+                continue;
+            };
+            let mut printed = 0;
+            for (printed_good, printed_amount) in printed_cost {
+                if *printed_good == cost_good {
+                    printed = printed.max(*printed_amount);
+                }
+            }
+            if printed < cost_min_amount {
+                continue;
+            }
+            let next = player
+                .supply
+                .get(good)
+                .checked_add(amount)
+                .ok_or("resource overflow")?;
+            player.supply.set(good, next);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn grant_animals_after_major_improvement(
