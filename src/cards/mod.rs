@@ -3769,6 +3769,29 @@ pub enum CardEffect {
     AfterWorkerSpaceOptionalImprovementAction {
         spaces: Vec<Space>,
     },
+    /// C097 種子研究者 (Seed Researcher): in each round's returning-home
+    /// phase, when BOTH `first` and `second` (printed: the Grain Seeds and
+    /// Vegetable Seeds action spaces) held a person during that round's work
+    /// phase — any player's person, the owner need not have used either space
+    /// — the owner MAY play one occupation from hand without paying the
+    /// occupation cost. The mandatory 2-food half of the printed effect rides
+    /// the existing `ReturningHomeGainIf` condition
+    /// `BothSpacesOccupied` (the A141 カブ農家 shape), evaluated at
+    /// `ReturningHomeStart` while the occupants are still on the board.
+    /// The optional play is offered by
+    /// `returning_home::seed_pair_free_occupation_effects` in the shared
+    /// AfterReturningHome offer window (the D097 無心する学生 / D018 蒸気鋤
+    /// window) through the existing fee-0
+    /// `ReturningHomeOp::NightSchoolOccupation` op, so the headless path
+    /// declines and accepting runs the canonical
+    /// `play_occupation_with_fee(..., 0, ...)` helper — the play still counts
+    /// as an occupation played. No new execution primitive is introduced.
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    ReturningHomeFreeOccupationIfBothSpacesOccupied {
+        first: Space,
+        second: Space,
+    },
     /// E154 辺境伯 (Margrave), reaction half: while the owner lives in a stone
     /// house, each completed renovation by ANY player (the owner included)
     /// gives the owner `amount` of `good`. Fired from
@@ -4757,6 +4780,13 @@ pub(crate) fn apply_on_play_with_receipts(
             CardEffect::ReturningHomeDiscardAllClayChoice { .. } => {}
             // D018 蒸気鋤: offered after returning home, never on play.
             CardEffect::ReturningHomePaidFarmlandUse { .. } => {}
+            // C097 種子研究者: both halves (the mandatory seed-pair food gain
+            // and the optional fee-0 occupation play) are owned by the
+            // returning-home machinery (`returning_home::scheduled_gains` and
+            // `returning_home::seed_pair_free_occupation_effects`), never by
+            // the on-play projection. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
             // D097 無心する学生: the per-harvest free occupation play is
             // offered by the AfterReturningHome machinery
             // (`returning_home::harvest_start_free_occupation_effects`),
