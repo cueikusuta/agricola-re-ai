@@ -8275,6 +8275,19 @@ mod tests {
 
     #[test]
     fn c016_web_live_offer_can_decline_or_build_and_replay() {
+        // The browser test requests these ordinary saves from `cargo test c016`;
+        // without that opt-in the same test still verifies the Web engine paths.
+        if let Some(dir) = std::env::var_os("AGRICOLA_C016_FIXTURE_DIR") {
+            let dir = std::path::PathBuf::from(dir);
+            for (name, final_worker) in [("normal", false), ("final", true)] {
+                std::fs::write(
+                    dir.join(format!("{name}.json")),
+                    serde_json::to_vec(&c016_web_game(final_worker).export_save().unwrap())
+                        .unwrap(),
+                )
+                .unwrap();
+            }
+        }
         for accepted in [false, true] {
             let mut session = c016_web_game(false);
             session.play(&json!({"space":Space::MeetingPlace,"detail":Detail::PlayMinor { card_id:"C016".into() }})).unwrap();
