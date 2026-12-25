@@ -127,7 +127,7 @@ mod tests {
         all_per_card_definitions, can_play, card_set_for_game, verified_band_a_cards,
         verified_basic_card_set, CardDefinition, CardSet,
     };
-    use crate::model::{Config, Game, Good, Improvement, Player};
+    use crate::model::{Config, Game, Good, Improvement, Player, RoundCard};
     use crate::registry::build_default_registry;
     use crate::worker_relocation::PlacementStatus;
 
@@ -194,6 +194,20 @@ mod tests {
                 .played_cards
                 .retain(|id| id != CARD_ID);
             game.public.players[0].played_cards.push(CARD_ID.to_owned());
+        }
+        // Major Improvement is a revealed round card: swap it into this
+        // round's revealed slot (keeping the deck a partition of all 14
+        // round cards) so the space is legally usable from the start.
+        if !game.public.revealed.contains(&RoundCard::MajorImprovement) {
+            let displaced = game.public.revealed[0];
+            game.public.revealed[0] = RoundCard::MajorImprovement;
+            if let Some(pos) = game
+                .hidden_round_deck
+                .iter()
+                .position(|card| *card == RoundCard::MajorImprovement)
+            {
+                game.hidden_round_deck[pos] = displaced;
+            }
         }
         game.public.active_player = 0;
         game
