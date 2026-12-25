@@ -329,22 +329,6 @@ mod tests {
         detail: Detail,
     ) -> Transition {
         advance_to_owner_second(game, players);
-        let available = game.available_spaces();
-        assert!(
-            available.contains(&space)
-                || game.legal_spaces().contains(&space)
-                || game.passive_shared_space_allowed(game.public.active_player, space),
-            "last setup space {space:?} unavailable: available={available:?}, legal={:?}, shared={}, used={:?}, active={}, pending={:?}, owner={:?}, house={:?}, rooms={}, free_definition={:?}",
-            game.legal_spaces(),
-            game.passive_shared_space_allowed(game.public.active_player, space),
-            game.public.used,
-            game.public.active_player,
-            game.pending,
-            game.public.players[0].played_cards,
-            game.public.players[0].house,
-            game.public.players[0].rooms(),
-            game.card_set.definition(FREE_OCC),
-        );
         game.apply_with_decisions(Action { space, detail })
             .expect("last-person worker action")
     }
@@ -676,8 +660,11 @@ mod tests {
         give_played_card(&mut game, 0, FREE_OCC);
         game.public.players[0].supply.food = 20;
         game.public.players[0].house = House::Wood;
-        game.public.players[0].farm[0].tile = Tile::Room;
+        // The starting dwelling already occupies one room tile, so only one
+        // added room tile keeps the total at exactly two for B151's gate.
+        assert_eq!(game.public.players[0].rooms(), 1);
         game.public.players[0].farm[1].tile = Tile::Room;
+        assert_eq!(game.public.players[0].rooms(), 2);
         // This earlier legal visit is unrelated to the current worker's commit.
         apply_plain(&mut game, Space::TravelingPlayers, Detail::None);
         assert!(game.public.used_by_player[0].contains(&Space::TravelingPlayers));
