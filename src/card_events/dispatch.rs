@@ -970,6 +970,18 @@ pub fn dispatch_play_with_board_spaces<'a>(
     space_extra_goods: Option<&mut BTreeMap<Space, BTreeMap<Good, u32>>>,
 ) -> Result<(), String> {
     let player_count = players.len();
+    // C100's final-scoring rule needs the round in which it was played.
+    // Record it at the common dispatcher entry so every engine play route
+    // (Lessons, granted plays, and other card-play actions) uses the same
+    // ledger as the boardless play projection.
+    if let Some(card) = card_set.definition(new_card_id) {
+        crate::bonus_scoring_ops::record_play_round_for_scoring(
+            card,
+            &mut players[player],
+            new_card_id,
+            round,
+        );
+    }
     let placements = used_spaces.into();
     let used_spaces = placements.spaces;
     // Clone players for all_players parameter to avoid borrow checker issues
