@@ -269,11 +269,8 @@ impl CountSource {
                 })
                 .sum(),
             Self::MajorImprovementsInPlay => player.improvements.len() as u32,
-            Self::BakingImprovementsInPlay => player
-                .improvements
-                .iter()
-                .filter(|&&imp| is_baking_major_improvement(imp))
-                .count() as u32,
+            Self::BakingImprovementsInPlay =>
+                crate::baking_capability::owned_baking_count(ctx.card_set, player),
             Self::CookingImprovementsInPlay => player
                 .improvements
                 .iter()
@@ -477,15 +474,7 @@ pub enum ImprovementFilterKind {
 
 /// Returns `true` iff `imp` is a major improvement that provides baking bread.
 pub const fn is_baking_major_improvement(imp: Improvement) -> bool {
-    matches!(
-        imp,
-        Improvement::Fireplace2
-            | Improvement::Fireplace3
-            | Improvement::Hearth4
-            | Improvement::Hearth5
-            | Improvement::ClayOven
-            | Improvement::StoneOven
-    )
+    crate::baking_capability::major_baking_profile(imp).is_some()
 }
 
 /// Returns `true` iff `imp` is a major improvement that provides anytime cooking.
