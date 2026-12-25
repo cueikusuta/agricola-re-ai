@@ -252,6 +252,15 @@ ENGINE_WIRED_EFFECTS = {
         "未確認・別修正: 得点で1畑と数える処理、C112と木材・小麦を混ぜる播種、"
         "特殊柵と併用する播種、通常対局の保存と独立再演。カードの完成を示さない。"
     ),
+    "D085": (
+        "Game::d085_residence_slots reads the live played-occupation count "
+        "(6, or 7 in a draft-variant game) through "
+        "housing_family_exceptions_ops::d085_reader_residence_slots_for_player, "
+        "and Game::can_grow_family_with_room / grow_with_extra_capacity spend "
+        "the slot on room-requiring family growth without changing "
+        "Player::rooms() (src/engine/card_hooks.rs; src/engine.rs; "
+        "src/cards/per_card/d085.rs)"
+    ),
     "D116": (
         "card action space registration, placement, fee payment, and effect "
         "execution are wired via PublicState::card_action_spaces and "

@@ -1863,7 +1863,14 @@ impl Game {
                             );
                         }
                         let round = self.public.round;
-                        grow(&mut self.public.players[id], true, round)?;
+                        let extra_residence_slots =
+                            self.d085_residence_slots(&self.public.players[id]);
+                        grow_with_extra_capacity(
+                            &mut self.public.players[id],
+                            true,
+                            round,
+                            extra_residence_slots,
+                        )?;
                     }
                     Detail::PlayMinor { card_id } | Detail::PlayMinorCostOption { card_id, .. }
                         if self.card_set.enabled() =>
@@ -2523,13 +2530,12 @@ impl Game {
                 }
                 // Get player reference first for grow check
                 let round = self.public.round;
+                let extra_residence_slots = self.d085_residence_slots(&self.public.players[id]);
                 let p = &mut self.public.players[id];
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                // E151 is authorized only by the checked worker path and is
-                // consumed there; this flag does not leak into nested effects.
-                grow(p, !delivery_nurse, round)?;
+                grow_with_extra_capacity(p, !delivery_nurse, round, extra_residence_slots)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }

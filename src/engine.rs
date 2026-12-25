@@ -1400,7 +1400,7 @@ impl Game {
 
         let ordinary_growth_available = match space {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth => {
-                crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+                self.can_grow_family_with_room(p)
             }
             Space::FamilyGrowthNoRoom => {
                 p.family < 5
@@ -1417,15 +1417,14 @@ impl Game {
 
         // Use the same effective capacity as the ordinary growth gate.  A
         // card-granted extra bed must prevent E151 from being spent.
-        crate::persistent_effects::effective_housing_capacity(p, self.public.round)
-            <= usize::from(p.family)
+        self.effective_housing_capacity_for(p) <= usize::from(p.family)
     }
 
     fn can_grow_on_room_space(&self, p: &Player, space: Space) -> bool {
         if space == Space::ModestFamilyGrowth && self.public.round < 5 {
             return false;
         }
-        crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
+        self.can_grow_family_with_room(p)
             || self.field_doctor_growth_available(p)
             || self.delivery_nurse_growth_available(p, space)
     }
@@ -1437,7 +1436,7 @@ impl Game {
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
         ) {
             let p = &self.public.players[before.id];
-            if !crate::persistent_effects::can_grow_family_with_room(p, self.public.round) {
+            if !self.can_grow_family_with_room(p) {
                 if self.field_doctor_growth_available(p) {
                     // Preserve E092's existing priority and consumption
                     // behavior when both once-per-game cards are present.
@@ -1446,7 +1445,7 @@ impl Game {
                     self.public.card_uses_game.insert("E151".into(), 1);
                     return self
                         .execute_worker_with_field_gains_with_delivery_nurse(before, action);
-                } else {
+                } else if !self.can_grow_on_room_space(p, action.space) {
                     return Err("family growth not permitted".into());
                 }
             }
@@ -2586,9 +2585,15 @@ impl Game {
             // either card's public once-per-game ledger entry.
             let delivery_nurse = !self.field_doctor_growth_available(&p)
                 && self.delivery_nurse_growth_available(&p, space);
-            grow(&mut p, !delivery_nurse, self.public.round)
-                .ok()
-                .map(|()| p)
+            let extra_residence_slots = self.d085_residence_slots(&p);
+            grow_with_extra_capacity(
+                &mut p,
+                !delivery_nurse,
+                self.public.round,
+                extra_residence_slots,
+            )
+            .ok()
+            .map(|()| p)
         });
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
@@ -4467,13 +4472,29 @@ fn delivery_nurse_allows(p: &Player) -> bool {
 }
 
 pub(super) fn grow(p: &mut Player, room_only: bool, round: u8) -> Result<()> {
+    grow_with_extra_capacity(p, room_only, round, 0)
+}
+
+/// `grow` with game-level residence slots that the player-only capacity
+/// cannot see (D085's live occupation-count slot, computed by
+/// `Game::d085_residence_slots` from the card definitions and the game's
+/// draft-variant mode). `extra_residence_slots` counts toward person
+/// capacity for the room check only; it never changes `Player::rooms()`.
+pub(super) fn grow_with_extra_capacity(
+    p: &mut Player,
+    room_only: bool,
+    round: u8,
+    extra_residence_slots: usize,
+) -> Result<()> {
     if p.family >= 5
         || crate::persistent_effects::is_action_prohibited(
             p,
             crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
         )
         || (room_only
-            && crate::persistent_effects::effective_housing_capacity(p, round) <= p.family as usize
+            && crate::persistent_effects::effective_housing_capacity(p, round)
+                + extra_residence_slots
+                <= p.family as usize
             && !field_doctor_allows(p))
     {
         return Err("family growth not permitted".into());
