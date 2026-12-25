@@ -197,6 +197,19 @@ pub struct FeedingPlan {
     /// played E112.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub e112_leave_crop_fields: Vec<usize>,
+    /// E073 大鎌 (Scythe): during each harvest's field phase the owner may name
+    /// exactly ONE planted field by farm cell index `0..FARM_CELLS`; that
+    /// field yields ALL of its standing crops instead of the printed single
+    /// crop, while every other field harvests normally (the printed
+    /// 「各収穫の畑フェイズに、ちょうど1つの畑を選び、そこに植えられた品物全てを
+    /// 収穫できる」, data/bga-card-specs/E073.json
+    /// `harvest_all_from_one_field`). `None` declines. Validated: the cell must
+    /// be planted with at least 1 standing crop, the player must have played
+    /// E073, and the same cell may not also be listed in
+    /// `e112_leave_crop_fields` (BGA bug #119328: the two per-field harvest
+    /// replacements cannot share a field).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub e073_full_harvest_field: Option<usize>,
     /// B165 獲物調達人 (Game Provider): immediately before each harvest,
     /// discard 1 grain from each of 1, 3, or 4 **distinct** standing grain
     /// fields (listed by farm cell index `0..FARM_CELLS`) to gain 1, 2, or 3
@@ -271,6 +284,7 @@ impl Default for FeedingPlan {
             d071_replants: vec![],
             d072_extra_harvest_fields: vec![],
             e112_leave_crop_fields: vec![],
+            e073_full_harvest_field: None,
             b165_grain_fields: vec![],
             a059_exchange: false,
             e132_exchange: false,
@@ -339,6 +353,18 @@ impl FeedingPlan {
                 || self.d071_replants.iter().any(|entry| entry.0 >= FARM_CELLS)
             {
                 return Err("d071 replant fields must be distinct in-range cells".into());
+            }
+        }
+        // E073 大鎌 (Scythe): the plan names exactly one in-range field for the
+        // full harvest and never the same field E112 keeps unharvested
+        // (BGA bug #119328). Planted-ness and card ownership are execution
+        // checks against the live farm.
+        if let Some(field) = self.e073_full_harvest_field {
+            if field >= FARM_CELLS {
+                return Err("e073 full harvest field index out of bounds".into());
+            }
+            if self.e112_leave_crop_fields.contains(&field) {
+                return Err("e073 and e112 cannot name the same field".into());
             }
         }
         if let Some(ref cattle_plan) = self.a166_cattle_buy {
@@ -710,6 +736,31 @@ impl Game {
         if plans.len() != self.public.players.len() {
             return Err("feeding plan count mismatch".into());
         }
+        // E073 大鎌 (Scythe): the one field named for the full harvest is
+        // checked up front against the live farm (the E112 shape) so a
+        // rejected plan cannot leave a half-harvested board behind. A harvest
+        // skipped by C108 無精者 (Lazybones) is not a field phase, so the
+        // choice is simply not offered there; the field E112 keeps unharvested
+        // may not be the one 大鎌 harvests in full (BGA bug #119328).
+        for (player, plan) in self.public.players.iter().zip(plans) {
+            let Some(field) = plan.e073_full_harvest_field else {
+                continue;
+            };
+            if player.c108_next_harvest_skip.armed {
+                continue;
+            }
+            if !player.played_cards.iter().any(|id| id == "E073")
+                || self.card_set.definition("E073").is_none()
+            {
+                return Err("E073 full-field harvest requires a played E073".into());
+            }
+            if !e073_planted_fields(player).contains(&field) {
+                return Err("E073 requires one standing planted field".into());
+            }
+            if plan.e112_leave_crop_fields.contains(&field) {
+                return Err("E073 and E112 cannot share the chosen field".into());
+            }
+        }
         // E112 穀物泥棒 (Grain Thief): the per-field retention choices are
         // validated up front so a rejected plan cannot partially mutate the
         // farm before the field phase runs.
@@ -898,6 +949,10 @@ impl Game {
             let retained = plans
                 .get(seat)
                 .map_or(&[][..], |plan| plan.e112_leave_crop_fields.as_slice());
+            // E073 大鎌 (Scythe): the single field named for this field phase's
+            // full harvest, if the owner accepted the offer.
+            let seat_plan = plans.get(seat);
+            let full_harvest_field = seat_plan.and_then(|plan| plan.e073_full_harvest_field);
             for (index, cell) in p.farm.iter_mut().enumerate() {
                 if let Tile::Field {
                     crop: Some(kind),
@@ -921,20 +976,36 @@ impl Game {
                             harvested_grain += 1;
                             continue;
                         }
+                        // E073 大鎌 (Scythe): the one field chosen for this
+                        // field phase yields ALL of its standing crops instead
+                        // of the printed single crop
+                        // (data/bga-card-specs/E073.json,
+                        // `harvest_all_from_one_field`). Every other field
+                        // keeps the normal field phase, and the chosen tile is
+                        // still harvested exactly once, so the per-harvest D126
+                        // hook below fires once for it as well.
+                        let take = if full_harvest_field == Some(index) {
+                            *remaining
+                        } else {
+                            1
+                        };
                         let good = if *kind == Crop::Grain {
                             Good::Grain
                         } else {
                             Good::Vegetable
                         };
-                        p.supply.gain(good, 1);
-                        harvested_grain += u32::from(good == Good::Grain);
+                        let taken = u32::from(take);
+                        p.supply.gain(good, taken);
+                        harvested_grain += u32::from(good == Good::Grain) * taken;
                         // D113 食料商人 counts grain taken off this field tile
                         // (not E112 supply grain, which `continue`d above).
-                        // `*remaining` is still pre-decrement here, so 1 means
-                        // this harvest empties the field of grain.
+                        // `take` honours E073's full harvest, so a scythe field
+                        // contributes every grain it gave up; `*remaining` is
+                        // still pre-decrement here, so `take == *remaining`
+                        // means this harvest empties the tile of grain.
                         if good == Good::Grain {
-                            d113_field_grain += 1;
-                            if *remaining == 1 {
+                            d113_field_grain += taken;
+                            if take == *remaining {
                                 d113_last_grain += 1;
                             }
                         }
@@ -960,7 +1031,7 @@ impl Game {
                                 remove_stack(&mut self.public.card_stacks, seat, "D126");
                             }
                         }
-                        *remaining -= 1;
+                        *remaining -= take;
                         if *remaining == 0 {
                             cell.tile = p.under_crop_overlay.after_last_crop(index);
                         }
@@ -2032,6 +2103,7 @@ impl Game {
                         || frozen.d113_vegetables != plan.d113_vegetables
                         || frozen.a166_cattle_buy != plan.a166_cattle_buy
                         || frozen.e112_leave_crop_fields != plan.e112_leave_crop_fields
+                        || frozen.e073_full_harvest_field != plan.e073_full_harvest_field
                         || frozen.d070_fields != plan.d070_fields
                         || frozen.d071_replants != plan.d071_replants
                         || frozen.c063_brew != plan.c063_brew
@@ -4407,6 +4479,30 @@ pub(crate) fn e112_standing_grain_fields(player: &crate::model::Player) -> Vec<u
                 cell.tile,
                 Tile::Field {
                     crop: Some(Crop::Grain),
+                    remaining: 1..
+                }
+            )
+            .then_some(index)
+        })
+        .collect()
+}
+
+/// E073 大鎌 (Scythe): the owner's standing planted fields — the legal targets
+/// for the single full harvest of a field phase. Both crop kinds qualify; an
+/// empty field has nothing extra to give and is not a legal target.
+pub(crate) fn e073_planted_fields(player: &crate::model::Player) -> Vec<usize> {
+    if player.c108_next_harvest_skip.armed {
+        return Vec::new();
+    }
+    player
+        .farm
+        .iter()
+        .enumerate()
+        .filter_map(|(index, cell)| {
+            matches!(
+                cell.tile,
+                Tile::Field {
+                    crop: Some(_),
                     remaining: 1..
                 }
             )
