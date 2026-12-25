@@ -300,6 +300,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -308,7 +309,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
-        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestStartGainIfFields { .. }
@@ -408,9 +410,11 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
-        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::BeforeBakeGainPerAccumulationWorker { .. }
@@ -822,7 +826,7 @@ fn worker_condition_holds(
     trigger: &PhaseTriggerData,
     ctx: &DispatchContext<'_>,
     card_id: &str,
-    _player_count: usize,
+    player_count: usize,
 ) -> bool {
     let player = &*ctx.player;
     let previous_accumulations = ctx.previous_accumulations;
@@ -930,6 +934,7 @@ fn worker_condition_holds(
         | CardEffect::AfterOtherPlayerFifthPersonGain { .. }
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }
@@ -938,7 +943,8 @@ fn worker_condition_holds(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => false,
-        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction
@@ -978,11 +984,13 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => false,
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.
-        CardEffect::AfterAnyTakeGainFromCardStack { .. } => false,
+        CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => false,
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1136,6 +1144,14 @@ fn worker_condition_holds(
             trigger.event_kind == EventKind::WorkerPlaced
                 && ctx.actor == ctx.card_owner
                 && trigger.space.is_some_and(|s| spaces.contains(&s))
+                && (card_id != "E131"
+                    || (trigger.worker_is_last
+                        && trigger.space.is_some_and(|space| {
+                            crate::space_use_extra_action_ops::is_e131_trigger_space(
+                                space,
+                                player_count,
+                            )
+                        })))
         }
         CardEffect::AfterWorkerGainIfOwnsAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
@@ -1857,6 +1873,9 @@ fn farm_and_other_condition_holds(
                     trigger.site == EventKind::WorkerPlaced
                         && trigger.all_accumulated_animals_accommodated
                 }
+                crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+                    trigger.site == EventKind::ClayConstruction && trigger.improvement.is_some()
+                }
                 // The post-play chain owns this choice after the minor's
                 // immediate effects have fully resolved.
                 crate::cards::PlowFieldTrigger::AfterMinorFromHand
@@ -2028,8 +2047,14 @@ fn farm_and_other_condition_holds(
         CardEffect::CardStackLoadMultiset { .. } => false,
         CardEffect::SpendResource { trigger: spec, .. } => match spec {
             crate::cards::SpendResourceTrigger::AfterWorkerSpaces { spaces, .. } => {
+                // 「授業」 in a card's space list means the whole Lessons
+                // family, 3–4p `ExtraLessons` included (D137 交易教師; the same
+                // reading as A168). The handler applies the remaining gates
+                // (own-play exclusion, affordability).
                 trigger.site == EventKind::WorkerPlaced
-                    && trigger.space.is_some_and(|s| spaces.contains(&s))
+                    && trigger
+                        .space
+                        .is_some_and(|s| worker::space_matches_spend_resource(spaces, s))
             }
             crate::cards::SpendResourceTrigger::AfterBakeBread => {
                 trigger.site == EventKind::AfterBakeBread && trigger.baked
