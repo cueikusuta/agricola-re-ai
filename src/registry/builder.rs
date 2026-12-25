@@ -738,6 +738,9 @@ impl CardRegistryBuilder {
                 crate::cards::CardEffect::PlowField { trigger, .. } => match trigger {
                     crate::cards::PlowFieldTrigger::OnPlay
                     | crate::cards::PlowFieldTrigger::AfterMinorFromHand => EventKind::CardPlayed,
+                    crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+                        EventKind::ClayConstruction
+                    }
                     crate::cards::PlowFieldTrigger::AfterWorkerSpaces { .. }
                     | crate::cards::PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
                     | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow
