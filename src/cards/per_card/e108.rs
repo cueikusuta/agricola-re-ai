@@ -364,20 +364,28 @@ mod tests {
         assert_single_food_markers(&player, &[4, 5]);
 
         // A second, separate fence-building event schedules independently;
-        // overlapping target rounds keep separate delivery entries.
+        // overlapping target rounds keep separate delivery entries (2 entries
+        // on each of rounds 4 and 5).
         let mut after_second = player.clone();
         add_synthetic_fences(&mut after_second, 2, 120);
         player = run_worker_event(&set, after_second, Some(player.clone()), 3, Space::Fencing);
         assert_eq!(marked_rounds(&player), vec![4, 5]);
-        assert_eq!(player.round_space_deliveries[&4].len(), 1);
+        assert_eq!(player.round_space_deliveries[&4].len(), 2);
         assert_eq!(player.round_space_deliveries[&5].len(), 2);
+        for entries in player.round_space_deliveries.values() {
+            for entry in entries {
+                assert_eq!(entry.card_id, CARD);
+                assert_eq!(entry.payload, food_payload());
+            }
+        }
 
         collect_round(&set, &mut player, 4);
-        assert_eq!(player.supply.food, 1);
+        assert_eq!(player.supply.food, 2);
+        assert_eq!(player.round_space_deliveries[&5].len(), 2);
         collect_round(&set, &mut player, 5);
         assert_eq!(
-            player.supply.food, 3,
-            "1 + 2 markers collected at round 5 start"
+            player.supply.food, 4,
+            "2 + 2 markers collected at round starts 4 and 5"
         );
         assert!(player.round_space_deliveries.is_empty());
     }
