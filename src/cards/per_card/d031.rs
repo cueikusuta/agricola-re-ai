@@ -177,7 +177,7 @@ mod tests {
             };
             let player = owner(stock("grain_stock"), stock("vegetable_stock"));
             assert_eq!(
-                Some(i64::from(end_game_bonus(&set(), &player))),
+                Some(i64::from(end_game_bonus(&set(), crate::score::ScoringInput::new(&player, 0)))),
                 case["expected"]["bonus_points"].as_i64(),
                 "{}",
                 case["id"]
@@ -207,7 +207,7 @@ mod tests {
             (8, 6, 3),
         ] {
             assert_eq!(
-                end_game_bonus(&set(), &owner(grain, vegetable)),
+                end_game_bonus(&set(), crate::score::ScoringInput::new(&owner(grain, vegetable), 0)),
                 expected,
                 "grain {grain} + vegetable {vegetable}"
             );
@@ -217,32 +217,32 @@ mod tests {
     #[test]
     fn d031_counts_stock_and_field_crops_alike() {
         let stock_only = owner(4, 4);
-        assert_eq!(end_game_bonus(&set(), &stock_only), 2);
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&stock_only, 0)), 2);
 
         // The same totals split between the stock and planted fields.
         let mut split = owner(2, 1);
         split.farm[2].tile = field(Crop::Grain, 2);
         split.farm[3].tile = field(Crop::Vegetable, 3);
-        assert_eq!(end_game_bonus(&set(), &split), 2);
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&split, 0)), 2);
 
         // Field crops alone form pairs as well.
         let mut fields_only = owner(0, 0);
         fields_only.farm[2].tile = field(Crop::Grain, 3);
         fields_only.farm[3].tile = field(Crop::Vegetable, 2);
-        assert_eq!(end_game_bonus(&set(), &fields_only), 1);
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&fields_only, 0)), 1);
     }
 
     /// Crops planted on a card that acts as a field are field crops too.
     #[test]
     fn d031_counts_crops_on_card_fields() {
         let mut player = owner(3, 2);
-        assert_eq!(end_game_bonus(&set(), &player), 1, "2 pairs");
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&player, 0)), 1, "2 pairs");
 
         // Sowing moves 1 vegetable from the stock and adds 1 more: 1 + 2 = 3.
         register_card_field(&mut player, CardFieldSpec::standard("D025")).expect("card field");
         sow_card_field(&mut player, "D025", 0, CardFieldCrop::Vegetable, false).expect("sow");
         assert_eq!(player.supply.vegetable, 1);
-        assert_eq!(end_game_bonus(&set(), &player), 2, "3 pairs");
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&player, 0)), 2, "3 pairs");
     }
 
     /// B133 村の農婦 grants its vegetables at the start of scoring, so they
@@ -259,30 +259,30 @@ mod tests {
         player.played_cards.push("B133".to_owned());
 
         // 1 minor and 1 occupation but no major: B133 grants nothing.
-        let without_major = score_with_cards(&player, &set);
+        let without_major = score_with_cards(crate::score::ScoringInput::new(&player, 0), &set);
         assert_eq!(without_major.categories["vegetables"], 2);
         assert_eq!(without_major.categories["card_bonus"], 1, "2 pairs");
 
         // One major completes the set: 2 in stock + 1 from B133 = 3 pairs.
         player.improvements.push(Improvement::Fireplace2);
-        let with_major = score_with_cards(&player, &set);
+        let with_major = score_with_cards(crate::score::ScoringInput::new(&player, 0), &set);
         assert_eq!(with_major.categories["vegetables"], 3);
         assert_eq!(with_major.categories["card_bonus"], 2, "3 pairs");
 
         // The multi-player ranking path counts the granted vegetable once.
-        let standings = standings_with_cards(&[player.clone(), Player::new(1, 0)], &set);
+        let standings = standings_with_cards(&crate::score::ScoringInput::with_uniform_hand_len(&[player.clone(), Player::new(1, 0)], 0), &set).unwrap();
         assert_eq!(standings.scores[0].categories["card_bonus"], 2);
 
         // A granted vegetable without a grain to match forms no pair.
         player.supply.grain = 2;
-        assert_eq!(end_game_bonus(&set, &player), 1);
+        assert_eq!(end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)), 1);
     }
 
     #[test]
     fn d031_without_the_card_scores_no_pair_bonus() {
         let mut player = owner(5, 5);
         player.played_cards.clear();
-        assert_eq!(end_game_bonus(&set(), &player), 0);
+        assert_eq!(end_game_bonus(&set(), crate::score::ScoringInput::new(&player, 0)), 0);
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(with.supply.stone, 0);
 
         let plain = score(&without);
-        let scored = score_with_cards(&with, &set);
+        let scored = score_with_cards(crate::score::ScoringInput::new(&with, 0), &set);
         assert_eq!(scored.total, plain.total + 1 + 2);
         assert_eq!(scored.categories["card_bonus"], 2);
         assert_eq!(scored.categories["grain"], plain.categories["grain"]);

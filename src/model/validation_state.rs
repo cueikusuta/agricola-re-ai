@@ -71,6 +71,7 @@ pub fn validate_search_public(
         }
     }
     available.extend(public.revealed.iter().copied().map(Space::from));
+    available.extend(public.card_action_spaces.registered_spaces());
     if additional {
         available.extend(Space::extra_for(players));
     }
@@ -78,6 +79,14 @@ pub fn validate_search_public(
     // or Clay Pit, and after play advances to a different seat.
     if cards_enabled && crate::card_action_space_ops::a162_is_in_play(public) {
         available.insert(Space::ForestClayGap);
+    }
+    if cards_enabled
+        && crate::d023_pioneering_spirit_ops::structural_space_available(
+            &public.players,
+            public.round,
+        )
+    {
+        available.insert(Space::PioneeringSpirit);
     }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());

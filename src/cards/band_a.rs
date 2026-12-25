@@ -1913,7 +1913,9 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // #2774), A010's (Issue #2791), A053's (Issue #2825), A054's (Issue
     // #3104), A064's (Issue #3107), and A091's (Issue #3116) definitions
     // live in their own files, and every band-A CardSet consumer (including the
-    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. C069
+    // tests/a069_large_greenhouse.rs fixtures) must keep seeing them. A039 is
+    // deliberately excluded: Issue #3085 keeps its representative definition in
+    // the experimental cluster-two set, not in the normal band/deal pool. C069
     // (Issue #2777) is the first per-card file that its own band chains:
     // verified_band_c_cards appends it, so the C filter below keeps it out of
     // this list and the registry registers it exactly once. Since Issue
@@ -1923,11 +1925,15 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // reachability their pre-migration presets-only definitions had — so the
     // band-A output — and with it the default registry deal pool — keeps its
     // composition (registering A036 reshuffled the seeded ch03 test deals and
-    // broke protected fixtures). Since Issue #3113 (D056 屠畜場) the chain
+    // broke protected fixtures). D024 (Issue #3084) is excluded for the same
+    // reason: its definition is collected per-card and its engine wiring is
+    // live, but registering it in the default pool would reshuffle the same
+    // protected seeded deals. Since Issue #3113 (D056 屠畜場) the chain
     // also drops D056 by exact id: band D chains that per-card file itself
     // (protected tests/d056_slaughterhouse.rs builds its play-contract set
     // from verified_band_d_cards()), so collecting it here would put the id
-    // in two registered arrays at once. Every other non-A
+    // in two registered arrays at once. Since Issue #3155 (D114 種商人) the
+    // chain drops D114 for the same reason. Every other non-A
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
     // groups cards by external ID before insertion, so the appended position
@@ -1940,7 +1946,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                 !card.id.starts_with('C')
                     && card.id != "D009"
                     && card.id != "A036"
+                    && card.id != "D024"
                     && card.id != "D056"
+                    && card.id != "A039"
+                    && card.id != "D114"
             }),
     )
     .collect()
