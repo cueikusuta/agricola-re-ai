@@ -9,14 +9,13 @@ on:
       - 'build.rs'
       - 'Cargo.toml'
       - '.github/workflows/**'
-      # Card definitions and data feed the committed audit reports, so a
-      # card-only PR can make docs/card-implementation-diff.* stale.
+      # Check ledger consistency and report generation on card-only PRs too.
       - 'src/cards/**'
       - 'src/registry.rs'
       - 'src/registry/**'
+      - 'build.rs'
       - 'data/**'
       - 'docs/card-catalog-ae-*.csv'
-      - 'docs/card-implementation-diff.*'
   workflow_dispatch:
 
 permissions:
