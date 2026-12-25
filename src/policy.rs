@@ -376,11 +376,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(
-            &obs.card_definitions,
-            &obs.public,
-            obs.player_id,
-        ),
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
