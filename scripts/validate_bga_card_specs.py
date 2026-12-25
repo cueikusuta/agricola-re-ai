@@ -414,5 +414,46 @@ def run() -> int:
     return int(bool(errors))
 
 
+# ATELIER-DIAG-BEGIN (temporary: remove before merge)
+def _atelier_rust_diag() -> None:
+    import os
+    import subprocess
+
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    env = dict(os.environ)
+    env["CARGO_TERM_COLOR"] = "never"
+    steps = [
+        ["cargo", "check", "--lib", "--message-format=short"],
+        [
+            "cargo",
+            "test",
+            "--lib",
+            "--no-run",
+            "--profile",
+            "ci-test-unit",
+            "--message-format=short",
+        ],
+        ["cargo", "check", "--tests", "--message-format=short"],
+    ]
+    for step in steps:
+        try:
+            proc = subprocess.run(step, capture_output=True, text=True, env=env)
+        except OSError as exc:
+            print(f"::error title=atelier-diag {step[:2]}::{exc}", flush=True)
+            continue
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        lines_out = [l for l in out.splitlines() if "error" in l or "warning:" in l]
+        text = "\n".join(lines_out[:200])[:40000]
+        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(
+            f"::error title=atelier-diag {' '.join(step[:3])} rc={proc.returncode}::{text}",
+            flush=True,
+        )
+
+
+_atelier_rust_diag()
+# ATELIER-DIAG-END
+
 if __name__ == "__main__":
     sys.exit(run())
