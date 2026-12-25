@@ -56,6 +56,7 @@ use crate::model::{Crop, Good};
 /// - The BGA Japanese card wiki (https://agricola.cloudfree.jp/?p=3225,
 ///   unofficial, checked 2026-12-25) matches the ledger row: minor improvement,
 ///   prerequisite 小麦畑1, cost 1 clay, no printed points.
+///
 /// No source contradicts the ledger text, so no ruling question is open.
 pub fn card_definition() -> CardDefinition {
     CardDefinition {
