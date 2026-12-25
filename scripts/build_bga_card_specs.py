@@ -5220,11 +5220,15 @@ CARDS = {
     },
     "A130": {
         "post": "played_area",
+        "status": "blocked",
+        "unresolved": [
+            "effects[0].steps[0] (reuse_second_person_space): no existing CardEffect/PassiveRule vocabulary expresses once-per-round reuse of the owner 2nd-person space; the engine shared-space gates require another player as occupant, so it cannot be wired by a per-card definition alone; needs a new vocabulary variant plus engine wiring and a per-round used marker. Impact: A130 stays unimplemented (no fake effect) until that vocabulary task lands.",
+        ],
         "effects": [
             effect("passive", [special("reuse_second_person_space", once_per_round=True)],
                    freq="always", dur="permanent", snap="live_state"),
         ],
-        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it.",
+        "notes": "Once per round: a person after the 2nd may be placed on the 2nd person's space and reuse it. BLOCKED (Issue #3532): reuse_second_person_space has no existing CardEffect/PassiveRule vocabulary; the shared-space gates require another player as occupant. Recorded in unresolved_fields; needs a new variant plus engine wiring as a separate vocabulary task.",
         "tests": [
             case("A130-normal", {"people_placed": 3}, {"reuse": True},
                  {"reuse_allowed": True}),
