@@ -4702,16 +4702,17 @@ mod a126_master_workman_tests {
     }
 }
 
-/// A091 焼畑農家 (Shifting Cultivator) decline / no-site / non-trigger lib
-/// tests, rebuilt from PR #1805. The definition shape, the paid accept path
-/// and the unaffordable boundary are already proven by
+/// A091 焼畑農家 (Shifting Cultivator) decline / no-site / non-trigger /
+/// Copse-Grove lib tests, rebuilt from PR #1805. The definition shape, the
+/// paid accept path and the unaffordable boundary are already proven by
 /// `a091_definition_is_paid_extra_plow_on_wood_spaces` and
 /// `a091_plows_extra_on_forest_for_3_food_and_not_without_food` (the PR's
 /// duplicates of those were dropped during the rebuild), so only the cases
 /// main lacks are kept here: the shared optional paid-plow route
 /// (CardEffect::PlowField + AfterWorkerSpaces + PendingKind::PlowFields)
 /// exercised through the engine's after-worker dispatch and the typed
-/// pending resolution (decline / no legal site / other spaces).
+/// pending resolution (decline / no legal site / other spaces, plus the
+/// Copse and Grove dispatch offers and their paid accept resolution).
 #[cfg(test)]
 mod a091_shifting_cultivator_tests {
     use super::super::super::*;
@@ -4833,6 +4834,52 @@ mod a091_shifting_cultivator_tests {
             assert_eq!(p.supply.food, 5, "{space:?} must not charge food");
             assert_eq!(p.fields(), 0, "{space:?} must not plow");
         }
+    }
+
+    /// Copse and Grove are wood accumulation spaces too: using either one
+    /// offers the same paid extra plow as Forest (Grove exists only on the
+    /// 3/4-player boards, but the dispatch route does not depend on the
+    /// board). Accepting the Grove offer pays the 3 food and plows 1 field.
+    #[test]
+    fn a091_triggers_on_copse_and_grove() {
+        use crate::model::Good;
+        use crate::pending::PendingKind;
+
+        for space in [Space::Copse, Space::Grove] {
+            let (_player, pending) = a091_dispatch(space, 5, |_| {});
+            let decision = pending.expect("A091 offers the paid plow on Copse/Grove");
+            match &decision.kind {
+                PendingKind::PlowFields {
+                    source_card,
+                    valid_sites,
+                    amount,
+                    trigger_space,
+                    once_per_game,
+                    cost,
+                } => {
+                    assert_eq!(source_card.as_str(), "A091");
+                    assert_eq!(*amount, 1, "the printed payout is 1 plowed field");
+                    assert_eq!(*trigger_space, space);
+                    assert!(!*once_per_game, "it triggers on every wood-space use");
+                    assert_eq!(*cost, Some((Good::Food, 3)));
+                    assert!(!valid_sites.is_empty(), "a legal plow site is offered");
+                }
+                other => panic!("expected PlowFields pending for {space:?}, got {other:?}"),
+            }
+        }
+
+        let (player, pending) = a091_dispatch(Space::Grove, 5, |_| {});
+        let decision = pending.expect("A091 offers the paid plow on Grove");
+        let fields_before = player.fields();
+        let owner = resolve_on_game(
+            player,
+            decision,
+            PendingResolution::PlowFields {
+                site_indices: vec![0],
+            },
+        );
+        assert_eq!(owner.fields(), fields_before + 1, "one extra field plowed");
+        assert_eq!(owner.supply.food, 2, "3 food paid for the extra field");
     }
 }
 

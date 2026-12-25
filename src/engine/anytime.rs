@@ -588,6 +588,21 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                        match condition {
+                            crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                                if crate::action_timing_ops::can_use_anytime_room_build(
+                                    self, player,
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::Simple,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
                         // One canonical free action per purchasable rate: the
                         // rate's cost must fit the supply and its single gain
@@ -648,6 +663,31 @@ impl Game {
                                 card_id: card_id.clone(),
                                 effect_index,
                                 payload: AnytimePayload::Simple,
+                            });
+                        }
+                    }
+                    crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                        allowed_goods,
+                        ..
+                    } => {
+                        // D124 密使 (Emissary): offer one canonical free action
+                        // per distinct eligible personal-supply good that is
+                        // currently affordable and not yet placed on this card.
+                        let mut seen = BTreeSet::new();
+                        let storage = self.public.card_storage(player, card_id);
+                        for &good in allowed_goods {
+                            if !seen.insert(good) {
+                                continue;
+                            }
+                            let item = crate::card_storage::CardStorageItem::Good(good);
+                            let already_placed = storage.is_some_and(|s| s.contains_unique(item));
+                            if already_placed || p.supply.get(good) == 0 {
+                                continue;
+                            }
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::PlaceGoodOnCard { good },
                             });
                         }
                     }
@@ -958,6 +998,14 @@ impl Game {
                 if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
                     crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
                 }
+                // C053 三つ足やかん (Gypsy's Crock): converting 2+ vegetables
+                // through the fireplace/hearth in this one use gains 1
+                // additional food per pair converted at the same time (raw
+                // 1:1 conversions never count, because no cooking
+                // improvement was used).
+                if *good == Good::Vegetable && food_per_good > 1 {
+                    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
+                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -994,6 +1042,10 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
+                // C053 三つ足やかん (Gypsy's Crock): the animals cooked in
+                // this one use of the cooking improvement form one
+                // simultaneous batch (1 additional food per pair).
+                crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
                 // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle
                 // lets the owner place 1 of that food on the card (best-effort
                 // from the yield that just landed in the supply).
@@ -1447,6 +1499,13 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(imp),
                     None,
                 );
+                // E156 粘土坑所有者: an anytime free build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    id,
+                    &mut self.public.players,
+                    &imp.cost(),
+                )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                 cost,
@@ -1769,6 +1828,16 @@ impl Game {
                     _ => return Err("expected crudite field vegetable discard payload".into()),
                 }
             }
+            crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for granted build room".into());
+                }
+                match condition {
+                    crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                    }
+                }
+            }
             crate::cards::AnytimeActionKind::RenovateClayToStone => {
                 if !matches!(payload, AnytimePayload::Simple) {
                     return Err(
@@ -2003,7 +2072,23 @@ impl Game {
                     self.public.card_stacks.remove(&key);
                 }
                 match top {
-                    crate::card_stack::CardStackToken::Good(good) => p.supply.gain(good, 1),
+                    crate::card_stack::CardStackToken::Good(good) => {
+                        p.supply.gain(good, 1);
+                        // A102 小売人 (Grocer) stacks grain among its goods: a
+                        // bought grain entering the supply is a card-effect
+                        // grain receipt, same as the anytime counter purchase
+                        // above.
+                        if good == Good::Grain {
+                            crate::card_events::settle_grain_receipt(
+                                p,
+                                &mut self.public.card_accumulations,
+                                &mut self.public.card_uses_game,
+                                self.public.round,
+                                1,
+                                crate::trigger_phase::GainSource::CardEffect,
+                            )?;
+                        }
+                    }
                     crate::card_stack::CardStackToken::Animal(animal) => {
                         let plan = crate::card_events::auto_animal_plan(p, animal, 1);
                         place_animals(p, &plan, 1, &self.card_set.definitions)?;
@@ -2012,6 +2097,42 @@ impl Game {
                         return Err("a card-stack marker cannot be taken".into());
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                // D124 密使 (Emissary): place 1 distinct personal-supply good
+                // onto this card's V07 `unique_types` set (irretrievable,
+                // excluded from supply and scoring) and gain `gain` into the
+                // owner's supply. All validation and overflow checks run on
+                // cloned supply/storage state before committing.
+                let AnytimePayload::PlaceGoodOnCard { good } = payload else {
+                    return Err("expected PlaceGoodOnCard payload for card good placement".into());
+                };
+                if !allowed_goods.contains(good) {
+                    return Err(format!("good {good:?} is not eligible for card {card_id}"));
+                }
+                let mut next_player = self.public.players[id].clone();
+                let existing_storage = self.public.card_storage(id, card_id);
+                let mut candidate_storage = existing_storage.cloned().unwrap_or_default();
+                candidate_storage.insert_unique_from_owner(&mut next_player, *good)?;
+                let mut merged_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                for &(gain_good, gain_amount) in gain {
+                    if gain_amount == 0 {
+                        return Err("anytime card gain amount must be positive".into());
+                    }
+                    let entry = merged_gain.entry(gain_good).or_insert(0);
+                    let updated = entry.checked_add(gain_amount).ok_or("gain overflow")?;
+                    *entry = updated;
+                }
+                for (&gain_good, &gain_amount) in &merged_gain {
+                    let current = next_player.supply.get(gain_good);
+                    let next_amount = current.checked_add(gain_amount).ok_or("supply overflow")?;
+                    next_player.supply.set(gain_good, next_amount);
+                }
+                self.public.players[id].supply = next_player.supply;
+                *self.public.card_storage_mut(id, card_id) = candidate_storage;
             }
         }
 
