@@ -336,10 +336,10 @@ mod tests {
         })
         .expect("seat 1 uses Forest");
         game.apply(Action {
-            space: Space::Forest,
+            space: Space::DayLaborer,
             detail: Detail::None,
         })
-        .expect("seat 2 uses Forest");
+        .expect("seat 2 uses Day Laborer");
         assert_eq!(game.public.active_player, 0, "the turn returns to seat 0");
         set_foods(&mut game, [0, 2, 2]);
 
