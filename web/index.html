@@ -1336,7 +1336,23 @@ if(decision.type==="e152_minor"){
    answer(label,{play:true,option:index});
   });
   answer("手札に残す",{play:false});
- }else if(decision.type==="a003_gain"){
+ }else if(decision.type==="registered_bake_grant"){
+  $("notice").textContent=cardLabel(decision.source_card)+"：追加でパンを焼くか、辞退できます。";
+  if(decision.can_accept){
+   const bake=document.createElement("button");bake.type="button";bake.textContent="使う窯を選ぶ";
+   bake.onclick=()=>{
+    openEditor(cardLabel(decision.source_card)+"：パン焼き","人物を追加せず、窯ごとに小麦の数を指定します。","registered_bake_grant",null);
+    sourceAllocationFields(decision.sources||[]);
+   };
+   $("actions").append(bake);
+  }
+  const decline=document.createElement("button");decline.type="button";decline.textContent="辞退する";
+  decline.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,baking_sources:null});
+  $("actions").append(decline);
+  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="この手を取り消す";
+  cancel.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,cancel:true});
+  $("actions").append(cancel);
+ }else if(decision.type==="a003_gain"||decision.type==="oven_cottar"){
   $("notice").textContent="小作農：受け取る品物を選んでください。";
   decision.options.forEach(({good,amount},i)=>{
    const button=document.createElement("button");button.textContent=(goods[good]??good)+amount;
@@ -1462,6 +1478,48 @@ function skimmerFields(firstId,pairs){
 }
 function plantFields(){add("種まき（例：3:小麦,4:野菜）","plants","text","","1つの畑に1種。空欄なら種まきなし");}
 function bakeFields(){add("パン焼き（例：レンガ暖炉:1,調理場4:2）","baking","text","","改善名:麦の個数（日本語名または内部ID）。空欄なら焼かない");}
+function typedBakingFields(){
+ const hints=state.baking_source_hints||[];
+ const legacy=[...$("fields").children].map(el=>[el,el.style.display]);
+ const mode=select("パン焼き方式","typedBakingMode",[
+  ["legacy","種まき・従来の主要改善でパン焼き"],
+  ["sources","パン焼きのみ（小改善の窯も選べます）"]
+ ],hints.some(h=>h.source.major)?"legacy":"sources");
+ const box=sourceAllocationFields(hints);
+ const refresh=()=>{
+  const active=mode.value==="sources";
+  for(const [el,display] of legacy)el.style.display=active?"none":display;
+  box.style.display=active?"":"none";
+  if($("farmPicker"))$("farmPicker").style.display=active?"none":"";
+  if(active&&$("agrarianFences"))$("agrarianFences").value="normal";
+ };
+ mode.addEventListener("change",refresh);refresh();
+}
+function sourceAllocationFields(hints){
+ const box=document.createElement("fieldset");box.id="typedBakingFields";
+ const legend=document.createElement("legend");legend.textContent="使う窯と小麦の数";box.append(legend);
+ for(const [index,hint] of hints.entries()){
+  const name=hint.source.major?improvements[hint.source.major]||hint.source.major:
+    (hint.source.minor==="iron_oven"?"鉄窯":"簡易窯");
+  const el=add(name+"：小麦1 → 食料"+hint.food_per_grain,"typedBake"+index,"number",0,
+    hint.max_grain===4294967295?"上限なし":"最大"+hint.max_grain+"枚");
+  el.min="0";el.max=String(hint.max_grain);el.step="1";
+  el.dataset.source=JSON.stringify(hint.source);
+  box.append(el.parentElement);
+ }
+ $("fields").append(box);
+ return box;
+}
+function typedBakingAllocations(){
+ const box=$("typedBakingFields");
+ const baking=[...box.querySelectorAll("input[data-source]")].map(el=>{
+  const grain=Number(el.value);
+  if(!Number.isSafeInteger(grain)||grain<0||grain>Number(el.max))throw Error("窯ごとの小麦の数を確認してください。");
+  return {source:JSON.parse(el.dataset.source),grain};
+ }).filter(entry=>entry.grain>0);
+ if(!baking.length)throw Error("焼く小麦を選んでください。");
+ return baking;
+}
 function fencePaymentField(hints){
  const player=state.public.players[0], remaining=hints?.remaining_segments??15;
  const rules=player.cost_substitutions?.filter(r=>r.scope==="fence_building"&&r.material_from==="wood")??[];
@@ -1514,7 +1572,9 @@ case "grain_utilization":
   select("耕地の垣根（B026）","agrarianFences",[["normal","種まき・パン焼き"],["fence_first","柵 → 種まきかパン焼き（任意）"],["fence_last","種まきかパン焼き（任意） → 柵"]],"normal");
   fencePaymentField(state.b026_fence_hints);fenceFields(state.b026_fence_hints);
  }
- plantFields();bakeFields();break;
+ plantFields();bakeFields();
+ if(state.baking_source_hints?.length)typedBakingFields();
+ break;
 case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;
@@ -1703,6 +1763,7 @@ case "farmland":return $("skimmerSecond")?.value?{"PlowTwo":{cells:[num("cell"),
 case "farm_expansion":return {"Build":{rooms:cells("rooms"),stables:cells("stables")}};
 case "fencing":{const p=pastures("pastures"),o=parseOccupancy();return o.length?{"FenceDetailed":{pastures:p,occupancy:o}}:{"Fence":{pastures:p}};}
 case "grain_utilization":
+ if($("typedBakingMode")?.value==="sources")return {BakeWithSources:{baking:typedBakingAllocations()}};
  const plantings=parsePlant(),baking=parseBaking(),choice=$("agrarianFences")?.value;
  if(choice&&choice!=="normal"){
   if(plantings.length&&baking.length)throw Error("柵を建てる場合は、種まきかパン焼きの片方だけを選んでください。");
@@ -1924,6 +1985,7 @@ function openWork(space){const hints=(state.detail_hints&&state.detail_hints[spa
  }
  woodExpertPaymentField(hints.wood_expert);
  attachFarmPicker(space);
+ $("typedBakingMode")?.dispatchEvent(new Event("change"));
  if($("minor")){
   if(!hints.minors?.includes("A020"))$("minor").querySelector('option[value="A020"]')?.remove();
   function a020Changed(){
@@ -2176,6 +2238,7 @@ function editorPayload(){
   if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
    ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
+  if(mode==="registered_bake_grant")return {decision_id:state.decision.decision_id,baking_sources:typedBakingAllocations()};
   if(mode==="build_rooms"){
     const id=state.decision.decision_id;
     return {sites:roomBuildSelection,...(id!==undefined?{decision_id:id}:{}),...(woodRoomSites.size?{wood_sites:[...woodRoomSites]}:{})};
@@ -2329,7 +2392,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","registered_bake_grant"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
