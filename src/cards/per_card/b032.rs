@@ -529,7 +529,10 @@ mod tests {
         assert_eq!(columns[26], "inventory_only");
         assert_eq!(columns[27], "tested");
         let printed = columns[32];
-        assert_eq!(printed, "いつでも小麦1/3/5を、食料3/4/5とボーナス0/1/2点に交換できる。");
+        assert_eq!(
+            printed,
+            "いつでも小麦1/3/5を、食料3/4/5とボーナス0/1/2点に交換できる。"
+        );
         // The printed sentence transcribes to exactly the three discrete tiers.
         assert!(printed.starts_with("いつでも"));
         assert!(printed.contains("小麦1/3/5"));
