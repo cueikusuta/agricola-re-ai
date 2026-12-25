@@ -250,42 +250,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                 },
             ],
         ),
-        // C043 農舎 (Farm Building): each time you build a major improvement,
-        // place 1 food on each of the next 3 round spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "C043".to_owned(),
-            kind: minor,
-            cost: vec![(Good::Clay, 1), (Good::Reed, 1)],
-            points: 1,
-            effects: vec![
-                CardEffect::AfterMajorImprovementPlaceOnRoundSpaces {
-                    good: Good::Food,
-                    amount: 1,
-                    rounds: 3,
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C045 シチュー (Stew): each time you use Day Laborer, place 1 food on
-        // each of the next 4 round spaces.
-        card(
-            "C045",
-            minor,
-            vec![(Good::Clay, 1)],
-            vec![
-                CardEffect::AfterWorkerSpacePlaceOnRoundSpaces {
-                    spaces: vec![Space::DayLaborer],
-                    targets: crate::cards::RoundSpaceTargets::Offsets(vec![1, 2, 3, 4]),
-                    payloads: vec![crate::model::RoundSpacePayload::Good {
-                        good: Good::Food,
-                        amount: 1,
-                    }],
-                },
-                CardEffect::StartRoundCollectOwnRoundSpace,
-            ],
-        ),
         // C109 シュナップス蒸留者 (Schnapps Distiller): once per harvest feeding
         // phase, may convert 1 vegetable into 5 food (same phase as C059).
         card(
@@ -527,6 +491,31 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
                     rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule::c098_cube_cutter(),
                 },
             ],
+        ),
+        // C094 厩掃除人 (Stable Cleaner): occupation, no cost, no prerequisite,
+        // 0 printed points. Anytime free action (V10): Build Stables without
+        // placing a person, 1 wood + 1 food per stable, up to 4 stables per
+        // use, on any legal stable site. The printed anytime timing across
+        // other players' turns and harvest phases remains unresolved
+        // (Issue #2677); only the owner's turn without a pending decision is
+        // open, before or after work. Spec: data/bga-card-specs/C094.json.
+        card(
+            "C094",
+            occupation,
+            vec![],
+            vec![CardEffect::Anytime(crate::cards::AnytimeSpec {
+                allowed_windows: vec![
+                    crate::cards::AnytimeWindowKind::OwnTurnBeforeWork,
+                    crate::cards::AnytimeWindowKind::OwnTurnAfterWork,
+                ],
+                frequency: crate::cards::AnytimeFrequency::Unlimited,
+                commit_boundary: crate::cards::CommitBoundary::HardCommitImmediate,
+                triggers_downstream: true,
+                action: crate::cards::AnytimeActionKind::BuildStablesWithoutPerson {
+                    cost_per_stable: vec![(Good::Wood, 1), (Good::Food, 1)],
+                    max_stables_per_use: 4,
+                },
+            })],
         ),
         // C105 かご運び (Basket Carrier): occupation, no cost, no prerequisite,
         // 0 printed points (ledger and data/bga-card-specs/C105.json).
@@ -1304,6 +1293,27 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // C140 包装の達人 (Packaging Artist): 3-4p occupation, no cost, 0 points.
+        // On play, immediately gain 1 grain and register a persistent
+        // alternative-action rule letting the owner take a Bake Bread action
+        // instead of a Minor Improvement action (optional; may decline).
+        CardDefinition {
+            use_limit: None,
+            id: "C140".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Grain,
+                    amount: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // C095 カゴ編み (Basket Weaver): occupation, no cost, 0 points.
         // On play, build the Basketmaker's Workshop from the public market for
         // the card's fixed 1 stone + 1 reed cost (not its normal 2+2 cost).
@@ -1808,26 +1818,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "C156".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
-                    space: Space::CattleMarket,
-                    animal: Animal::Cattle,
-                    add_amount: 1,
-                    gain_grain: 1,
-                    gain_food_per_animal: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // C156 装蹄師 (Hoof Caregiver) moved to src/cards/per_card/c156.rs
+        // (Issue #3498); build.rs auto-collects it into
+        // all_per_card_definitions(), which verified_band_c_cards() chains.
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.
@@ -1842,20 +1835,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayImmediateAction {
                 kind:
                     crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
-        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
-        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
-        CardDefinition {
-            use_limit: None,
-            id: "C165".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1914,9 +1893,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-C output here: C069 区画整理 lives in its own file since
-    // Issue #2777. Only band-C ids are chained so per-card files of other
-    // bands keep their own pools (the registry rejects a duplicated external
-    // id across the independent card arrays).
+    // Issue #2777, and C016 畑の柵 since Issue #3329. Only band-C ids are
+    // chained so per-card files of other bands keep their own pools (the
+    // registry rejects a duplicated external id across the independent
+    // card arrays).
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()

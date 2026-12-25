@@ -89,7 +89,7 @@ mod verified_scoring_card_tests {
         let mut player = Player::new(0, 0);
         player.played_cards.push(id.into());
         edit(&mut player);
-        end_game_bonus(&set, &player)
+        end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0))
     }
 
     #[test]
@@ -107,11 +107,14 @@ mod verified_scoring_card_tests {
             quantity: 0,
         });
         assert_eq!(
-            end_game_bonus_for_definitions(&set.definitions, &player),
-            end_game_bonus(&set, &player)
+            end_game_bonus_for_definitions(
+                &set.definitions,
+                crate::score::ScoringInput::new(&player, 0)
+            ),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0))
         );
         assert_eq!(
-            end_game_bonus_for_definitions(&[], &player),
+            end_game_bonus_for_definitions(&[], crate::score::ScoringInput::new(&player, 0)),
             0,
             "an unknown definition must not score"
         );
@@ -174,9 +177,15 @@ mod verified_scoring_card_tests {
             Improvement::Hearth4,
             Improvement::Hearth5,
         ]);
-        assert_eq!(end_game_bonus(&set, &player), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            2
+        );
         player.improvements.push(Improvement::ClayOven);
-        assert_eq!(end_game_bonus(&set, &player), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            3
+        );
         assert!(!verified_scoring_cards(2).iter().any(|c| c.id == "A133"));
     }
 
@@ -288,7 +297,10 @@ mod verified_scoring_card_tests {
             "A032".into(),
             "after_occ".into(),
         ];
-        assert_eq!(end_game_bonus(&set, &player), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
+            1
+        );
     }
 }
 
@@ -2669,10 +2681,11 @@ mod passive_cards_tests {
 
     #[test]
     fn new_mechanism_passives_set_their_engine_flags() {
+        // C016 畑の柵's flag-setting case moved to
+        // src/cards/per_card/c016.rs (Issue #3329) with its definition.
         let cases = [
             ("B030", "palisade_perimeter_fences"),
             ("B038", "future_building_site"),
-            ("C016", "free_field_fences_once"),
             ("E016", "free_outer_edge_fences"),
             ("E033", "must_have_empty_stable_pasture"),
         ];
@@ -2728,15 +2741,22 @@ mod passive_cards_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["B100".into(), "C051".into(), "A099".into()];
-        assert_eq!(end_game_bonus(&set, &p), 1, "C051 carries the text tag");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1,
+            "C051 carries the text tag"
+        );
         p.played_cards = vec!["C051".into(), "B100".into(), "C154".into()];
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             1,
             "cards played before B100 do not count"
         );
         p.played_cards = vec!["B100".into(), "C154".into(), "C156".into()];
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -2746,8 +2766,10 @@ mod passive_cards_tests {
         };
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["C035".into()];
-        p.hand_size = 4;
-        assert_eq!(end_game_bonus(&set, &p), -4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 4)),
+            -4
+        );
     }
 
     #[test]
@@ -2758,19 +2780,26 @@ mod passive_cards_tests {
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["B030".into()];
         p.perimeter_fence_wood_substitutions = 3;
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
         let mut p = Player::new(0, 0);
         p.played_cards = vec!["C132".into()];
         p.house = House::Stone;
         p.farm[1].tile = Tile::Room;
         p.farm[1].wood_on_room = 1;
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             1,
             "one stone-house room with wood scores 1"
         );
         p.house = House::Clay;
-        assert_eq!(end_game_bonus(&set, &p), 0, "clay house scores nothing");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0,
+            "clay house scores nothing"
+        );
     }
 
     #[test]

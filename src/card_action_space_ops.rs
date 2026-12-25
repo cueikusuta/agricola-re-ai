@@ -153,6 +153,12 @@ pub struct NonOwnerToll {
     pub amount: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardSpaceExchangeOption {
+    pub give: Vec<(Good, u32)>,
+    pub receive: Vec<(Good, u32)>,
+}
+
 /// Reward granted when a worker uses a card-provided action space.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CardSpaceEffect {
@@ -167,6 +173,7 @@ pub enum CardSpaceEffect {
         per_round: u32,
         reset_on_quarry_reveal: bool,
     },
+    ChoiceExchange(Vec<CardSpaceExchangeOption>),
 }
 
 /// Runtime state of a single card-provided action space.
@@ -198,6 +205,17 @@ pub enum SpaceUseBlockReason {
         required: u32,
         have: u32,
     },
+    NoAffordableExchangeOption,
+    InvalidExchangeOption {
+        index: usize,
+        count: usize,
+    },
+    InsufficientExchangeCost {
+        good: Good,
+        required: u32,
+        have: u32,
+    },
+    UnexpectedExchangeChoice,
 }
 
 /// Outcome returned when a worker successfully uses a card action space.
@@ -245,6 +263,11 @@ pub struct MinorActionMajorOverride {
 pub struct CardActionSpaceRegistry {
     spaces: BTreeMap<String, CardActionSpace>,
     minor_action_major_overrides: Vec<MinorActionMajorOverride>,
+    /// Declarations from `CardEffect::CardActionSpace` use the ordinary typed
+    /// `Space` protocol. Legacy `register_space` callers retain their existing
+    /// `UseCardActionSpace` protocol. The default keeps old saves legacy-only.
+    #[serde(default)]
+    declared_spaces: BTreeMap<String, Space>,
 }
 
 fn add_good(supply: &mut Supply, good: Good, amount: u32) {
@@ -263,13 +286,72 @@ impl CardActionSpaceRegistry {
     }
 
     /// Registers a generic card-provided action space.
+    ///
+    /// A `CardSet` contains each card ID at most once, so there is one played
+    /// copy and one registry entry per ID. Re-registration updates the live
+    /// definition without resetting round occupancy or accumulation.
     pub fn register_space(&mut self, space: CardActionSpace) {
-        self.spaces.insert(space.card_id.clone(), space);
+        let card_id = space.card_id.clone();
+        self.declared_spaces.remove(&card_id);
+        if let Some(current) = self.spaces.get(&card_id) {
+            if current.owner_seat == space.owner_seat {
+                let mut updated = space;
+                updated.occupied_by = current.occupied_by;
+                updated.accumulated_goods = current.accumulated_goods;
+                self.spaces.insert(card_id, updated);
+                return;
+            }
+        }
+        self.spaces.insert(card_id, space);
+    }
+
+    /// Registers the shared declarative payload and its typed space identity.
+    #[allow(clippy::too_many_arguments)] // mirrors the CardActionSpace declaration fields
+    pub fn register_card_space(
+        &mut self,
+        card_id: &str,
+        owner_seat: usize,
+        space_id: Space,
+        access: SpaceAccess,
+        availability: SpaceAvailability,
+        non_owner_toll: Option<NonOwnerToll>,
+        effect: CardSpaceEffect,
+    ) {
+        self.register_space(CardActionSpace {
+            card_id: card_id.to_string(),
+            owner_seat,
+            access,
+            availability,
+            non_owner_toll,
+            effect,
+            accumulated_goods: 0,
+            occupied_by: None,
+        });
+        self.declared_spaces.insert(card_id.to_string(), space_id);
+        debug_assert_eq!(Space::from_card_action_space_id(card_id), Some(space_id));
+    }
+
+    /// Typed identity and currently registered typed spaces for engine
+    /// enumeration. Registry-only legacy cards deliberately return `None`.
+    pub fn space_for_card(&self, card_id: &str) -> Option<Space> {
+        self.declared_spaces.get(card_id).copied()
+    }
+
+    pub fn registered_spaces(&self) -> Vec<Space> {
+        self.declared_spaces
+            .values()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
     }
 
     /// Registers `A039` Chapel (礼拝所):
     /// Public action space; actor gains 3 bonus points; non-owner actors must first give 1 grain to owner.
     pub fn register_a039_chapel(&mut self, owner_seat: usize) {
+        // Legacy experimental A039 definitions keep the original
+        // UseCardActionSpace protocol. The declarative per-card definition calls
+        // `register_card_space` instead and opts into ordinary typed placement.
         self.register_space(CardActionSpace {
             card_id: "A039".to_string(),
             owner_seat,
@@ -421,6 +503,43 @@ impl CardActionSpaceRegistry {
         outcomes
     }
 
+    fn check_access(
+        space: &CardActionSpace,
+        actor_seat: usize,
+        board: &BoardOccupancySnapshot,
+    ) -> Result<(), SpaceUseBlockReason> {
+        if let Some(by_seat) = space.occupied_by {
+            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
+        }
+        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
+            return Err(SpaceUseBlockReason::OwnerOnly {
+                owner_seat: space.owner_seat,
+            });
+        }
+        if let SpaceAvailability::BothBoardSpacesOccupied { first, second } = space.availability {
+            if !board.is_occupied(first) || !board.is_occupied(second) {
+                return Err(SpaceUseBlockReason::RequiredBoardSpacesUnoccupied);
+            }
+        }
+        Ok(())
+    }
+
+    /// Checks occupancy, access and availability without requiring the toll.
+    /// Enumeration and resume validation use this so an already-paid toll is
+    /// not charged or checked a second time.
+    pub fn can_enter_space(
+        &self,
+        card_id: &str,
+        actor_seat: usize,
+        board: &BoardOccupancySnapshot,
+    ) -> Result<(), SpaceUseBlockReason> {
+        let space = self
+            .spaces
+            .get(card_id)
+            .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
+        Self::check_access(space, actor_seat, board)
+    }
+
     /// Checks whether `actor_seat` can currently place a worker on `card_id`.
     pub fn can_use_space(
         &self,
@@ -429,46 +548,91 @@ impl CardActionSpaceRegistry {
         actor_supply: &Supply,
         board: &BoardOccupancySnapshot,
     ) -> Result<(), SpaceUseBlockReason> {
+        self.can_use_space_with_choice(card_id, actor_seat, actor_supply, board, None)
+    }
+
+    /// Check an explicit exchange or require at least one affordable default.
+    pub fn can_use_space_with_choice(
+        &self,
+        card_id: &str,
+        actor_seat: usize,
+        actor_supply: &Supply,
+        board: &BoardOccupancySnapshot,
+        choice: Option<usize>,
+    ) -> Result<(), SpaceUseBlockReason> {
+        self.prepare_use(card_id, actor_seat, actor_supply, board, choice)
+            .map(|_| ())
+    }
+
+    /// Shared preflight for enumeration and execution. Return the fully debited
+    /// supply and selected option without touching either player.
+    fn prepare_use(
+        &self,
+        card_id: &str,
+        actor_seat: usize,
+        actor_supply: &Supply,
+        board: &BoardOccupancySnapshot,
+        choice: Option<usize>,
+    ) -> Result<(Supply, Option<usize>), SpaceUseBlockReason> {
         let space = self
             .spaces
             .get(card_id)
             .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
+        Self::check_access(space, actor_seat, board)?;
 
-        if let Some(by_seat) = space.occupied_by {
-            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
+        if choice.is_some() && !matches!(space.effect, CardSpaceEffect::ChoiceExchange(_)) {
+            return Err(SpaceUseBlockReason::UnexpectedExchangeChoice);
         }
-
-        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
-            return Err(SpaceUseBlockReason::OwnerOnly {
-                owner_seat: space.owner_seat,
-            });
-        }
-
-        if let SpaceAvailability::BothBoardSpacesOccupied { first, second } = space.availability {
-            if !board.is_occupied(first) || !board.is_occupied(second) {
-                return Err(SpaceUseBlockReason::RequiredBoardSpacesUnoccupied);
-            }
-        }
-
+        let mut paid = actor_supply.clone();
         if actor_seat != space.owner_seat {
             if let Some(toll) = space.non_owner_toll {
-                let have = actor_supply.get(toll.good);
-                if have < toll.amount {
-                    return Err(SpaceUseBlockReason::InsufficientToll {
+                paid.pay(toll.good, toll.amount).map_err(|_| {
+                    SpaceUseBlockReason::InsufficientToll {
                         good: toll.good,
                         required: toll.amount,
-                        have,
-                    });
-                }
+                        have: actor_supply.get(toll.good),
+                    }
+                })?;
             }
         }
-
-        Ok(())
+        let CardSpaceEffect::ChoiceExchange(options) = &space.effect else {
+            return Ok((paid, None));
+        };
+        // Each candidate starts after the toll. Repeated goods debit the same balance.
+        let try_option = |index: usize| {
+            let option = options
+                .get(index)
+                .ok_or(SpaceUseBlockReason::InvalidExchangeOption {
+                    index,
+                    count: options.len(),
+                })?;
+            let mut balance = paid.clone();
+            for &(good, required) in &option.give {
+                let have = balance.get(good);
+                balance.pay(good, required).map_err(|_| {
+                    SpaceUseBlockReason::InsufficientExchangeCost {
+                        good,
+                        required,
+                        have,
+                    }
+                })?;
+            }
+            Ok((balance, Some(index)))
+        };
+        match choice {
+            Some(index) => try_option(index),
+            None => (0..options.len())
+                .rev()
+                .find_map(|i| try_option(i).ok())
+                .ok_or(SpaceUseBlockReason::NoAffordableExchangeOption),
+        }
     }
 
     /// Places a worker from `actor_seat` onto `card_id`, applying any non-owner toll and rewards.
     ///
-    /// `supplies` and `bonus_points` are indexed by seat.
+    /// `supplies` and `bonus_points` are indexed by seat. This legacy entry
+    /// point marks occupancy immediately; the typed engine path uses
+    /// [`Self::resolve_space`] and marks it at the ordinary worker commit.
     pub fn use_space(
         &mut self,
         card_id: &str,
@@ -477,10 +641,42 @@ impl CardActionSpaceRegistry {
         bonus_points: &mut [i32],
         board: &BoardOccupancySnapshot,
     ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
+        let outcome = self.resolve_space(card_id, actor_seat, supplies, bonus_points, board)?;
+        self.spaces
+            .get_mut(card_id)
+            .expect("resolved space")
+            .occupied_by = Some(actor_seat);
+        Ok(outcome)
+    }
+
+    /// Resolves a typed card-space payment and reward without marking the
+    /// worker occupied. The engine marks occupancy in the same commit as the
+    /// ordinary placement history.
+    pub(crate) fn resolve_space(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+        supplies: &mut [Supply],
+        bonus_points: &mut [i32],
+        board: &BoardOccupancySnapshot,
+    ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
+        self.resolve_space_with_choice(card_id, actor_seat, supplies, bonus_points, board, None)
+    }
+
+    pub(crate) fn resolve_space_with_choice(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+        supplies: &mut [Supply],
+        bonus_points: &mut [i32],
+        board: &BoardOccupancySnapshot,
+        choice: Option<usize>,
+    ) -> Result<CardSpaceUseOutcome, SpaceUseBlockReason> {
         let actor_supply_ref = supplies
             .get(actor_seat)
             .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
-        self.can_use_space(card_id, actor_seat, actor_supply_ref, board)?;
+        let (paid, selected) =
+            self.prepare_use(card_id, actor_seat, actor_supply_ref, board, choice)?;
 
         let space = self
             .spaces
@@ -492,19 +688,12 @@ impl CardActionSpaceRegistry {
 
         if actor_seat != owner_seat {
             if let Some(toll) = space.non_owner_toll {
-                supplies[actor_seat]
-                    .pay(toll.good, toll.amount)
-                    .map_err(|_| SpaceUseBlockReason::InsufficientToll {
-                        good: toll.good,
-                        required: toll.amount,
-                        have: supplies[actor_seat].get(toll.good),
-                    })?;
                 add_good(&mut supplies[owner_seat], toll.good, toll.amount);
                 toll_paid = Some((toll.good, toll.amount));
             }
         }
 
-        space.occupied_by = Some(actor_seat);
+        supplies[actor_seat] = paid;
 
         let mut resources_gained = Vec::new();
         let mut bonus_points_gained = 0;
@@ -518,6 +707,14 @@ impl CardActionSpaceRegistry {
                 for &(good, amount) in grants {
                     add_good(&mut supplies[actor_seat], good, amount);
                     resources_gained.push((good, amount));
+                }
+            }
+            CardSpaceEffect::ChoiceExchange(options) => {
+                resources_gained = options[selected.expect("prepared exchange")]
+                    .receive
+                    .clone();
+                for &(good, amount) in &resources_gained {
+                    add_good(&mut supplies[actor_seat], good, amount);
                 }
             }
             CardSpaceEffect::PersonalAccumulation { good, .. } => {
@@ -538,6 +735,28 @@ impl CardActionSpaceRegistry {
             resources_gained,
             bonus_points_gained,
         })
+    }
+
+    /// Marks a resolved typed space occupied during the worker commit.
+    pub(crate) fn mark_space_occupied(
+        &mut self,
+        card_id: &str,
+        actor_seat: usize,
+    ) -> Result<(), SpaceUseBlockReason> {
+        let space = self
+            .spaces
+            .get_mut(card_id)
+            .ok_or_else(|| SpaceUseBlockReason::UnknownCardSpace(card_id.to_string()))?;
+        if let Some(by_seat) = space.occupied_by {
+            return Err(SpaceUseBlockReason::AlreadyOccupied { by_seat });
+        }
+        if space.access == SpaceAccess::OwnerOnly && actor_seat != space.owner_seat {
+            return Err(SpaceUseBlockReason::OwnerOnly {
+                owner_seat: space.owner_seat,
+            });
+        }
+        space.occupied_by = Some(actor_seat);
+        Ok(())
     }
 }
 
@@ -771,5 +990,90 @@ mod a162_live_tests {
         assert_eq!(restored.public, game.public);
         assert_eq!(replay.public, game.public);
         assert_eq!(replay.state_hash(), game.state_hash());
+    }
+}
+
+#[cfg(test)]
+mod exchange_tests {
+    use super::*;
+    #[test]
+    fn toll_and_cost_share_the_pre_reward_balance() {
+        let mut registry = CardActionSpaceRegistry::new();
+        registry.register_card_space(
+            "B042",
+            0,
+            Space::ForestInn,
+            SpaceAccess::AllPlayers,
+            SpaceAvailability::Always,
+            Some(NonOwnerToll {
+                good: Good::Wood,
+                amount: 1,
+            }),
+            CardSpaceEffect::ChoiceExchange(vec![CardSpaceExchangeOption {
+                give: vec![(Good::Wood, 5)],
+                receive: vec![(Good::Wood, 8)],
+            }]),
+        );
+        let board = BoardOccupancySnapshot::default();
+        let mut supplies = [
+            Supply::default(),
+            Supply {
+                wood: 5,
+                ..Default::default()
+            },
+        ];
+        let mut points = [0; 2];
+        assert_eq!(
+            registry.can_use_space("B042", 1, &supplies[1], &board),
+            Err(SpaceUseBlockReason::NoAffordableExchangeOption)
+        );
+        assert_eq!(
+            registry
+                .resolve_space_with_choice("B042", 1, &mut supplies, &mut points, &board, Some(0))
+                .unwrap_err(),
+            SpaceUseBlockReason::InsufficientExchangeCost {
+                good: Good::Wood,
+                required: 5,
+                have: 4
+            }
+        );
+        assert_eq!((supplies[0].wood, supplies[1].wood), (0, 5));
+        assert_eq!(registry.get("B042").unwrap().occupied_by, None);
+        supplies[1].wood = 6;
+        let result = registry
+            .use_space("B042", 1, &mut supplies, &mut points, &board)
+            .unwrap();
+        assert_eq!(result.resources_gained, vec![(Good::Wood, 8)]);
+        assert_eq!((supplies[0].wood, supplies[1].wood), (1, 8));
+    }
+    #[test]
+    fn chapel_rejects_exchange_before_payment() {
+        let mut registry = CardActionSpaceRegistry::new();
+        registry.register_a039_chapel(0);
+        let mut supplies = [
+            Supply::default(),
+            Supply {
+                grain: 1,
+                ..Default::default()
+            },
+        ];
+        let mut points = [0; 2];
+        assert_eq!(
+            registry
+                .resolve_space_with_choice(
+                    "A039",
+                    1,
+                    &mut supplies,
+                    &mut points,
+                    &Default::default(),
+                    Some(0)
+                )
+                .unwrap_err(),
+            SpaceUseBlockReason::UnexpectedExchangeChoice
+        );
+        assert_eq!(
+            (supplies[0].grain, supplies[1].grain, points),
+            (0, 1, [0; 2])
+        );
     }
 }

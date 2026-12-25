@@ -18,11 +18,8 @@ pub enum Improvement {
     Basketry,
     /// D060 大製陶所 (Large Pottery): a card-based improvement. It is
     /// deliberately NOT part of `Improvement::ALL` (the base major-improvement
-    /// market, which must stay at 10 entries); it reaches a farm only when the
-    /// D060 card is played. Its full playable definition (multi_type,
-    /// return-Pottery cost, clay->food conversion, end-game clay-spend bonus)
-    /// awaits engine infrastructure; see data/bga-card-specs/D060.json
-    /// `review.unresolved_fields`.
+    /// market, which must stay at 10 entries). The played D060 card
+    /// represents this improvement without adding a second physical piece.
     LargePottery,
 }
 impl Improvement {
@@ -46,7 +43,7 @@ impl Improvement {
             Self::Well => 4,
             // D060 大製陶所 is worth 3 printed victory points. It is not a
             // base major improvement, so it is not scored through this path
-            // until the D060 card engine wires it into `player.improvements`.
+            // because the played card already supplies those points.
             Self::LargePottery => 3,
         }
     }
@@ -65,8 +62,7 @@ impl Improvement {
             // D060 大製陶所's printed cost is "return Pottery + 1 clay + 1
             // stone". The goods portion is expressed here; the required return
             // of Pottery is not representable in `Vec<(Good, u32)>` and is
-            // handled by the D060 card-level cost when its playable definition
-            // is implemented (tracked in its spec `review.unresolved_fields`).
+            // handled after the play dispatcher confirms the prerequisite.
             Self::LargePottery => vec![(Good::Clay, 1), (Good::Stone, 1)],
         }
     }
@@ -181,6 +177,15 @@ pub enum Space {
     TravelingPlayers,
     ForestClayGap,
     HardworkingMan,
+    /// A039 Chapel: a card-hosted action space shared by all players.
+    Chapel,
+    /// B042 Forest Inn: a card-hosted action space shared by all players.
+    ForestInn,
+    /// D051 Archway: a card-hosted action space shared by all players.
+    Archway,
+    /// D023 開拓者の魂 (Pioneering Spirit): owner-only personal action space
+    /// with round-dependent effects (R3–5 Renovation, R6–8 vegetable/boar/cattle).
+    PioneeringSpirit,
 }
 impl From<RoundCard> for Space {
     fn from(x: RoundCard) -> Self {
@@ -251,6 +256,53 @@ impl Space {
     }
     pub fn additional_for(self, players: usize) -> bool {
         Self::extra_for(players).contains(&self)
+    }
+
+    /// Stable card ID for the finite card-hosted space variants.
+    ///
+    /// These are unit variants deliberately: `Space` is a `Copy` key in the
+    /// occupancy maps and is serialized as a JSON map key. A payload-bearing
+    /// `String` variant would break both contracts. The card ID, owner, access
+    /// and payment live in the card definition/registry instead.
+    pub fn card_action_space_id(self) -> Option<&'static str> {
+        match self {
+            Self::Chapel => Some("A039"),
+            Self::ForestInn => Some("B042"),
+            Self::Archway => Some("D051"),
+            _ => None,
+        }
+    }
+
+    /// Whether this is one of the shared card-hosted space identifiers.
+    /// Legacy registry-only spaces (A162/D116/E161) are intentionally not
+    /// included; their existing action protocol remains unchanged.
+    pub fn is_card_action_space(self) -> bool {
+        self.card_action_space_id().is_some()
+    }
+
+    /// Whether this is a card-provided virtual action space that must stay
+    /// out of every shared/occupancy bookkeeping and gate: the three shared
+    /// card-hosted spaces (Chapel / Forest Inn / Archway) plus the owner-only
+    /// personal spaces (D023 Pioneering Spirit, PR #3215). A personal space
+    /// another player uses alone is never a legal share target (A025 乳母車
+    /// reads "the first non-accumulating space another player uses alone"
+    /// through ordinary board spaces only), and B151's "every space except
+    /// the Meeting Place" must not reopen it either.
+    /// `is_card_action_space()` stays the typed `Detail::UseCardActionSpace`
+    /// protocol check; recording and sharing gates consult this predicate
+    /// instead (docs/vocab-design/virtual-action-spaces.md §8.2-4).
+    pub fn is_virtual_action_space(self) -> bool {
+        self.is_card_action_space() || self == Self::PioneeringSpirit
+    }
+
+    /// Resolve the typed identifier for a declarative card-space effect.
+    pub fn from_card_action_space_id(card_id: &str) -> Option<Self> {
+        match card_id {
+            "A039" => Some(Self::Chapel),
+            "B042" => Some(Self::ForestInn),
+            "D051" => Some(Self::Archway),
+            _ => None,
+        }
     }
 
     pub fn accumulation_for(self, players: usize) -> Option<(Good, u32)> {

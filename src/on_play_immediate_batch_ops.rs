@@ -452,12 +452,22 @@ pub fn apply_d095_site_manager(
     Some(imp)
 }
 
-/// `E078` 手品: exchange up to `max_count` (4) building resources 1:1 into other building resources.
+/// `E078` 手品: requires at least 3 played occupations; on play, optionally
+/// exchange up to `max_count` (4) building resources 1:1 into other building
+/// resources. Atomic on error.
 pub fn apply_e078_sleight_of_hand(
     player: &mut Player,
+    played_occupations: u32,
     exchanges: &[(Good, Good)],
     max_count: usize,
 ) -> Result<usize, String> {
+    if played_occupations < crate::on_play_immediate_ops::SLEIGHT_OF_HAND_MIN_OCCUPATIONS {
+        return Err(format!(
+            "E078 requires at least {} played occupations (has {})",
+            crate::on_play_immediate_ops::SLEIGHT_OF_HAND_MIN_OCCUPATIONS,
+            played_occupations
+        ));
+    }
     if exchanges.len() > max_count {
         return Err(format!("E078 allows at most {max_count} exchanges"));
     }
@@ -614,7 +624,12 @@ pub fn resolve_immediate_on_play(
             }
         }
         ImmediateOnPlayKind::C165GameCatcher => {
-            apply_c165_game_catcher(player, card_set, round)?;
+            if !apply_c165_game_catcher(player, card_set, round)? {
+                return Err(format!(
+                    "C165 requires {} food for the remaining harvests",
+                    remaining_harvests(round)
+                ));
+            }
         }
         ImmediateOnPlayKind::D095SiteManager => {
             if let Some(m) = market {
@@ -751,12 +766,43 @@ mod tests {
     }
 
     #[test]
+    fn e078_sleight_of_hand_requires_three_played_occupations() {
+        let mut p = Player::new(0, 0);
+        p.supply.set(Good::Wood, 4);
+        assert_eq!(
+            apply_e078_sleight_of_hand(&mut p, 2, &[(Good::Wood, Good::Stone)], 4),
+            Err("E078 requires at least 3 played occupations (has 2)".to_owned())
+        );
+        assert_eq!(p.supply.get(Good::Wood), 4);
+        assert_eq!(p.supply.get(Good::Stone), 0);
+
+        assert_eq!(
+            apply_e078_sleight_of_hand(
+                &mut p,
+                3,
+                &[
+                    (Good::Wood, Good::Stone),
+                    (Good::Wood, Good::Clay),
+                    (Good::Wood, Good::Reed),
+                    (Good::Clay, Good::Stone),
+                ],
+                4,
+            ),
+            Ok(4)
+        );
+        assert_eq!(p.supply.get(Good::Wood), 1);
+        assert_eq!(p.supply.get(Good::Clay), 0);
+        assert_eq!(p.supply.get(Good::Reed), 1);
+        assert_eq!(p.supply.get(Good::Stone), 2);
+    }
+
+    #[test]
     fn e078_e094_e106_e127_e138_behavior() {
         let set = CardSet::default();
         let mut p = Player::new(0, 0);
         p.supply.set(Good::Wood, 2);
         assert_eq!(
-            apply_e078_sleight_of_hand(&mut p, &[(Good::Wood, Good::Stone)], 4).unwrap(),
+            apply_e078_sleight_of_hand(&mut p, 3, &[(Good::Wood, Good::Stone)], 4).unwrap(),
             1
         );
         assert_eq!(p.supply.get(Good::Stone), 1);
