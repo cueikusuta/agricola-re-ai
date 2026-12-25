@@ -476,9 +476,12 @@ mod tests {
     #[test]
     fn d115_harvest_breeding_phase_applies_the_sows() {
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(crate::cards::CardSet {
-            definitions: vec![card_definition()],
-        });
+        game.card_set = std::sync::Arc::new(
+            crate::cards::CardSet {
+                definitions: vec![card_definition()],
+            }
+            .into_indexed(),
+        );
         game.public.round = 4;
         game.public.players[0] = d115_player();
         game.public.players[1].supply.food = 4;
