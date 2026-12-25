@@ -432,6 +432,38 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         false
     };
     if !used_added_ok {
+        // C023 雇用契約 (Job Contract): the owner's one placed worker uses
+        // Day Laborer and then Lessons, adding exactly those two used
+        // spaces while `workers_placed` grows by one. The cheap delta
+        // expectations cannot prove that shape, so defer to the full
+        // validator (which accounts for `DualOccupied` secondaries)
+        // instead of failing a legal move.
+        let c023_dual_move = added.len() == 2
+            && added.contains(&&Space::DayLaborer)
+            && added.contains(&&Space::Lessons)
+            && post.public.players[actor]
+                .played_cards
+                .iter()
+                .any(|id| id == "C023")
+            && post
+                .public
+                .round_placement_history
+                .records
+                .iter()
+                .rev()
+                .find(|record| record.player == actor)
+                .is_some_and(|record| {
+                    record.space == Space::DayLaborer
+                        && matches!(
+                            record.status,
+                            crate::worker_relocation::PlacementStatus::DualOccupied {
+                                secondary: Space::Lessons
+                            }
+                        )
+                });
+        if c023_dual_move {
+            return Verdict::Unsure;
+        }
         return Verdict::Fail(if expect.used_added == 1 {
             "a work move must add exactly one used space".into()
         } else {

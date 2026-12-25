@@ -3803,6 +3803,23 @@ impl Game {
         // it passes. Saves written before the occupancy map existed carry
         // none, so the strict count stands for them.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
+        // C023 雇用契約: one placed person dual-occupies Day Laborer and
+        // Lessons (`PlacementStatus::DualOccupied`), so each dual record
+        // contributes one extra occupant (and one extra used space) beyond
+        // `workers_placed`. Count those secondaries on top of the placed
+        // total instead of rejecting the state as a placement mismatch.
+        let dual_secondaries = p
+            .round_placement_history
+            .records
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record.status,
+                    crate::worker_relocation::PlacementStatus::DualOccupied { .. }
+                )
+            })
+            .count();
+        let placed = placed + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         let placements_ok = if p.space_occupants.is_empty() {
             p.used.len() == placed

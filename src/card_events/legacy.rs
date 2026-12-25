@@ -179,7 +179,8 @@ pub fn apply_on_play_effects_legacy(
                 }
                 crate::cards::PassiveRule::Swagman
                 | crate::cards::PassiveRule::BassinetFirstOccupied
-                | crate::cards::PassiveRule::LargeScaleFarmer => {}
+                | crate::cards::PassiveRule::LargeScaleFarmer
+                | crate::cards::PassiveRule::JobContract => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}

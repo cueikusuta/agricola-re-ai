@@ -1385,6 +1385,17 @@ pub enum PassiveRule {
     /// precedent), so the passive handlers are no-ops. Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     LargeScaleFarmer,
+    /// C023 雇用契約 (Job Contract): if the Day Laborer space and the
+    /// adjacent Lessons space are both unoccupied, one person may use both
+    /// spaces in that order; afterwards both spaces count as occupied.
+    /// Unlike B150 the same person is *not* moved off the first space: the
+    /// engine's two-space commit path records a dual occupation
+    /// (`PlacementStatus::DualOccupied`) and executes the Lessons step with
+    /// the same worker (`engine::swagman::commit_work_action`, the B150 /
+    /// A129 precedent), so the passive handlers are no-ops. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    JobContract,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
