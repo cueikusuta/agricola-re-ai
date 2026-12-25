@@ -386,6 +386,58 @@ pub(crate) fn settle_family_growth(
     Ok(())
 }
 
+pub(crate) fn e095_miller_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    if space != Space::GrainSeeds {
+        return Ok(None);
+    }
+    for card_owner in (1..players.len()).map(|offset| (actor + offset) % players.len()) {
+        let owner = &players[card_owner];
+        let Some(card_id) = owner.played_cards.iter().find(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects
+                    .contains(&CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::E095Miller,
+                    })
+            })
+        }) else {
+            continue;
+        };
+        if !crate::engine::can_bake_bread(owner) {
+            continue;
+        }
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+        return Ok(Some(PendingDecision::new(
+            0,
+            card_owner,
+            PendingKind::BakeBread {
+                source_card: card_id.clone(),
+                trigger_space: Space::GrainSeeds,
+            },
+            String::new(),
+            serde_json::json!({
+                "card": card_id,
+                "actor": actor,
+                "space": Space::GrainSeeds,
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            }),
+        )));
+    }
+    Ok(None)
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
 pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {

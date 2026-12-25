@@ -1345,5 +1345,27 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         }
     }
 
+    if matches!(interrupt_result, Transition::Completed)
+        && space == Space::GrainSeeds
+        && pending.is_none()
+    {
+        if let Some(mut decision) = crate::card_events::e095_miller_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            // Replay must skip the same optional actor decisions (e.g. E115)
+            // that headless dispatch bypassed before reaching Miller.
+            if !allow_choose_trigger_order_pause {
+                decision.context[BYPASSED_TRIGGER_ORDER] = serde_json::Value::Bool(true);
+            }
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
     Ok(interrupt_result)
 }

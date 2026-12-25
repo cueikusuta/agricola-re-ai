@@ -881,6 +881,34 @@ impl Game {
                     &completion,
                 );
             }
+            // The caller has taken the decision. A direct Miller pause carries
+            // the completed-actor cursor and has already charged WorkerPlaced.
+            let miller_resumed = resume.step == crate::pending::ChainStep::AfterWorker
+                && resume.phase == crate::card_events::TriggerPhase::Interrupt
+                && resume.after.card_index == next.public.players[player].played_cards.len()
+                && next.public.card_uses.contains_key("E095:WorkerPlaced");
+            if !miller_resumed {
+                if let Some(mut offer) = crate::card_events::e095_miller_offer(
+                    &next.card_set,
+                    player,
+                    space,
+                    &next.public.players,
+                    &mut next.event_budget,
+                    &mut next.public.card_uses,
+                    &next.card_use_limits,
+                )? {
+                    offer.id = next.next_decision_id;
+                    next.next_decision_id =
+                        offer.id.checked_add(1).ok_or("decision ID overflow")?;
+                    return self.commit_second_pause(
+                        next,
+                        &offer,
+                        player,
+                        crate::pending::ChainStep::FinishPlacement,
+                        &completion,
+                    );
+                }
+            }
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &next.card_set,
                 &next.public.players,
@@ -1075,7 +1103,10 @@ impl Game {
             id: p.id,
             // A cross-player choice can belong to another seat. The worker
             // stays in Continuation::PostWork and still finishes this action.
-            player: if p.wares_salesman_options().is_some() || p.is_cord_maker_offer() {
+            player: if p.wares_salesman_options().is_some()
+                || p.is_cord_maker_offer()
+                || matches!(&p.kind, crate::pending::PendingKind::BakeBread { source_card, .. } if source_card == "E095")
+            {
                 p.player
             } else {
                 player
