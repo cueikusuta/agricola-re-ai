@@ -189,7 +189,9 @@ mod tests {
             let id = card.id.clone();
             card.cost.clear();
             card.effects = if id == PAID_OCC {
-                let mut effects = paid_effect.map_or_else(Vec::new, |effect| vec![effect]);
+                let mut effects = paid_effect
+                    .as_ref()
+                    .map_or_else(Vec::new, |effect| vec![effect.clone()]);
                 effects.push(CardEffect::Prerequisite {
                     rule: CardRequirement::WorkerOnSpace(paid_space),
                 });
