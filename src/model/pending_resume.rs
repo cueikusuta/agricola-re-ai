@@ -101,7 +101,8 @@ impl Game {
             return Err("expected typed bake grant or preceding oven choice".into());
         }
         self.resume_pending_with_room_event(
-            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
         )
     }
 
@@ -2945,13 +2946,14 @@ impl Game {
                 }
                 // The oven's printed grant has only this explicit route;
                 // legacy physical-only formats cannot bypass ownership.
-                if pending.context["minor_oven_on_play"] == true && detail.is_some()
+                if pending.context["minor_oven_on_play"] == true
+                    && detail.is_some()
                     && !matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
                 {
                     return Err("oven on-play baking requires typed allocation".into());
                 }
                 self.execute_granted_action(pending.player, *action, detail.as_ref())
-            },
+            }
             (
                 PendingKind::BuildRooms {
                     valid_sites,
