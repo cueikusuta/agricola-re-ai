@@ -820,6 +820,26 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        self.execute_worker_with_field_gains_impl(before, action, false)
+    }
+
+    /// Execute a room-requiring Wish placement after E151 has authorized the
+    /// no-room exception.  The permission is passed only through this action's
+    /// execution chain; it is not a persistent or globally visible game flag.
+    pub(crate) fn execute_worker_with_field_gains_with_delivery_nurse(
+        &mut self,
+        before: &Player,
+        action: &Action,
+    ) -> Result<()> {
+        self.execute_worker_with_field_gains_impl(before, action, true)
+    }
+
+    fn execute_worker_with_field_gains_impl(
+        &mut self,
+        before: &Player,
+        action: &Action,
+        delivery_nurse: bool,
+    ) -> Result<()> {
         let first = action.swagman_step(action.space);
         let action = first.as_ref().unwrap_or(action);
         use crate::field_sow_occ_ops::{settle_field_gains, FieldGainSource};
@@ -831,7 +851,11 @@ impl Game {
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
-        self.execute_work(before.id, action)?;
+        if delivery_nurse {
+            self.execute_work_with_delivery_nurse(before.id, action)?;
+        } else {
+            self.execute_work(before.id, action)?;
+        }
         crate::card_events::settle_family_growth(self, before.id, before.family)?;
         let source = match action.space {
             Space::Farmland | Space::Cultivation => FieldGainSource::PlowAction,
@@ -1217,6 +1241,33 @@ impl Game {
         self.execute_work_with_action_flag(id, act, true)
     }
 
+    /// Same as [`Self::execute_work`], but the current Basic/Modest Wish
+    /// placement has already been authorized to ignore its room requirement
+    /// by E151.  Keeping this as a separate entry point prevents a used E151
+    /// or a nested card effect from accidentally receiving the permission.
+    fn execute_work_with_delivery_nurse(&mut self, id: usize, act: &Action) -> Result<()> {
+        let space = act.space;
+        let detail = &act.detail;
+        if let Detail::WithCostSubstitution {
+            detail: inner,
+            plan,
+        } = detail
+        {
+            if matches!(inner.as_ref(), Detail::WithCostSubstitution { .. }) {
+                return Err("nested cost substitution details are not allowed".into());
+            }
+            return self.execute_work_with_substitution_impl(
+                id,
+                space,
+                inner,
+                Some(plan),
+                true,
+                true,
+            );
+        }
+        self.execute_work_with_substitution_impl(id, space, detail, None, true, true)
+    }
+
     /// Play a minor improvement from the active player's hand after a House
     /// Redevelopment renovation. This is a "Major or Minor Improvement"
     /// action, so `is_improvement_action` is `true` and A109 小商人 fires.
@@ -1414,6 +1465,25 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         major_or_minor_action: bool,
     ) -> Result<()> {
+        self.execute_work_with_substitution_impl(
+            id,
+            space,
+            detail,
+            substitution_plan,
+            major_or_minor_action,
+            false,
+        )
+    }
+
+    fn execute_work_with_substitution_impl(
+        &mut self,
+        id: usize,
+        space: Space,
+        detail: &Detail,
+        substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
+        major_or_minor_action: bool,
+        delivery_nurse: bool,
+    ) -> Result<()> {
         // Keep the old 1:1 payment wrapper independent: on redevelopment it
         // pays only for the improvement/fences after the renovation.
         let (detail, wood_sites, wood_renovation, renovation_target) = match detail {
@@ -1509,12 +1579,13 @@ impl Game {
             }
             *chosen = Some(cells.clone());
             let original = self.replace_card_set(temporary);
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -1542,12 +1613,13 @@ impl Game {
                 let temporary =
                     selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
                 let original = self.replace_card_set(temporary);
-                let result = self.execute_work_with_substitution(
+                let result = self.execute_work_with_substitution_impl(
                     id,
                     space,
                     detail,
                     substitution_plan,
                     major_or_minor_action,
+                    delivery_nurse,
                 );
                 self.card_set = original;
                 return result;
@@ -1567,12 +1639,13 @@ impl Game {
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -1600,12 +1673,13 @@ impl Game {
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
             let original = self.replace_card_set(temporary);
-            let result = self.execute_work_with_substitution(
+            let result = self.execute_work_with_substitution_impl(
                 id,
                 space,
                 &ordinary,
                 substitution_plan,
                 major_or_minor_action,
+                delivery_nurse,
             );
             self.card_set = original;
             return result;
@@ -2453,7 +2527,9 @@ impl Game {
                 // Family growth condition check BEFORE card play (2016 Lookout rules:
                 // "family growth first, then minor improvement").
                 // The card's own housing space (e.g., B010) must NOT count for this action's room check.
-                grow(p, true, round)?;
+                // E151 is authorized only by the checked worker path and is
+                // consumed there; this flag does not leak into nested effects.
+                grow(p, !delivery_nurse, round)?;
                 // Growth offers the same explicit alternatives as a normal minor purchase.
                 let growth_minor = match detail {
                     Detail::GrowWithMinor { card_id }
@@ -2565,7 +2641,7 @@ impl Game {
                         fence(p)?;
                     }
                     if !plantings.is_empty() || !baking.is_empty() {
-                        self.execute_work_with_substitution(
+                        self.execute_work_with_substitution_impl(
                             id,
                             space,
                             &Detail::SowDetailed {
@@ -2574,6 +2650,7 @@ impl Game {
                             },
                             None,
                             major_or_minor_action,
+                            delivery_nurse,
                         )?;
                     }
                     if !*fence_first {

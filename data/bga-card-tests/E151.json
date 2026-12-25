@@ -17,6 +17,139 @@
         "printed_points": 0
       },
       "notes": "Verify occupation can be played for free with no prerequisites."
+    },
+    {
+      "id": "E151-basic-no-room",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2
+      },
+      "action": {
+        "use_action_space": "basic_wish_for_children"
+      },
+      "expected": {
+        "family_delta": 1,
+        "growth_without_room": true,
+        "card_used_once": true
+      },
+      "notes": "With housing full and all three animal types, Basic Wish growth may use E151 once per game."
+    },
+    {
+      "id": "E151-missing-animal",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar"],
+        "rooms": 2,
+        "family_members": 2
+      },
+      "action": {
+        "use_action_space": "basic_wish_for_children"
+      },
+      "expected": {
+        "action_legal": false,
+        "card_used": false
+      },
+      "notes": "The animal prerequisite requires sheep, wild boar, and cattle; a missing species does not spend the card."
+    },
+    {
+      "id": "E151-used-once",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2,
+        "card_used_game": {"E151": 1}
+      },
+      "action": {
+        "use_action_space": "basic_wish_for_children"
+      },
+      "expected": {
+        "action_legal": false,
+        "card_used_count": 1
+      },
+      "notes": "A second no-room Basic Wish growth is not authorized after E151 has been used."
+    },
+    {
+      "id": "E151-extra-room-capacity",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2,
+        "extra_housing": 1
+      },
+      "action": {
+        "use_action_space": "basic_wish_for_children"
+      },
+      "expected": {
+        "family_delta": 1,
+        "card_used": false
+      },
+      "notes": "Effective housing capacity, including card-granted extra housing, takes the ordinary growth path and does not consume E151."
+    },
+    {
+      "id": "E151-modest-round-gate",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2,
+        "round": 4
+      },
+      "action": {
+        "use_action_space": "modest_wish_for_children"
+      },
+      "expected": {
+        "action_legal": false,
+        "card_used": false
+      },
+      "notes": "Modest Wish retains its round-five gate; E151 cannot be spent before that round."
+    },
+    {
+      "id": "E151-modest-no-room",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2,
+        "round": 5
+      },
+      "action": {
+        "use_action_space": "modest_wish_for_children"
+      },
+      "expected": {
+        "family_delta": 1,
+        "growth_without_room": true,
+        "card_used_once": true
+      },
+      "notes": "From round five, Modest Wish growth can use the same once-per-game no-room exception when housing is full."
+    },
+    {
+      "id": "E151-urgent-ordinary",
+      "scope": "integration",
+      "setup": {
+        "card_played": true,
+        "animals": ["sheep", "boar", "cattle"],
+        "rooms": 2,
+        "family_members": 2,
+        "round": 12
+      },
+      "action": {
+        "use_action_space": "urgent_wish_for_children"
+      },
+      "expected": {
+        "family_delta": 1,
+        "card_used": false
+      },
+      "notes": "Urgent Wish already permits no-room growth, so this ordinary growth does not consume E151."
     }
   ]
 }

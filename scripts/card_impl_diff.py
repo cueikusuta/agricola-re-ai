@@ -302,6 +302,14 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E151": (
+        "Game::delivery_nurse_growth_available admits the once-per-game "
+        "no-room Wish for Children exception only when ordinary growth is "
+        "unavailable because effective housing is full, and "
+        "execute_growth_checked_worker spends its card_uses_game entry before "
+        "the per-action no-room execution path (src/engine.rs; "
+        "src/engine/work.rs; e151_* tests in src/cards/per_card/e151.rs)"
+    ),
     "E093": (
         "Game::grant_e093_extra_person adds one round-only person to the "
         "owner's work quota when the farmyard has no unused space and a person "
