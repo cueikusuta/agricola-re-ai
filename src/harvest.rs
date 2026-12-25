@@ -1223,7 +1223,7 @@ impl Game {
                 &mut self.public.players,
                 feeding,
                 &self.card_set,
-                crate::cards::SpendResourceTrigger::HarvestFeeding,
+                crate::cards::SpendResourceTrigger::HarvestAfterFeeding,
             )?;
         }
         self.apply_e132_feeding_choices(feeding)?;
