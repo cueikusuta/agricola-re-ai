@@ -133,7 +133,7 @@
     ],
     "checked_by": "AI source comparison（印刷カード画像OCR・BGA Wiki・AgricolaDB・Lookout規則・BGA運用裁定）",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "コストなし・前提なし・印刷点0。ラウンド5以降、空き部屋があれば人物アクション終了後に、その人物で家族増加でき、行った場合のみマイナス2点。家族増加アクション自体に食料コストはなく、新生児は当日行動できない。授業で出した同じアクションでの発動はBGA運用側の最新裁定で認められている。"
   }
 }

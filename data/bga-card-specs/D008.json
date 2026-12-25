@@ -116,7 +116,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Rule semantics resolved via BGA wiki (?p=2913) and Compendium v4.1: free minor improvement; prereq 1 empty field + 2 planted/cultivated fields; gain 2 food and 1 grain, and must immediately sow that 1 grain into an empty field (player chooses which empty field if multiple exist); pass card to left neighbor's hand. Remains needs_resolution solely due to V11 must_sow_immediately and V02 field-state prerequisite engine blockers."
   }
 }
