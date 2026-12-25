@@ -483,6 +483,67 @@ pub fn dispatch_play_with_board_spaces<'a>(
             ));
         }
     }
+    // E095 restricts the normal purchase action to baking majors.
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    if pending.is_none()
+        && card_set.definition(new_card_id).is_some_and(|card| {
+            card.effects
+                .contains(&CardEffect::OtherPlayerInterruptCard {
+                    kind: OtherPlayerInterruptCardKind::E095Miller,
+                })
+        })
+    {
+        use crate::model::Improvement::{
+            ClayOven, Fireplace2, Fireplace3, Hearth4, Hearth5, StoneOven,
+        };
+        let payer = &players[player];
+        let options: Vec<_> = improvement_market
+            .iter()
+            .copied()
+            .filter(|&imp| {
+                matches!(
+                    imp,
+                    Fireplace2 | Fireplace3 | Hearth4 | Hearth5 | ClayOven | StoneOven
+                )
+            })
+            .filter_map(|imp| {
+                crate::engine::payable_major_cost_with_cards(
+                    &card_set.definitions,
+                    payer,
+                    imp,
+                    false,
+                )
+                .transpose()
+                .map(|cost| {
+                    cost.map(|cost| crate::pending::MajorOrMinorOption::Major {
+                        improvement_id: imp.id().to_string(),
+                        cost,
+                    })
+                })
+            })
+            .collect::<Result<_, _>>()?;
+        if !options.is_empty() {
+            consume_budget(event_budget)?;
+            let limit = card_use_limits
+                .get(new_card_id)
+                .copied()
+                .unwrap_or(u32::MAX);
+            check_card_use(card_uses, new_card_id, EventKind::CardPlayed, limit)?;
+            let trigger_space = played_on_space.unwrap_or(Space::Lessons);
+            *pending = Some(PendingDecision::new(
+                0,
+                player,
+                crate::pending::PendingKind::MajorOrMinorImprovementAction {
+                    source_card: new_card_id.to_string(),
+                    options,
+                    trigger_space,
+                    declinable: true,
+                },
+                String::new(),
+                serde_json::json!({ "card": new_card_id, "space": trigger_space }),
+            ));
+        }
+    }
     // For on-play effects the actor also supplies the start-player placeholder;
     // game-lifetime receipt guards are always stored in the real ledger.
     let mut ctx = DispatchContext {
@@ -528,6 +589,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card

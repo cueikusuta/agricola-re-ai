@@ -666,6 +666,31 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                        allowed_goods,
+                        ..
+                    } => {
+                        // D124 密使 (Emissary): offer one canonical free action
+                        // per distinct eligible personal-supply good that is
+                        // currently affordable and not yet placed on this card.
+                        let mut seen = BTreeSet::new();
+                        let storage = self.public.card_storage(player, card_id);
+                        for &good in allowed_goods {
+                            if !seen.insert(good) {
+                                continue;
+                            }
+                            let item = crate::card_storage::CardStorageItem::Good(good);
+                            let already_placed = storage.is_some_and(|s| s.contains_unique(item));
+                            if already_placed || p.supply.get(good) == 0 {
+                                continue;
+                            }
+                            out.push(FreeAction::CardAnytime {
+                                card_id: card_id.clone(),
+                                effect_index,
+                                payload: AnytimePayload::PlaceGoodOnCard { good },
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -2053,6 +2078,42 @@ impl Game {
                         return Err("a card-stack marker cannot be taken".into());
                     }
                 }
+            }
+            crate::cards::AnytimeActionKind::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                // D124 密使 (Emissary): place 1 distinct personal-supply good
+                // onto this card's V07 `unique_types` set (irretrievable,
+                // excluded from supply and scoring) and gain `gain` into the
+                // owner's supply. All validation and overflow checks run on
+                // cloned supply/storage state before committing.
+                let AnytimePayload::PlaceGoodOnCard { good } = payload else {
+                    return Err("expected PlaceGoodOnCard payload for card good placement".into());
+                };
+                if !allowed_goods.contains(good) {
+                    return Err(format!("good {good:?} is not eligible for card {card_id}"));
+                }
+                let mut next_player = self.public.players[id].clone();
+                let existing_storage = self.public.card_storage(id, card_id);
+                let mut candidate_storage = existing_storage.cloned().unwrap_or_default();
+                candidate_storage.insert_unique_from_owner(&mut next_player, *good)?;
+                let mut merged_gain: BTreeMap<Good, u32> = BTreeMap::new();
+                for &(gain_good, gain_amount) in gain {
+                    if gain_amount == 0 {
+                        return Err("anytime card gain amount must be positive".into());
+                    }
+                    let entry = merged_gain.entry(gain_good).or_insert(0);
+                    let updated = entry.checked_add(gain_amount).ok_or("gain overflow")?;
+                    *entry = updated;
+                }
+                for (&gain_good, &gain_amount) in &merged_gain {
+                    let current = next_player.supply.get(gain_good);
+                    let next_amount = current.checked_add(gain_amount).ok_or("supply overflow")?;
+                    next_player.supply.set(gain_good, next_amount);
+                }
+                self.public.players[id].supply = next_player.supply;
+                *self.public.card_storage_mut(id, card_id) = candidate_storage;
             }
         }
 

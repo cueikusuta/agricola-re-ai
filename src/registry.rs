@@ -159,6 +159,7 @@ impl RegisteredCard {
                     OtherPlayerInterruptCardKind::A142CordMaker
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
+                        | OtherPlayerInterruptCardKind::E095Miller
                 );
             }
             matches!(

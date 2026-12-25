@@ -460,6 +460,7 @@ pub fn dispatch_after_sow_with_payload(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -653,6 +654,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
             sow_detail: None,
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
+            worker_is_last: false,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -745,6 +747,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -904,6 +907,7 @@ pub fn dispatch_start_round_with_accumulations(
             sow_detail: None,
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
+            worker_is_last: false,
         };
 
         resolve_phase(

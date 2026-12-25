@@ -1719,15 +1719,13 @@ impl PendingKind {
                     animal: *animal,
                     animal_plan: None,
                 }),
-            // A095: the mandatory "Major or Minor Improvement" action grants
-            // one improvement. The handler only ever offers candidates the
-            // owner can actually pay for, so the ONE-SHOT headless path takes
-            // the first candidate (the A023 precedent). A decline is not the
-            // headless default: the printed action is not optional, so a
-            // legal candidate must be taken. An empty list never reaches this
-            // method (the handler resolves it without pausing).
-            Self::MajorOrMinorImprovementAction { .. } => {
-                Some(PendingResolution::MajorOrMinorImprovementAction { option: Some(0) })
+            // Mandatory grants (declinable: false) take the first legal
+            // option, Some(0). Optional grants (declinable: true) default
+            // to declining, None. Empty offers never pause.
+            Self::MajorOrMinorImprovementAction { declinable, .. } => {
+                Some(PendingResolution::MajorOrMinorImprovementAction {
+                    option: if *declinable { None } else { Some(0) },
+                })
             }
             // A115: the mandatory one-field sow has no decline channel and
             // the handler only ever offers payable plantings, so the ONE-SHOT
