@@ -205,7 +205,10 @@ mod tests {
         assert_eq!(offered_costs(&paid, 1), vec![bundle(&[(Good::Clay, 1)])]);
         assert_eq!(discount_material(&paid, &paid, 1), None);
         let reduced = bundle(&[(Good::Clay, 1)]);
-        assert_eq!(discount_material(&paid, &reduced, 1), Some(Some(Good::Clay)));
+        assert_eq!(
+            discount_material(&paid, &reduced, 1),
+            Some(Some(Good::Clay))
+        );
     }
 
     #[test]

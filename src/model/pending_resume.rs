@@ -2755,9 +2755,7 @@ impl Game {
                             crate::improvement_discount_ops::cost_bundle(&entries)
                         };
                         let material = crate::improvement_discount_ops::discount_material(
-                            &base,
-                            offered,
-                            *discount,
+                            &base, offered, *discount,
                         );
                         let Some(material) = material else {
                             return Err("the offered cost is not the printed discount".into());
@@ -2771,9 +2769,7 @@ impl Game {
                             crate::engine::payable_major_cost(player, item)
                         };
                         if payable.is_none() {
-                            return Err(
-                                "cannot pay for the offered major improvement".into()
-                            );
+                            return Err("cannot pay for the offered major improvement".into());
                         }
                         let before_supply = self.public.players[owner].supply.clone();
                         if let Some(good) = material {
@@ -2826,9 +2822,7 @@ impl Game {
                                 .definition(card_id)
                                 .ok_or("unknown minor improvement in decision")?;
                             if card.kind != crate::cards::CardKind::MinorImprovement {
-                                return Err(
-                                    "the offered card is not a minor improvement".into()
-                                );
+                                return Err("the offered card is not a minor improvement".into());
                             }
                             let player = &self.public.players[owner];
                             let playable =
@@ -2841,9 +2835,7 @@ impl Game {
                             let base = crate::cards::card_costs(card, player, 0, None)
                                 .ok_or("the offered minor improvement cost overflowed")?;
                             let material = crate::improvement_discount_ops::discount_material(
-                                &base,
-                                offered,
-                                *discount,
+                                &base, offered, *discount,
                             );
                             material.ok_or("the offered cost is not the printed discount")?
                         };
