@@ -612,6 +612,11 @@
       "tag": "after_worker_grant_sow_if_farmyard_spaces_converted"
     },
     {
+      "variant": "AfterWorkerMoveSamePersonToOtherSpace",
+      "phase": "after",
+      "tag": "after_worker_move_same_person_to_other_space"
+    },
+    {
       "variant": "AfterWorkerOptionalBundleGain",
       "phase": "after",
       "tag": "after_worker_optional_bundle_gain"

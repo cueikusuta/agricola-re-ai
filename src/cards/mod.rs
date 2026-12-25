@@ -3673,6 +3673,26 @@ pub enum CardEffect {
     AfterAnyTakeAccumulationCountGain {
         tiers: Vec<(u32, Vec<(Good, u32)>)>,
     },
+    /// B130 汎農 (Full Peasant): each time the owner uses one of `spaces`
+    /// (printed: Grain Utilization / Build Fences), AFTER that use they may
+    /// pay `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to the other space of the pair — only while that other space
+    /// is still unoccupied — to use it, at most `max_per_turn` times per
+    /// turn. The offer pauses at the FinishPlacement step of the post-work
+    /// chain (the B094 家畜警護 shape): on confirmation the food is paid,
+    /// the sibling space's core action executes with the confirmed detail,
+    /// and the placement commit lands on the sibling space instead of the
+    /// first one, so the first space is vacated; declining commits the
+    /// first space as usual. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerMoveSamePersonToOtherSpace {
+        spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+        max_per_turn: u32,
+    },
     /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
     /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
     /// measured against `previous_player.fences`), place `amount` food on
@@ -3684,7 +3704,6 @@ pub enum CardEffect {
     AfterFenceBuildPlaceFoodOnRoundSpaces {
         amount: u32,
     },
-}
 
 impl CardEffect {
     /// Stable public name for this implemented effect category. Used to build
@@ -3967,7 +3986,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
-            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {}
+            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
@@ -4287,8 +4307,11 @@ pub(crate) fn apply_on_play_with_receipts(
                 // engine's round-start path and read live through
                 // played-card scans, so nothing is stored at play time.
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
-                PassiveRule::Swagman | PassiveRule::BassinetFirstOccupied => {
+                PassiveRule::Swagman
+                | PassiveRule::BassinetFirstOccupied
+                | PassiveRule::LargeScaleFarmer => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
+                    // B150: the two-space move is read live by the engine commit path.
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
                     player.has_sleeping_corner = true;

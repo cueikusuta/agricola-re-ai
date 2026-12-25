@@ -114,6 +114,13 @@ impl Game {
             ),
             None,
         );
+        // E156 粘土坑所有者: a discounted (Site Manager) build is a
+        // 「建設」 for other players' Claypit Owner (printed cost).
+        crate::card_events::trigger_claypit_owner_improvement(
+            player_id,
+            &mut self.public.players,
+            &option.improvement.cost(),
+        )?;
         Ok(())
     }
 }
