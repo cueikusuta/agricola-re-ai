@@ -247,8 +247,7 @@ impl Game {
                             self.public.round,
                             rounds,
                         )?;
-                        let original =
-                            std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                        let original = self.replace_card_set(temporary);
                         let nested = crate::model::RoundSpaceDelivery {
                             card_id: delivery.card_id.clone(),
                             payload: RoundSpacePayload::Marker,
@@ -406,7 +405,7 @@ impl Game {
     fn dispatch_granted_sow_effects(&mut self, player: usize, detail: &Detail) -> Result<()> {
         // Rich-payload effects remain post-sow. A065's seed grant is applied
         // directly at the sow payment boundary in `execute_work_with_substitution`.
-        let mut sow_cards = (*self.card_set).clone();
+        let mut sow_cards = self.card_set.card_set().clone();
         for card in &mut sow_cards.definitions {
             card.effects.retain(|effect| {
                 matches!(
@@ -1370,7 +1369,7 @@ impl Game {
                 },
                 _ => return Err("field choice is not valid at this action".into()),
             };
-            let mut temporary = (*self.card_set).clone();
+            let mut temporary = self.card_set.card_set().clone();
             let card = temporary
                 .definitions
                 .iter_mut()
@@ -1390,7 +1389,7 @@ impl Game {
                 return Err("too many fields chosen".into());
             }
             *chosen = Some(cells.clone());
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let result = self.execute_work_with_substitution(
                 id,
                 space,
@@ -1423,8 +1422,7 @@ impl Game {
             {
                 let temporary =
                     selected_paid_material_round_space_card_set(&self.card_set, card_id, *option)?;
-                let original =
-                    std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+                let original = self.replace_card_set(temporary);
                 let result = self.execute_work_with_substitution(
                     id,
                     space,
@@ -1446,7 +1444,7 @@ impl Game {
             }
             let temporary =
                 selected_round_space_order_card_set(&self.card_set, card_id, *first_payload)?;
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let ordinary = Detail::PlayMinor {
                 card_id: card_id.clone(),
             };
@@ -1482,7 +1480,7 @@ impl Game {
             };
             let temporary =
                 selected_round_space_card_set(&self.card_set, card_id, self.public.round, rounds)?;
-            let original = std::mem::replace(&mut self.card_set, std::sync::Arc::new(temporary));
+            let original = self.replace_card_set(temporary);
             let result = self.execute_work_with_substitution(
                 id,
                 space,
@@ -3202,9 +3200,9 @@ mod b024_tests {
         assert_eq!(g.available_spaces(), vec![Space::SheepMarket]);
         let mut shared = g.clone();
         if shared.card_set.definition("B151").is_none() {
-            std::sync::Arc::make_mut(&mut shared.card_set)
-                .definitions
-                .push(card_definition("B151").unwrap());
+            let mut set = shared.card_set.card_set().clone();
+            set.definitions.push(card_definition("B151").unwrap());
+            shared.replace_card_set(set);
         }
         shared.public.players[0].played_cards.push("B151".into());
         assert!(shared.little_peasant_active(0));

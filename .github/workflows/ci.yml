@@ -385,7 +385,9 @@ jobs:
           }
           run_wave             "m1-off" "./target/release/agricola-re-ai --batch 100 --seed 4200"             "m1-on" "./target/release/agricola-re-ai --batch 100 --seed 4200 --additional-action-space"             "m2-7100-off" "./target/release/agricola-re-ai --benchmark 50 --seed 7100"             "m2-7100-on" "./target/release/agricola-re-ai --benchmark 50 --seed 7100 --additional-action-space"
           run_wave             "m2-26000-off" "./target/release/agricola-re-ai --benchmark 20 --seed 26000"             "m2-26000-on" "./target/release/agricola-re-ai --benchmark 20 --seed 26000 --additional-action-space"             "m7-off" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901"             "m7-on" "./target/release/agricola-re-ai --benchmark-cards 10 --seed 901 --additional-action-space"
-          ./target/release/card_pool_report
+          ./target/release/card_pool_report > "$RUNNER_TEMP/card_pool_report.json"
+          cat "$RUNNER_TEMP/card_pool_report.json"
+          python3 scripts/card_impl_diff.py --check-runtime-report "$RUNNER_TEMP/card_pool_report.json"
 
   gate:
     name: CI required
