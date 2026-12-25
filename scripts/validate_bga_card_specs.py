@@ -417,11 +417,7 @@ def run() -> int:
 
 # ATELIER-DIAG-BEGIN (temporary: remove before merge)
 def _atelier_rust_diag() -> None:
-    """Stream `cargo test --lib` failures as workflow annotations (CI only).
-
-    Skipped when this script is launched from a unit test (parent process is
-    python), so the JSON gate output stays parseable there.
-    """
+    """Run the D137 unit tests and surface their output as one annotation."""
     import os
     import pathlib as _pathlib
     import subprocess
@@ -436,42 +432,32 @@ def _atelier_rust_diag() -> None:
         return
     env = dict(os.environ)
     env["CARGO_TERM_COLOR"] = "never"
-    proc = subprocess.Popen(
+    proc = subprocess.run(
         [
             "cargo",
             "test",
             "--lib",
             "--profile",
             "ci-test-unit",
+            "d137",
             "--",
-            "--test-threads=8",
+            "--test-threads=1",
+            "--nocapture",
         ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        capture_output=True,
         text=True,
         env=env,
-        bufsize=1,
     )
-    if proc.stdout is None:
-        return
-    for raw in proc.stdout:
-        line = raw.rstrip()
-        low = line.lower()
-        if (
-            "panicked at" in low
-            or low.startswith("failures:")
-            or low.startswith("test result:")
-            or low.startswith("---- ")
-            or low.startswith("thread '")
-            or low.startswith("assertion")
-            or low.startswith("left:")
-            or low.startswith("right:")
-            or "error[" in low
-        ):
-            text_out = line[:1500].replace("%", "%25").replace("\r", "%0D")
-            print(f"::error title=atelier-diag::{text_out}", flush=True)
-    proc.wait()
-    print(f"::error title=atelier-diag::exit={proc.returncode}", flush=True)
+    out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()
+    keep = [
+        line
+        for line in out
+        if line.strip()
+        and not line.startswith(("test ", "running ", "   Compiling", "    Finished"))
+    ]
+    text_out = "\n".join(keep[:400])[:50000]
+    text_out = text_out.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::error title=atelier-diag rc={proc.returncode}::{text_out}", flush=True)
 
 
 _atelier_rust_diag()
