@@ -378,6 +378,47 @@ pub(crate) fn d139_chairman_income(
     u32::from(!d139_owner_seats(defs, public).is_empty())
 }
 
+fn b120_sweep_income(
+    defs: &[crate::cards::CardDefinition],
+    player: &Player,
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    use crate::action_timing_ops::{
+        is_adjacent_to_most_recent_round_space, ActionSpaceCondition, ActionTimingEffect,
+        ActionTimingPhase, ActionTimingRule,
+    };
+    use crate::cards::{CardEffect, PassiveRule};
+    if !player.played_cards.iter().any(|id| id == "B120") {
+        return 0;
+    }
+    let Some(card) = defs.iter().find(|card| card.id == "B120") else {
+        return 0;
+    };
+    for effect in &card.effects {
+        if let CardEffect::Passive {
+            rule:
+                PassiveRule::ActionTiming(ActionTimingRule {
+                    phase: ActionTimingPhase::BeforeWorkerSpace,
+                    condition: ActionSpaceCondition::AdjacentToMostRecentRoundSpace(layout),
+                    effect:
+                        ActionTimingEffect::GainGood {
+                            good: Good::Clay,
+                            amount,
+                        },
+                    optional: false,
+                    ..
+                }),
+        } = effect
+        {
+            if is_adjacent_to_most_recent_round_space(&public.revealed, space, *layout) {
+                return *amount;
+            }
+        }
+    }
+    0
+}
+
 /// One list of the guaranteed pre-placement gains, for both payment previews
 /// and actual payment. A missing space means only unconditional placement
 /// income is available.
@@ -386,7 +427,7 @@ pub(crate) fn placement_income(
     player: &Player,
     public: &PublicState,
     space: Option<Space>,
-) -> [(&'static str, Good, u32); 6] {
+) -> [(&'static str, Good, u32); 7] {
     let (workman_good, workman_amount) = space
         .and_then(|space| workman_placement_gain(defs, player, public, space))
         .unwrap_or((Good::Wood, 0));
@@ -408,6 +449,11 @@ pub(crate) fn placement_income(
             space.map_or(0, |space| stock_protector_income(defs, player, space)),
         ),
         ("A126", workman_good, workman_amount),
+        (
+            "B120",
+            Good::Clay,
+            space.map_or(0, |s| b120_sweep_income(defs, player, public, s)),
+        ),
         (
             "D139",
             Good::Food,
@@ -4713,4 +4759,78 @@ fn b072_pasture_sowing_capacity_and_harvest() {
     sow(&mut p, &[grain(2)]).unwrap();
     assert_eq!(p.fields(), 2);
     assert_eq!(p.pasture_capacity(&p.pastures[1]), 2);
+}
+
+#[cfg(test)]
+pub(crate) mod action_grant_tests {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, RoundCard, Space};
+
+    // Draft the card into seat zero and start with Major Improvement available.
+    // Keep the initial state reproducible by the normal save loader.
+    pub fn draft(id: &str, players: usize) -> Game {
+        let set = card_set_for_game(players, true);
+        let mut hands = vec![Vec::new(); players];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut ids = set
+                .definitions
+                .iter()
+                .filter(|d| d.kind == kind)
+                .map(|d| d.id.clone())
+                .collect::<Vec<_>>();
+            if let Some(index) = ids.iter().position(|v| v == id) {
+                ids.swap(0, index);
+            }
+            for (seat, hand) in hands.iter_mut().enumerate() {
+                hand.extend_from_slice(&ids[seat * 7..seat * 7 + 7]);
+            }
+        }
+        let seed = (0..100)
+            .find(|&seed| {
+                Game::new(Config {
+                    players,
+                    seed,
+                    ..Config::default()
+                })
+                .public
+                .revealed
+                    == [RoundCard::MajorImprovement]
+            })
+            .unwrap();
+        Game::with_cards_and_hands_with_start_player(
+            Config {
+                players,
+                seed,
+                ..Config::default()
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap()
+    }
+
+    pub fn take(game: &mut Game, space: Space) {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+
+    pub fn replay(mut initial: Game, game: &Game) {
+        for i in 0..game.log.events.len() {
+            initial
+                .apply_recorded_at(&game.log.events, i, game.pending.is_some())
+                .unwrap();
+        }
+        assert_eq!(initial.state_hash(), game.state_hash());
+    }
+
+    pub fn roundtrip(initial: Game, game: &Game) {
+        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        replay(initial, game);
+    }
 }

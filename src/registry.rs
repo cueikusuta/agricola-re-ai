@@ -145,6 +145,15 @@ impl RegisteredCard {
             return true;
         }
         self.effects.iter().any(|effect| {
+            if let Passive {
+                rule: crate::cards::PassiveRule::ActionTiming(rule),
+            } = effect
+            {
+                use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
+                // Only Sweep has a live placement-income path for this timing rule.
+                return self.external_id != "B120"
+                    || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
+            }
             if let OtherPlayerInterruptCard { kind } = effect {
                 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
                 // A142 Cord Maker and C152 Puppeteer are called from live
@@ -166,9 +175,6 @@ impl RegisteredCard {
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
-                    // B092's timing rule is not read by live worker dispatch yet
-                    // (split 2/2 of Issue #2197).
-                    | Passive { rule: crate::cards::PassiveRule::ActionTiming(_) }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }

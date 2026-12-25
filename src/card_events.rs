@@ -428,16 +428,12 @@ pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
     actor: usize,
-    space: Space,
+    space: Option<Space>,
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    let gains = crate::engine::placement_income(
-        &set.definitions,
-        &public.players[actor],
-        public,
-        Some(space),
-    );
+    let gains =
+        crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
         if amount == 0 {
             continue;
