@@ -270,6 +270,12 @@ mod live_tests {
         })
         .unwrap();
         assert!(game.public.players[0].played_cards.contains(&"E130".into()));
+        // Lessons is a worker placement, so the turn rotates to seat 1.
+        // Give seat 1 one real worker move so the following Wish for Children
+        // placement runs on seat 0's own turn; the log then replays from the
+        // pristine state above (roundtrip origin).
+        crate::engine::action_grant_tests::take(&mut game, Space::Fishing);
+        assert_eq!(game.public.active_player, 0);
         (initial, game)
     }
 
@@ -333,7 +339,7 @@ mod live_tests {
         assert_eq!(*trigger_space, Space::FamilyGrowthWithRoom);
         // The offer opens on placement: the newborn is not there yet.
         assert_eq!(game.public.players[0].family, 2);
-        assert_eq!(game.public.workers_placed[0], 0);
+        assert_eq!(game.public.workers_placed[0], 1);
 
         let (position, cost) = offer_for(&pending.kind, Improvement::Fireplace2);
         assert_eq!(
@@ -351,7 +357,7 @@ mod live_tests {
         assert_eq!(owner.supply.clay, 1, "the printed one-clay reduction");
         assert_eq!(owner.family, 3, "the space's own family growth still runs");
         assert_eq!(owner.newborns, 1);
-        assert_eq!(game.public.workers_placed[0], 1);
+        assert_eq!(game.public.workers_placed[0], 2);
         roundtrip(initial, &game);
     }
 
