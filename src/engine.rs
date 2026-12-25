@@ -1586,9 +1586,6 @@ impl Game {
                     return Err("family growth not permitted".into());
                 }
             }
-                    return Err("family growth not permitted".into());
-                }
-            }
         }
         self.execute_worker_with_field_gains(before, action)
     }
@@ -2822,8 +2819,8 @@ impl Game {
                 self.public.round,
                 extra_residence_slots,
             )
-                .ok()
-                .map(|()| p)
+            .ok()
+            .map(|()| p)
         });
         let playable = |kind: CardKind, fee: u32| -> Vec<String> {
             hand.iter()
