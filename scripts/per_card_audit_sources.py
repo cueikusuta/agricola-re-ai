@@ -25,14 +25,12 @@ PER_CARD_CHAIN = re.compile(
     r"(?P<wrapper>.*?)\)\s*\.collect\(\s*\)\s*\Z",
     re.DOTALL,
 )
-# One conjunct of a chain filter: an optional id-prefix slice such as
-# `!card.id.starts_with('C')` or `card.id.starts_with('C')`, an exact-id
-# drop such as `card.id != "D009"` (Issue #2798), or an exact-id keep such
-# as `card.id == "D056"` (Issue #3113, band D's single-card chain), after
-# `.into_iter()`.
+# Conjunctions may combine prefix, exclusion and inclusion tests. Only
+# exact-id inclusion tests can be joined by `||`.
 PER_CARD_PREFIX_TERM = re.compile(r"(!?)\s*card\.id\.starts_with\('([A-Z])'\)")
-PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([^"]+)"')
-PER_CARD_ID_INCLUSION_TERM = re.compile(r'card\.id\s*==\s*"([^"]+)"')
+PER_CARD_ID_EXCLUSION_TERM = re.compile(r'card\.id\s*!=\s*"([A-Z][0-9]{3})"')
+PER_CARD_ID_INCLUSION_TERM = re.compile(r'card\.id\s*==\s*"([A-Z][0-9]{3})"')
+PER_CARD_OR_TERM = re.compile(r"([\s(]*)" + PER_CARD_ID_INCLUSION_TERM.pattern + r"([\s)]*)")
 
 
 def is_per_card_source(path: str) -> bool:
@@ -58,11 +56,9 @@ class PerCardRoute(NamedTuple):
     """One registered band's slice of the generated per-card collector.
 
     A band either chains the whole collector or narrows it with a filter
-    of `&&`-joined id-prefix and exact-id terms, mirroring the registry's
-    rule that a card id may appear in only one card array: e.g. band A
-    keeps the non-C per-card files while band C chains the C-prefixed
-    ones (Issue #2777), band A drops D009 by exact id (Issue #2798), and
-    band D keeps only D056 through an exact-id chain (Issue #3113).
+    of `&&`-joined prefix and exact-id terms or `||`-joined exact ids.
+    For example, band A excludes C-prefixed ids and specific cards such
+    as D056 and D114, which band D collects by exact id.
     """
 
     pool: str
@@ -106,6 +102,24 @@ def _filter_body(wrapper: str) -> tuple[str, str] | None:
     return None
 
 
+def _exact_id_disjunction(pool: str, expression: str) -> PerCardRoute | None:
+    """Grouping cannot change a pure disjunction. Check it balances across terms."""
+    ids: set[str] = set()
+    depth = 0
+    for term in expression.split("||"):
+        match = PER_CARD_OR_TERM.fullmatch(term)
+        if not match:  # Includes mixed &&/||, calls and empty operands.
+            return None
+        opening, card_id, closing = match.groups()
+        depth += opening.count("(") - closing.count(")")
+        if depth < 0:
+            return None
+        ids.add(card_id)
+    if depth:
+        return None
+    return PerCardRoute(pool, required_ids=frozenset(ids))
+
+
 def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
     """Decode the chain argument into a route, or None when unverifiable."""
     if wrapper is None:
@@ -127,11 +141,11 @@ def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
         if not closure:
             return None
         closure_body = closure.group(1).strip()
-        # A block closure (`|card| { .. }`) wraps the same `&&` chain once
-        # rustfmt breaks a long filter across lines; drop the outer braces
-        # so the term parser sees the bare conjuncts.
+        # rustfmt may wrap a long predicate in a block closure.
         if closure_body.startswith("{") and closure_body.endswith("}"):
             closure_body = closure_body[1:-1].strip()
+        if "||" in closure_body:
+            return _exact_id_disjunction(pool, closure_body)
         for term in closure_body.split("&&"):
             term = term.strip()
             prefix_match = PER_CARD_PREFIX_TERM.fullmatch(term)
@@ -149,6 +163,9 @@ def _route_from_wrapper(pool: str, wrapper: str) -> PerCardRoute | None:
                 excluded_ids.add(id_match.group(1))
             elif id_keep_match:
                 required_ids.add(id_keep_match.group(1))
+                if len(required_ids) > 1:
+                    # An id cannot equal two distinct values simultaneously.
+                    return None
             else:
                 return None
     return PerCardRoute(
@@ -202,6 +219,7 @@ def registered_per_card_pool(
             route.required_prefix is None
             and route.excluded_prefix is None
             and not route.excluded_ids
+            and not route.required_ids
         ):
             return route.pool
     return None
