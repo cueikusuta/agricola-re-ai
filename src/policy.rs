@@ -376,7 +376,7 @@ pub(super) fn card_play_detail(
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id),
         None,
     )
     .ok()?;
@@ -609,7 +609,11 @@ impl SimpleDetails {
             crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
         };
         let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &obs.card_definitions,
+            &obs.public,
+            obs.player_id,
+        );
         let mut owned_card_set: Option<crate::cards::CardSet> = None;
         fn resolve_card_set<'a>(
             shared_card_set: Option<&'a crate::cards::CardSet>,

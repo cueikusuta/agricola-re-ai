@@ -1871,6 +1871,32 @@ pub enum CardRequirement {
     /// dispatcher's Replace-phase `handle_prerequisite`. Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     HasEmptyRoom,
+    /// C032 張出便所 (Abort Oriel): the ledger `card_text`
+    /// 「いずれかのプレイヤー（あなたを含む）が自分の前に出しているカードが
+    /// 5枚以上のとき、このカードを出すことができない。」 — a WHOLE-TABLE play
+    /// window, not an owner-only prerequisite: the play is legal only while
+    /// every seat (the owner included) has at most `n` cards in front. C032
+    /// prints 5枚以上 as the blocking threshold, so its definition carries
+    /// `MaxCardsInPlayAnyPlayer(4)` (the same `max_cards: 4` the spec
+    /// `data/bga-card-specs/C032.json` records).
+    ///
+    /// "Cards in front" is the counting rule [`CardRequirement::MinimumCardsInFront`]
+    /// already records for E041 泥水 (5枚) / D047 教会墓地 (10枚): occupations
+    /// plus purchased major improvements plus played minor-improvement cards
+    /// ([`cards_in_front`](crate::cards::cards_in_front)). `MultiType` cards
+    /// count in neither half, exactly as for `MinimumCardsInFront`.
+    ///
+    /// Judged before the printed cost is paid. The judgement needs every
+    /// seat's played area, which the boardless `CardPlayContext` does not
+    /// carry: there this arm reports `false` (fail closed) instead of
+    /// assuming a table. The engine's play validator, the detail hints, and the card
+    /// policy build their context from the public state and therefore judge
+    /// the real table; cards GRANTED a minor-improvement action by another
+    /// card (the offer lists that run on the boardless context) simply do not
+    /// offer C032 until that channel carries the public players. Appended at
+    /// the enum tail so existing serde variants and saved-game bytes are
+    /// unchanged.
+    MaxCardsInPlayAnyPlayer(u8),
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.

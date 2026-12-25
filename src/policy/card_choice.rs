@@ -1732,7 +1732,8 @@ fn preferred_card(
         Some(space),
     );
     let player = payer.as_ref();
-    let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
+    let play_context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let owned_set;
     let set = match shared_card_set {
         Some(shared) => {

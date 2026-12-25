@@ -263,6 +263,14 @@ pub(super) fn handle_prerequisite(
         // play transaction does not change either number, so the post-play
         // clone reads the same values the play-time validator saw.
         crate::cards::CardRequirement::HasEmptyRoom => p.rooms() > usize::from(p.family),
+        // C032 張出便所: 「いずれかのプレイヤー（あなたを含む）が自分の前に
+        // 出しているカードが5枚以上のとき、このカードを出すことができない」 —
+        // a whole-table window. This Replace-phase dispatch sees only the card
+        // owner, and the play transaction already rejected an illegal play
+        // before payment in `play_validate_pay_with_plan` (the context there
+        // carries the public table), so the arm defers like
+        // `MinimumPlayers`/`MaximumPlayers` do.
+        crate::cards::CardRequirement::MaxCardsInPlayAnyPlayer(_) => true,
     };
 
     if !ok {
