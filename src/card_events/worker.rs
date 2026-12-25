@@ -3037,6 +3037,91 @@ pub(super) fn major_or_minor_improvement_options(
     options
 }
 
+/// Candidate list for E130 やり手 (Overachiever)'s additional "Major or Minor
+/// Improvement" action, with the printed "one lower in the chosen material"
+/// reduction already applied.
+///
+/// One entry per (improvement, material) pair: the material that carries the
+/// reduction is part of the answer, so the owner's choice is never defaulted by
+/// the engine (`src/improvement_discount_ops.rs`). Candidate narrowing matches
+/// the A095 grant: market majors in market order, then hand minors in hand
+/// order, each kept only when the owner can pay the DISCOUNTED cost right now —
+/// which is the point of the card, since a 1-material reduction can make an
+/// otherwise unaffordable improvement affordable.
+///
+/// Like A095, a hand minor whose on-play effect asks for a choice
+/// (`OnPlayChoiceGain`) is never offered: the granted action has no channel for
+/// its option index.
+pub(super) fn discounted_improvement_options(
+    card_set: &CardSet,
+    player: &Player,
+    hand: &[String],
+    improvement_market: &[crate::model::Improvement],
+    round: u8,
+    discount: u32,
+) -> Vec<crate::pending::MajorOrMinorOption> {
+    use crate::improvement_discount_ops::{can_afford, offered_costs};
+
+    let mut options: Vec<crate::pending::MajorOrMinorOption> = Vec::new();
+    // Majors: the printed cost with the engine's global discounts already
+    // applied (`engine::major_cost`, the same projection the Major Improvement
+    // space and the A095 offer use).
+    for improvement in improvement_market.iter().copied() {
+        let base: BTreeMap<Good, u32> = crate::engine::major_cost(player, improvement)
+            .into_iter()
+            .filter(|(_, amount)| *amount > 0)
+            .collect();
+        for cost in offered_costs(&base, discount) {
+            if !can_afford(&player.supply, &cost) {
+                continue;
+            }
+            let option = crate::pending::MajorOrMinorOption::Major {
+                improvement_id: improvement.id().to_string(),
+                cost,
+            };
+            if !options.contains(&option) {
+                options.push(option);
+            }
+        }
+    }
+    // Minors: hand cards whose cost and prerequisites the owner satisfies at
+    // offer time, with the same discount arithmetic.
+    for card_id in hand {
+        let Some(card) = card_set.definition(card_id) else {
+            continue;
+        };
+        if card.kind != crate::cards::CardKind::MinorImprovement {
+            continue;
+        }
+        if card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::OnPlayChoiceGain { .. }))
+        {
+            continue;
+        }
+        if !crate::cards::can_play(card_set, card, player, round, 0) {
+            continue;
+        }
+        let Some(base) = crate::cards::card_costs(card, player, 0, None) else {
+            continue;
+        };
+        for cost in offered_costs(&base, discount) {
+            if !can_afford(&player.supply, &cost) {
+                continue;
+            }
+            let option = crate::pending::MajorOrMinorOption::Minor {
+                card_id: card_id.clone(),
+                cost,
+            };
+            if !options.contains(&option) {
+                options.push(option);
+            }
+        }
+    }
+    options
+}
+
 // A095 釣り師 (Angler): after the owner uses the Fishing space, if that space
 // held AT MOST `max_food` food in its PRE-placement snapshot, grant one
 // "Major or Minor Improvement" action.
