@@ -153,6 +153,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "after_any_worker_gain",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterAnyWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_bonus_points",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => row(
             TriggerPhase::After,
             "after_any_worker_gain_by_count_if_not_actor",

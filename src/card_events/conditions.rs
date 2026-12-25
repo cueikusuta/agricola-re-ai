@@ -309,7 +309,8 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. }
-        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => {
+        | CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestStartGainIfFields { .. }
@@ -945,7 +946,8 @@ fn worker_condition_holds(
         | CardEffect::AfterAnyWorkerWoodlandPairGain { .. }
         | CardEffect::AfterAnyWorkerQuarryGain { .. }
         | CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => false,
-        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => false,
+        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. }
+        | CardEffect::AfterAnyWorkerBonusPoints { .. } => false,
         CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => false,
         CardEffect::AfterClayConstructionGain { .. } => {
             trigger.site == EventKind::ClayConstruction

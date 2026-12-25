@@ -283,6 +283,7 @@ fn dispatch_after_worker_any_player(
                         space
                     }
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
+                    CardEffect::AfterAnyWorkerBonusPoints { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
                     CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
@@ -371,6 +372,25 @@ fn dispatch_after_worker_any_player(
                                 crate::trigger_phase::GainSource::CardEffect,
                             )?;
                         }
+                    }
+                    CardEffect::AfterAnyWorkerBonusPoints { amount, .. } => {
+                        // D134 牡蠣食べ (Oyster Eater): 1 bonus point per use
+                        // of the printed space by ANY player, credited to the
+                        // owner on `bonus_points` (counted in final scoring),
+                        // NOT `card_points`: `card_points` must always equal
+                        // the printed-points sum of played cards
+                        // (`validate_card_points`), so mid-game grants live
+                        // on `bonus_points` (the B132 pattern). The printed
+                        // companion duty (skip the next person placement this
+                        // round, place that person on a later turn) is NOT
+                        // resolved here: the live work phase never consults a
+                        // deferral, so it stays open in
+                        // data/bga-card-specs/D134.json unresolved_fields.
+                        let owner = &mut players[card_owner];
+                        owner.bonus_points = owner
+                            .bonus_points
+                            .checked_add(i32::try_from(*amount).unwrap_or(i32::MAX))
+                            .ok_or("bonus point overflow")?;
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];

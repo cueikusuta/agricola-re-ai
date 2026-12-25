@@ -42,6 +42,11 @@
       "tag": "after_any_wood_room_build_gain"
     },
     {
+      "variant": "AfterAnyWorkerBonusPoints",
+      "phase": "after",
+      "tag": "after_any_worker_bonus_points"
+    },
+    {
       "variant": "AfterAnyWorkerGain",
       "phase": "after",
       "tag": "after_any_worker_gain"
@@ -447,11 +452,6 @@
       "tag": "after_wood_deposit_threshold_exchange"
     },
     {
-      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
-      "phase": "after",
-      "tag": "after_work_phase_gain_if_resource_greater_than"
-    },
-    {
       "variant": "AfterWorkerAccumulationAtMostGrantImprovementAction",
       "phase": "after",
       "tag": "after_worker_accumulation_at_most_grant_improvement_action"
@@ -830,6 +830,11 @@
       "variant": "AfterWorkerUnusedAccumulationAtLeastGain",
       "phase": "after",
       "tag": "after_worker_unused_accumulation_at_least_gain"
+    },
+    {
+      "variant": "AfterWorkPhaseGainIfResourceGreaterThan",
+      "phase": "after",
+      "tag": "after_work_phase_gain_if_resource_greater_than"
     },
     {
       "variant": "AllPlayerEndGameBonus",
