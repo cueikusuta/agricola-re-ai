@@ -2776,11 +2776,13 @@ pub enum CardEffect {
     AllPlayerEndGameBonus {
         rule: AllPlayerScoreBonusRule,
     },
-    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/B096/E090): explicitly
+    /// Priority 4 cluster 2 cards (A039/A089/A100/B085/B093/E090): explicitly
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
     /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
-    /// rejoins the default pool through the band-A per-card chain.
+    /// rejoins the default pool through the band-A per-card chain; B096
+    /// 養樹園の指物師 followed the same route in Issue #3341
+    /// (src/cards/per_card/b096.rs).
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
@@ -3694,6 +3696,18 @@ pub(crate) fn apply_on_play_effects_at_round(
     id: &str,
     round: Option<u8>,
 ) -> Result<(), String> {
+    // C140 包装の達人: on play, register the persistent alternative-action rule
+    // letting the owner take a Bake Bread action instead of a Minor Improvement
+    // action (optional; may decline). The rule itself uses the
+    // `AlternativeActionRule` vocabulary (`alt_action_access`); registration is
+    // an id-based hook here so the `CardEffect` enum stays closed for the
+    // exhaustive matches that inspect it elsewhere.
+    if id == "C140" {
+        crate::alt_action_access::register_alternative_action_rule(
+            player,
+            crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
+        );
+    }
     apply_on_play_with_receipts(set, player, id, round, |_, _, _| Ok(()))
 }
 
