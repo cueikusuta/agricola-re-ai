@@ -236,7 +236,10 @@ mod tests {
         let definition = card_definition();
         assert_eq!(definition.id, CARD);
         assert_eq!(definition.kind, CardKind::MultiType);
-        assert!(definition.cost.is_empty(), "the cost is a returned improvement");
+        assert!(
+            definition.cost.is_empty(),
+            "the cost is a returned improvement"
+        );
         assert_eq!(definition.points, ORIENTAL_FIREPLACE_VP as i32);
         assert!(definition.use_limit.is_none());
         assert_eq!(definition.post_play, PostPlayDestination::PlayedArea);
@@ -264,8 +267,12 @@ mod tests {
         let cattle = anytime(&definition, usize::from(CATTLE_EFFECT));
         for spec in [vegetable, sheep, cattle] {
             assert_eq!(spec.allowed_windows.len(), 2);
-            assert!(spec.allowed_windows.contains(&AnytimeWindowKind::OwnTurnBeforeWork));
-            assert!(spec.allowed_windows.contains(&AnytimeWindowKind::OwnTurnAfterWork));
+            assert!(spec
+                .allowed_windows
+                .contains(&AnytimeWindowKind::OwnTurnBeforeWork));
+            assert!(spec
+                .allowed_windows
+                .contains(&AnytimeWindowKind::OwnTurnAfterWork));
             assert_eq!(spec.frequency, AnytimeFrequency::Unlimited);
             assert_eq!(spec.commit_boundary, CommitBoundary::ReversibleUntilBarrier);
             assert!(!spec.triggers_downstream);
@@ -306,13 +313,19 @@ mod tests {
         assert_eq!(spec["identity"]["kind"], "multi_type");
         assert_eq!(spec["identity"]["name_ja"], "東洋かまど");
         assert_eq!(spec["play"]["printed_points"], 1);
-        assert_eq!(spec["play"]["cost_expr"]["item"]["kind"], "return_improvement");
+        assert_eq!(
+            spec["play"]["cost_expr"]["item"]["kind"],
+            "return_improvement"
+        );
         assert_eq!(
             spec["play"]["cost_expr"]["item"]["options"],
             serde_json::json!(["fireplace_2", "fireplace_3", "hearth_4", "hearth_5"])
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
-        assert_eq!(spec["review"]["unresolved_fields"].as_array().map(Vec::len), Some(3));
+        assert_eq!(
+            spec["review"]["unresolved_fields"].as_array().map(Vec::len),
+            Some(3)
+        );
 
         let contract: serde_json::Value = serde_json::from_str(TESTS).expect("A060 contract");
         let cases: Vec<&str> = contract["cases"]
@@ -376,7 +389,11 @@ mod tests {
             assert_eq!(owner.improvements, vec![improvement]);
         }
 
-        for improvement in [Improvement::ClayOven, Improvement::StoneOven, Improvement::Well] {
+        for improvement in [
+            Improvement::ClayOven,
+            Improvement::StoneOven,
+            Improvement::Well,
+        ] {
             let mut owner = Player::new(0, 0);
             owner.improvements.push(improvement);
             assert!(
@@ -394,7 +411,10 @@ mod tests {
         // build.rs collects src/cards/per_card/*.rs into
         // all_per_card_definitions(), which verified_band_a_cards() chains.
         let collected = all_per_card_definitions();
-        assert_eq!(collected.iter().find(|card| card.id == CARD), Some(&card_definition()));
+        assert_eq!(
+            collected.iter().find(|card| card.id == CARD),
+            Some(&card_definition())
+        );
         assert!(verified_band_a_cards().iter().any(|card| card.id == CARD));
 
         // The registry keeps the definition (audit and observation surface),
