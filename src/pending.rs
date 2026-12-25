@@ -684,6 +684,18 @@ pub enum PendingKind {
         /// Owner's wood stock immediately after the deposit.
         wood_after: u32,
     },
+    /// C152 人形使い (Puppeteer): when another player uses Traveling Players,
+    /// the owner may pay that player 1 food to immediately play an occupation
+    /// without paying its occupation cost. `detail: None` declines (the
+    /// printed optional); an occupation-play `Detail` accepts. Appended at
+    /// the enum tail so pre-C152 saves keep loading.
+    C152PuppeteerInterrupt {
+        /// Source card ID (always `"C152"`).
+        source_card: String,
+        /// The seat of the player whose Traveling Players use triggered the
+        /// interrupt; they receive the 1 food.
+        actor_seat: usize,
+    },
 }
 
 /// A single gain option.
@@ -1003,6 +1015,14 @@ pub enum PendingResolution {
     /// `wood_after < 7`).
     AfterWoodDepositThresholdExchange {
         exchange: bool,
+    },
+    /// Resolution for [`PendingKind::C152PuppeteerInterrupt`] (C152
+    /// 人形使い): `None` declines the printed optional; a `Detail::PlayOccupation`
+    /// / `Detail::PlayOccupationChoice` accepts and plays the chosen
+    /// occupation at fee 0 after the 1-food transfer.
+    C152PuppeteerInterrupt {
+        /// `None` declines; an occupation-play `Detail` accepts.
+        detail: Option<crate::engine::Detail>,
     },
 }
 
@@ -1749,6 +1769,12 @@ impl PendingKind {
             Self::AfterImprovementPrintedCostGain { .. } => {
                 Some(PendingResolution::AfterImprovementPrintedCostGain { confirmed: true })
             }
+            // C152 人形使い: the printed optional is DECLINED on the one-shot
+            // headless path (B016/B028/E115 precedent), so simulations never
+            // transfer food or play an occupation without a decision.
+            Self::C152PuppeteerInterrupt { .. } => {
+                Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
+            }
             _ => None,
         }
     }
@@ -2358,6 +2384,27 @@ impl PendingDecision {
                     // occupation-play helper at resolution time.
                     Some(detail) if is_craft_occupation_play(detail) => Ok(()),
                     Some(_) => Err("A131 resolution must be an occupation-play detail".into()),
+                }
+            }
+            (
+                PendingKind::C152PuppeteerInterrupt { .. },
+                PendingResolution::C152PuppeteerInterrupt { detail },
+            ) => {
+                fn is_c152_occupation_play(detail: &crate::engine::Detail) -> bool {
+                    matches!(
+                        detail,
+                        crate::engine::Detail::PlayOccupation { .. }
+                            | crate::engine::Detail::PlayOccupationChoice { .. }
+                    )
+                }
+                match detail {
+                    // Declining the printed "may" is always legal.
+                    None => Ok(()),
+                    // The accepted answer must be an occupation play; the
+                    // exact hand membership is re-checked by the canonical
+                    // occupation-play helper at resolution time.
+                    Some(detail) if is_c152_occupation_play(detail) => Ok(()),
+                    Some(_) => Err("C152 resolution must be an occupation-play detail".into()),
                 }
             }
             (
