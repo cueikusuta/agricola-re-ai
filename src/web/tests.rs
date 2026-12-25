@@ -6756,4 +6756,3 @@ fn c112_d017_final_worker(d017_first: bool) {
     session.import_save(&save).unwrap();
     assert_eq!(replay.public, session.game.public);
 }
-
