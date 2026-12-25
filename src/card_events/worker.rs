@@ -2745,6 +2745,40 @@ pub(super) fn handle_plow_field(
             );
             Ok(EffectResult::Pending(Box::new(decision)))
         }
+        crate::cards::PlowFieldTrigger::AfterMajorImprovement => {
+            if trigger.site != EventKind::ClayConstruction || trigger.improvement.is_none() {
+                return Ok(EffectResult::Resolved);
+            }
+            if let Some((good, req)) = cost {
+                if ctx.player.supply.get(good) < req {
+                    return Ok(EffectResult::Resolved);
+                }
+            }
+            let valid_sites = valid_plow_sites_for_player(ctx.player);
+            if valid_sites.len() < amount as usize {
+                return Ok(EffectResult::Resolved);
+            }
+            if once_per_game {
+                *ctx.card_uses_game.entry(card_id.to_string()).or_insert(0) += 1;
+            }
+            let trigger_space = trigger.space.unwrap_or(Space::MajorImprovement);
+            let kind = crate::pending::PendingKind::PlowFields {
+                source_card: card_id.to_string(),
+                valid_sites,
+                amount,
+                trigger_space,
+                once_per_game,
+                cost,
+            };
+            let decision = PendingDecision::new(
+                0,
+                ctx.card_owner,
+                kind,
+                String::new(),
+                serde_json::json!({ "card": card_id, "space": trigger_space, "amount": amount }),
+            );
+            Ok(EffectResult::Pending(Box::new(decision)))
+        }
         crate::cards::PlowFieldTrigger::AfterMinorFromHand
         | crate::cards::PlowFieldTrigger::BeforeUnconditionalSow => Ok(EffectResult::Resolved),
     }
@@ -4186,6 +4220,37 @@ pub(super) fn handle_after_fence_build_exchange(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// Matches the action spaces a `spend_resource` effect watches.
+///
+/// `Space::Lessons` in a card's space list means the whole 「授業」 family: the
+/// 3–4 player `ExtraLessons` space is also a Lessons action space (Official
+/// Appendix pp. 7–8; the same reading as A168 `after_worker_optional_buy_table_ready`
+/// and B063). Listing the families explicitly keeps every other card exact.
+pub(crate) fn space_matches_spend_resource(spaces: &[Space], used: Space) -> bool {
+    spaces.contains(&used)
+        || (spaces.contains(&Space::Lessons)
+            && crate::space_use_extra_action_ops::is_lessons_space(used))
+}
+
+/// Whether a `spend_resource` effect may fire on the current action.
+///
+/// A card never triggers on the very action that played it: the Unofficial
+/// Compendium v4.1 states "Cards like Work Certificate A082 and Animal Trainer
+/// A168 only trigger on turns after the turn it's played", and the project
+/// recorded the same reading for D137 (docs/rule-decisions.md, 2026-12-03).
+/// `previous_player` is the pre-action snapshot, so a card played during the
+/// triggering action is absent from it. Without a snapshot the gate stays open,
+/// exactly like `after_worker_optional_buy_table_ready`.
+pub(crate) fn spend_resource_after_own_play_allowed(
+    card_id: &str,
+    trigger: &PhaseTriggerData,
+) -> bool {
+    trigger
+        .previous_player
+        .as_ref()
+        .is_none_or(|prev| prev.played_cards.iter().any(|id| id == card_id))
+}
+
 /// Reusable `operation: spend_resource` handler for work-phase triggers
 /// (`AfterWorkerSpaces` and `AfterBakeBread`). Evaluates every declared option
 /// against the live player state, filters to affordable options, and pauses
@@ -4210,7 +4275,10 @@ pub(super) fn handle_spend_resource(
             let Some(space) = trigger.space else {
                 return Ok(EffectResult::Resolved);
             };
-            if !spaces.contains(&space) {
+            if !space_matches_spend_resource(spaces, space) {
+                return Ok(EffectResult::Resolved);
+            }
+            if !spend_resource_after_own_play_allowed(card_id, trigger) {
                 return Ok(EffectResult::Resolved);
             }
             if *match_market_animal {
@@ -4306,6 +4374,17 @@ pub fn apply_resolved_spend_option(
         updated.supply.set(good, next);
     }
     if let Some((animal, amount)) = option.gain_animal {
+        if amount > 0 {
+            let plan = auto_animal_plan(&updated, animal, amount);
+            crate::engine::place_animals(&mut updated, &plan, amount, &card_set.definitions)
+                .map_err(|e| format!("spend_resource animal placement failed: {e}"))?;
+            crate::card_events::award_animal_acquisition_bonuses(card_set, &mut updated)?;
+        }
+    }
+    // Several species in one option (D137 交易教師): each species goes through
+    // the same placement path as the single-species form above, in offer order,
+    // so the second animal sees the farm the first one just changed.
+    for &(animal, amount) in &option.gain_animals {
         if amount > 0 {
             let plan = auto_animal_plan(&updated, animal, amount);
             crate::engine::place_animals(&mut updated, &plan, amount, &card_set.definitions)
