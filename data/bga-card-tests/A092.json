@@ -17,7 +17,9 @@
       "expected": {
         "owner_food_delta": -1,
         "member_acts_this_round": true,
-        "counts_as_newborn": false
+        "counts_as_newborn": false,
+        "ordinary_work_quota_unchanged": true,
+        "separate_grant_ledger": true
       }
     },
     {
@@ -54,21 +56,29 @@
       "notes": "Paying 1 food is required for the early action."
     },
     {
-      "id": "A092-timing-contract-pending",
-      "scope": "effect_only",
+      "id": "A092-timing-contract",
+      "scope": "saved_replay",
       "setup": {
         "card_played": true,
         "round": 4,
+        "owner_food": 1,
+        "owner_workers": 2,
+        "other_workers": 5,
         "family_grown_this_round": 1
       },
       "action": {
-        "request_unspecified_immediate_worker_placement": true
+        "offer_separate_grant_at_theoretical_third_owner_turn": true
       },
       "expected": {
-        "review_status": "needs_resolution",
-        "automatic_effect_execution_allowed": false
+        "offer_required": true,
+        "automatic_effect_execution_allowed": false,
+        "ordinary_work_quota_unchanged": true,
+        "turn_timing": "AB AB A? BBB",
+        "accept_then_place_adopted_worker_before_remaining_b_turns": true,
+        "decline_out_for_round": true,
+        "save_load_replay_equal": true
       },
-      "notes": "The published effect does not determine the exact payment and action window; guard against an unverified automatic action."
+      "notes": "BGA #47375 developer contract: after AB AB, ask Alice at her theoretical third turn as A?. Acceptance pays 1 food, removes one newborn, and inserts one adopted worker action before Bob's remaining BBB turns without changing ordinary work_quota. Decline leaves the member newborn and makes Alice out for A092 for the rest of the round."
     }
   ]
 }

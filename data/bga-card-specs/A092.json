@@ -42,10 +42,16 @@
         "note": "Unofficial Compendium v4.1 A092 entry; confirms 1 food payment lets the same-round offspring take an action and removes newborn status (feeds for 2 food)"
       },
       {
+        "url": "https://en.boardgamearena.com/bug?id=47375",
+        "language": "en",
+        "checked_on": "2026-12-25",
+        "note": "BGA developer timing confirmation: after AB AB, offer at Alice's theoretical third turn as A?; acceptance inserts that adopted action before Bob's remaining BBB turns, and declining makes Alice out for the round"
+      },
+      {
         "url": "https://en.boardgamearena.com/bug?id=48234",
         "language": "en",
-        "checked_on": "2026-12-04",
-        "note": "BGA bug report #48234 discussing same-round offspring activation timing"
+        "checked_on": "2026-12-25",
+        "note": "BGA bug report #48234 discussing Adoptive Parents timing; marked duplicate of #47375"
       }
     ]
   },
@@ -55,24 +61,55 @@
     "prerequisites": [],
     "printed_points": 0
   },
-  "effects": null,
+  "effects": [
+    {
+      "trigger": "after_family_growth",
+      "conditions": [],
+      "steps": [
+        {
+          "operation": "other",
+          "target": "owner",
+          "params": {
+            "kind": "allow_family_member_to_act",
+            "count": 1,
+            "payment": {
+              "good": "food",
+              "amount": 1
+            },
+            "requires_same_round_new_family": true,
+            "excludes_from_newborns": true,
+            "ordinary_work_quota_unchanged": true,
+            "adoption_ledger": "separate_grant_and_adopted_placement",
+            "next_turn_skipped": false,
+            "turn_timing": "AB AB A? BBB",
+            "decline_out_for_round": true
+          }
+        }
+      ],
+      "optional": true,
+      "frequency": "every_turn",
+      "duration": "permanent",
+      "snapshot": "live_state",
+      "order": 0,
+      "decision_owner": "owner",
+      "notes": "At the owner's theoretical turn after ordinary placements are exhausted, the owner may pay 1 food to grant one same-round family member an action. The BGA developer timing contract is AB AB A? BBB: acceptance records a separate grant/adopted-placement ledger entry, leaves ordinary work_quota unchanged, removes the member from newborns, and inserts the adopted action at A? before the remaining B turns. Declining leaves the member newborn and makes that owner out for A092 for the rest of the round."
+    }
+  ],
   "post_play": {
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "engine_foundation: allow_family_member_to_act lacks a formal per-member action-window, 1-food payment timing, and newborn-flag clearing contract in the engine (rule semantics resolved in docs/rule-decisions.md)"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "A092-normal",
       "A092-not-triggered",
       "A092-boundary",
-      "A092-timing-contract-pending"
+      "A092-timing-contract"
     ],
-    "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA bug report cross-check",
-    "checked_on": "2026-12-04",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). Kept needs_resolution because the engine lacks the per-member same-round activation and payment-window foundation. See docs/rule-decisions.md."
+    "checked_by": "Official Rules + Unofficial Compendium v4.1 + BGA developer timing confirmation (#47375; #48234 is a duplicate)",
+    "checked_on": "2026-12-25",
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed (Rules p.3, Compendium v4.1): paying 1 food lets an offspring gained this round take an action in the same round and clears newborn status (requires 2 food at harvest). BGA #47375 confirms the owner's theoretical-turn window AB AB A? BBB and that declining is out for the round. The native implementation keeps ordinary work_quota unchanged and uses a separate grant/adoption ledger so the extra placement is distinguishable from an illegal ordinary excess placement. Rust tests cover acceptance, decline, unpayable acceptance, growth ledger updates, save/load hashes, resolution replay, and logged natural play."
   }
 }

@@ -1951,6 +1951,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D009"
                     && card.id != "A036"
                     && card.id != "D024"
+                    // A092 is native rotation bookkeeping with no generic
+                    // CardEffect. Keep it out of legacy band aggregates and
+                    // seeded deals; per-card tests register it explicitly.
+                    && card.id != "A092"
                     && card.id != "D056"
                     && card.id != "A039"
                     && card.id != "D114"

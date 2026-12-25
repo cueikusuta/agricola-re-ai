@@ -30,7 +30,7 @@
 //! explicitly excluded from incremental checks and is only validated by
 //! `check_full` (if at all) — documented here per review P1-A.
 
-use crate::engine::expected_active_player;
+use crate::engine::{expected_active_player, expected_active_player_for_public};
 use crate::model::{Game, Space, Tile};
 
 /// Result of incremental validation.
@@ -298,6 +298,38 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
 };
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
+    // A092 is a rotation decision, not an ordinary worker move. Acceptance
+    // changes only its separate grant/turn markers; the ordinary work_quota is
+    // frozen. Let the native resolver and full structural validator arbitrate
+    // those card-specific transitions instead of rejecting them as unrelated
+    // mid-round deltas.
+    let a092_transition = pre
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.is_a092_offer())
+        || post
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.is_a092_offer())
+        || pre
+            .public
+            .players
+            .iter()
+            .zip(&post.public.players)
+            .any(|(before, after)| {
+                before.special_ops.a092_offer_round != after.special_ops.a092_offer_round
+                    || before.special_ops.a092_declined_round
+                        != after.special_ops.a092_declined_round
+                    || before.special_ops.a092_granted_workers
+                        != after.special_ops.a092_granted_workers
+                    || before.special_ops.a092_adopted_placements
+                        != after.special_ops.a092_adopted_placements
+                    || before.special_ops.a092_next_worker_adopted
+                        != after.special_ops.a092_next_worker_adopted
+            });
+    if a092_transition {
+        return Verdict::Unsure;
+    }
     // No current placement or resume transition opens or consumes V10 windows.
     if post.turn_flow != pre.turn_flow {
         return Verdict::Fail("unexpected turn flow change".into());
@@ -374,11 +406,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     {
         actor
     } else {
-        expected_active_player(
-            pre.public.active_player,
-            &post.public.workers_placed,
-            &post.public.work_quota,
-        )
+        expected_active_player_for_public(pre.public.active_player, &post.public)
     };
     if expected >= n {
         if matches!(
@@ -524,7 +552,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     }
     // 8. Farm invariants. Non-actors cannot change in a work move: verify the
     //    cheap structural bounds and decline (Unsure) if anything looks different.
-    //    The actor gets the full shared per-player check.
+    //    The actor gets the full shared per-player check, including A092 grants.
     //    Non-actor full equality (Player::PartialEq) covers id, pastures, pet,
     //    and all effect-counter fields — any drift downgrades to Unsure→full.
     for (i, player) in post.public.players.iter().enumerate() {
@@ -547,15 +575,15 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             }
             continue;
         }
-        // E093 牽引役 (Motivator) adds one round-only person on top of the
-        // family, recorded in the temporary ledger; every other bound stays
-        // exact.
-        if crate::model::validate_player_state_with_granted_persons(
+        if crate::model::validate_player_state_with_a092_and_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
             post.public.granted_persons(i),
             i,
             player,
+            player.special_ops.a092_granted_workers,
+            player.special_ops.a092_adopted_placements,
+            player.special_ops.a092_next_worker_adopted,
         )
         .is_err()
         {
@@ -972,15 +1000,15 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             continue;
         }
         // Actor: validate farm invariants (shared with full validator)
-        // E093 牽引役 (Motivator) adds one round-only person on top of the
-        // family, recorded in the temporary ledger; every other bound stays
-        // exact.
-        if crate::model::validate_player_state_with_granted_persons(
+        if crate::model::validate_player_state_with_a092_and_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
             post.public.granted_persons(i),
             i,
             player,
+            player.special_ops.a092_granted_workers,
+            player.special_ops.a092_adopted_placements,
+            player.special_ops.a092_next_worker_adopted,
         )
         .is_err()
         {

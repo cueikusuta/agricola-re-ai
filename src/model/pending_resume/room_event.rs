@@ -190,6 +190,15 @@ impl Game {
             }
         };
         let transition = match continuation {
+            crate::pending::Continuation::None if pending.is_a092_offer() => {
+                match crate::cards::per_card_generated::a092::resume(self, &pending, &resolution) {
+                    Ok(t) => t,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                }
+            }
             crate::pending::Continuation::None
                 if crate::returning_home::is_night_school_harvest(&pending) =>
             {

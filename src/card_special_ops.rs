@@ -7,9 +7,11 @@
 //! 5. Post-Day-Laborer distinct building-resource exchange (`E082` Profiteering pattern).
 //!
 //! All state lives in [`CardSpecialOpsState`] on [`crate::model::Player`] with
-//! `#[serde(default, skip_serializing_if = "CardSpecialOpsState::is_empty")]` and is
-//! excluded from `PlayerHashMaterialV5` so `LOG_VERSION=5` `state_hash`, saves, and
-//! MCTS digests stay byte-identical when no special mechanism is active.
+//! `#[serde(default, skip_serializing_if = "CardSpecialOpsState::is_empty")]`.
+//! Most of this state is excluded from `PlayerHashMaterialV5`; A092's
+//! conditional grant/offer markers are the explicit exception so paused and
+//! resolved adoption states remain hash-visible. With every marker zero, legacy
+//! `LOG_VERSION=5` saves, hashes, and MCTS digests stay byte-identical.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,6 +45,28 @@ pub struct CardSpecialOpsState {
     /// without the card keep their exact serialized form and hashes.
     #[serde(default, skip_serializing_if = "stable_count_is_zero")]
     pub simultaneous_placement_stage: u8,
+    /// A092 養父母: the round of the currently open adoption offer. Cleared
+    /// on either answer. Acceptance grants a separate adopted action; it never
+    /// changes the ordinary `work_quota`.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub a092_offer_round: u8,
+    /// A092 養父母: the round in which the owner declined the optional
+    /// adoption offer. Zero is inactive; a nonzero round expires at the next
+    /// round and prevents another adoption offer for that owner in this round.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub a092_declined_round: u8,
+    /// Total A092 actions granted this round. This is deliberately separate
+    /// from `work_quota`: the adopted person is still a family member, but the
+    /// ordinary round-opening worker quota remains unchanged.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub a092_granted_workers: u8,
+    /// Number of granted A092 actions already committed as placements.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub a092_adopted_placements: u8,
+    /// 1 while the next placement by this owner must consume an A092 grant.
+    /// Set by acceptance and cleared exactly once by the placement commit.
+    #[serde(default, skip_serializing_if = "stable_count_is_zero")]
+    pub a092_next_worker_adopted: u8,
 }
 
 fn stable_count_is_zero(count: &u8) -> bool {
@@ -59,6 +83,11 @@ impl CardSpecialOpsState {
             && self.post_space_building_exchanges.is_empty()
             && self.free_action_stables_this_turn == 0
             && self.simultaneous_placement_stage == 0
+            && self.a092_offer_round == 0
+            && self.a092_declined_round == 0
+            && self.a092_granted_workers == 0
+            && self.a092_adopted_placements == 0
+            && self.a092_next_worker_adopted == 0
     }
 }
 

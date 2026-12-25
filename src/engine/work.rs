@@ -485,16 +485,22 @@ impl Game {
         if let Some(extra_player) = self.immediate_extra_worker_player.take() {
             if extra_player < n
                 && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
+                && self.public.players[extra_player]
+                    .special_ops
+                    .a092_next_worker_adopted
+                    == 0
             {
                 self.public.active_player = extra_player;
                 return Ok(());
             }
         }
-        let next = expected_active_player(
-            self.public.active_player,
-            &self.public.workers_placed,
-            &self.public.work_quota,
-        );
+        // A092 is considered at the first exhausted seat's theoretical turn,
+        // before rotation skips that seat. An ordinary worker turn takes
+        // priority, so this never interrupts another player's active turn.
+        if let Some(player) = crate::cards::per_card_generated::a092::offer_player(self) {
+            return crate::cards::per_card_generated::a092::offer(self, player, feeding, breeding);
+        }
+        let next = expected_active_player_for_public(self.public.active_player, &self.public);
         if next < n {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;

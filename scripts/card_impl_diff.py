@@ -211,6 +211,12 @@ ENGINE_WIRED_EFFECTS = {
         "src/model.rs PublicState::consecutive_bonus_remaining; "
         "src/cards/band_b_tests.rs b024_lasso_tests)"
     ),
+    "A092": (
+        "PublicState::a092_effective_work_quota adds only the separate A092 "
+        "grant total, while offer/apply_resolution/resume in "
+        "src/cards/per_card/a092.rs record the adopted worker and "
+        "ReturningHomeRoundLedger::adopt_newborn reclassifies the newborn"
+    ),
     "D024": (
         "next_worker_or_round consumes simultaneous_placement_stage so the "
         "owner places the 4th person immediately after the 3rd with no "

@@ -42,6 +42,12 @@ impl Game {
         }
         // Validate resolution matches pending kind
         pending.validate_resolution(&decision)?;
+        // A092's answer also has to resume rotation (or a pending harvest).
+        // Applying only the payment/newborn mutation through the standalone
+        // API would strand the game at an exhausted theoretical turn.
+        if pending.is_a092_offer() {
+            return Err("A092 requires resolve_pending_and_resume".into());
+        }
         // P1-1 FIX: the standalone API must not accept a paused WORK action.
         // Resolving a PostWork decision here would apply the choice but never
         // run the continuation (the paused work chain), so the state would stay
@@ -1151,6 +1157,11 @@ impl Game {
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the
             // printed "may" declined and changes nothing.
+            (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
+                if pending.is_a092_offer() =>
+            {
+                crate::cards::per_card_generated::a092::apply_resolution(self, pending, payload)
+            }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload })
                 if pending.a159_joiner_offer().is_some() =>
             {

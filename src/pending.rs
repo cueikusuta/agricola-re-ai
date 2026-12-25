@@ -1187,6 +1187,13 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_a092_offer() {
+            // Optional payment: headless/CPU play declines rather than
+            // stalling or spending food without a decision.
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
+            });
+        }
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
         }
@@ -1419,6 +1426,20 @@ impl PendingDecision {
         )
     }
 
+    /// Whether this is the card-specific A092 adoption offer. The payload
+    /// and context deliberately use the existing Custom pending shape.
+    pub(crate) fn is_a092_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+            if source_card == "A092" && payload["type"] == "adopt_newborn"
+        ) && self
+            .context
+            .get("a092")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
+    }
+
     /// A committed grant belongs to the actor of its real work continuation.
     pub(crate) fn is_a149_room_grant(&self) -> bool {
         self.is_a149_room_offer()
@@ -1462,6 +1483,16 @@ impl PendingKind {
                 .last()
                 .cloned()
                 .map(|chosen| PendingResolution::ChooseGain { chosen }),
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "A092" && payload["type"] == "adopt_newborn" => {
+                // Optional payment: headless/CPU play declines rather than
+                // stalling or spending food without a decision.
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": false}),
+                })
+            }
             Self::Custom {
                 source_card,
                 payload,

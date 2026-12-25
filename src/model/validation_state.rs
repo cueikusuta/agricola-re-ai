@@ -120,18 +120,21 @@ pub fn validate_search_public(
 
     // Player farm invariants (shared with full validate)
     for (i, player) in public.players.iter().enumerate() {
-        let granted = public.granted_persons(i);
-        validate_player_state_with_granted_persons(
+        let ops = &player.special_ops;
+        validate_player_state_with_a092_and_granted_persons(
             &public.work_quota,
             &public.workers_placed,
-            granted,
+            public.granted_persons(i),
             i,
             player,
+            ops.a092_granted_workers,
+            ops.a092_adopted_placements,
+            ops.a092_next_worker_adopted,
         )?;
     }
 
-    // Finished game checks
-    if public.finished && (public.round != 14 || public.workers_placed != public.work_quota) {
+    // Finished game checks include any accepted A092 actions.
+    if public.finished && (public.round != 14 || !public.a092_all_workers_placed()) {
         return Err("game ended before all workers were placed".into());
     }
     // Same shared-space rule as `Game::validate` (see the comment there):
@@ -188,25 +191,35 @@ pub fn validate_player_state(
     index: usize,
     player: &Player,
 ) -> Result<(), String> {
-    validate_player_state_with_granted_persons(work_quota, workers_placed, 0, index, player)
+    validate_player_state_with_a092_and_granted_persons(
+        work_quota,
+        workers_placed,
+        0,
+        index,
+        player,
+        0,
+        0,
+        0,
+    )
 }
 
-/// Same invariants as [`validate_player_state`], with the number of
-/// round-only granted persons (`PublicState::temporary_workers` for that
-/// seat) allowed on top of the family count.
-///
-/// E093 牽引役 (Motivator) adds one placeable person to a round without
-/// growing the family (`docs/rule-decisions.md` 2026-12-24: the person acts
-/// for that round only and returns to the supply in the returning-home
-/// phase). The engine expresses that as `work_quota = family + granted`, so
-/// the quota bound is the only invariant that has to know about the grant;
-/// `workers_placed <= work_quota` and every other farm invariant stay exact.
-pub fn validate_player_state_with_granted_persons(
+/// A092-aware form of [`validate_player_state`]. `a092_granted` is the total
+/// number of adopted actions accepted this round, `a092_adopted` is how many
+/// have committed, and `a092_next` is the 0/1 marker for the next adopted
+/// placement. `granted_persons` is the E093 temporary-ledger count
+/// (round-only persons from the supply); the quota bound allows
+/// family + granted_persons, while A092 adopted placements count on top of
+/// ordinary placements.
+#[allow(clippy::too_many_arguments)] // merges E093 granted_persons with the A092 adopted-placement ledger
+pub fn validate_player_state_with_a092_and_granted_persons(
     work_quota: &[u8],
     workers_placed: &[u8],
     granted_persons: u8,
     index: usize,
     player: &Player,
+    a092_granted: u8,
+    a092_adopted: u8,
+    a092_next: u8,
 ) -> Result<(), String> {
     if player.id != index || player.farm.len() != FARM_CELLS {
         return Err("farm shape/player mismatch".into());
@@ -258,8 +271,14 @@ pub fn validate_player_state_with_granted_persons(
         }
     }
     crate::card_field::validate_card_fields(player)?;
-    if work_quota[index] > player.family.saturating_add(granted_persons)
-        || workers_placed[index] > work_quota[index]
+    let placed = workers_placed[index];
+    let ordinary_placed = placed.saturating_sub(a092_adopted);
+    if a092_next > 1
+        || a092_adopted > a092_granted
+        || placed < a092_adopted
+        || ordinary_placed > work_quota[index]
+        || work_quota[index] > player.family.saturating_add(granted_persons)
+        || (a092_next != 0 && (a092_adopted >= a092_granted || ordinary_placed < work_quota[index]))
     {
         return Err("invalid worker count".into());
     }

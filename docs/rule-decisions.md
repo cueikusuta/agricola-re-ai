@@ -408,6 +408,7 @@ A帯で `review.status: needs_resolution` となっていたカード（対象�
   - Agricola Revised Edition Unofficial Compendium v4.1（A092 項）: https://www.scribd.com/document/749914746/Agricola-Revised-Edition-Unofficial-Compendium-v4-1
   - BGA バグレポート #48234: https://en.boardgamearena.com/bug?id=48234
   - BGA アグリコラカード情報 wiki（A092）: https://agricola.cloudfree.jp/?p=3333
+  - **2026-12-25 更新（A092 のみ）**：上記のエンジン契約未整備という当時の記述は、現在の main 向け実装で解消された。通常の `work_quota` を変更せず、受け入れた行動だけを別の grant/adopted-placement ledger で記録する。BGA 開発者の #47375 確認どおり `AB AB A? BBB` の理論上の自分の3手目で提示し、受け入れた行動を残る `BBB` の前に置く。辞退した場合、その子は新生児のまま、そのラウンドの残りは A092 を使えない。#48234 は #47375 の重複レポートである。#47375: https://en.boardgamearena.com/bug?id=47375
 
 ### A094 怠惰な種まき（Lazy Sowman、職業）
 

@@ -210,6 +210,7 @@ fn check_player_invariants(
     work_quota: u8,
     workers_placed: u8,
     granted_persons: u8,
+    a092: &crate::card_special_ops::CardSpecialOpsState,
     out: &mut Vec<InvariantViolation>,
 ) {
     if player.farm.len() != FARM_CELLS {
@@ -276,16 +277,25 @@ fn check_player_invariants(
         ));
     }
 
-    // E093 牽引役 (Motivator) may add one round-only person from the supply
-    // on top of the family (`PublicState::temporary_workers`); the temporary
-    // ledger is the only source allowed to lift this bound.
-    if work_quota > player.family.saturating_add(granted_persons) || workers_placed > work_quota {
+    // E093 may add one round-only person on top of the family; A092 adopted
+    // placements are counted separately from ordinary placements.
+    let a092_granted = a092.a092_granted_workers;
+    let a092_adopted = a092.a092_adopted_placements;
+    let a092_next = a092.a092_next_worker_adopted;
+    let ordinary_placed = workers_placed.saturating_sub(a092_adopted);
+    if work_quota > player.family.saturating_add(granted_persons)
+        || ordinary_placed > work_quota
+        || a092_next > 1
+        || a092_adopted > a092_granted
+        || workers_placed < a092_adopted
+        || (a092_next != 0 && (a092_adopted >= a092_granted || ordinary_placed < work_quota))
+    {
         out.push(InvariantViolation::new(
             "WORKER_QUOTA_BOUNDS",
             "RE2016-HARVEST-FEEDING",
             format!(
-                "player {} has invalid workers_placed={} work_quota={} family={}",
-                player_index, workers_placed, work_quota, player.family
+                "player {} has invalid workers_placed={} work_quota={} family={} a092_granted={} a092_adopted={}",
+                player_index, workers_placed, work_quota, player.family, a092_granted, a092_adopted
             ),
         ));
     }
@@ -529,8 +539,16 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
     for (idx, player) in p.players.iter().enumerate() {
         let quota = p.work_quota.get(idx).copied().unwrap_or(0);
         let placed = p.workers_placed.get(idx).copied().unwrap_or(0);
-        let granted = p.granted_persons(idx);
-        check_player_invariants(idx, player, quota, placed, granted, &mut violations);
+        let ops = &player.special_ops;
+        check_player_invariants(
+            idx,
+            player,
+            quota,
+            placed,
+            p.granted_persons(idx),
+            ops,
+            &mut violations,
+        );
     }
 
     violations

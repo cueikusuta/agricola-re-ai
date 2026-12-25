@@ -48,7 +48,7 @@ pub(crate) use improvements::{
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
 };
-pub use replay::expected_active_player;
+pub use replay::{expected_active_player, expected_active_player_for_public};
 pub use types::*;
 
 use crate::breeding::BreedingPlan;
@@ -1395,12 +1395,25 @@ impl Game {
         self.execute_worker_with_field_gains(before, action)
     }
 
+    /// Consume the A092 adopted-turn marker exactly once. The ordinary
+    /// `workers_placed` increment still happens below; the separate adopted
+    /// count is what lets validation distinguish this placement from an
+    /// illegal placement beyond the ordinary quota.
+    fn record_a092_adopted_placement(&mut self, player: usize) {
+        let ops = &mut self.public.players[player].special_ops;
+        if ops.a092_next_worker_adopted != 0 {
+            ops.a092_next_worker_adopted = 0;
+            ops.a092_adopted_placements = ops.a092_adopted_placements.saturating_add(1);
+        }
+    }
+
     /// Space/worker bookkeeping shared by every worker-placement commit site
     /// (`apply_with_plans_impl`, `preview_harvest`, `resume_post_work`) so the
     /// round's chronological first-non-accumulating-space record (A025), the
     /// occupant count (A025/A026) and the used set can never drift between
     /// paths.
     pub(crate) fn commit_worker_placement(&mut self, player: usize, space: Space) {
+        self.record_a092_adopted_placement(player);
         // Virtual action spaces (shared card-hosted spaces and the owner-only
         // D023 Pioneering Spirit) never enter the A025 "first non-accumulating
         // space used" record or the B024 lasso first-placement record: their
@@ -1485,6 +1498,7 @@ impl Game {
 
     /// Commit a legacy registry-only card action space placement.
     pub(crate) fn commit_card_action_space_placement(&mut self, player: usize, _card_id: &str) {
+        self.record_a092_adopted_placement(player);
         self.record_lasso_first(player, None);
         self.record_d024_first(player);
         self.public.workers_placed[player] += 1;
@@ -1662,7 +1676,7 @@ impl Game {
     pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
         use crate::returning_home::ReturningHomeStage;
         if self.pending.is_some()
-            || self.public.workers_placed != self.public.work_quota
+            || !self.public.a092_all_workers_placed()
             || self
                 .public
                 .returning_home
@@ -2812,6 +2826,13 @@ impl Game {
         };
         let action = self.canonical_typed_action(&action)?.unwrap_or(action);
         let player = self.public.active_player;
+        let a092_ops = &self.public.players[player].special_ops;
+        if a092_ops.a092_next_worker_adopted != 0
+            && (a092_ops.a092_adopted_placements >= a092_ops.a092_granted_workers
+                || !self.public.a092_seat_has_worker(player))
+        {
+            return Err("A092 adopted turn has no available granted worker".into());
+        }
 
         let typed_action = self.typed_card_action(&action)?;
         let board_space = (typed_action.is_none()
@@ -2939,6 +2960,8 @@ impl Game {
             Transition::Paused(pending)
                 if !allow_pause
                     && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
+                        && pending.is_a092_offer())
+                    && !(matches!(resolution, WorkResolution::LiveWebRoundBoundary)
                         && pending.player == 0
                         && pending.wares_salesman_options().is_some()) =>
             {
@@ -3022,8 +3045,8 @@ impl Game {
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
         }
-        let will_harvest = next.public.workers_placed == next.public.work_quota
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&next.public.round);
         if let Some(transition) = next.pause_at_night_school()? {
             crate::validation::check_full(&next)?;
             if forced.is_some() || forced_breeding.is_some() {
@@ -3154,7 +3177,8 @@ impl Game {
                     && (crate::round_boundary::keep_live_web_round_boundary(pending)
                         || crate::returning_home::is_ale_benches_offer(pending)
                         || pending.asset_value_options().is_some()
-                        || pending.is_d132_exemption_offer())
+                        || pending.is_d132_exemption_offer()
+                        || pending.is_a092_offer())
                 {
                     return Ok(current);
                 }
@@ -3231,6 +3255,7 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
+                    || pending.is_a092_offer()
                     || (pending.player == 0 && pending.wares_salesman_options().is_some()))
             {
                 return Ok(step);
@@ -3666,8 +3691,8 @@ impl Game {
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
         }
-        let will_harvest = next.public.workers_placed == next.public.work_quota
-            && HARVEST_ROUNDS.contains(&next.public.round);
+        let will_harvest =
+            next.public.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&next.public.round);
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {
@@ -3737,13 +3762,12 @@ impl Game {
             && self.pending.as_ref().is_some_and(|pending| {
                 pending.is_b109_occupation_offer() && pending.state_hash_before.is_empty()
             })
-            && self
-                .public
-                .workers_placed
-                .iter()
-                .zip(&self.public.work_quota)
-                .enumerate()
-                .all(|(seat, (&placed, &quota))| placed + u8::from(seat == player) == quota)
+            && {
+                let mut projected = self.public.clone();
+                projected.workers_placed[player] =
+                    projected.workers_placed[player].saturating_add(1);
+                projected.a092_all_workers_placed()
+            }
         {
             let pending = self.pending.take().expect("B109 offer just checked");
             return (
@@ -3760,9 +3784,10 @@ impl Game {
         if self.public.finished {
             return false;
         }
-        let mut placed = self.public.workers_placed.clone();
-        placed[self.public.active_player] += 1;
-        placed == self.public.work_quota && HARVEST_ROUNDS.contains(&self.public.round)
+        let mut projected = self.public.clone();
+        let active = projected.active_player;
+        projected.workers_placed[active] = projected.workers_placed[active].saturating_add(1);
+        projected.a092_all_workers_placed() && HARVEST_ROUNDS.contains(&projected.round)
     }
 
     /// Read-only harvest preview for an explicitly chosen final placement.

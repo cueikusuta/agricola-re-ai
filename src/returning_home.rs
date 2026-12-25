@@ -216,6 +216,33 @@ impl ReturningHomeRoundLedger {
         }
     }
 
+    /// Reclassify one of `owner`'s newborns as an adult after A092 adoption.
+    /// The adult placement is recorded separately when the adopted action is
+    /// committed; remove the corresponding newborn return record and reduce
+    /// the originating placement's attribution so A035 cannot count it twice.
+    /// Synthetic/legacy states without a matching ledger record still have
+    /// their authoritative `Player::newborns` count updated by the resolver.
+    pub fn adopt_newborn(&mut self, owner: usize) -> bool {
+        let Some(index) = self
+            .placements
+            .iter()
+            .rposition(|record| record.owner == owner && record.is_newborn)
+        else {
+            return false;
+        };
+        let space = self.placements[index].space;
+        self.placements.remove(index);
+        if let Some(origin) = self.placements.iter_mut().rev().find(|record| {
+            record.owner == owner
+                && !record.is_newborn
+                && record.space == space
+                && record.newborns_created > 0
+        }) {
+            origin.newborns_created -= 1;
+        }
+        true
+    }
+
     /// Accumulate positive supply deltas gained by `player` during a work-phase action.
     ///
     /// Deltas are **net** per action (`after - before`, only when `after > before`),
