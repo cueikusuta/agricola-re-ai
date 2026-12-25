@@ -663,8 +663,7 @@ impl Game {
     /// incremental validator's `work_quota` freeze stays intact.
     pub(crate) fn grant_e093_extra_person(&mut self, player: usize) {
         use crate::worker_placement_ops::{
-            grant_temporary_worker_to_seat, seat_temporary_workers_remaining,
-            TemporaryWorkerReturnPolicy,
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
         };
         // E093 needs a person that is still in the supply: with all five
         // person tokens in the family nothing is left to place.
@@ -676,8 +675,15 @@ impl Game {
         if !eligible {
             return;
         }
-        // One granted person per round: the round boundary clears the ledger.
-        if seat_temporary_workers_remaining(&self.public, player) > 0 {
+        // One granted person per round: the round boundary clears the ledger,
+        // and only an entry this card wrote counts — another card's temporary
+        // worker (A022, B024, E125) must not suppress the grant.
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|granted| granted.iter().any(|(source, _)| source == "E093"))
+        {
             return;
         }
         if let Some(quota) = self.public.work_quota.get_mut(player) {
