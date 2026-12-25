@@ -37,15 +37,16 @@
 - 独立レビュー・再レビュー（第14〜16項）：[`docs/agents/reviewer.md`](docs/agents/reviewer.md)
 - レーンBカード量産ワーカー最小規則：[`docs/agents/card-worker.md`](docs/agents/card-worker.md)
 
-## 大型ファイルの読込規約（トークン・コンテキスト保護）
+## 大型ファイルの読込規約（用途別モジュール索引）
 
-入力トークン削減のため、以下の大型ファイル（数値は `origin/main` = `f53f977553efd3afebd9d2b98dcffc1b84aaf3ad` 実測）は全文を読み込まず、`rg -n` で行番号を特定してから必要範囲だけ読む。
+大型ファイルは全文を読み込まず、`rg -n` でシンボルを検索し、行番号を特定してから必要な範囲だけ読む。Windows などで `rg` がない場合は `git grep -n` または `Select-String` を使う。サイズや行数は固定値を記載せず、必要なときに実測する。
 
-- `src/cards/mod.rs`（約 195 KB / 4,331 行 — PR #2475 で `types.rs` / `card_set.rs` / `play_cost.rs` / `scoring.rs` / `tests.rs` を分離済み、30日間で259回の変更）
-- `src/engine.rs`（約 132 KB / 3,285 行、30日間で211回の変更）
-- `src/model.rs`（約 126 KB / 2,793 行、30日間で198回の変更）
-- `data/bga-card-base-ledger.csv`（約 400 KB / 841 行 — 1〜数カードの照合には `scripts/card_spec_diff.py <CARD_ID>` を使用し、CSV 全体を読まない、30日間で163回の変更）
-- `docs/card-implementation-diff.json`（約 718 KB、30日間で216回の変更）、`docs/rule-decisions.md`（約 465 KB、30日間で65回の変更）、`scripts/build_bga_card_specs.py`（約 369 KB、30日間で150回の変更）
-- `src/cards/band_*.rs`（各 60〜90 KB、30日間で366回の変更）、`src/card_events/tests.rs`（約 236 KB / 7,684 行、30日間で23回の変更）
+- カード定義・効果語彙：`src/cards/mod.rs`、`src/cards/types.rs`
+- 定義検索・検証：`src/cards/card_set.rs`
+- 登録・構造検証：`src/registry.rs`、`src/registry/builder.rs`、`src/card_effect_meta.rs`
+- イベント解決・条件：`src/card_events/resolve.rs`、`src/card_events/conditions.rs`、`src/card_events/dispatch.rs`、`src/card_events/worker.rs`
+- エンジン・状態・Pending 再開：`src/engine.rs`、`src/model.rs`、`src/model/pending_resume.rs`、`src/pending.rs`、`src/harvest.rs`
+- AI カード選択・Web 層：`src/policy/card_choice.rs`、`src/web.rs`
+- 大型データ・生成スクリプト・記録：`data/bga-card-base-ledger.csv`（1〜数カードの照合には `scripts/card_spec_diff.py <CARD_ID>` を使う）、`scripts/build_bga_card_specs.py`、`docs/rule-decisions.md`
 
-`data/bga-card-specs/`・`data/bga-card-tests/`・`docs/m13-runs/`・`docs/perf/`・`docs/archive/` は既定検索の対象外として扱い、必要時のみ個別パス指定で参照する。
+`.rgignore` で既定検索から除外されている `data/bga-card-specs/`、`data/bga-card-tests/`、`docs/m13-runs/`、`docs/perf/`、`docs/archive/` などは、必要なときだけ個別にパスを指定して参照する。
