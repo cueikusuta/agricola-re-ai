@@ -494,6 +494,9 @@ pub(super) fn resolve_effect(
         // D097 無心する学生: the per-harvest free occupation play is
         // scheduled and resolved by the returning-home machinery.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: scheduled and resolved by the returning-home
+        // machinery.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
@@ -2994,6 +2997,9 @@ fn resolve_misc_effects(
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
         // machinery, never by the generic dispatcher.
         | CardEffect::HarvestStartFreeOccupation
+        // C092 秋の母: scheduled and executed by the AfterReturningHome
+        // machinery, never by the generic dispatcher.
+        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectResult::Resolved,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied {
             spaces,

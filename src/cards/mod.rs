@@ -3644,6 +3644,23 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// C092 秋の母 (Autumn Mother): at the start of EACH harvest (収穫の前,
+    /// the engine's AfterReturningHome window) the owner MAY pay `food_cost`
+    /// food (printed: 3) to take a "Family Growth" action, provided the
+    /// house has an empty room (spec `data/bga-card-specs/C092.json`:
+    /// `trigger harvest_start`, `has_empty_room`, `spend_resource` food 3,
+    /// `grant_action family_growth`, frequency `every_harvest`). Scheduled
+    /// by `returning_home::harvest_start_optional_family_growth_effects`
+    /// and offered through the shared `ReturningHomeOp::OptionalPayment` op
+    /// (D010 precedent: acceptance pays and applies the growth via
+    /// `apply_extra_action`, so the marked newborn eats in the same
+    /// harvest's feeding phase; the headless path declines the printed
+    /// may). Appended at the enum tail so existing variants' serialized
+    /// representation is unaffected.
+    HarvestStartOptionalFamilyGrowth {
+        /// Food paid per family growth (printed: 3).
+        food_cost: u32,
+    },
 }
 
 impl CardEffect {
@@ -4622,6 +4639,12 @@ pub(crate) fn apply_on_play_with_receipts(
             // never while playing the card. Listed explicitly so the legacy
             // coverage guard sees the variant's disposition.
             CardEffect::HarvestStartFreeOccupation => {}
+            // C092 秋の母: the per-harvest paid family growth is offered by
+            // the AfterReturningHome machinery
+            // (`returning_home::harvest_start_optional_family_growth_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartOptionalFamilyGrowth { .. } => {}
             // D076 生活保護: fires immediately after each harvest's feeding
             // phase when the owner has no food (`src/harvest.rs`), never on play.
             CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}

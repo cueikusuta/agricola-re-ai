@@ -601,6 +601,10 @@ impl CardSet {
                         // harvest — the returning-home resolver validates the
                         // hand choice, so the per-effect ceiling is the unit.
                         | CardEffect::HarvestStartFreeOccupation
+                        // C092 秋の母: the returning-home resolver validates
+                        // the empty room and the payment, so the per-effect
+                        // ceiling is the unit.
+                        | CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                         | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                         | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                         | CardEffect::StartRoundExchangeForFoodAndPoints { .. }

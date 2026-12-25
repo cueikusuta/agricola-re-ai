@@ -719,6 +719,8 @@ impl CardRegistryBuilder {
                 // D097 無心する学生: fired by the AfterReturningHome
                 // machinery, not the generic event kinds.
                 | crate::cards::CardEffect::HarvestStartFreeOccupation
+                // C092 秋の母: fired by the AfterReturningHome machinery.
+                | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                 | crate::cards::CardEffect::Anytime(_) => continue,
                 crate::cards::CardEffect::SpendResource { trigger, .. } => match trigger {
                     crate::cards::SpendResourceTrigger::AfterWorkerSpaces { .. } => {
@@ -1435,6 +1437,9 @@ impl CardRegistryBuilder {
                         // D097 無心する学生: the free-play offer is validated
                         // by the returning-home resolver.
                         | crate::cards::CardEffect::HarvestStartFreeOccupation
+                        // C092 秋の母: the payment offer is validated by the
+                        // returning-home resolver.
+                        | crate::cards::CardEffect::HarvestStartOptionalFamilyGrowth { .. }
                         // Chapter 1 round-start cards: no direct resource amount to validate
                         | crate::cards::CardEffect::StartRoundPlowFieldIfHouse { .. }
                         | crate::cards::CardEffect::StartRoundCopyUnusedRoundSpace { .. }
