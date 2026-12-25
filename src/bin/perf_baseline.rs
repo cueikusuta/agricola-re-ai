@@ -766,3 +766,31 @@ fn main() {
         serde_json::to_string_pretty(&output).expect("baseline JSON")
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agricola_re_ai::cards::CardKind;
+
+    #[test]
+    fn sample_game_preserves_multitype_in_scale_openings() {
+        for limit in [60, 120, 280] {
+            let game = Game::with_cards(cardless_config(2, false), card_set_with_limit(limit))
+                .expect("scale opening");
+            let obs = game.observation(game.public.active_player).unwrap();
+            let multi: Vec<_> = obs
+                .card_definitions
+                .iter()
+                .filter(|card| card.kind == CardKind::MultiType)
+                .map(|card| card.id.clone())
+                .collect();
+            if limit == 280 {
+                assert!(!multi.is_empty(), "exercise the mixed catalog regression");
+            }
+            let mut rng = ChaCha8Rng::seed_from_u64(0x23E0_BA5E_0000_0001);
+            let sampled = mcts::sample_game(&obs, &mut rng).expect("sample scale opening");
+            assert!(sampled.cards.undealt.ends_with(&multi));
+            assert_eq!(sampled.observation(obs.player_id).unwrap(), obs);
+        }
+    }
+}
