@@ -6302,4 +6302,3 @@ fn e142_c055_conflicting_wood_is_rejected_before_breeding_and_can_be_corrected()
     }
     assert_eq!(remaining_food[1], remaining_food[0] + 2);
 }
-

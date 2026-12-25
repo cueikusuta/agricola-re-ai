@@ -795,61 +795,60 @@ fn e085_without_the_card_no_food_is_tracked() {
     assert_eq!(player.begging, 0);
 }
 
-    fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
-        let mut game =
-            Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
-        game.public.round = 4;
-        let player = &mut game.public.players[0];
-        if owner {
-            player.played_cards.push("E142".into());
-        }
-        player.supply.wood = wood;
-        player.supply.grain = grain;
-        game
+fn e142_game(owner: bool, wood: u32, grain: u32) -> Game {
+    let mut game =
+        Game::with_cards(Config::default(), crate::cards::card_set_for_game(2, true)).unwrap();
+    game.public.round = 4;
+    let player = &mut game.public.players[0];
+    if owner {
+        player.played_cards.push("E142".into());
     }
+    player.supply.wood = wood;
+    player.supply.grain = grain;
+    game
+}
 
-    #[test]
-    fn e142_harvest_exchange_types_caps_and_ownership() {
-        use crate::harvest_conversion_ops::SmugglerExchange::{GrainForStone, WoodForGrain};
-        for (choices, expect) in [
-            (vec![WoodForGrain, GrainForStone], (1, 1, 1)),
-            (vec![WoodForGrain, WoodForGrain], (0, 3, 0)),
-            (vec![GrainForStone], (2, 0, 1)),
-        ] {
-            let mut game = e142_game(true, 2, 1);
-            game.apply_e142_feeding_choices(&[
-                FeedingPlan {
-                    e142_exchanges: choices,
-                    ..Default::default()
-                },
-                FeedingPlan::default(),
-            ])
-            .unwrap();
-            let stock = &game.public.players[0].supply;
-            assert_eq!((stock.wood, stock.grain, stock.stone), expect);
-        }
-
-        for (owner, choices) in [
-            (false, vec![WoodForGrain]),
-            (true, vec![GrainForStone, WoodForGrain]),
-            (true, vec![WoodForGrain; 3]),
-        ] {
-            let mut game = e142_game(owner, 1, 0);
-            let stock = game.public.players[0].supply.clone();
-            let plan = FeedingPlan {
+#[test]
+fn e142_harvest_exchange_types_caps_and_ownership() {
+    use crate::harvest_conversion_ops::SmugglerExchange::{GrainForStone, WoodForGrain};
+    for (choices, expect) in [
+        (vec![WoodForGrain, GrainForStone], (1, 1, 1)),
+        (vec![WoodForGrain, WoodForGrain], (0, 3, 0)),
+        (vec![GrainForStone], (2, 0, 1)),
+    ] {
+        let mut game = e142_game(true, 2, 1);
+        game.apply_e142_feeding_choices(&[
+            FeedingPlan {
                 e142_exchanges: choices,
                 ..Default::default()
-            };
-            if plan.e142_exchanges.len() == 3 {
-                assert!(plan.validate().is_err());
-            }
-            assert!(game
-                .apply_e142_feeding_choices(&[plan, FeedingPlan::default()])
-                .is_err());
-            assert_eq!(game.public.players[0].supply, stock);
-        }
+            },
+            FeedingPlan::default(),
+        ])
+        .unwrap();
+        let stock = &game.public.players[0].supply;
+        assert_eq!((stock.wood, stock.grain, stock.stone), expect);
     }
 
+    for (owner, choices) in [
+        (false, vec![WoodForGrain]),
+        (true, vec![GrainForStone, WoodForGrain]),
+        (true, vec![WoodForGrain; 3]),
+    ] {
+        let mut game = e142_game(owner, 1, 0);
+        let stock = game.public.players[0].supply.clone();
+        let plan = FeedingPlan {
+            e142_exchanges: choices,
+            ..Default::default()
+        };
+        if plan.e142_exchanges.len() == 3 {
+            assert!(plan.validate().is_err());
+        }
+        assert!(game
+            .apply_e142_feeding_choices(&[plan, FeedingPlan::default()])
+            .is_err());
+        assert_eq!(game.public.players[0].supply, stock);
+    }
+}
 
 /// E153 without the stone (spec case E153-no-stone): the request resolves
 /// to nothing — never a partial exchange (no food, no point), and still no
