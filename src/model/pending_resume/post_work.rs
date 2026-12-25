@@ -442,6 +442,7 @@ impl Game {
                             sow_detail: None,
                             worker_gain: None,
                             all_accumulated_animals_accommodated: false,
+                            worker_is_last: false,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -607,6 +608,7 @@ impl Game {
                         sow_detail: None,
                         worker_gain: None,
                         all_accumulated_animals_accommodated: false,
+                        worker_is_last: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -759,6 +761,7 @@ impl Game {
                             crate::engine::action_accommodated_all_accumulated_animals(
                                 &completion.action,
                             ),
+                        worker_is_last: false,
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue

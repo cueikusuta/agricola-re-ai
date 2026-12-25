@@ -1032,6 +1032,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_animal_accumulations,
         worker_ordinal,
         all_accumulated_animals_accommodated,
+        false,
         revealed_round_cards,
         card_stacks,
     )
@@ -1069,6 +1070,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
     // C081 資源拠点: the on-card multiset registry, threaded read-write so
     // the dedicated after-worker scan can move a marker from the played card
@@ -1096,6 +1098,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last,
     };
 
     if matches!(
@@ -1258,6 +1261,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail,
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last: false,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
