@@ -87,18 +87,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects: 語彙・基盤不足 — 他プレイヤーの会合場所使用のアクション解決前トリガー（before_other_player_worker_space）および双方同時食料1獲得が語彙・エンジンに未定義"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "D139-other-player-meeting",
       "D139-owner-meeting",
       "D139-other-action"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-14",
+    "checked_on": "2026-12-25",
     "implementation_status": "not_started",
-    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーが会合場所を使う際、そのアクション解決前にそのプレイヤーと所有者の双方が食料1を得る。所有者自身が会合場所を使った場合は所有者が食料1を得る。残課題は語彙・基盤不足のみ。"
+    "notes": "解釈確定（Compendium v4.1）: 他プレイヤーが会合場所を使う際、そのアクション解決前にそのプレイヤーと所有者の双方が食料1を得る。所有者自身が会合場所を使った場合は所有者が食料1を得る。残課題は語彙・基盤不足のみであった。 実装（Issue #3300、src/cards/per_card/d139.rs）: CardEffect::OtherPlayerInterruptCard { kind: D139Chairman } として定義し、発動は共有の配置前収入（engine::placement_income のプレビューと card_events::grant_placement_income のコミット）で行う。使用前に行動プレイヤーと（行動プレイヤーでない）所有者の双方が食料1を得るため、得た食料で集会所の小改善コストを払える。所有者本人の使用では1回のみ。未解決の語彙課題はこのカード専用配線で解消した。implementation_status は台帳機械同期に委ね not_started のまま（D137/D073/D133 の前例）。出典再確認: 台帳card_text、BGAカードwiki（非公式、2026-12-25再確認）、Unofficial Compendium v4.1（非公式）でタイミングと対象が一致する。"
   }
 }
