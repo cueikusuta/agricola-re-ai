@@ -107,7 +107,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2944): each time after any player (including owner) uses the previously unoccupied Grove or Forest accumulation space while the other of the pair is occupied, owner gains 1 reed. Kept needs_resolution pending V03 relational pair-occupancy and pre-placement unoccupied predicates."
   }
 }

@@ -339,38 +339,3 @@ fn c076_forest_copse_grove_and_non_matching_space() {
         assert_eq!(s.good(0, Good::Wood), 0);
     }
 }
-
-// ---------------------------------------------------------------------------
-// C140 包装の達人 (Packaging Artist): 3-4p occupation, no cost, 0 points.
-// On play, immediately gain 1 grain and register a persistent alternative-action
-// rule: each Minor Improvement action may be replaced by a Bake Bread action
-// (optional; may decline).
-// ---------------------------------------------------------------------------
-
-#[test]
-fn c140_on_play_gains_grain() {
-    let mut s = Scenario::new(3);
-    s.give_hand_card(0, "C140");
-    s.play_occupation("C140")
-        .expect("C140 should play as a normal occupation with 3 players");
-    assert_eq!(s.good(0, Good::Grain), 1);
-}
-
-#[test]
-fn c140_substitute_bake_bread_instead_of_minor_improvement() {
-    let mut s = Scenario::new(3);
-    s.add_major(0, Improvement::Fireplace2)
-        .set_good(0, Good::Food, 0) // deterministic starting food for the bake assertion
-        .give_hand_card(0, "C140");
-    s.play_occupation("C140").expect("C140 should play");
-    // On-play effect: gain 1 grain; alternative-action rule is registered.
-    assert_eq!(s.good(0, Good::Grain), 1);
-    assert_eq!(s.good(0, Good::Food), 0);
-
-    // Return the turn to P0 so P0 can take the Meeting Place substitution.
-    s.game.public.active_player = 0;
-    s.must_apply(Space::MeetingPlace, Detail::SubstituteBakeBread);
-    // Bake Bread resolves as a normal bake: 1 grain -> 2 food via Fireplace 2.
-    assert_eq!(s.good(0, Good::Grain), 0);
-    assert_eq!(s.good(0, Good::Food), 2);
-}

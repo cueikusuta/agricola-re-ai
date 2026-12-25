@@ -1,22 +1,13 @@
-//! Single source of truth for the per-variant facts about [`CardEffect`].
+//! Per-effect dispatch phases, public tags and registry event buckets.
 //!
-//! Issue #2117 (C1): the trigger phase used by the dispatch scan
-//! (`card_events::effect_phase`) and the public tag exposed by
-//! `CardEffect::public_tag` were two separate ~280-arm matches over the same
-//! enum, so adding a variant meant updating two places and forgetting one was
-//! only caught by the compiler in one of them.  Both now read this table.
-//!
-//! The two nested classifications that depend on the payload stay functions:
-//! [`passive_phase`] (which `PassiveRule` changes the phase) and the private
-//! `plow_phase` (which `PlowFieldTrigger` does).
-//!
-//! Nothing serialized changed: [`TriggerPhase`] moved module but keeps its
-//! derives and its `snake_case` representation, and it is re-exported from
-//! `crate::card_events` under the same path.  The table is frozen by
-//! `data/card-effect-meta.json` and `tests/test_card_effect_meta.py`; changing a
-//! row is therefore a reviewable diff.
+//! The exhaustive table is shared by the dispatch scan, `CardEffect::public_tag`
+//! and the registry builder. A phase determines resolution order, while an
+//! event kind selects candidates. Neither can be inferred from the other.
+//! `scripts/audit_card_effect_meta.py` checks the phases and public tags
+//! against `data/card-effect-meta.json`.
 
-use crate::cards::{CardEffect, PassiveRule, PlowFieldTrigger};
+use crate::cards::{CardEffect, PassiveRule, PlowFieldTrigger, SpendResourceTrigger};
+use crate::registry::EventKind;
 use serde::{Deserialize, Serialize};
 
 // Phase in which a card effect triggers. Determines resolution order.
@@ -57,1032 +48,1811 @@ impl TriggerPhase {
     }
 }
 
-/// The two per-variant facts the dispatch layer and the UI need.
+/// Metadata for one effect, including any payload-dependent choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectMeta {
     pub phase: TriggerPhase,
     pub tag: &'static str,
+    /// Ordered registry entries. Effects handled outside the index use an empty slice.
+    pub event_kinds: &'static [EventKind],
 }
 
 impl EffectMeta {
+    /// Construct metadata without registry entries.
     pub const fn new(phase: TriggerPhase, tag: &'static str) -> Self {
-        Self { phase, tag }
+        row(phase, tag, &[])
     }
 }
 
-/// Phase of a [`PassiveRule`].  Passive effects are continuous, so they are
-/// `Before` (no choice to make), except the rule that must fire after the
-/// harvest to reorder food.
+const fn row(
+    phase: TriggerPhase,
+    tag: &'static str,
+    event_kinds: &'static [EventKind],
+) -> EffectMeta {
+    EffectMeta {
+        phase,
+        tag,
+        event_kinds,
+    }
+}
+
 pub fn passive_phase(rule: &PassiveRule) -> TriggerPhase {
+    passive_trigger(rule).0
+}
+
+fn passive_trigger(rule: &PassiveRule) -> (TriggerPhase, &'static [EventKind]) {
     match rule {
-        PassiveRule::SpecialFoodFirstAccumulationLivestock => TriggerPhase::After,
-        _ => TriggerPhase::Before,
+        PassiveRule::SpecialFoodFirstAccumulationLivestock => {
+            (TriggerPhase::After, &[EventKind::WorkerPlaced])
+        }
+        _ => (TriggerPhase::Before, &[]),
     }
 }
 
-/// Phase of a [`PlowFieldTrigger`].
-fn plow_phase(trigger: &PlowFieldTrigger) -> TriggerPhase {
+fn plow_trigger(trigger: &PlowFieldTrigger) -> (TriggerPhase, &'static [EventKind]) {
     match trigger {
-        PlowFieldTrigger::OnPlay => TriggerPhase::Before,
-        PlowFieldTrigger::AfterMinorFromHand
-        | PlowFieldTrigger::AfterWorkerSpaces { .. }
+        PlowFieldTrigger::OnPlay => (TriggerPhase::Before, &[EventKind::CardPlayed]),
+        PlowFieldTrigger::AfterMinorFromHand => (TriggerPhase::After, &[EventKind::CardPlayed]),
+        PlowFieldTrigger::AfterMajorImprovement => {
+            (TriggerPhase::After, &[EventKind::ClayConstruction])
+        }
+        PlowFieldTrigger::AfterWorkerSpaces { .. }
         | PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
         | PlowFieldTrigger::BeforeUnconditionalSow
-        | PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => TriggerPhase::After,
+        | PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => {
+            (TriggerPhase::After, &[EventKind::WorkerPlaced])
+        }
     }
 }
 
-/// The single table: every [`CardEffect`] variant maps to its phase and tag.
+fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind] {
+    match trigger {
+        SpendResourceTrigger::AfterWorkerSpaces { .. } => &[EventKind::WorkerPlaced],
+        SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
+        SpendResourceTrigger::HarvestStart
+        | SpendResourceTrigger::HarvestFieldPhase
+        | SpendResourceTrigger::HarvestFeeding => &[],
+    }
+}
+
+/// Each variant declares its phase, public tag and registry entries in one row.
 pub fn meta(effect: &CardEffect) -> EffectMeta {
+    use EventKind::*;
+
     match effect {
         CardEffect::AdditionalPlayCostInRounds { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "additional_play_cost_in_rounds")
+            row(TriggerPhase::Before, "additional_play_cost_in_rounds", &[])
         }
-        CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_animal_acquisition_bonus_points")
-        }
-        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => EffectMeta::new(
+        CardEffect::AfterAnimalAcquisitionBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_animal_acquisition_bonus_points",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. } => row(
             TriggerPhase::After,
             "after_animal_market_optional_buy_same_animal",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_improvement_place_on_card")
-        }
-        CardEffect::AfterAnyWoodRoomBuildGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_wood_room_build_gain")
-        }
-        CardEffect::AfterAnyWorkerGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_worker_gain")
-        }
-        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => EffectMeta::new(
+        CardEffect::AfterAnyImprovementPlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "after_any_improvement_place_on_card",
+            &[],
+        ),
+        CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. } => row(
+            TriggerPhase::After,
+            "after_any_player_renovation_to_house_gain_per_room",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterAnyWoodRoomBuildGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_wood_room_build_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterAnyWorkerGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_bonus_points",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => row(
             TriggerPhase::After,
             "after_any_worker_gain_by_count_if_not_actor",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterAnyWorkerOthersGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_worker_others_gain")
-        }
-        CardEffect::AfterAnyWorkerPigMarketGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_worker_pig_market_gain")
-        }
+        CardEffect::AfterAnyWorkerOthersGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_others_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerPigMarketGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_pig_market_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerPigMarketGainAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_pig_market_gain_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerQuarryGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_quarry_gain",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterAnyWorkerPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_worker_place_on_card")
+            row(TriggerPhase::After, "after_any_worker_place_on_card", &[])
         }
-        CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_any_worker_woodland_pair_gain")
-        }
+        CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_woodland_pair_gain",
+            &[WorkerPlaced],
+        ),
+        // Settled directly during baking, including granted bakes.
         CardEffect::AfterBakeBreadGainIfAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_bake_bread_gain_if_animal")
+            row(TriggerPhase::After, "after_bake_bread_gain_if_animal", &[])
         }
-        CardEffect::AfterBakeBreadOptionalExchange { .. } => EffectMeta::new(
+        CardEffect::AfterBakeBreadOptionalExchange { .. } => row(
             TriggerPhase::Interrupt,
             "after_bake_bread_optional_exchange",
+            &[AfterBakeBread],
         ),
-        CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => EffectMeta::new(
+        CardEffect::AfterBuildRoomOptionalFamilyGrowth { .. } => row(
             TriggerPhase::After,
             "after_build_room_optional_family_growth",
+            &[WorkerPlaced],
         ),
         CardEffect::AfterCardPlayGainFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_card_play_gain_from_card")
+            row(TriggerPhase::After, "after_card_play_gain_from_card", &[])
         }
-        CardEffect::AfterClayConstructionGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_clay_construction_gain")
-        }
-        CardEffect::AfterClaySpacePlaceClayToPlow => {
-            EffectMeta::new(TriggerPhase::After, "after_clay_space_place_clay_to_plow")
-        }
-        CardEffect::AfterFenceBuildExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_fence_build_exchange")
-        }
-        CardEffect::AfterFenceBuildStable { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_fence_build_stable")
-        }
-        CardEffect::AfterFenceNewPastureGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_fence_new_pasture_gain")
-        }
-        CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => EffectMeta::new(
+        CardEffect::AfterClayConstructionGain { .. } => row(
+            TriggerPhase::After,
+            "after_clay_construction_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterClaySpacePlaceClayToPlow => row(
+            TriggerPhase::After,
+            "after_clay_space_place_clay_to_plow",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFenceBuildExchange { .. } => row(
+            TriggerPhase::After,
+            "after_fence_build_exchange",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFenceBuildStable { .. } => row(
+            TriggerPhase::After,
+            "after_fence_build_stable",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFenceNewPastureGain { .. } => row(
+            TriggerPhase::After,
+            "after_fence_new_pasture_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterFencePlaceSheepOnLargePasture { .. } => row(
             TriggerPhase::After,
             "after_fence_place_sheep_on_large_pasture",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterFireplaceUpgradeGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_fireplace_upgrade_gain")
-        }
-        CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => EffectMeta::new(
+        CardEffect::AfterFireplaceUpgradeGain { .. } => row(
+            TriggerPhase::After,
+            "after_fireplace_upgrade_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint => row(
             TriggerPhase::After,
             "after_grain_utilization_place_food_for_bonus_point",
+            &[WorkerPlaced],
         ),
         CardEffect::AfterHarvestBakeGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_bake_gain")
+            row(TriggerPhase::After, "after_harvest_bake_gain", &[Bake])
         }
-        CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_choose_gain_if_at_least")
-        }
-        CardEffect::AfterHarvestGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_gain")
-        }
-        CardEffect::AfterHarvestGainIfAtLeast { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_gain_if_at_least")
-        }
-        CardEffect::AfterHarvestGainPointsIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_gain_points_if_house")
-        }
-        CardEffect::AfterHarvestOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_optional_exchange")
-        }
-        CardEffect::AfterHarvestOptionalPurchase => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_optional_purchase")
-        }
+        CardEffect::AfterHarvestChooseGainIfAtLeast { .. } => row(
+            TriggerPhase::After,
+            "after_harvest_choose_gain_if_at_least",
+            &[AfterHarvestComplete],
+        ),
+        CardEffect::AfterHarvestGain { .. } => row(
+            TriggerPhase::After,
+            "after_harvest_gain",
+            &[AfterHarvestComplete],
+        ),
+        CardEffect::AfterHarvestGainIfAtLeast { .. } => row(
+            TriggerPhase::After,
+            "after_harvest_gain_if_at_least",
+            &[AfterHarvestComplete],
+        ),
+        CardEffect::AfterHarvestGainPointsIfHouse { .. } => row(
+            TriggerPhase::After,
+            "after_harvest_gain_points_if_house",
+            &[AfterHarvestComplete],
+        ),
+        CardEffect::AfterHarvestOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_harvest_optional_exchange",
+            &[AfterHarvestComplete],
+        ),
+        CardEffect::AfterHarvestOptionalPurchase => row(
+            TriggerPhase::After,
+            "after_harvest_optional_purchase",
+            &[AfterHarvestComplete],
+        ),
         CardEffect::AfterHarvestPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_harvest_place_on_card")
+            row(TriggerPhase::After, "after_harvest_place_on_card", &[])
         }
-        CardEffect::AfterImprovementChooseGain { .. } => {
-            EffectMeta::new(TriggerPhase::Interrupt, "after_improvement_choose_gain")
-        }
-        CardEffect::AfterImprovementGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_improvement_gain")
-        }
-        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => EffectMeta::new(
+        CardEffect::AfterImprovementChooseGain { .. } => row(
+            TriggerPhase::Interrupt,
+            "after_improvement_choose_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterImprovementGain { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterImprovementGainAnimalIfMajor { .. } => row(
             TriggerPhase::After,
             "after_improvement_gain_animal_if_major",
+            &[],
         ),
-        CardEffect::AfterImprovementPlayedGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_improvement_played_gain")
-        }
-        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_major_improvement_place_on_card")
-        }
-        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::AfterImprovementGainIfPrintedCost { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_gain_if_printed_cost",
+            &[CardPlayed],
+        ),
+        CardEffect::AfterImprovementGainPrintedCost => row(
+            TriggerPhase::After,
+            "after_improvement_gain_printed_cost",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterImprovementPlayedGain { .. } => row(
+            TriggerPhase::After,
+            "after_improvement_played_gain",
+            &[ImprovementPlayed],
+        ),
+        CardEffect::AfterMajorImprovementPlaceOnCard { .. } => row(
+            TriggerPhase::After,
+            "after_major_improvement_place_on_card",
+            &[],
+        ),
+        CardEffect::AfterMajorImprovementPlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_major_improvement_place_on_round_spaces",
+            &[ClayConstruction],
         ),
-        CardEffect::AfterOccupationBuildStableAtCounts { .. } => EffectMeta::new(
+        // A131 工芸指南: the free-play offer rides the major-improvement
+        // purchase dispatch (the C115 種まき人 clay-construction family).
+        CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => row(
+            TriggerPhase::After,
+            "after_craft_major_improvement_play_occupations",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterOccupationBuildStableAtCounts { .. } => row(
             TriggerPhase::After,
             "after_occupation_build_stable_at_counts",
+            &[CardPlayed],
+        ),
+        CardEffect::AfterOccupationBakeBread => row(
+            TriggerPhase::After,
+            "after_occupation_bake_bread",
+            &[CardPlayed],
         ),
         CardEffect::AfterOccupationGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_occupation_gain")
+            row(TriggerPhase::After, "after_occupation_gain", &[CardPlayed])
         }
-        CardEffect::AfterOccupationGainPerFoodCost { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_occupation_gain_per_food_cost")
-        }
-        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => EffectMeta::new(
+        CardEffect::AfterOccupationGainPerFoodCost { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_gain_per_food_cost",
+            &[CardPlayed],
+        ),
+        CardEffect::AfterOccupationPlayOptionalPayForFoodPerOccupation { .. } => row(
             TriggerPhase::After,
             "after_occupation_play_optional_pay_for_food_per_occupation",
+            &[CardPlayed],
         ),
-        CardEffect::AfterOccupationPlayOrderReward { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_occupation_play_order_reward")
-        }
-        CardEffect::AfterOtherPlayerFifthPersonGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_other_player_fifth_person_gain")
-        }
-        CardEffect::AfterOtherPlayerRenovationGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_other_player_renovation_gain")
-        }
-        CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => EffectMeta::new(
+        CardEffect::AfterOccupationPlayOrderReward { .. } => row(
+            TriggerPhase::After,
+            "after_occupation_play_order_reward",
+            &[CardPlayed],
+        ),
+        CardEffect::AfterOtherPlayerFifthPersonGain { .. } => row(
+            TriggerPhase::After,
+            "after_other_player_fifth_person_gain",
+            &[AfterFamilyGrowth],
+        ),
+        CardEffect::AfterOtherPlayerRenovationGain { .. } => row(
+            TriggerPhase::After,
+            "after_other_player_renovation_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterOtherPlayerRenovationToHouseGain { .. } => row(
             TriggerPhase::After,
             "after_other_player_renovation_to_house_gain",
+            &[ClayConstruction],
         ),
-        CardEffect::AfterOtherPlayerRoomBuildGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_other_player_room_build_gain")
-        }
-        CardEffect::AfterOtherPlayerWorkerGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_other_player_worker_gain")
-        }
-        CardEffect::AfterOwnFamilyGrowthGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_own_family_growth_gain")
-        }
-        CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => EffectMeta::new(
+        CardEffect::AfterOtherPlayerRoomBuildGain { .. } => row(
+            TriggerPhase::After,
+            "after_other_player_room_build_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterOtherPlayerWorkerGain { .. } => row(
+            TriggerPhase::After,
+            "after_other_player_worker_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterOwnFamilyGrowthGain { .. } => row(
+            TriggerPhase::After,
+            "after_own_family_growth_gain",
+            &[AfterFamilyGrowth],
+        ),
+        CardEffect::AfterPlacementGainIfImprovementsEqualOccupations { .. } => row(
             TriggerPhase::After,
             "after_placement_gain_if_improvements_equal_occupations",
+            &[CardPlayed],
         ),
-        CardEffect::AfterReedBankExchangeReedForVegetable => EffectMeta::new(
+        CardEffect::AfterReedBankExchangeReedForVegetable => row(
             TriggerPhase::After,
             "after_reed_bank_exchange_reed_for_vegetable",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterRenovationBuildStable { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_renovation_build_stable")
-        }
-        CardEffect::AfterRenovationGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_renovation_gain")
-        }
-        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => EffectMeta::new(
+        CardEffect::AfterRenovationBuildStable { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_build_stable",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => row(
+            TriggerPhase::After,
+            "after_renovation_cancel_own_round_space_deliveries",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationGain { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationGainPerStabledPasture { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_gain_per_stabled_pasture",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationGainFoodAndPointsIfRoundInRange { .. } => row(
             TriggerPhase::After,
             "after_renovation_gain_food_and_points_if_round_in_range",
+            &[ClayConstruction],
         ),
-        CardEffect::AfterRenovationInRounds { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_renovation_in_rounds")
-        }
-        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::AfterRenovationInRounds { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_in_rounds",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationPlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_renovation_place_on_round_spaces",
+            &[ClayConstruction],
         ),
-        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => EffectMeta::new(
+        CardEffect::AfterRenovationPlaceOnRoundSpacesRepeating { .. } => row(
             TriggerPhase::After,
             "after_renovation_place_on_round_spaces_repeating",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRenovationPlaceOnRoundSpacesStacking { .. } => row(
+            TriggerPhase::After,
+            "after_renovation_place_on_round_spaces_stacking",
+            &[ClayConstruction],
         ),
         CardEffect::AfterRenovationRestockCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_renovation_restock_card")
+            row(TriggerPhase::After, "after_renovation_restock_card", &[])
         }
-        CardEffect::AfterRoomBuildGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_room_build_gain")
-        }
-        CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_room_build_per_room_food_points")
-        }
+        CardEffect::AfterRoomBuildGain { .. } => row(
+            TriggerPhase::After,
+            "after_room_build_gain",
+            &[ClayConstruction],
+        ),
+        CardEffect::AfterRoomBuildPerRoomFoodPoints { .. } => row(
+            TriggerPhase::After,
+            "after_room_build_per_room_food_points",
+            &[ClayConstruction],
+        ),
         CardEffect::AfterRoomBuildPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_room_build_place_on_card")
+            row(TriggerPhase::After, "after_room_build_place_on_card", &[])
         }
-        CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::AfterRoomBuildPlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_room_build_place_on_round_spaces",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => EffectMeta::new(
+        CardEffect::AfterSowExtraCropOnPastureAdjacent { .. } => row(
             TriggerPhase::After,
             "after_sow_extra_crop_on_pasture_adjacent",
+            &[AfterSow],
         ),
-        CardEffect::AfterSowGain { .. } => EffectMeta::new(TriggerPhase::Before, "before_sow_gain"),
-        CardEffect::AfterSowGainIfSownAtLeast { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_gain_if_sown_at_least")
-        }
-        CardEffect::AfterSowGainIfVegetableSown { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_gain_if_vegetable_sown")
-        }
-        CardEffect::AfterSowGainPerDistinctCrop { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_gain_per_distinct_crop")
-        }
-        CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => EffectMeta::new(
+        // A065 pays before sowing, outside the event index.
+        CardEffect::AfterSowGain { .. } => row(TriggerPhase::Before, "before_sow_gain", &[]),
+        CardEffect::AfterSowGainIfSownAtLeast { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_if_sown_at_least",
+            &[AfterSow],
+        ),
+        CardEffect::AfterSowGainIfVegetableSown { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_if_vegetable_sown",
+            &[AfterSow],
+        ),
+        CardEffect::AfterSowGainPerDistinctCrop { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_distinct_crop",
+            &[WorkerPlaced],
+        ),
+        // Granted sows without a worker space use the separate AfterSow dispatch.
+        CardEffect::AfterSowGainPerDistinctCropIncludingGrants { .. } => row(
             TriggerPhase::After,
             "after_sow_gain_per_distinct_crop_including_grants",
+            &[AfterSow, WorkerPlaced],
         ),
-        CardEffect::AfterSowGainPerStable { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_gain_per_stable")
-        }
-        CardEffect::AfterSowGainWithRoundAlternative { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_sow_gain_with_round_alternative")
-        }
-        CardEffect::AfterStableBuiltGainFood { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_stable_built_gain_food")
-        }
-        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::AfterSowGainPerStable { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_per_stable",
+            &[AfterSow],
+        ),
+        CardEffect::AfterSowGainWithRoundAlternative { .. } => row(
+            TriggerPhase::After,
+            "after_sow_gain_with_round_alternative",
+            &[AfterSow],
+        ),
+        CardEffect::AfterStableBuiltGainFood { .. } => row(
+            TriggerPhase::After,
+            "after_stable_built_gain_food",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_stable_build_place_food_on_round_spaces",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterStableOrdinalGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_stable_ordinal_gain")
-        }
-        CardEffect::AfterTurnMultipleStablesGainAnimal { .. } => EffectMeta::new(
+        CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => row(
+            TriggerPhase::After,
+            "after_stable_build_place_good_on_round_spaces",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterStableOrdinalGain { .. } => row(
+            TriggerPhase::After,
+            "after_stable_ordinal_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterTurnMultipleStablesGainAnimal { .. } => row(
             TriggerPhase::After,
             "after_turn_multiple_stables_gain_animal",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => EffectMeta::new(
+        CardEffect::AfterWorkPhaseGainIfResourceGreaterThan { .. } => row(
             TriggerPhase::After,
             "after_work_phase_gain_if_resource_greater_than",
+            &[WorkPhaseEnd],
         ),
-        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. } => row(
             TriggerPhase::After,
             "after_worker_accumulation_at_most_grant_improvement_action",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerAccumulationCountGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_accumulation_count_gain")
-        }
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerAccumulationCountGain { .. } => row(
+            TriggerPhase::After,
+            "after_worker_accumulation_count_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => row(
             TriggerPhase::After,
             "after_worker_animal_market_adjacent_gain",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerBonusPoints { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_bonus_points")
-        }
-        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_worker_bonus_points",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerBuildRoomAndStableGainAnimalByHouse { .. } => row(
             TriggerPhase::After,
             "after_worker_build_room_and_stable_gain_animal_by_house",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerChoiceGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_choice_gain")
-        }
+        CardEffect::AfterWorkerChoiceGain { .. } => row(
+            TriggerPhase::After,
+            "after_worker_choice_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceAddUnderCrop => row(
+            TriggerPhase::After,
+            "after_worker_space_add_under_crop",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain")
+            row(TriggerPhase::After, "after_worker_gain", &[WorkerPlaced])
         }
-        CardEffect::AfterWorkerGainAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_animal")
-        }
-        CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainAnimalIfHomeEmpty { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_animal_if_home_empty",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainBundle { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_bundle")
-        }
-        CardEffect::AfterWorkerGainByOtherAccumulation { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainBundle { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_bundle",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainByOtherAccumulation { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_by_other_accumulation",
+            &[WorkerPlaced],
         ),
         CardEffect::AfterWorkerGainFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_from_card")
+            row(TriggerPhase::After, "after_worker_gain_from_card", &[])
         }
-        CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfAnimalAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_animal_accumulation_at_least",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfFencesAtLeastRound { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_fences_at_least_round",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_if_owns_animal")
-        }
-        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfOwnsAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_if_owns_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainIfPreHarvestRevealedCard { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_pre_harvest_revealed_card",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfRevealedInRounds { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_revealed_in_rounds",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfSameGoodAccumulationUsed { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_if_same_good_accumulation_used",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainIfStockAtMost { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_if_stock_at_most")
-        }
-        CardEffect::AfterWorkerGainIfUsed { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_if_used")
-        }
-        CardEffect::AfterWorkerGainInRounds { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_in_rounds")
-        }
-        CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainIfStockAtMost { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_if_stock_at_most",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainIfUsed { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_if_used",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainInRounds { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_in_rounds",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainOtherAccumulationFood { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_other_accumulation_food",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainPerAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_per_animal")
-        }
-        CardEffect::AfterWorkerGainPerBakingImprovement { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainPerAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_per_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainPerBakingImprovement { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_per_baking_improvement",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerGainPerMarketAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_per_market_animal")
-        }
-        CardEffect::AfterWorkerGainPerNewAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_gain_per_new_animal")
-        }
-        CardEffect::AfterWorkerOptionalBundleGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_optional_bundle_gain")
-        }
-        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainPerMarketAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_per_market_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGainPerNewAnimal { .. } => row(
+            TriggerPhase::After,
+            "after_worker_gain_per_new_animal",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerOptionalBundleGain { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_bundle_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_animal_from_table",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalBuyBuildingResource { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_building_resource",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_buy_specific_animal",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_optional_exchange")
-        }
-        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_exchange",
+            &[WorkerPlaced],
+        ),
+        CardEffect::BeforePayOccupationCostOptionalExchange { .. } => row(
             TriggerPhase::BeforeWorker,
             "before_pay_occupation_cost_optional_exchange",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_family_growth_for_penalty",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalMultiExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_optional_multi_exchange")
-        }
-        CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalMultiExchange { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_multi_exchange",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerOptionalPayForFoodPerPersonAndGood { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_pay_for_food_per_person_and_good",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalPayGoodGainAnimal { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_pay_good_gain_animal",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalTakeOtherAccumulation { .. } => row(
             TriggerPhase::After,
             "after_worker_optional_take_other_accumulation",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerOptionalTakeBuildingResource { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_take_building_resource",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerOrdinalAccumulationGain { .. } => row(
             TriggerPhase::After,
             "after_worker_ordinal_accumulation_gain",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerPayToScheduleFood { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_pay_to_schedule_food")
-        }
+        CardEffect::AfterWorkerPayToScheduleFood { .. } => row(
+            TriggerPhase::After,
+            "after_worker_pay_to_schedule_food",
+            &[WorkerPlaced],
+        ),
         CardEffect::AfterWorkerPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_place_on_card")
+            row(TriggerPhase::After, "after_worker_place_on_card", &[])
         }
-        CardEffect::AfterWorkerPlowExtraFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_plow_extra_from_card")
-        }
-        CardEffect::AfterWorkerRoundGatedGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_round_gated_gain")
-        }
-        CardEffect::AfterWorkerScheduleFood { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_schedule_food")
-        }
-        CardEffect::AfterWorkerSpaceBakeBread { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_bake_bread")
-        }
-        CardEffect::AfterWorkerSpaceBuildRooms { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_build_rooms")
-        }
-        CardEffect::AfterWorkerSpaceBuildStable { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_build_stable")
-        }
-        CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_family_growth")
-        }
-        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerPlowExtraFromCard { .. } => row(
+            TriggerPhase::After,
+            "after_worker_plow_extra_from_card",
+            &[],
+        ),
+        CardEffect::AfterWorkerRoundGatedGain { .. } => row(
+            TriggerPhase::After,
+            "after_worker_round_gated_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerScheduleFood { .. } => row(
+            TriggerPhase::After,
+            "after_worker_schedule_food",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_add_crop_to_single_crop_type_fields",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceBakeBread { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_bake_bread",
+            &[WorkerPlaced],
+        ),
+        // B027 工具箱: the post-turn workshop build offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnBuildWorkshopGrant => row(
+            TriggerPhase::After,
+            "after_turn_build_workshop_grant",
+            &[WorkerPlaced],
+        ),
+        // D027 再教育: the post-renovation-turn swap offer rides the
+        // after-worker snapshot diff.
+        CardEffect::AfterTurnRetrainingSwapOffer => row(
+            TriggerPhase::After,
+            "after_turn_retraining_swap_offer",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_build_fences_replacement",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceBuildRooms { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_build_rooms",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceBuildStable { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_build_stable",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceBuildPastureFromGainedWood { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_build_pasture_from_gained_wood",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceFamilyGrowth { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_family_growth",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain { .. } => row(
             TriggerPhase::After,
             "after_worker_space_if_other_space_accumulation_gain",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerSpaceImprovementAction { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_improvement_action")
-        }
-        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerSpaceImprovementAction { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_improvement_action",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlaceOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "after_worker_space_place_on_round_spaces",
+            &[WorkerPlaced],
         ),
-        CardEffect::AfterWorkerSpacePlowFields { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_plow_fields")
-        }
-        CardEffect::AfterWorkerSpaceSowOneField { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_space_sow_one_field")
-        }
-        CardEffect::AfterWorkerSpendAnimalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_spend_animal_exchange")
-        }
-        CardEffect::AfterWorkerSpendPlowField { .. } => {
-            EffectMeta::new(TriggerPhase::After, "after_worker_spend_plow_field")
-        }
-        CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerSpacePlaceStoneBuildFences { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_stone_build_fences",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceOptionalPlow { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_optional_plow",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_grant_sow_on_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_wood_play_occupation",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlowFields { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_plow_fields",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpaceSowOneField { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_sow_one_field",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpendAnimalExchange { .. } => row(
+            TriggerPhase::After,
+            "after_worker_spend_animal_exchange",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpendPlowField { .. } => row(
+            TriggerPhase::After,
+            "after_worker_spend_plow_field",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => row(
             TriggerPhase::After,
             "after_worker_unused_accumulation_at_least_gain",
+            &[WorkerPlaced],
         ),
-        CardEffect::AnimalHolding { .. } => EffectMeta::new(TriggerPhase::Before, "animal_holding"),
-        CardEffect::Anytime(_) => EffectMeta::new(TriggerPhase::After, "anytime"),
-        CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => EffectMeta::new(
+        CardEffect::AnimalHolding { .. } => row(TriggerPhase::Before, "animal_holding", &[]),
+        CardEffect::Anytime(_) => row(TriggerPhase::After, "anytime", &[]),
+        CardEffect::BeforeBakeBreadGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_bread_gain_per_accumulation_worker",
+            &[],
         ),
-        CardEffect::BeforeBakeBreadOptionalExchange { .. } => EffectMeta::new(
+        CardEffect::BeforeBakeBreadOptionalExchange { .. } => row(
             TriggerPhase::Interrupt,
             "before_bake_bread_optional_exchange",
+            &[BeforeBakeBread],
         ),
-        CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => EffectMeta::new(
+        CardEffect::BeforeBakeGainPerAccumulationWorker { .. } => row(
             TriggerPhase::Before,
             "before_bake_gain_per_accumulation_worker",
+            &[BeforeBakeBread],
         ),
-        CardEffect::BeforeBakeOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "before_bake_optional_exchange")
-        }
-        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => EffectMeta::new(
+        CardEffect::BeforeBakeOptionalExchange { .. } => row(
+            TriggerPhase::Before,
+            "before_bake_optional_exchange",
+            &[BeforeBakeBread],
+        ),
+        CardEffect::BeforeCookingImprovementMoveFromCard { .. } => row(
             TriggerPhase::After,
             "before_cooking_improvement_move_from_card",
+            &[],
         ),
-        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => EffectMeta::new(
+        CardEffect::BeforeHarvestDiscardFieldGrainForBoars { .. } => row(
             TriggerPhase::Before,
             "before_harvest_discard_field_grain_for_boars",
+            &[],
         ),
-        CardEffect::BeforeFinalHarvestCollectAllBoardGoods => EffectMeta::new(
+        CardEffect::BeforeFinalHarvestCollectAllBoardGoods => row(
             TriggerPhase::After,
             "before_final_harvest_collect_all_board_goods",
+            &[Harvest],
         ),
-        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => EffectMeta::new(
+        CardEffect::BeforeWorkerChoiceAndGainIfMostRecentRoundCard { .. } => row(
             TriggerPhase::BeforeWorker,
             "before_worker_choice_and_gain_if_most_recent_round_card",
+            &[WorkerPlaced],
         ),
-        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => EffectMeta::new(
+        CardEffect::BeforeWorkerGainIfAccumulatedWood { .. } => row(
             TriggerPhase::BeforeWorker,
             "before_worker_gain_if_accumulated_wood",
+            &[WorkerPlaced],
         ),
-        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. } => EffectMeta::new(
+        CardEffect::BeforeWorkerGainIfMostRecentRoundCard { .. } => row(
             TriggerPhase::BeforeWorker,
             "before_worker_gain_if_most_recent_round_card",
+            &[WorkerPlaced],
         ),
-        CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => EffectMeta::new(
+        CardEffect::BeforeWorkerGainIfRevealedInRounds { .. } => row(
             TriggerPhase::BeforeWorker,
             "before_worker_gain_if_revealed_in_rounds",
+            &[WorkerPlaced],
         ),
-        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => EffectMeta::new(
+        CardEffect::BreedingPhaseStartGainAnimalIfUnfencedEmptyStable { .. } => row(
             TriggerPhase::After,
             "breeding_phase_start_gain_animal_if_unfenced_empty_stable",
+            &[],
         ),
         CardEffect::BuildFenceFreeFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::Replace, "build_fence_free_from_card")
+            row(TriggerPhase::Replace, "build_fence_free_from_card", &[])
         }
-        CardEffect::CardEmptyTrigger { .. } => {
-            EffectMeta::new(TriggerPhase::After, "card_empty_trigger")
-        }
+        CardEffect::CardEmptyTrigger { .. } => row(TriggerPhase::After, "card_empty_trigger", &[]),
         CardEffect::CardThresholdTrigger { .. } => {
-            EffectMeta::new(TriggerPhase::After, "card_threshold_trigger")
+            row(TriggerPhase::After, "card_threshold_trigger", &[])
         }
-        CardEffect::EndGameBonus { .. } => EffectMeta::new(TriggerPhase::After, "end_game_bonus"),
+        CardEffect::EndGameBonus { .. } => row(TriggerPhase::After, "end_game_bonus", &[]),
         CardEffect::EndGameScoreFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "end_game_score_from_card")
+            row(TriggerPhase::After, "end_game_score_from_card", &[])
         }
-        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => EffectMeta::new(
+        CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_owner_used_spaces",
+            &[WorkPhaseEnd],
         ),
-        CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => EffectMeta::new(
+        CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. } => row(
             TriggerPhase::After,
             "end_of_work_phase_gain_if_spaces_occupied",
+            &[WorkPhaseEnd],
         ),
-        CardEffect::EndScoringGainVegetablesByCardSets => EffectMeta::new(
+        CardEffect::EndScoringGainVegetablesByCardSets => row(
             TriggerPhase::After,
             "end_scoring_gain_vegetables_by_card_sets",
+            &[],
         ),
         CardEffect::ReturningHomeGainIf { .. } => {
-            EffectMeta::new(TriggerPhase::After, "returning_home_gain_if")
+            row(TriggerPhase::After, "returning_home_gain_if", &[])
         }
+        CardEffect::ReturningHomeGainPointsPerNewbornFromSpace { .. } => row(
+            TriggerPhase::After,
+            "returning_home_gain_points_per_newborn_from_space",
+            &[],
+        ),
+        CardEffect::ReturningHomeOptionalFamilyGrowth { .. } => row(
+            TriggerPhase::After,
+            "returning_home_optional_family_growth",
+            &[],
+        ),
+        CardEffect::ReturningHomeOptionalPayment { .. } => {
+            row(TriggerPhase::After, "returning_home_optional_payment", &[])
+        }
+        CardEffect::ReturningHomePaidFarmlandUse { .. } => {
+            row(TriggerPhase::After, "returning_home_paid_farmland_use", &[])
+        }
+        CardEffect::ReturningHomeDiscardAllClayChoice { .. } => row(
+            TriggerPhase::After,
+            "returning_home_discard_all_clay_choice",
+            &[],
+        ),
         CardEffect::ReturningHomeCopyEffect { .. } => {
-            EffectMeta::new(TriggerPhase::After, "returning_home_copy_effect")
+            row(TriggerPhase::After, "returning_home_copy_effect", &[])
         }
-        CardEffect::ExchangeCardCounterForBoarOnCard { .. } => EffectMeta::new(
+        CardEffect::ExchangeCardCounterForBoarOnCard { .. } => row(
             TriggerPhase::After,
             "exchange_card_counter_for_boar_on_card",
+            &[],
         ),
         CardEffect::FeedingPhaseGainFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "feeding_phase_gain_from_card")
+            row(TriggerPhase::After, "feeding_phase_gain_from_card", &[])
         }
-        CardEffect::FeedingPhaseGainPerCardCounter { .. } => {
-            EffectMeta::new(TriggerPhase::After, "feeding_phase_gain_per_card_counter")
-        }
-        CardEffect::FreePlayRoundOneLaborStart => {
-            EffectMeta::new(TriggerPhase::Before, "free_play_round_one_labor_start")
-        }
-        CardEffect::GrowFamilyNoRoom => EffectMeta::new(TriggerPhase::After, "grow_family_no_room"),
-        CardEffect::HarvestBreedingOptionalBuy { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_breeding_optional_buy")
-        }
+        CardEffect::FeedingPhaseGainPerCardCounter { .. } => row(
+            TriggerPhase::After,
+            "feeding_phase_gain_per_card_counter",
+            &[],
+        ),
+        CardEffect::FreePlayRoundOneLaborStart => row(
+            TriggerPhase::Before,
+            "free_play_round_one_labor_start",
+            &[CardPlayed],
+        ),
+        CardEffect::GrantActionAfterSpace { .. } => row(
+            TriggerPhase::After,
+            "grant_action_after_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerGrantSowIfFarmyardSpacesConverted { .. } => row(
+            TriggerPhase::After,
+            "after_worker_grant_sow_if_farmyard_spaces_converted",
+            &[WorkerPlaced],
+        ),
+        CardEffect::GrowFamilyNoRoom => row(TriggerPhase::After, "grow_family_no_room", &[]),
+        CardEffect::HarvestBreedingOptionalBuy { .. } => row(
+            TriggerPhase::After,
+            "harvest_breeding_optional_buy",
+            &[CardPlayed],
+        ),
         CardEffect::HarvestFeedingGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_feeding_gain")
+            row(TriggerPhase::After, "harvest_feeding_gain", &[])
         }
-        CardEffect::HarvestFeedingOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_feeding_optional_exchange")
-        }
-        CardEffect::HarvestFieldBonusExchange { .. } => {
-            EffectMeta::new(TriggerPhase::Interrupt, "harvest_field_bonus_exchange")
-        }
+        CardEffect::HarvestFeedingOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "harvest_feeding_optional_exchange",
+            &[],
+        ),
+        CardEffect::HarvestFieldBonusExchange { .. } => row(
+            TriggerPhase::Interrupt,
+            "harvest_field_bonus_exchange",
+            &[Harvest],
+        ),
         CardEffect::HarvestFieldGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_field_gain")
+            row(TriggerPhase::After, "harvest_field_gain", &[Harvest])
         }
-        CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => EffectMeta::new(
+        CardEffect::HarvestFieldGainIfGrainHarvestedAtLeast { .. } => row(
             TriggerPhase::After,
             "harvest_field_gain_if_grain_harvested_at_least",
+            &[Harvest],
         ),
-        CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_field_gain_if_no_minor_played")
-        }
-        CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_field_points_if_farmyard_full")
-        }
-        CardEffect::HarvestFieldOptionalAddCrop { .. } => {
-            EffectMeta::new(TriggerPhase::Interrupt, "harvest_field_optional_add_crop")
-        }
-        CardEffect::HarvestFieldOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::Interrupt, "harvest_field_optional_exchange")
-        }
-        CardEffect::HarvestFinalBonusExchange { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "harvest_final_bonus_exchange")
-        }
-        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_start_buy_animal_per_pasture")
-        }
+        CardEffect::HarvestFieldGainIfNoMinorPlayed { .. } => row(
+            TriggerPhase::After,
+            "harvest_field_gain_if_no_minor_played",
+            &[Harvest],
+        ),
+        CardEffect::HarvestFieldGainPointsIfFarmyardFull { .. } => row(
+            TriggerPhase::After,
+            "harvest_field_points_if_farmyard_full",
+            &[Harvest],
+        ),
+        CardEffect::HarvestFieldOptionalAddCrop { .. } => row(
+            TriggerPhase::Interrupt,
+            "harvest_field_optional_add_crop",
+            &[Harvest],
+        ),
+        CardEffect::HarvestFieldOptionalExchange { .. } => row(
+            TriggerPhase::Interrupt,
+            "harvest_field_optional_exchange",
+            &[Harvest],
+        ),
+        CardEffect::HarvestFinalBonusExchange { .. } => row(
+            TriggerPhase::Before,
+            "harvest_final_bonus_exchange",
+            &[CardPlayed],
+        ),
+        CardEffect::LazybonesReserveStables { .. } => row(
+            TriggerPhase::After,
+            "lazybones_reserve_stables",
+            &[WorkerPlaced],
+        ),
+        CardEffect::HarvestStartBuyAnimalPerPasture { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_buy_animal_per_pasture",
+            &[Harvest],
+        ),
         CardEffect::HarvestStartGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_start_gain")
+            row(TriggerPhase::After, "harvest_start_gain", &[Harvest])
         }
-        CardEffect::HarvestStartGainAnimalByFencedStables => EffectMeta::new(
+        CardEffect::HarvestStartGainAnimalByFencedStables => row(
             TriggerPhase::After,
             "harvest_start_gain_animal_by_fenced_stables",
+            &[Harvest],
         ),
-        CardEffect::HarvestStartGainIfFields { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_start_gain_if_fields")
-        }
+        CardEffect::HarvestStartGainIfFields { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_gain_if_fields",
+            &[Harvest],
+        ),
+        CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => row(
+            TriggerPhase::After,
+            "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index",
+            &[Harvest],
+        ),
+        CardEffect::HarvestStartTakeUnbuiltFencesAndBuild { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_take_unbuilt_fences_and_build",
+            &[Harvest],
+        ),
         CardEffect::MajorImprovementFreeFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "major_improvement_free_from_card")
+            row(TriggerPhase::After, "major_improvement_free_from_card", &[])
         }
         CardEffect::MoveAllCardCounterToSupply { .. } => {
-            EffectMeta::new(TriggerPhase::After, "move_all_card_counter_to_supply")
+            row(TriggerPhase::After, "move_all_card_counter_to_supply", &[])
         }
-        CardEffect::NonHarvestRoundEndBakeBread => {
-            EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_bake_bread")
-        }
-        CardEffect::NonHarvestRoundEndChooseExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_choose_exchange")
-        }
-        CardEffect::NonHarvestRoundEndFoodDebt => {
-            EffectMeta::new(TriggerPhase::After, "non_harvest_round_end_food_debt")
-        }
-        CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => EffectMeta::new(
+        CardEffect::NonHarvestRoundEndBakeBread => row(
+            TriggerPhase::After,
+            "non_harvest_round_end_bake_bread",
+            &[RoundEnd],
+        ),
+        CardEffect::NonHarvestRoundEndChooseExchange { .. } => row(
+            TriggerPhase::After,
+            "non_harvest_round_end_choose_exchange",
+            &[RoundEnd],
+        ),
+        CardEffect::NonHarvestRoundEndFoodDebt => row(
+            TriggerPhase::After,
+            "non_harvest_round_end_food_debt",
+            &[RoundEnd],
+        ),
+        CardEffect::NonHarvestRoundEndTakeVegetableFromFieldExchange => row(
+            TriggerPhase::After,
+            "non_harvest_round_end_take_vegetable_from_field_exchange",
+            &[RoundEnd],
+        ),
+        CardEffect::NonHarvestRoundEndMoveFieldVegetableToSupply => row(
+            TriggerPhase::After,
+            "non_harvest_round_end_move_field_vegetable_to_supply",
+            &[RoundEnd],
+        ),
+        CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => row(
             TriggerPhase::After,
             "on_any_player_building_resource_converter_played",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayAddGoodToSingleRemainingFields => EffectMeta::new(
+        CardEffect::OnPlayAddGoodToSingleRemainingFields => row(
             TriggerPhase::Before,
             "on_play_add_good_to_single_remaining_fields",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayAddStoneToEmptyFields { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_add_stone_to_empty_fields")
-        }
-        CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => EffectMeta::new(
+        CardEffect::OnPlayAddStoneToEmptyFields { .. } => row(
+            TriggerPhase::Before,
+            "on_play_add_stone_to_empty_fields",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayBarterBuildingResourcesForAnimals { .. } => row(
             TriggerPhase::Before,
             "on_play_barter_building_resources_for_animals",
+            &[CardPlayed],
         ),
         // E094 預言者: the granted fence action resolves inside the play's
         // Before chain, after the card's mandatory renovation half.
         CardEffect::OnPlayBuildFences => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_build_fences")
+            row(TriggerPhase::Before, "on_play_build_fences", &[CardPlayed])
         }
-        CardEffect::OnPlayBuildFireplace => {
-            EffectMeta::new(TriggerPhase::After, "on_play_build_fireplace")
-        }
+        // C072 収穫祭計画: the immediate field phase + granted improvement
+        // action resolve inside the play's Before chain (owned by
+        // `dispatch_play`'s dedicated scan).
+        CardEffect::OnPlayRunFieldPhaseThenGrantMajorOrMinorImprovement => row(
+            TriggerPhase::Before,
+            "on_play_run_field_phase_then_grant_major_or_minor_improvement",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayBuildFireplace => row(
+            TriggerPhase::After,
+            "on_play_build_fireplace",
+            &[CardPlayed],
+        ),
         // A027 窯置き場: the granted fixed-cost oven build resolves inside
         // the play's Before chain, after the card's resource gains.
-        CardEffect::OnPlayBuildMajorImprovement { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_build_major_improvement")
-        }
+        CardEffect::OnPlayBuildMajorImprovement { .. } => row(
+            TriggerPhase::Before,
+            "on_play_build_major_improvement",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayBuildPasture { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_build_pasture")
+            row(TriggerPhase::Before, "on_play_build_pasture", &[CardPlayed])
         }
         CardEffect::OnPlayBuildStable { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_build_stable")
+            row(TriggerPhase::Before, "on_play_build_stable", &[CardPlayed])
         }
-        CardEffect::OnPlayBuyAnimalWithFood { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_buy_animal_with_food")
-        }
+        CardEffect::OnPlayBuyAnimalWithFood { .. } => row(
+            TriggerPhase::Before,
+            "on_play_buy_animal_with_food",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayCarriageTrip => {
-            EffectMeta::new(TriggerPhase::After, "on_play_carriage_trip")
+            row(TriggerPhase::After, "on_play_carriage_trip", &[CardPlayed])
         }
         CardEffect::OnPlayChoiceGain { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_choice_gain")
+            row(TriggerPhase::Before, "on_play_choice_gain", &[CardPlayed])
         }
-        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => EffectMeta::new(
+        CardEffect::OnPlayEachPlayerChooseGain { .. } => row(
+            TriggerPhase::Before,
+            "on_play_each_player_choose_gain",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => row(
             TriggerPhase::Before,
             "on_play_choose_animal_double_if_round_at_most",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayDiscardGrainFieldForWood { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_discard_grain_field_for_wood")
-        }
-        CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. } => EffectMeta::new(
+        CardEffect::OnPlayDiscardGrainFieldForWood { .. } => row(
+            TriggerPhase::Before,
+            "on_play_discard_grain_field_for_wood",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. } => row(
             TriggerPhase::Before,
             "on_play_double_chosen_supply_if_round_at_most",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_draw_play_or_pass_occupation")
-        }
+        CardEffect::OnPlayDrawPlayOrPassOccupation { .. } => row(
+            TriggerPhase::Before,
+            "on_play_draw_play_or_pass_occupation",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayExchange { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_exchange")
+            row(TriggerPhase::Before, "on_play_exchange", &[CardPlayed])
         }
-        CardEffect::OnPlayExchangeAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_exchange_animal")
-        }
+        CardEffect::OnPlayExchangeAnimal { .. } => row(
+            TriggerPhase::Before,
+            "on_play_exchange_animal",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayExchangeGain { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_exchange_gain")
+            row(TriggerPhase::Before, "on_play_exchange_gain", &[CardPlayed])
         }
-        CardEffect::OnPlayExchangeUpTo { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_exchange_up_to")
-        }
-        CardEffect::OnPlayFirstOccupationImprovementBonus => EffectMeta::new(
+        CardEffect::OnPlayExchangeUpTo { .. } => row(
+            TriggerPhase::Before,
+            "on_play_exchange_up_to",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayFirstOccupationImprovementBonus => row(
             TriggerPhase::Before,
             "on_play_first_occupation_improvement_bonus",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayFurrows => EffectMeta::new(TriggerPhase::After, "on_play_furrows"),
-        CardEffect::OnPlayGain { .. } => EffectMeta::new(TriggerPhase::Before, "on_play_gain"),
-        CardEffect::OnPlayGainAmountEqualRound { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_amount_equal_round")
+        CardEffect::OnPlayFurrows => row(TriggerPhase::After, "on_play_furrows", &[CardPlayed]),
+        CardEffect::OnPlayGain { .. } => row(TriggerPhase::Before, "on_play_gain", &[CardPlayed]),
+        CardEffect::OnPlayGainBegging { .. } => {
+            row(TriggerPhase::Before, "on_play_gain_begging", &[CardPlayed])
         }
+        CardEffect::OnPlayGainAmountEqualRound { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_amount_equal_round",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayGainAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_animal")
+            row(TriggerPhase::Before, "on_play_gain_animal", &[CardPlayed])
         }
-        CardEffect::OnPlayGainByAnimalTiers { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_animal_tiers")
-        }
-        CardEffect::OnPlayGainByEmptyFields { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_empty_fields")
-        }
-        CardEffect::OnPlayGainByHandOccupationCount { .. } => EffectMeta::new(
+        CardEffect::OnPlayGainByAnimalTiers { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_by_animal_tiers",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainByEmptyFields { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_by_empty_fields",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainByHandOccupationCount { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_by_hand_occupation_count",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayGainByRemainingRounds { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_remaining_rounds")
-        }
+        CardEffect::OnPlayGainByRemainingRounds { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_by_remaining_rounds",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayGainBySpace { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_by_space")
+            row(TriggerPhase::Before, "on_play_gain_by_space", &[CardPlayed])
         }
         CardEffect::OnPlayGainChoice { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_choice")
+            row(TriggerPhase::Before, "on_play_gain_choice", &[CardPlayed])
         }
-        CardEffect::OnPlayGainEachOtherPlayer { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_each_other_player")
-        }
-        CardEffect::OnPlayGainEachWithAtLeast { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_each_with_at_least")
-        }
-        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => EffectMeta::new(
+        CardEffect::OnPlayGainEachOtherPlayer { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_each_other_player",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainEachWithAtLeast { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_each_with_at_least",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainIfHarvestsEqualOccupations { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_if_harvests_equal_occupations",
+            &[CardPlayed],
         ),
         CardEffect::OnPlayGainIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_if_house")
+            row(TriggerPhase::Before, "on_play_gain_if_house", &[CardPlayed])
         }
-        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => EffectMeta::new(
+        CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_if_only_owner_with_rooms",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayGainIfPlayerCount { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_if_player_count")
-        }
-        CardEffect::OnPlayGainIfRemainingRounds { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_if_remaining_rounds")
-        }
-        CardEffect::OnPlayGainIfRoomCount { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_if_room_count")
-        }
+        CardEffect::OnPlayGainIfPlayerCount { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_if_player_count",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainIfRemainingRounds { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_if_remaining_rounds",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainIfRoomCount { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_if_room_count",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayGainIfRound { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_if_round")
+            row(TriggerPhase::Before, "on_play_gain_if_round", &[CardPlayed])
         }
-        CardEffect::OnPlayGainInRounds { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_in_rounds")
-        }
-        CardEffect::OnPlayGainOrExchangeAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_or_exchange_animal")
-        }
-        CardEffect::OnPlayGainPerCompletedRoundDiv { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_per_completed_round_div")
-        }
-        CardEffect::OnPlayGainPerCount { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_per_count")
-        }
-        CardEffect::OnPlayGainPerImprovementPlayed { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_per_improvement_played")
-        }
-        CardEffect::OnPlayGainPerMatchingImprovement { .. } => EffectMeta::new(
+        CardEffect::OnPlayGainInRounds { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_in_rounds",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainOrExchangeAnimal { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_or_exchange_animal",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainPerCompletedRoundDiv { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_per_completed_round_div",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainPerCount { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_per_count",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainPerImprovementPlayed { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_per_improvement_played",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainPerMatchingImprovement { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_per_matching_improvement",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => EffectMeta::new(
+        CardEffect::OnPlayGainPerOtherOccupationIfFirstOwn { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_per_other_occupation_if_first_own",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayGainPerRemainingRound { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_per_remaining_round")
-        }
-        CardEffect::OnPlayGainPerStored { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_gain_per_stored")
-        }
-        CardEffect::OnPlayGainWoodPerAccumulationSpace => EffectMeta::new(
+        CardEffect::OnPlayGainPerRemainingRound { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_per_remaining_round",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainPerStored { .. } => row(
+            TriggerPhase::Before,
+            "on_play_gain_per_stored",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayGainWoodPerAccumulationSpace => row(
             TriggerPhase::Before,
             "on_play_gain_wood_per_accumulation_space",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => EffectMeta::new(
+        CardEffect::OnPlayGainWoodPerRoomPlusExtraIfRoomsExceedPeople => row(
             TriggerPhase::Before,
             "on_play_gain_wood_per_room_plus_extra_if_rooms_exceed_people",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayOccupationGainAllFromCard { .. } => EffectMeta::new(
+        CardEffect::OnPlayOccupationGainAllFromCard { .. } => row(
             TriggerPhase::Replace,
             "on_play_occupation_gain_all_from_card",
+            &[],
         ),
-        CardEffect::OnPlayPayAlternativeCost { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_pay_alternative_cost")
-        }
-        CardEffect::OnPlayPlaceAlternatingPayloads { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_place_alternating_payloads")
-        }
+        CardEffect::OnPlayPayAlternativeCost { .. } => row(
+            TriggerPhase::Before,
+            "on_play_pay_alternative_cost",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayPlaceAlternatingPayloads { .. } => row(
+            TriggerPhase::Before,
+            "on_play_place_alternating_payloads",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayPlaceGrainByPaidMaterial { .. } => row(
+            TriggerPhase::Before,
+            "on_play_place_grain_by_paid_material",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayPlaceFencesOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_place_fences_on_card")
+            row(TriggerPhase::Before, "on_play_place_fences_on_card", &[])
         }
-        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_place_field_tiles_on_card")
-        }
-        CardEffect::OnPlayPlaceFoodOnChosenFutureRound => EffectMeta::new(
+        CardEffect::OnPlayPlaceFieldTilesOnCard { .. } => row(
+            TriggerPhase::Before,
+            "on_play_place_field_tiles_on_card",
+            &[],
+        ),
+        CardEffect::OnPlayPlaceFoodOnChosenFutureRound => row(
             TriggerPhase::Before,
             "on_play_place_food_on_chosen_future_round",
+            &[CardPlayed],
         ),
         CardEffect::OnPlayPlaceOnCard { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_place_on_card")
+            row(TriggerPhase::Before, "on_play_place_on_card", &[])
         }
-        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_place_on_round_spaces")
-        }
+        CardEffect::OnPlayPlaceOnRoundSpaces { .. } => row(
+            TriggerPhase::Before,
+            "on_play_place_on_round_spaces",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayPlowField { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_plow_field")
+            row(TriggerPhase::Before, "on_play_plow_field", &[CardPlayed])
         }
         CardEffect::OnPlayPlowUpTo { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_plow_up_to")
+            row(TriggerPhase::Before, "on_play_plow_up_to", &[CardPlayed])
         }
-        CardEffect::OnPlayPlowZigzagField => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_plow_zigzag_field")
-        }
-        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. } => EffectMeta::new(
+        CardEffect::OnPlayImmediateAction { .. } => row(
+            TriggerPhase::Before,
+            "on_play_immediate_action",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayPlowZigzagField => row(
+            TriggerPhase::Before,
+            "on_play_plow_zigzag_field",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayRebuildPasturesWithFreeFences { .. } => row(
             TriggerPhase::Before,
             "on_play_rebuild_pastures_with_free_fences",
+            &[CardPlayed],
         ),
         CardEffect::OnPlayRenovate { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_renovate")
+            row(TriggerPhase::Before, "on_play_renovate", &[CardPlayed])
         }
-        CardEffect::OnPlayReturnStablesForGood { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_return_stables_for_good")
-        }
-        CardEffect::OnPlayReturnWorkerFromSpace { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_return_worker_from_space")
-        }
-        CardEffect::OnPlayScheduleNonWoodHouse { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_schedule_non_wood_house")
-        }
-        CardEffect::OnPlaySiteManagerPurchase => {
-            EffectMeta::new(TriggerPhase::After, "on_play_site_manager_purchase")
-        }
+        CardEffect::OnPlayReturnStablesForGood { .. } => row(
+            TriggerPhase::Before,
+            "on_play_return_stables_for_good",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayReturnWorkerFromSpace { .. } => row(
+            TriggerPhase::Before,
+            "on_play_return_worker_from_space",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayScheduleNonWoodHouse { .. } => row(
+            TriggerPhase::Before,
+            "on_play_schedule_non_wood_house",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlaySiteManagerPurchase => row(
+            TriggerPhase::After,
+            "on_play_site_manager_purchase",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlaySowCrop { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_sow_crop")
+            row(TriggerPhase::Before, "on_play_sow_crop", &[CardPlayed])
         }
-        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => EffectMeta::new(
+        CardEffect::OnPlayTakeDistinctBuildingResourcesFromAccumulations { .. } => row(
             TriggerPhase::Before,
             "on_play_take_distinct_building_resources_from_accumulations",
+            &[CardPlayed],
         ),
-        CardEffect::OnPlayUnstartedStageBonus => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_unstarted_stage_bonus")
+        CardEffect::OnPlayUnstartedStageBonus => row(
+            TriggerPhase::Before,
+            "on_play_unstarted_stage_bonus",
+            &[CardPlayed],
+        ),
+        CardEffect::OpenAirFarmer => row(TriggerPhase::Before, "open_air_farmer", &[CardPlayed]),
+        CardEffect::OtherPlayerInterruptCard { .. } => row(
+            TriggerPhase::After,
+            "other_player_interrupt_card",
+            &[WorkerPlaced],
+        ),
+        CardEffect::OtherPlayerReactionCard { .. } => row(
+            TriggerPhase::After,
+            "other_player_reaction_card",
+            &[WorkerPlaced],
+        ),
+        CardEffect::Passive { rule } => {
+            let (phase, kinds) = passive_trigger(rule);
+            row(phase, "passive", kinds)
         }
-        CardEffect::OpenAirFarmer => EffectMeta::new(TriggerPhase::Before, "open_air_farmer"),
-        CardEffect::OtherPlayerInterruptCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "other_player_interrupt_card")
-        }
-        CardEffect::OtherPlayerReactionCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "other_player_reaction_card")
-        }
-        CardEffect::Passive { rule } => EffectMeta::new(passive_phase(rule), "passive"),
         #[cfg(test)]
-        CardEffect::PendingProbe { .. } => {
-            EffectMeta::new(TriggerPhase::Interrupt, "pending_probe")
-        }
-        CardEffect::PlaceClayOnUnusedFarmyard => {
-            EffectMeta::new(TriggerPhase::Before, "place_clay_on_unused_farmyard")
-        }
+        CardEffect::PendingProbe { .. } => row(TriggerPhase::Interrupt, "pending_probe", &[]),
+        CardEffect::PlaceClayOnUnusedFarmyard => row(
+            TriggerPhase::Before,
+            "place_clay_on_unused_farmyard",
+            &[CardPlayed],
+        ),
         CardEffect::PlayCostPerFamilyMember { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "play_cost_per_family_member")
+            row(TriggerPhase::Before, "play_cost_per_family_member", &[])
         }
-        CardEffect::PlowField { trigger, .. } => EffectMeta::new(plow_phase(trigger), "plow_field"),
+        CardEffect::PlowField { trigger, .. } => {
+            let (phase, kinds) = plow_trigger(trigger);
+            row(phase, "plow_field", kinds)
+        }
         CardEffect::PostPlayPassLeft => {
-            EffectMeta::new(TriggerPhase::Before, "post_play_pass_left")
+            row(TriggerPhase::Before, "post_play_pass_left", &[CardPlayed])
         }
-        CardEffect::Prerequisite { .. } => EffectMeta::new(TriggerPhase::Replace, "prerequisite"),
-        CardEffect::ReplantLastCropAfterHarvest => {
-            EffectMeta::new(TriggerPhase::After, "replant_last_crop_after_harvest")
+        CardEffect::Prerequisite { .. } => row(TriggerPhase::Replace, "prerequisite", &[]),
+        CardEffect::ReplantLastCropAfterHarvest => row(
+            TriggerPhase::After,
+            "replant_last_crop_after_harvest",
+            &[Harvest],
+        ),
+        CardEffect::RoundEndGainFromVegetables { .. } => row(
+            TriggerPhase::After,
+            "round_end_gain_from_vegetables",
+            &[RoundEnd],
+        ),
+        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => row(
+            TriggerPhase::After,
+            "round_end_gain_if_board_wood_empty",
+            &[RoundEnd],
+        ),
+        CardEffect::SkipNextHarvest => {
+            row(TriggerPhase::Before, "skip_next_harvest", &[CardPlayed])
         }
-        CardEffect::RoundEndGainIfBoardWoodEmpty { .. } => {
-            EffectMeta::new(TriggerPhase::After, "round_end_gain_if_board_wood_empty")
-        }
-        CardEffect::SkipNextHarvest => EffectMeta::new(TriggerPhase::Before, "skip_next_harvest"),
+        CardEffect::NextHarvestFamilyGrowthWithRoom => row(
+            TriggerPhase::Before,
+            "next_harvest_family_growth_with_room",
+            &[CardPlayed],
+        ),
         CardEffect::SowYieldDelta { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "sow_yield_delta")
+            row(TriggerPhase::Before, "sow_yield_delta", &[CardPlayed])
         }
-        CardEffect::SpecialBreed { .. } => EffectMeta::new(TriggerPhase::After, "special_breed"),
-        CardEffect::StableFertilizerExtraHarvest => {
-            EffectMeta::new(TriggerPhase::Interrupt, "stable_fertilizer_extra_harvest")
-        }
-        CardEffect::StartRoundBuildStableIfStoneHouse { .. } => EffectMeta::new(
+        CardEffect::SpecialBreed { .. } => row(TriggerPhase::After, "special_breed", &[RoundEnd]),
+        CardEffect::StableFertilizerExtraHarvest => row(
+            TriggerPhase::Interrupt,
+            "stable_fertilizer_extra_harvest",
+            &[Harvest],
+        ),
+        CardEffect::StartRoundBuildStableIfStoneHouse { .. } => row(
             TriggerPhase::After,
             "start_round_build_stable_if_stone_house",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => EffectMeta::new(
+        CardEffect::StartRoundBuyCropsIfHarvestRound { .. } => row(
             TriggerPhase::After,
             "start_round_buy_crops_if_harvest_round",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_buy_good_for_family_food")
-        }
+        CardEffect::StartRoundBuyGoodForFamilyFood { .. } => row(
+            TriggerPhase::After,
+            "start_round_buy_good_for_family_food",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundCardChoice { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_card_choice")
+            row(TriggerPhase::After, "start_round_card_choice", &[])
         }
-        CardEffect::StartRoundChooseExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_choose_exchange")
-        }
-        CardEffect::StartRoundCollectOwnRoundSpace => {
-            EffectMeta::new(TriggerPhase::After, "start_round_collect_own_round_space")
-        }
-        CardEffect::StartRoundCopyUnusedRoundSpace { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_copy_unused_round_space")
-        }
-        CardEffect::StartRoundExchangeForFoodAndPoints { .. } => EffectMeta::new(
+        CardEffect::StartRoundChooseExchange { .. } => row(
+            TriggerPhase::After,
+            "start_round_choose_exchange",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundCollectOwnRoundSpace => row(
+            TriggerPhase::After,
+            "start_round_collect_own_round_space",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundCopyUnusedRoundSpace { .. } => row(
+            TriggerPhase::After,
+            "start_round_copy_unused_round_space",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundExchangeForFoodAndPoints { .. } => row(
             TriggerPhase::After,
             "start_round_exchange_for_food_and_points",
+            &[RoundStart],
         ),
         CardEffect::StartRoundGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain")
+            row(TriggerPhase::After, "start_round_gain", &[RoundStart])
         }
         CardEffect::StartRoundGainFromCard { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_from_card")
+            row(TriggerPhase::After, "start_round_gain_from_card", &[])
         }
-        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_accumulation_at_least",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfAccumulationGrew { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_if_accumulation_grew")
-        }
-        CardEffect::StartRoundGainIfFamilyAndRooms { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_if_family_and_rooms")
-        }
-        CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfAccumulationGrew { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_accumulation_grew",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfFamilyAndRooms { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_family_and_rooms",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfFoodAtLeastRound { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_food_at_least_round",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_goods_on_round_spaces",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfLessonsOccupants { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_if_lessons_occupants")
-        }
-        CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfLessonsOccupants { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_lessons_occupants",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfNoHarvestAndAnimals { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_no_harvest_and_animals",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfNoMinorPlayed { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_if_no_minor_played")
-        }
-        CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfNoMinorPlayed { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_no_minor_played",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainIfReedBedReceivedReed { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_reed_bed_received_reed",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfStoneSpaceRevealed { .. } => row(
             TriggerPhase::After,
             "start_round_gain_if_stone_space_revealed",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundGainIfStoneStock { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_if_stone_stock")
-        }
-        CardEffect::StartRoundGainInRounds { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_gain_in_rounds")
-        }
-        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => EffectMeta::new(
+        CardEffect::StartRoundGainIfStoneStock { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_stone_stock",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundGainInRounds { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_in_rounds",
+            &[RoundStart],
+        ),
+        CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. } => row(
             TriggerPhase::After,
             "start_round_place_food_on_next_round_spaces",
+            &[RoundStart],
         ),
-        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_play_card_if_stone_house")
-        }
-        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. } => EffectMeta::new(
+        CardEffect::StartRoundPlayCardIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_play_card_if_stone_house",
+            &[RoundStart],
+        ),
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. } => row(
             TriggerPhase::After,
             "returning_home_play_occupation_if_lessons_empty",
+            &[],
         ),
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
+        CardEffect::HarvestStartFreeOccupation => {
+            row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
-        CardEffect::StockProtectorFencing { .. } => {
-            EffectMeta::new(TriggerPhase::After, "stock_protector_fencing")
-        }
-        CardEffect::WorkPhaseStartGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "work_phase_start_gain")
-        }
-        CardEffect::WorkPhaseStartGainPointsIfResources { .. } => EffectMeta::new(
+        // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_family_growth",
+            &[WorkerPlaced],
+        ),
+        CardEffect::StartRoundPlowFieldIfHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_plow_field_if_house",
+            &[RoundStart],
+        ),
+        CardEffect::StockProtectorFencing { .. } => row(
+            TriggerPhase::After,
+            "stock_protector_fencing",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_move_same_person_to_other_space",
+            &[WorkerPlaced],
+        ),
+        CardEffect::WorkPhaseStartGain { .. } => row(
+            TriggerPhase::After,
+            "work_phase_start_gain",
+            &[WorkPhaseStart],
+        ),
+        CardEffect::WorkPhaseStartGainPointsIfResources { .. } => row(
             TriggerPhase::After,
             "work_phase_start_gain_points_if_resources",
+            &[WorkPhaseStart],
         ),
-        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => EffectMeta::new(
+        CardEffect::AfterWorkerGainPerBuildingResourceTaken { .. } => row(
             TriggerPhase::After,
             "after_worker_gain_per_building_resource_taken",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerOptionalDiscardForBuildingResource { .. } => row(
+            TriggerPhase::After,
+            "after_worker_optional_discard_for_building_resource",
+            &[WorkerPlaced],
         ),
         CardEffect::CardStackLoad { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "card_stack_load")
+            row(TriggerPhase::Before, "card_stack_load", &[CardPlayed])
         }
+        CardEffect::CardStackLoadMultiset { .. } => row(
+            TriggerPhase::Before,
+            "card_stack_load_multiset",
+            &[CardPlayed],
+        ),
+        CardEffect::AfterAnyTakeGainFromCardStack { .. } => row(
+            TriggerPhase::After,
+            "after_any_take_gain_from_card_stack",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyTakeAccumulationCountGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_take_accumulation_count_gain",
+            &[WorkerPlaced],
+        ),
         CardEffect::HarvestFeedingGainIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_feeding_gain_if_house")
+            row(TriggerPhase::After, "harvest_feeding_gain_if_house", &[])
         }
-        CardEffect::HarvestStartBasketCarrierPurchase { .. } => {
-            EffectMeta::new(TriggerPhase::After, "harvest_start_basket_carrier_purchase")
-        }
-        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => EffectMeta::new(
+        CardEffect::HarvestStartBasketCarrierPurchase { .. } => row(
+            TriggerPhase::After,
+            "harvest_start_basket_carrier_purchase",
+            &[],
+        ),
+        CardEffect::OnPlayGainByMajorImprovementsThresholds { .. } => row(
             TriggerPhase::Before,
             "on_play_gain_by_major_improvements_thresholds",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayRegisterBoardSpaceOccPayment { .. } => row(
+            TriggerPhase::Before,
+            "on_play_register_board_space_occ_payment",
+            &[CardPlayed],
+        ),
+        CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal { .. } => row(
+            TriggerPhase::Before,
+            "on_play_add_animal_to_space_and_gain_per_space_animal",
+            &[CardPlayed],
+        ),
+        CardEffect::BeforeFinalHarvestTakeBoardBuildingResources => row(
+            TriggerPhase::Before,
+            "before_final_harvest_take_board_building_resources",
+            &[Harvest],
+        ),
+        CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace => row(
+            TriggerPhase::After,
+            "work_phase_start_take_building_material_from_rich_space",
+            &[WorkPhaseStart],
+        ),
+        CardEffect::StartRoundPlaceFoodAndPlayMinor { .. } => row(
+            TriggerPhase::After,
+            "start_round_place_food_and_play_minor",
+            &[RoundStart],
+        ),
+        CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_return_or_place_exchange",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_on_other_and_extra_worker",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. } => row(
+            TriggerPhase::After,
+            "after_worker_space_place_and_build_fences",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. } => row(
+            TriggerPhase::After,
+            "after_worker_forest_return_to_play_free_occ",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. } => row(
+            TriggerPhase::After,
+            "after_worker_any_space_take_building_material",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerPairTakeOther { .. } => row(
+            TriggerPhase::After,
+            "after_worker_pair_take_other",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. } => row(
+            TriggerPhase::After,
+            "after_worker_animal_space_leave_one",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => row(
+            TriggerPhase::After,
+            "after_worker_pair_move_food_gain_cattle",
+            &[WorkerPlaced],
         ),
         CardEffect::OnPlayPayAnimal { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "on_play_pay_animal")
+            row(TriggerPhase::Before, "on_play_pay_animal", &[CardPlayed])
         }
-        CardEffect::PlayCost { .. } => EffectMeta::new(TriggerPhase::Replace, "play_cost"),
+        CardEffect::PlayCost { .. } => row(TriggerPhase::Replace, "play_cost", &[]),
         CardEffect::AllPlayerEndGameBonus { .. } => {
-            EffectMeta::new(TriggerPhase::Before, "all_player_end_game_bonus")
+            row(TriggerPhase::Before, "all_player_end_game_bonus", &[])
         }
-        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => EffectMeta::new(
+        CardEffect::OnPlayUnstartedRoundsWoodAndFence { .. } => row(
             TriggerPhase::Before,
             "on_play_unstarted_rounds_wood_and_fence",
+            &[CardPlayed],
         ),
+        CardEffect::CardActionSpace { .. } => {
+            row(TriggerPhase::After, "card_action_space", &[CardPlayed])
+        }
         CardEffect::HardCluster2Card { .. } => {
-            EffectMeta::new(TriggerPhase::After, "hard_cluster2_card")
+            row(TriggerPhase::After, "hard_cluster2_card", &[CardPlayed])
         }
-        CardEffect::SpendResource { .. } => EffectMeta::new(TriggerPhase::After, "spend_resource"),
-        CardEffect::WorkPhaseStartOptionalExchange { .. } => {
-            EffectMeta::new(TriggerPhase::After, "work_phase_start_optional_exchange")
+        CardEffect::SpendResource { trigger, .. } => row(
+            TriggerPhase::After,
+            "spend_resource",
+            spend_resource_events(trigger),
+        ),
+        CardEffect::WorkPhaseStartOptionalExchange { .. } => row(
+            TriggerPhase::After,
+            "work_phase_start_optional_exchange",
+            &[WorkPhaseStart],
+        ),
+        CardEffect::WorkPhaseStartTakeFromAccumulationThreshold { .. } => row(
+            TriggerPhase::After,
+            "work_phase_start_take_from_accumulation_threshold",
+            &[WorkPhaseStart],
+        ),
+        // E026 日時計: end-of-work-phase sow offer, After phase of
+        // `EventKind::WorkPhaseEnd`. Tag kept from PR #919's
+        // end-of-work-phase trigger chapter.
+        CardEffect::WorkPhaseEndOfferSow { .. } => {
+            row(TriggerPhase::After, "work_phase_end_offer", &[WorkPhaseEnd])
         }
+        // E085 皮なめし職人 (Master Tanner): convert animal to food triggers
+        CardEffect::ConvertAnimalToFoodBoar => {
+            row(TriggerPhase::After, "convert_animal_to_food_boar", &[])
+        }
+        CardEffect::ConvertAnimalToFoodCattle => {
+            row(TriggerPhase::After, "convert_animal_to_food_cattle", &[])
+        }
+        // E085 皮なめし職人: check if card becomes a room
+        CardEffect::CheckCardBecomesRoom => {
+            row(TriggerPhase::After, "check_card_becomes_room", &[])
+        }
+        // E142 密輸業者 (Smuggler): harvest feeding exchange
+        CardEffect::HarvestFeedingExchange => {
+            row(TriggerPhase::After, "harvest_feeding_exchange", &[])
+        }
+        // D076 生活保護 (Social Benefits): immediate post-feeding relief
+        CardEffect::HarvestFeedingEndGainIfNoFood { .. } => row(
+            TriggerPhase::After,
+            "harvest_feeding_end_gain_if_no_food",
+            &[],
+        ),
+        // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
+        CardEffect::AfterWoodDepositThresholdExchange => row(
+            TriggerPhase::After,
+            "after_wood_deposit_threshold_exchange",
+            &[WorkerPlaced],
+        ),
     }
 }
 
@@ -1133,9 +1903,12 @@ mod tests {
 
     #[test]
     fn plow_field_trigger_decides_the_phase() {
-        assert_eq!(plow_phase(&PlowFieldTrigger::OnPlay), TriggerPhase::Before);
         assert_eq!(
-            plow_phase(&PlowFieldTrigger::AfterMinorFromHand),
+            plow_trigger(&PlowFieldTrigger::OnPlay).0,
+            TriggerPhase::Before
+        );
+        assert_eq!(
+            plow_trigger(&PlowFieldTrigger::AfterMinorFromHand).0,
             TriggerPhase::After
         );
     }

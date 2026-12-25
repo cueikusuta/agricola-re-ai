@@ -118,6 +118,65 @@
         "gains": {}
       },
       "notes": "The owner can decline even when the purchase is affordable. No food is spent and no good is gained."
+    },
+    {
+      "id": "E102-animal-without-legal-placement-not-offered",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "person_count": 2,
+        "owner_food": 3,
+        "chosen_good": "cattle",
+        "cattle_capacity": 0,
+        "pet": "sheep"
+      },
+      "action": {
+        "trigger": "round_start"
+      },
+      "expected": {
+        "food_delta": 0,
+        "gains": {}
+      },
+      "notes": "An animal purchase whose animal cannot be legally placed (pet occupied, no stable/pasture room, no stored-animal card slot, no cooking improvement) is not offered; choosing it spends nothing and the state is unchanged."
+    },
+    {
+      "id": "E102-good-overflow-rejected",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "person_count": 2,
+        "owner_food": 2,
+        "owner_wood": 4294967295,
+        "chosen_good": "wood"
+      },
+      "action": {
+        "trigger": "round_start"
+      },
+      "expected": {
+        "food_delta": 0,
+        "gains": {}
+      },
+      "notes": "If crediting the chosen good would overflow the stock, the purchase is rejected without spending food."
+    },
+    {
+      "id": "E102-cook-animal-overflow-rejected",
+      "scope": "effect_only",
+      "setup": {
+        "this_card": "in_play",
+        "person_count": 2,
+        "owner_food": 4294967295,
+        "pet": "sheep",
+        "cooking_improvement": true,
+        "chosen_good": "cook_cattle"
+      },
+      "action": {
+        "trigger": "round_start"
+      },
+      "expected": {
+        "food_delta": 0,
+        "gains": {}
+      },
+      "notes": "A cook-the-purchase option whose cooking food would overflow the stock is rejected; no food is spent or gained."
     }
   ]
 }

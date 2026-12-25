@@ -7,6 +7,82 @@ mod verified_band_d_tests {
     use crate::model::Config;
     use crate::Game;
 
+    #[test]
+    fn d075_normal_sow_and_harvest() {
+        use crate::card_zones::{play_from_hand_in_round, CardMoveCtx};
+        use crate::engine::{can_sow, card_field_sow_cell, sow, Plant};
+        use crate::model::Crop;
+
+        let card = crate::cards::card_definition("D075").unwrap();
+        assert_eq!(card.cost, vec![(Good::Food, 1)]);
+        assert_eq!(card.points, 1);
+        assert!(matches!(
+            card.effects.as_slice(),
+            [CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumOccupations(1)
+            }]
+        ));
+        for count in [1, 2] {
+            let mut game = Game::new(Config::default());
+            game.replace_card_set(set());
+            game.cards.hands[0] = vec!["D075".into()];
+            let mut ctx = CardMoveCtx {
+                cards: &mut game.cards,
+                players: &mut game.public.players,
+                improvement_market: &mut Vec::new(),
+            };
+            play_from_hand_in_round(&mut ctx, 0, "D075", 1).unwrap();
+            let p = &mut game.public.players[0];
+            assert_eq!(p.fields(), 1);
+            assert_eq!(p.card_fields[0].empty_slots(), 2);
+            p.supply.grain = 1;
+            let grain = Plant {
+                cell: card_field_sow_cell(0, 0),
+                crop: Crop::Grain,
+                extra: false,
+            };
+            assert!(sow(p, &[grain]).is_err());
+            assert_eq!(p.supply.grain, 1);
+            assert!(!can_sow(p));
+            p.supply.wood = 2;
+            assert!(Plant::wood(0).is_none());
+            let first = card_field_sow_cell(0, 0);
+            let wood = Plant::wood(first).unwrap();
+            let json = serde_json::to_value(&wood).unwrap();
+            assert_eq!(json["crop"], "wood");
+            assert_eq!(json["cell"], first);
+            assert_eq!(serde_json::from_value::<Plant>(json).unwrap(), wood);
+            let mut preview = p.clone();
+            assert!(sow(&mut preview, &[wood.clone(), wood]).is_err());
+            p.supply.wood = count;
+            assert!(can_sow(p));
+            let cells = game.detail_hints(Space::GrainUtilization).sow_fields;
+            assert_eq!(
+                cells,
+                vec![card_field_sow_cell(0, 0), card_field_sow_cell(0, 1)]
+            );
+            let plantings = cells
+                .into_iter()
+                .take(count as usize)
+                .map(|cell| Plant::wood(cell).unwrap())
+                .collect();
+            let action = Action {
+                space: Space::GrainUtilization,
+                detail: Detail::Sow { plantings, bake: 0 },
+            };
+            game.execute_work(0, &action).unwrap();
+            assert_eq!(game.public.players[0].supply.wood, 0);
+            for turn in 1..=3 {
+                game.harvest_fields().unwrap();
+                let p = &game.public.players[0];
+                assert_eq!(p.supply.wood, turn * count);
+                assert_eq!(p.total_card_field_goods(), (3 - turn) * count);
+                assert_eq!(p.supply.grain, 1);
+            }
+            assert!(can_sow(&game.public.players[0]));
+        }
+    }
+
     fn set() -> CardSet {
         CardSet {
             definitions: verified_band_d_cards(),
@@ -21,6 +97,73 @@ mod verified_band_d_tests {
             after_worker(&set, &mut p, space).unwrap();
         }
         p
+    }
+
+    /// D008 シダの胞子: the mandatory immediate grain sow cannot target a B068
+    /// マメ畑 vegetable-only field. The automatic first-empty-field sow skips
+    /// the restricted field when a real empty field exists, and the play is
+    /// rejected up-front when the vegetable-only field is the only empty one
+    /// (the m7 seeded-performance wave's "policy action MajorImprovement
+    /// failed: grain on a vegetable-only field").
+    #[test]
+    fn d008_immediate_sow_skips_vegetable_only_field() {
+        use crate::cards::{can_play_in_context, CardPlayContext};
+        use crate::model::{Crop, Tile};
+
+        let mut p = Player::new(0, 0);
+        // A B068-style vegetable-only field: plowed, unplanted, grain-restricted.
+        p.farm[0].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.vegetable_only_fields.insert(0);
+        // A second, unrestricted empty field.
+        p.farm[1].tile = Tile::Field {
+            crop: None,
+            remaining: 0,
+        };
+        p.supply.grain = 1;
+
+        crate::cards::sow_first_empty_field(&mut p, Crop::Grain, 1).unwrap();
+        assert!(
+            matches!(
+                p.farm[1].tile,
+                Tile::Field {
+                    crop: Some(Crop::Grain),
+                    ..
+                }
+            ),
+            "the unrestricted empty field receives the grain"
+        );
+        assert!(
+            matches!(p.farm[0].tile, Tile::Field { crop: None, .. }),
+            "the vegetable-only field must not receive grain"
+        );
+        assert_eq!(p.supply.grain, 0, "exactly the sown grain is paid");
+
+        // With the vegetable-only field as the ONLY empty field, the mandatory
+        // sow has no legal target: the card is not playable in this context
+        // (mirroring the on-play plow executability gate).
+        p.farm[1].tile = Tile::Empty;
+        p.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        p.farm[3].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 3,
+        };
+        let set = crate::cards::CardSet {
+            definitions: vec![crate::cards::card_definition("D008").unwrap()],
+        };
+        let card = set.definition("D008").unwrap();
+        assert!(!can_play_in_context(
+            &set,
+            card,
+            &p,
+            CardPlayContext::without_board(1),
+            0,
+        ));
     }
 
     /// Verify the printed prerequisite, gain, and cost against the JSON.
@@ -119,30 +262,8 @@ mod verified_band_d_tests {
         ));
     }
 
-    /// D015 レンガの柱 (Clay Supports): minor improvement, cost 2 wood,
-    /// 0 points, no prerequisites. Building a clay room may pay clay 2 +
-    /// wood 1 + reed 1 instead of clay 5 + reed 2 (optional, non-stacking
-    /// with D121). Spec: data/bga-card-specs/D015.json; the payment-time
-    /// behaviour is pinned in `engine::discount_cost_boundary_tests`.
-    #[test]
-    fn d015_definition_clay_room_cost_override() {
-        let set = set();
-        let card = set.definition("D015").expect("D015 is in the band D pool");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert_eq!(card.cost, vec![(Good::Wood, 2)]);
-        assert_eq!(card.points, 0);
-        assert_eq!(card.effects.len(), 1);
-        assert!(matches!(
-            &card.effects[0],
-            CardEffect::Passive {
-                rule: PassiveRule::ClaySupportsClayRoomCostOverride
-            }
-        ));
-        assert_eq!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
-    }
+    // D015 definition and its single-card tests live in
+    // src/cards/per_card/d015.rs (Issue #3551).
 
     /// D056 屠畜場 (Fatstock Stretcher): minor improvement, 1 wood, 0 points,
     /// no prerequisite; the printed grant is applied at the engine
@@ -363,7 +484,10 @@ mod verified_band_d_tests {
         let set = set();
         let mut p = Player::new(0, 0);
         p.played_cards.push("D100".into());
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // fields 5 (=4 pts), pastures 4 (=4 pts), fenced stable x4 (=4 pts),
         // grain 8 (=4 pts) -> 4 categories.
         for cell in p.farm.iter_mut().skip(1).take(5) {
@@ -387,7 +511,10 @@ mod verified_band_d_tests {
         for _ in 0..8 {
             p.supply.grain += 1;
         }
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     /// Test for D100 3-point boundary: categories at exactly 3 points should NOT
@@ -409,7 +536,7 @@ mod verified_band_d_tests {
             };
         }
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             0,
             "D100 should give 0 bonus with 4 fields (3 pts)"
         );
@@ -418,7 +545,7 @@ mod verified_band_d_tests {
             remaining: 1,
         };
         assert_eq!(
-            end_game_bonus(&set, &p),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
             1,
             "D100 should give 1 bonus with 5 fields (4 pts)"
         );
@@ -435,7 +562,7 @@ mod verified_band_d_tests {
             });
         }
         assert_eq!(
-            end_game_bonus(&set, &p2),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p2, 0)),
             0,
             "D100 should give 0 bonus with 3 pastures (3 pts)"
         );
@@ -446,7 +573,7 @@ mod verified_band_d_tests {
             quantity: 0,
         });
         assert_eq!(
-            end_game_bonus(&set, &p2),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p2, 0)),
             1,
             "D100 should give 1 bonus with 4 pastures (4 pts)"
         );
@@ -458,13 +585,13 @@ mod verified_band_d_tests {
             p3.supply.grain += 1;
         }
         assert_eq!(
-            end_game_bonus(&set, &p3),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p3, 0)),
             0,
             "D100 should give 0 bonus with 6 grain (3 pts)"
         );
         p3.supply.grain += 2; // Now 8 grain = 4 pts
         assert_eq!(
-            end_game_bonus(&set, &p3),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p3, 0)),
             1,
             "D100 should give 1 bonus with 8 grain (4 pts)"
         );
@@ -477,14 +604,14 @@ mod verified_band_d_tests {
             cell.tile = Tile::Pasture { id: (10 + i) as u8 };
         }
         assert_eq!(
-            end_game_bonus(&set, &p4),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p4, 0)),
             0,
             "D100 should give 0 bonus with 3 fenced stables (3 pts)"
         );
         p4.farm[13].stable = true;
         p4.farm[13].tile = Tile::Pasture { id: 23 };
         assert_eq!(
-            end_game_bonus(&set, &p4),
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p4, 0)),
             1,
             "D100 should give 1 bonus with 4 fenced stables (4 pts)"
         );
@@ -496,16 +623,28 @@ mod verified_band_d_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("D032".into());
         // No snapshot recorded (cardless or pre-harvest) -> no bonus.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Boundary: 6 goods is below the printed threshold of 7.
         p.field_goods_before_final_harvest = Some(6);
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Exactly 7 -> +2.
         p.field_goods_before_final_harvest = Some(7);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // 8 also qualifies.
         p.field_goods_before_final_harvest = Some(8);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Snapshot is set at the end of the final harvest field phase.
         let mut game_snapshot = Player::new(0, 0);
         game_snapshot.played_cards.push("D032".into());
@@ -525,7 +664,10 @@ mod verified_band_d_tests {
             })
             .sum();
         game_snapshot.field_goods_before_final_harvest = Some(goods);
-        assert_eq!(end_game_bonus(&set, &game_snapshot), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&game_snapshot, 0)),
+            2
+        );
     }
 
     #[test]
@@ -574,7 +716,10 @@ mod verified_band_d_tests {
                 post_play: crate::cards::PostPlayDestination::PlayedArea,
             }],
         };
-        assert_eq!(end_game_bonus(&d032_set, p), 2);
+        assert_eq!(
+            end_game_bonus(&d032_set, crate::score::ScoringInput::new(p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -613,13 +758,19 @@ mod verified_band_d_tests {
             let owner = &game.public.players[0];
             assert_eq!(owner.field_goods_before_final_harvest, expected_snapshot);
             assert_eq!(owner.total_card_field_goods(), 1);
-            assert_eq!(end_game_bonus(&card_set, owner), expected_bonus);
+            assert_eq!(
+                end_game_bonus(&card_set, crate::score::ScoringInput::new(owner, 0)),
+                expected_bonus
+            );
             let other = &game.public.players[1];
             assert_eq!(
                 other.field_goods_before_final_harvest,
                 (round == 14).then_some(2)
             );
-            assert_eq!(end_game_bonus(&card_set, other), 0);
+            assert_eq!(
+                end_game_bonus(&card_set, crate::score::ScoringInput::new(other, 0)),
+                0
+            );
         }
     }
 
@@ -643,20 +794,35 @@ mod verified_band_d_tests {
         p.house = House::Stone;
         assert_eq!(p.family, 2);
         assert_eq!(p.rooms(), 2);
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Wood house with extra rooms never qualifies.
         p.farm[1].tile = Tile::Room;
         p.house = House::Wood;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Stone house, rooms 3 > family 2 -> +4.
         p.house = House::Stone;
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
         // Larger family catches up: 3 stone rooms vs 3 family -> 0.
         p.family = 3;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Rooms ahead again -> +4.
         p.farm[2].tile = Tile::Room;
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
     }
 
     #[test]
@@ -675,7 +841,10 @@ mod verified_band_d_tests {
         p.played_cards.push("D030".into());
         // A top-row major does not advance any threshold.
         p.improvements.push(Improvement::Well);
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         for (major, bonus) in [
             (Improvement::ClayOven, 0),
             (Improvement::StoneOven, 0),
@@ -684,7 +853,11 @@ mod verified_band_d_tests {
             (Improvement::Basketry, 8),
         ] {
             p.improvements.push(major);
-            assert_eq!(end_game_bonus(&set, &p), bonus, "after {major:?}");
+            assert_eq!(
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+                bonus,
+                "after {major:?}"
+            );
         }
     }
 
@@ -696,7 +869,10 @@ mod verified_band_d_tests {
         // spec contract D030-less-than-three.
         p.improvements
             .extend([Improvement::Joinery, Improvement::Pottery]);
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -716,7 +892,10 @@ mod verified_band_d_tests {
             Improvement::Hearth5,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Two bottom-row majors mixed with others stays below the threshold.
         let mut q = Player::new(0, 0);
         q.played_cards.push("D030".into());
@@ -726,7 +905,10 @@ mod verified_band_d_tests {
             Improvement::Fireplace2,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, &q), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            0
+        );
     }
 
     #[test]
@@ -792,14 +974,20 @@ mod verified_band_d_tests {
         assert_eq!(p.card_points, 1);
         assert_eq!(p.supply.stone, 0, "cost stone 1 was paid");
         // No bottom-row major -> no bonus on top of the printed point.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Three bottom-row majors -> +2 on top of the printed point.
         p.improvements.extend([
             Improvement::Joinery,
             Improvement::Pottery,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         assert_eq!(
             p.card_points, 1,
             "bonus never joins the card-points counter"
@@ -2163,7 +2351,7 @@ mod verified_band_d_tests {
                 });
             }
             assert_eq!(
-                end_game_bonus(&set, &p),
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
                 expected_bonus,
                 "end-game bonus mismatch for {cattle} cattle"
             );
@@ -2714,15 +2902,6 @@ mod verified_band_d_tests {
     }
 
     #[test]
-    fn d027_reachable_through_the_default_registry() {
-        let registry = build_default_registry().expect("default registry");
-        assert!(
-            registry.iter().any(|c| c.external_id == "D027"),
-            "D027 must be registered from verified_band_d_cards"
-        );
-    }
-
-    #[test]
     fn d111_reachable_through_the_default_registry() {
         let registry = build_default_registry().expect("default registry");
         assert!(
@@ -2743,7 +2922,10 @@ mod verified_band_d_tests {
         p2.family = 3;
         assert_eq!(
             crate::cards::compute_cross_player_end_game_bonuses(
-                &[p0.clone(), p1.clone(), p2.clone()],
+                &crate::score::ScoringInput::with_uniform_hand_len(
+                    &[p0.clone(), p1.clone(), p2.clone()],
+                    0
+                ),
                 &defs
             ),
             vec![3, 0, 0]
@@ -2751,7 +2933,10 @@ mod verified_band_d_tests {
         // Another player also has 5 family members -> no bonus.
         p1.family = 5;
         assert_eq!(
-            crate::cards::compute_cross_player_end_game_bonuses(&[p0, p1, p2], &defs),
+            crate::cards::compute_cross_player_end_game_bonuses(
+                &crate::score::ScoringInput::with_uniform_hand_len(&[p0, p1, p2], 0),
+                &defs
+            ),
             vec![0, 0, 0]
         );
     }
@@ -2763,48 +2948,40 @@ mod verified_band_d_tests {
         p.played_cards.push("D033".into());
         // Default rooms at 0 (0,0) and 5 (0,1): orthogonal unused neighbors are 1, 6, 10 (3 cells).
         p.house = crate::model::House::Wood;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.house = crate::model::House::Clay;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         p.house = crate::model::House::Stone;
-        assert_eq!(end_game_bonus(&set, &p), 6);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            6
+        );
 
         // Stables and fields are not unused spaces.
         p.farm[1].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 4);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4
+        );
         p.farm[6].tile = Tile::Field {
             crop: None,
             remaining: 0,
         };
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
-    #[test]
-    fn d027_retraining_major_swap_roundtrip() {
-        use crate::anytime_free_action_ops::{apply_retraining_major_swap, RetrainingSwap};
-        use crate::model::Improvement;
-
-        let mut owned = vec![Improvement::Joinery];
-        let mut market = vec![Improvement::Pottery, Improvement::Basketry];
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::JoineryToPottery)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Pottery]);
-        assert!(market.contains(&Improvement::Joinery));
-        assert!(!market.contains(&Improvement::Pottery));
-
-        apply_retraining_major_swap(&mut owned, &mut market, RetrainingSwap::PotteryToBasketry)
-            .unwrap();
-        assert_eq!(owned, vec![Improvement::Basketry]);
-        assert!(market.contains(&Improvement::Pottery));
-
-        // Fails if source improvement is not owned.
-        assert!(apply_retraining_major_swap(
-            &mut owned,
-            &mut market,
-            RetrainingSwap::JoineryToPottery
-        )
-        .is_err());
-    }
+    // D027's registry-reachability and retraining-swap tests live in
+    // src/cards/per_card/d027.rs (Issue #3046); the definition moved out of this
+    // band into that per-card file.
 
     #[test]
     fn d111_has_repeating_renovation_round_space_placement() {
@@ -3129,13 +3306,19 @@ mod verified_band_d_tests {
         use crate::model::{Config, Game};
 
         let mut set = verified_basic_card_set(2).unwrap();
-        for cid in ["D057", "D108"] {
-            let def = verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == cid)
-                .unwrap();
-            set.definitions.push(def);
-        }
+        // D057 still comes from the band-D pool; D108 moved to
+        // src/cards/per_card/d108.rs (Issue #3218), so its definition is
+        // collected from the per-card pool instead.
+        let d057 = verified_band_d_cards()
+            .into_iter()
+            .find(|c| c.id == "D057")
+            .unwrap();
+        set.definitions.push(d057);
+        let d108 = crate::cards::all_per_card_definitions()
+            .into_iter()
+            .find(|c| c.id == "D108")
+            .unwrap();
+        set.definitions.push(d108);
         set.definitions
             .sort_by_key(|card| !matches!(card.id.as_str(), "D057" | "D108"));
         let mut hands = vec![Vec::new(); 2];
@@ -3189,372 +3372,10 @@ mod verified_band_d_tests {
         assert_eq!(game.public.players[0].supply.food, food_before + 1);
     }
 
-    #[test]
-    fn d145_roof_examiner_major_improvement_threshold_tiers() {
-        use crate::engine::{Action, Detail};
-        use crate::model::{Config, Game, Improvement};
-
-        let all_majors = [
-            Improvement::Fireplace2,
-            Improvement::Well,
-            Improvement::ClayOven,
-            Improvement::Joinery,
-            Improvement::Pottery,
-        ];
-        // Spec eligibility is "2": "no", so the dealing pool must drop D145 at
-        // two players and keep it at three, where the trailing
-        // MinimumPlayers(3) guard passes (data/bga-card-specs/D145.json).
-        let pool_2p = crate::cards::card_set_for_game(2, true);
-        assert!(
-            pool_2p.definition("D145").is_none(),
-            "D145 must be dropped from the two-player pool"
-        );
-        let set = crate::cards::card_set_for_game(3, true);
-        assert!(
-            set.definition("D145").is_some(),
-            "D145 must stay in the three-player pool"
-        );
-        let mut hands = vec![vec!["D145".into()], vec![], vec![]];
-        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
-            let mut available = set
-                .definitions
-                .iter()
-                .filter(|c| c.id != "D145" && c.kind == kind);
-            for (seat, hand) in hands.iter_mut().enumerate() {
-                let occupied = usize::from(seat == 0 && kind == CardKind::Occupation);
-                hand.extend(available.by_ref().take(7 - occupied).map(|c| c.id.clone()));
-            }
-        }
-        for (major_count, expected_reed) in [(0usize, 0u32), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
-        {
-            let mut game = Game::with_cards_and_hands_with_start_player(
-                Config {
-                    players: 3,
-                    seed: 0,
-                    additional_action_space_enabled: false,
-                },
-                set.clone(),
-                hands.clone(),
-                0,
-            )
-            .unwrap();
-            game.public.players[0].improvements = all_majors[..major_count].to_vec();
-            game.apply(Action {
-                space: Space::Lessons,
-                detail: Detail::PlayOccupation {
-                    card_id: "D145".into(),
-                },
-            })
-            .unwrap();
-            assert_eq!(
-                game.public.players[0].supply.reed, expected_reed,
-                "D145 reed mismatch for {major_count} major improvements"
-            );
-        }
-    }
-
-    // --- D083 残飯 (Pigswill) --------------------------------------------
-
-    /// Printed definition: minor improvement with no base cost — the OR cost
-    /// (2 food / 1 grain) rides on `OnPlayPayAlternativeCost` — 0 points, the
-    /// Fencing after-worker boar grant, played-area destination.
-    #[test]
-    fn d083_definition_alternative_cost_and_fencing_boar() {
-        let set = set();
-        let card = set.definition("D083").expect("D083 defined");
-        assert_eq!(card.kind, CardKind::MinorImprovement);
-        assert!(card.cost.is_empty());
-        assert_eq!(card.points, 0);
-        assert_eq!(
-            card.effects,
-            vec![
-                CardEffect::OnPlayPayAlternativeCost {
-                    options: vec![vec![(Good::Food, 2)], vec![(Good::Grain, 1)]],
-                },
-                CardEffect::AfterWorkerGainAnimal {
-                    space: Space::Fencing,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-            ]
-        );
-        assert_eq!(
-            card.post_play,
-            crate::cards::PostPlayDestination::PlayedArea
-        );
-    }
-
-    /// The production after-worker dispatcher: the owner's Fencing use must
-    /// pause on the shared animal-placement decision (boar, 1) while every
-    /// other space and every other actor's use stays silent. The boar is not
-    /// a supply good, so the owner state itself is unchanged until the
-    /// placement decision is resolved.
-    #[test]
-    fn d083_owner_fencing_use_offers_boar_placement() {
-        use crate::card_events::dispatch_after_worker;
-        use crate::cards::CardState;
-        use crate::pending::{PendingDecision, PendingKind};
-        use std::collections::{BTreeMap, BTreeSet};
-
-        fn dispatch(
-            set: &CardSet,
-            owner: &Player,
-            actor: usize,
-            space: Space,
-        ) -> (Player, Option<PendingDecision>) {
-            let mut cards = CardState::default();
-            let mut players = vec![owner.clone(), Player::new(1, 0)];
-            let mut market: Vec<crate::model::Improvement> = vec![];
-            let mut delayed_well = BTreeMap::new();
-            let mut event_budget = 64u32;
-            let mut card_uses = BTreeMap::new();
-            let mut card_uses_game = BTreeMap::new();
-            let card_use_limits = BTreeMap::new();
-            let mut pending: Option<PendingDecision> = None;
-            let used_spaces = BTreeSet::new();
-            let mut accumulations = BTreeMap::new();
-            let animal_accumulations = BTreeMap::new();
-            dispatch_after_worker(
-                set,
-                actor,
-                space,
-                None,
-                &mut cards,
-                &mut players,
-                &mut market,
-                &mut delayed_well,
-                1,
-                0,
-                &used_spaces,
-                &mut accumulations,
-                &animal_accumulations,
-                &mut event_budget,
-                &mut card_uses,
-                &mut card_uses_game,
-                &card_use_limits,
-                &mut pending,
-                false,
-                &mut BTreeMap::new(),
-            )
-            .expect("dispatch must succeed");
-            (players[0].clone(), pending)
-        }
-
-        let set = set();
-        let mut owner = Player::new(0, 0);
-        owner.played_cards.push("D083".into());
-
-        let (owner_after, pending) = dispatch(&set, &owner, 0, Space::Fencing);
-        assert!(matches!(
-            &pending
-                .expect("the owner's Fencing use must pause for placement")
-                .kind,
-            PendingKind::ChooseAnimalPlacement {
-                animal: Animal::Boar,
-                amount: 1,
-                ..
-            }
-        ));
-        assert_eq!(
-            owner_after.supply, owner.supply,
-            "the gained boar is not a supply good"
-        );
-
-        let (_, other_space_pending) = dispatch(&set, &owner, 0, Space::Forest);
-        assert!(
-            other_space_pending.is_none(),
-            "only the Fencing space triggers D083"
-        );
-        let (_, other_actor_pending) = dispatch(&set, &owner, 1, Space::Fencing);
-        assert!(
-            other_actor_pending.is_none(),
-            "another player's Fencing use must not trigger the owner's D083"
-        );
-    }
-
-    /// Two-player engine game with one `D083` in seat 0's minor slot (same
-    /// recipe as `d055_engine_game`).
-    fn d083_engine_game() -> Game {
-        let mut card_set = verified_basic_card_set(2).expect("verified basic card set");
-        card_set.definitions.push(
-            verified_band_d_cards()
-                .into_iter()
-                .find(|c| c.id == "D083")
-                .expect("D083 in band D"),
-        );
-        let card_set = card_set
-            .projected_for_players(2)
-            .expect("projected 2p card set");
-
-        let occs: Vec<String> = card_set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::Occupation)
-            .map(|c| c.id.clone())
-            .take(14)
-            .collect();
-        let minors: Vec<String> = card_set
-            .definitions
-            .iter()
-            .filter(|c| c.kind == CardKind::MinorImprovement && c.id != "D083")
-            .map(|c| c.id.clone())
-            .take(13)
-            .collect();
-        assert_eq!(occs.len(), 14);
-        assert_eq!(minors.len(), 13);
-
-        let mut hand0 = Vec::with_capacity(14);
-        hand0.extend(occs[0..7].iter().cloned());
-        hand0.push("D083".to_owned());
-        hand0.extend(minors[0..6].iter().cloned());
-
-        let hand1: Vec<String> = occs[7..14]
-            .iter()
-            .chain(minors[6..13].iter())
-            .cloned()
-            .collect();
-
-        Game::with_cards_and_hands_with_start_player(
-            Config {
-                players: 2,
-                seed: 7,
-                additional_action_space_enabled: false,
-            },
-            card_set,
-            vec![hand0, hand1],
-            0,
-        )
-        .expect("explicit 7+7 hands")
-    }
-
-    /// Play path: the plain `PlayMinor` detail is rejected because the OR
-    /// cost demands a choice; each chosen option pays exactly its own goods,
-    /// and D083 stays in the played area (ongoing card, not a pass-left
-    /// one-shot).
-    #[test]
-    fn d083_play_pays_chosen_alternative_cost_and_stays_in_played_area() {
-        let mut game = d083_engine_game();
-        game.public.players[0].supply.set(Good::Food, 3);
-        game.public.players[0].supply.set(Good::Grain, 1);
-
-        let rejected = game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinor {
-                card_id: "D083".into(),
-            },
-        });
-        assert!(
-            rejected.is_err(),
-            "the OR cost requires the PlayMinorChoice detail"
-        );
-
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 0,
-            },
-        })
-        .expect("play D083 with 2 food");
-        assert_eq!(game.public.players[0].supply.food, 1, "2 food paid");
-        assert_eq!(game.public.players[0].supply.grain, 1, "grain untouched");
-        assert!(game.public.players[0]
-            .played_cards
-            .iter()
-            .any(|id| id == "D083"));
-        assert!(
-            !game.cards.hands[1].iter().any(|id| id == "D083"),
-            "D083 is an ongoing card and must not pass left"
-        );
-
-        // Return the card to the hand and replay it with the grain option.
-        game.cards.hands[0].push("D083".to_owned());
-        game.public.players[0]
-            .played_cards
-            .retain(|id| id != "D083");
-        game.public.used.remove(&Space::MeetingPlace);
-        game.public.workers_placed[0] = 0;
-        game.public.active_player = 0;
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 1,
-            },
-        })
-        .expect("play D083 with 1 grain");
-        assert_eq!(game.public.players[0].supply.grain, 0, "1 grain paid");
-        assert_eq!(game.public.players[0].supply.food, 1, "food untouched");
-    }
-
-    /// Full chain on the real work path: play D083, use 柵の建設 (Fencing) to
-    /// build a pasture — the use pauses on the boar-placement decision and
-    /// the owner's plan places the gained boar in that new pasture.
-    #[test]
-    fn d083_fencing_use_pauses_and_places_gained_boar_in_new_pasture() {
-        use crate::engine::AnimalPlan;
-        use crate::model::RoundCard;
-        use crate::pending::{PendingKind, PendingResolution, Transition};
-
-        let mut game = d083_engine_game();
-        game.public.players[0].supply.set(Good::Food, 3);
-        game.apply(Action {
-            space: Space::MeetingPlace,
-            detail: Detail::PlayMinorChoice {
-                card_id: "D083".into(),
-                option: 0,
-            },
-        })
-        .expect("play D083 with 2 food");
-
-        // Re-use the round for the Fencing placement; reveal Fencing in case
-        // the shuffled stage-1 deck has not revealed it in round 1 yet.
-        if !game.public.revealed.contains(&RoundCard::Fencing) {
-            game.public.revealed.push(RoundCard::Fencing);
-        }
-        game.public.workers_placed[0] = 0;
-        game.public.active_player = 0;
-        game.public.players[0].supply.set(Good::Wood, 8);
-
-        let Transition::Paused(pending) = game
-            .apply_with_decisions(Action {
-                space: Space::Fencing,
-                detail: Detail::Fence {
-                    pastures: vec![vec![6]],
-                },
-            })
-            .expect("Fencing placement")
-        else {
-            panic!("D083 must pause for the boar placement decision");
-        };
-        assert!(matches!(
-            &pending.kind,
-            PendingKind::ChooseAnimalPlacement {
-                animal: Animal::Boar,
-                amount: 1,
-                ..
-            }
-        ));
-
-        game.resolve_pending_and_resume(PendingResolution::ChooseAnimalPlacement {
-            plan: AnimalPlan {
-                animal: Animal::Boar,
-                to_pastures: vec![(0, 1)],
-                to_stables: vec![],
-                pet: false,
-                cook: 0,
-                discard: 0,
-                to_cards: vec![],
-            },
-        })
-        .expect("place the gained boar");
-        assert_eq!(game.public.players[0].pastures.len(), 1);
-        assert_eq!(
-            game.public.players[0].pastures[0].animal,
-            Some(Animal::Boar)
-        );
-        assert_eq!(game.public.players[0].pastures[0].quantity, 1);
-    }
+    // D145 Roof Examiner moved to src/cards/per_card/d145.rs (Issue #3549):
+    // its definition and single-card tests now live there. The per-card
+    // definition rejoins through verified_band_d_cards (exact-id chain),
+    // so band-D consumers keep seeing D145 from that pool.
 
     // ---------------- D135 園芸事務長 (Gardening Head Official) ----------------
 
@@ -3712,7 +3533,11 @@ mod verified_band_d_tests {
         let set = CardSet {
             definitions: verified_band_d_three_plus_player_cards(),
         };
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(standings.scores[1].categories["card_bonus"], 2);
         assert_eq!(standings.scores[0].categories["card_bonus"], 0);
         assert_eq!(standings.scores[2].categories["card_bonus"], 0);
@@ -4538,7 +4363,11 @@ mod verified_band_d_tests {
         let set = CardSet {
             definitions: verified_band_d_three_plus_player_cards(),
         };
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(standings.scores[1].categories["card_bonus"], 2);
         assert_eq!(standings.scores[0].categories["card_bonus"], 0);
         assert_eq!(standings.scores[2].categories["card_bonus"], 0);
@@ -4585,5 +4414,468 @@ mod verified_band_d_tests {
             vec![0, 0, 0],
             "no award while no seat has D136 in play"
         );
+    }
+
+    // D163 旅する壁職人 (Journeyman Bricklayer): definition pin and the
+    // contract cases of data/bga-card-tests/D163.json driven through the
+    // clay-construction dispatcher (the site both `engine::renovate` and the
+    // Build Rooms action reach). These pins cover the five contract ids plus
+    // the per-room unit for a two-stone-room action.
+    #[test]
+    fn d163_definition_and_other_player_stone_construction_gains() {
+        use std::collections::BTreeMap;
+
+        // D163 lives in the player-count-restricted deck (a leading
+        // MinimumPlayers(4) run covers every effect, so it must not sit in
+        // `verified_band_d_cards`, which 3-player raw-set fixtures project).
+        let set = CardSet {
+            definitions: verified_band_d_cards()
+                .into_iter()
+                .chain(verified_band_d_three_plus_player_cards())
+                .collect(),
+        };
+        let def = set
+            .definitions
+            .iter()
+            .find(|c| c.id == "D163")
+            .expect("D163 must be in verified_band_d_three_plus_player_cards");
+        assert_eq!(def.kind, CardKind::Occupation);
+        assert!(def.cost.is_empty());
+        assert_eq!(def.points, 0);
+        assert_eq!(
+            def.effects,
+            vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(4)
+                },
+                CardEffect::OnPlayGain {
+                    good: Good::Stone,
+                    amount: 2
+                },
+                CardEffect::AfterOtherPlayerRenovationToHouseGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1
+                },
+                CardEffect::AfterOtherPlayerRoomBuildGain {
+                    house: House::Stone,
+                    good: Good::Stone,
+                    amount: 1
+                },
+            ]
+        );
+
+        // Contract D163-on-play-stone: playing D163 grants 2 stone.
+        let mut hand = vec!["D163".to_string()];
+        let mut p = Player::new(0, 0);
+        play(&set, &mut hand, &mut p, "D163", CardKind::Occupation, 1, 0).unwrap();
+        assert_eq!(p.supply.stone, 2);
+        assert_eq!(p.played_cards, vec!["D163"]);
+
+        // Seat 0 owns D163; seat 1 is the acting player (seat 2 pads the
+        // table so the other-player scan has a third seat to skip).
+        fn run_clay_construction(
+            set: &CardSet,
+            owner: &Player,
+            prev_actor: &Player,
+            after_actor: Player,
+        ) -> Vec<Player> {
+            let mut players = vec![owner.clone(), after_actor, Player::new(2, 0)];
+            let mut cards = CardState::default();
+            let mut market = vec![];
+            let mut delayed_well = BTreeMap::new();
+            let used_spaces = std::collections::BTreeSet::new();
+            let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+            let mut card_uses = BTreeMap::new();
+            let mut card_uses_game = BTreeMap::new();
+            let card_use_limits = BTreeMap::new();
+            let mut pending = None;
+            crate::card_events::dispatch_after_clay_construction(
+                set,
+                1,
+                prev_actor,
+                None,
+                &mut cards,
+                &mut players,
+                &mut market,
+                &mut delayed_well,
+                1,
+                &used_spaces,
+                &mut event_budget,
+                &mut card_uses,
+                &mut card_uses_game,
+                &card_use_limits,
+                &mut pending,
+                false,
+            )
+            .unwrap();
+            players
+        }
+
+        let owner = {
+            let mut p = Player::new(0, 0);
+            p.played_cards.push("D163".into());
+            p
+        };
+
+        // Contract D163-other-player-stone-action: another player renovates
+        // clay -> stone and the owner gains 1 stone. (A direct wood -> stone
+        // renovation fires the same way; the gate is the post-action house.)
+        let mut prev_clay = Player::new(1, 0);
+        prev_clay.house = House::Clay;
+        let mut after_stone = prev_clay.clone();
+        after_stone.house = House::Stone;
+        let players = run_clay_construction(&set, &owner, &prev_clay, after_stone);
+        assert_eq!(players[0].supply.stone, 1);
+
+        // Contract D163-other-player-clay-renovation-no-trigger: wood -> clay
+        // fires nothing (the printed target is the stone house).
+        let prev_wood = Player::new(1, 0);
+        let mut after_clay = prev_wood.clone();
+        after_clay.house = House::Clay;
+        let players = run_clay_construction(&set, &owner, &prev_wood, after_clay);
+        assert_eq!(players[0].supply.stone, 0);
+
+        // Contract D163-other-player-stone-room: another player already in a
+        // stone house builds one stone room; 1 stone per room.
+        let mut prev_stone = Player::new(1, 0);
+        prev_stone.house = House::Stone;
+        let mut after_room = prev_stone.clone();
+        after_room.farm[1].tile = Tile::Room;
+        let players = run_clay_construction(&set, &owner, &prev_stone, after_room);
+        assert_eq!(players[0].supply.stone, 1);
+
+        // The printed "builds a stone room" is per room: a two-room action
+        // pays twice (docs/rule-decisions.md 2026-12-14 D162-D166 plan A).
+        let mut after_two_rooms = prev_stone.clone();
+        after_two_rooms.farm[1].tile = Tile::Room;
+        after_two_rooms.farm[2].tile = Tile::Room;
+        let players = run_clay_construction(&set, &owner, &prev_stone, after_two_rooms);
+        assert_eq!(players[0].supply.stone, 2);
+
+        // Contract D163-own-stone-renovation-no-trigger: the owner's own
+        // renovation never fires (seat 0 acts while D163 sits on seat 0).
+        let mut owner_clay = owner.clone();
+        owner_clay.house = House::Clay;
+        let mut owner_stone = owner_clay.clone();
+        owner_stone.house = House::Stone;
+        let mut players = vec![owner_stone, Player::new(1, 0)];
+        let mut cards = CardState::default();
+        let mut market = vec![];
+        let mut delayed_well = BTreeMap::new();
+        let used_spaces = std::collections::BTreeSet::new();
+        let mut event_budget = crate::model::DEFAULT_EVENT_BUDGET;
+        let mut card_uses = BTreeMap::new();
+        let mut card_uses_game = BTreeMap::new();
+        let card_use_limits = BTreeMap::new();
+        let mut pending = None;
+        crate::card_events::dispatch_after_clay_construction(
+            &set,
+            0,
+            &owner_clay,
+            None,
+            &mut cards,
+            &mut players,
+            &mut market,
+            &mut delayed_well,
+            1,
+            &used_spaces,
+            &mut event_budget,
+            &mut card_uses,
+            &mut card_uses_game,
+            &card_use_limits,
+            &mut pending,
+            false,
+        )
+        .unwrap();
+        assert_eq!(players[0].supply.stone, 0);
+    }
+
+    // ---- D132 隠れ農夫 (Hide Farmer): scoring-time unused-space exemption ----
+
+    use crate::player_targeting::commit_unused_space_food_exemption;
+
+    /// A D132 owner on a fresh farm whose starting rooms at cells 0 and 5
+    /// are cleared: all 15 farm cells are unused scoring spaces, so `unused`
+    /// starts at -15 before any exemption.
+    fn d132_owner(id: usize, food: u32) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.supply.set(Good::Food, food);
+        player.played_cards.push("D132".to_owned());
+        player
+    }
+
+    /// A finished farm whose only negative component is the two unused farm
+    /// spaces left at cells 0 and 5: the starting rooms there are cleared
+    /// while the two planted fields and three occupied pastures keep the
+    /// band-C C135 村長 fixture shape.
+    fn d132_zero_negative_farmer(id: usize) -> Player {
+        let mut player = Player::new(id, 0);
+        player.farm[0].tile = Tile::Empty;
+        player.farm[5].tile = Tile::Empty;
+        player.farm[1].tile = Tile::Field {
+            crop: Some(Crop::Grain),
+            remaining: 1,
+        };
+        player.farm[2].tile = Tile::Field {
+            crop: Some(Crop::Vegetable),
+            remaining: 1,
+        };
+        let pasture_cells = [vec![3, 4, 8, 9], vec![6, 7, 11, 12], vec![10, 13, 14]];
+        for (pasture_id, cells) in (0_u8..).zip(&pasture_cells) {
+            for &cell in cells {
+                player.farm[cell].tile = Tile::Pasture { id: pasture_id };
+            }
+        }
+        player.pastures = vec![
+            crate::model::Pasture {
+                id: 0,
+                cells: pasture_cells[0].clone(),
+                animal: Some(Animal::Sheep),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 1,
+                cells: pasture_cells[1].clone(),
+                animal: Some(Animal::Boar),
+                quantity: 1,
+            },
+            crate::model::Pasture {
+                id: 2,
+                cells: pasture_cells[2].clone(),
+                animal: Some(Animal::Cattle),
+                quantity: 1,
+            },
+        ];
+        player
+    }
+
+    #[test]
+    fn d132_definition_declares_the_printed_scoring_exemption() {
+        let card = verified_band_d_three_plus_player_cards()
+            .into_iter()
+            .find(|card| card.id == "D132")
+            .expect("D132 must be defined in verified_band_d_three_plus_player_cards");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::Prerequisite {
+                rule: CardRequirement::MinimumPlayers(3)
+            }
+        )));
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::EndGameBonus {
+                rule: ScoreBonusRule::UnusedSpaceExemption
+            }
+        )));
+    }
+
+    #[test]
+    fn d132_pays_one_food_per_unused_space_and_negates_the_penalty() {
+        let mut owner = d132_owner(0, 3);
+        let before = crate::score::score(&owner);
+        assert_eq!(before.categories["unused"], -15);
+
+        // Any number of spaces may be chosen: three of the fifteen.
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 4])
+            .expect("three affordable spaces commit");
+        assert_eq!(exempted, 3);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 3);
+        let after = crate::score::score(&owner);
+        assert_eq!(after.categories["unused"], -12);
+        assert_eq!(after.total, before.total + 3);
+
+        // A second owner pays for a subset only: one space out of fifteen.
+        let mut partial = d132_owner(1, 5);
+        let exempted = commit_unused_space_food_exemption(&mut partial, &[7])
+            .expect("one affordable space commits");
+        assert_eq!(exempted, 1);
+        assert_eq!(partial.supply.get(Good::Food), 4);
+        assert_eq!(crate::score::score(&partial).categories["unused"], -14);
+    }
+
+    #[test]
+    fn d132_declining_keeps_the_penalty_and_the_food() {
+        let mut owner = d132_owner(0, 2);
+        let before = crate::score::score(&owner).total;
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[])
+            .expect("an empty selection declines the payment");
+        assert_eq!(exempted, 0);
+        assert_eq!(owner.supply.get(Good::Food), 2);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+        assert_eq!(crate::score::score(&owner).total, before);
+    }
+
+    #[test]
+    fn d132_insufficient_food_limits_the_exemption_to_the_affordable_prefix() {
+        let mut owner = d132_owner(0, 2);
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3, 4])
+            .expect("the affordable prefix commits instead of failing");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+        assert_eq!(crate::score::score(&owner).categories["unused"], -13);
+    }
+
+    #[test]
+    fn d132_only_the_owners_unused_scoring_spaces_can_be_exempted() {
+        let mut owner = d132_owner(0, 5);
+        // A room and a stable both count as used spaces (「未使用の農場スペース」).
+        owner.farm[2].tile = Tile::Room;
+        owner.farm[3].stable = true;
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[2]).is_err(),
+            "a used space can never be bought off"
+        );
+        assert!(
+            commit_unused_space_food_exemption(&mut owner, &[3]).is_err(),
+            "a stable counts as used"
+        );
+        assert_eq!(owner.supply.get(Good::Food), 5);
+        assert_eq!(owner.unused_space_food_exemptions, 0);
+
+        // Without the printed card there is no exemption at all, and another
+        // player's farm is out of scope by construction: sites address the
+        // owner's own farm cells. Duplicate selections collapse.
+        let mut without_card = Player::new(1, 0);
+        without_card.supply.set(Good::Food, 5);
+        assert!(
+            commit_unused_space_food_exemption(&mut without_card, &[0]).is_err(),
+            "the exemption requires the played D132"
+        );
+        let exempted = commit_unused_space_food_exemption(&mut owner, &[5, 5, 6])
+            .expect("duplicate selections collapse to one payment each");
+        assert_eq!(exempted, 2);
+        assert_eq!(owner.unused_space_food_exemptions, 2);
+    }
+
+    #[test]
+    fn d132_reaggregated_scores_never_charge_the_exemption_again() {
+        let mut owner = d132_owner(0, 4);
+        commit_unused_space_food_exemption(&mut owner, &[0, 1, 2, 3]).expect("commit exactly once");
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        let first = crate::score::score(&owner);
+        for _ in 0..3 {
+            assert_eq!(crate::score::score(&owner), first);
+        }
+        assert_eq!(owner.supply.get(Good::Food), 0);
+        assert_eq!(owner.unused_space_food_exemptions, 4);
+    }
+
+    #[test]
+    fn d132_full_exemption_qualifies_for_the_village_chief_bonus() {
+        let mut definitions = verified_band_c_cards();
+        definitions.extend(verified_band_d_three_plus_player_cards());
+        let set = CardSet { definitions };
+
+        let mut farmer = d132_zero_negative_farmer(0);
+        farmer.played_cards.push("D132".to_owned());
+        farmer.supply.set(Good::Food, 2);
+        assert_eq!(
+            crate::score::score(&farmer).categories["unused"],
+            -2,
+            "cells 0 and 5 are the farmer's only negative component"
+        );
+
+        let mut constable = Player::new(1, 0);
+        constable.played_cards.push("C135".to_owned());
+
+        // Without the payment the -1s stay and 村長 grants nothing.
+        let before = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(
+                &[farmer.clone(), constable.clone()],
+                0,
+            ),
+            &set,
+        )
+        .unwrap();
+        assert_eq!(
+            before.scores[0].categories.get("cross_player_card_bonus"),
+            None
+        );
+
+        // Paying 1 food per space negates the penalty (never a positive
+        // score), so every category is >= 0 and the C135 bonus lands.
+        let exempted = commit_unused_space_food_exemption(&mut farmer, &[0, 5])
+            .expect("both unused spaces are affordable");
+        assert_eq!(exempted, 2);
+        let after = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[farmer, constable], 0),
+            &set,
+        )
+        .unwrap();
+        assert_eq!(after.scores[0].categories["unused"], 0);
+        assert_eq!(after.scores[0].categories["cross_player_card_bonus"], 3);
+    }
+
+    /// D025 魔女の踊り場: CardKind::MultiType keeps role counting fail-closed.
+    /// BGG #2555413 (docs/rule-decisions.md 2026-12-14 Lane-C Batch C0): the
+    /// card counts as at most ONE of its three roles per single condition
+    /// check, and the per-check role-choice foundation is not implemented yet,
+    /// so no counting helper may count the card toward a role automatically —
+    /// neither the occupation side nor the improvement side.
+    #[test]
+    fn d025_multi_type_counts_no_role_until_role_choice_exists() {
+        let set = set();
+        let mut player = Player::new(0, 0);
+        player.played_cards.push("D025".to_string());
+        assert_eq!(
+            occupation_count(&set, &player),
+            0,
+            "the occupation side of D025 must not be counted yet"
+        );
+        assert_eq!(
+            improvement_count_in_front(&set, &player),
+            0,
+            "the improvement (fireplace) side of D025 must not be counted yet"
+        );
+    }
+
+    /// D025 is registered with the printed cost/points and — per the Lookout
+    /// dev errata (BGG #2592254) and the printed text — with no effects at all
+    /// (no Fireplace conversion and no on-play plow).
+    #[test]
+    fn d025_is_a_costless_zero_point_effectless_multi_type_card() {
+        let set = set();
+        let card = set.definition("D025").expect("D025 in the band D pool");
+        assert_eq!(card.kind, CardKind::MultiType);
+        assert!(card.cost.is_empty(), "D025 has no printed cost");
+        assert_eq!(card.points, 0, "D025 prints 0 VP");
+        assert!(
+            card.effects.is_empty(),
+            "D025 must carry no effects: the errata denies the Fireplace conversion and the printed text has no on-play plow"
+        );
+    }
+
+    /// Dealing must keep every implemented card in exactly one zone. MultiType
+    /// cards never sit in a starting hand, so `CardState::deal` has to park
+    /// them in `undealt` — otherwise the first production-path play fails
+    /// `validate_location_invariant` with "card partition is missing an
+    /// implemented card" (PR #2763 CI regression).
+    #[test]
+    fn d025_deal_keeps_the_multi_type_card_in_exactly_one_zone() {
+        let set = set();
+        let cards = CardState::deal(&set, 7, 2);
+        for hand in &cards.hands {
+            assert!(
+                !hand.iter().any(|id| id == "D025"),
+                "MultiType cards never sit in a starting hand"
+            );
+        }
+        assert_eq!(
+            cards.undealt.iter().filter(|id| *id == "D025").count(),
+            1,
+            "D025 must occupy exactly the undealt zone after the deal"
+        );
+        let players = vec![Player::new(0, 0), Player::new(1, 0)];
+        cards
+            .validate_location_invariant(&set, &players)
+            .expect("dealt card state must satisfy the location partition invariant");
     }
 }

@@ -274,6 +274,51 @@ mod card_choice_tests {
         );
     }
 
+    /// A010 板張りの小屋 (Issue #2344): printed 大きい進歩-only play channel.
+    /// The boardless `can_play_in_context` defers the channel check to the
+    /// play dispatcher (documented on
+    /// `CardRequirement::PlayViaMajorImprovementOnly`), so the card-aware
+    /// policy must not offer the card through Meeting Place or a family
+    /// growth follow-up, while the Major Improvement action stays open.
+    #[test]
+    fn card_choice_keeps_major_improvement_only_minors_off_the_minor_channels() {
+        let set = crate::cards::card_set_for_game(2, true);
+        assert!(
+            set.definition("A010").is_some(),
+            "A010 must be registered in the default pool for this fixture"
+        );
+        let game = Game::with_cards(Config::default(), set).unwrap();
+        let mut obs = game.observation(game.public.active_player).unwrap();
+        obs.hand = vec!["A010".into()];
+        let seat = obs.player_id;
+        obs.public.players[seat].supply.wood = 2;
+        obs.public.players[seat].supply.reed = 1;
+        for off_channel in [Space::MeetingPlace, Space::FamilyGrowthWithRoom] {
+            let action = CardChoiceDetails
+                .produce(&obs, off_channel)
+                .unwrap_or_else(|| {
+                    panic!("the policy must still produce a legal action for {off_channel:?}")
+                });
+            assert!(
+                !matches!(
+                    action.detail,
+                    Detail::PlayMinor { .. } | Detail::GrowWithMinor { .. }
+                ),
+                "{off_channel:?} must not offer the major-improvement-only minor, got {:?}",
+                action.detail
+            );
+        }
+        let action = CardChoiceDetails
+            .produce(&obs, Space::MajorImprovement)
+            .expect("the Major Improvement action stays open for A010");
+        assert_eq!(
+            action.detail,
+            Detail::PlayMinor {
+                card_id: "A010".into()
+            }
+        );
+    }
+
     #[test]
     fn no_hand_means_no_occupation_and_meeting_place_fallback() {
         let game = Game::new(Config::default());
@@ -379,6 +424,116 @@ mod card_choice_tests {
     }
 
     #[test]
+    fn cultivation_details_decline_when_only_card_fields_can_sow() {
+        // The engine keeps Cultivation legal through the card-field branch of
+        // `can_sow` (E072-style virtual fields) even when no farmyard cell can
+        // be plowed and no farmyard field can be sown. The automatic detail
+        // generator can only express farmyard targets, so it must decline
+        // instead of producing the empty Cultivate detail the engine rejects
+        // with "must cultivate" (the paired_eval_draft replay failure, and the
+        // m7 seeded performance wave's "policy action Cultivation failed").
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            // No plow target and no farmyard sow slot: every farmyard cell
+            // holds a planted field (neither an empty plow site nor an open
+            // `crop: None` slot).
+            for cell in player.farm.iter_mut() {
+                cell.tile = Tile::Field {
+                    crop: Some(Crop::Grain),
+                    remaining: 3,
+                };
+            }
+            player.supply.grain = 1;
+            crate::card_field::register_card_field(
+                player,
+                crate::card_field::CardFieldSpec::standard("E072"),
+            )
+            .unwrap();
+            player.played_cards.push("E072".into());
+        }
+        // Cultivation is a revealed round space, not an always-open board
+        // space; reveal it so the engine legality below is meaningful.
+        if !game
+            .public
+            .revealed
+            .contains(&crate::model::RoundCard::Cultivation)
+        {
+            game.public
+                .revealed
+                .push(crate::model::RoundCard::Cultivation);
+        }
+        assert!(game.legal_spaces().contains(&Space::Cultivation));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::Cultivation)
+            .is_none());
+    }
+
+    #[test]
+    fn pioneering_spirit_decline_stays_out_of_the_automatic_choice() {
+        // D023 開拓者の魂: the owner-only space is listed through its whole
+        // R3-5 window (engine legality is ownership + round + occupancy), but
+        // its only action there is the plain Renovation, so an owner who can
+        // pay no renovation quote holds a space whose details the automatic
+        // generator cannot produce. The automatic decision must skip the
+        // declined space instead of aborting the whole game with "detail
+        // policy declined" (the m7 seeded performance wave and the seed-901
+        // benchmark pin both aborted there before the fix).
+        let set = crate::cards::card_set_for_game(2, true);
+        let mut game = Game::with_cards(Config::default(), set).unwrap();
+        let seat = game.public.active_player;
+        {
+            let player = &mut game.public.players[seat];
+            player.played_cards.push("D023".into());
+            // Renovation needs 1 reed plus the target materials; with no reed
+            // and no substitute improvement every quote is unaffordable.
+            player.supply.reed = 0;
+            player.supply.clay = 0;
+            player.supply.stone = 0;
+        }
+        game.public.round = 3;
+        assert!(game.legal_spaces().contains(&Space::PioneeringSpirit));
+        let observation = game.observation(seat).unwrap();
+        assert!(SimpleDetails
+            .produce(&observation, Space::PioneeringSpirit)
+            .is_none());
+        let legal = game.legal_spaces();
+        // A policy that would take the declined space whenever the engine
+        // offers it: before the fix this decision aborted the game with
+        // "detail policy declined" exactly like the seeded m7 benchmark.
+        struct PrefersPioneeringSpirit;
+        impl SpacePolicy for PrefersPioneeringSpirit {
+            fn select(
+                &self,
+                _: &Observation,
+                legal: &[Space],
+                _: &mut ChaCha8Rng,
+            ) -> Option<Space> {
+                legal
+                    .iter()
+                    .copied()
+                    .find(|&space| space == Space::PioneeringSpirit)
+                    .or_else(|| legal.first().copied())
+            }
+        }
+        let mut rng = ChaCha8Rng::seed_from_u64(1);
+        let (action, _outcome) = resolve_decision(
+            &observation,
+            &legal,
+            &PrefersPioneeringSpirit,
+            &CardChoiceDetails,
+            &mut rng,
+            None,
+        )
+        .expect("the declined space must stay out of the automatic choice");
+        assert_ne!(action.space, Space::PioneeringSpirit);
+        assert!(legal.contains(&action.space));
+    }
+
+    #[test]
     fn decision_observer_does_not_change_the_game() {
         let mut plain = Game::new(Config {
             players: 4,
@@ -403,5 +558,66 @@ mod card_choice_tests {
         assert_eq!(plain.state_hash(), observed.state_hash());
         assert!(decisions > 0);
         assert!(max_ns > 0, "whole-decision timing must be recorded");
+    }
+
+    /// D021 男児希望 regression (PR #3142, "M1/M2/M7 seeded performance"):
+    /// the engine resolves a family growth BEFORE paying and playing the
+    /// follow-up minor, so a minor whose playability depends on the
+    /// post-growth state must be judged against the grown family here too.
+    /// With exactly one empty room the growth fills the last room, and
+    /// offering D021 (prerequisite `HasEmptyRoom`) as the follow-up minor
+    /// made the whole action fail in the engine with "cannot pay card costs
+    /// or prerequisites are unmet". The large static priority of a
+    /// permission passive (`Passive => horizon * 5`) is what puts D021 above
+    /// the offer threshold, so the filter cannot rely on the priority alone.
+    #[test]
+    fn family_growth_follow_up_minor_is_judged_after_the_growth() {
+        let build_game = |rooms: &[usize]| {
+            let set = crate::cards::card_set_for_game(2, true);
+            assert!(
+                set.definition("D021").is_some(),
+                "D021 must be registered in the default pool for this fixture"
+            );
+            let mut game = Game::with_cards(Config::default(), set).unwrap();
+            game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+            game.public.round = 1;
+            let seat = game.public.active_player;
+            game.cards.hands[seat] = vec!["D021".into()];
+            game.cards.undealt.retain(|id| id != "D021");
+            for &cell in rooms {
+                game.public.players[seat].farm[cell].tile = Tile::Room;
+            }
+            game.public.players[seat].supply.food = 5;
+            game
+        };
+
+        // One built room over the two starting rooms: the growth consumes
+        // the last empty room, so D021 must not be offered as the follow-up
+        // minor and whatever the policy offers must be legal.
+        let mut game = build_game(&[1]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        assert!(
+            !matches!(action.detail, Detail::GrowWithMinor { ref card_id } if card_id == "D021"),
+            "a house that the growth fills must not offer D021 as the follow-up minor, got {:?}",
+            action.detail
+        );
+        game.apply(action)
+            .expect("the offered action must be legal for the engine");
+
+        // Two built rooms: D021 stays playable after the growth (4 rooms /
+        // 3 family), so the policy may offer it and the offer must resolve.
+        let mut game = build_game(&[1, 6]);
+        let seat = game.public.active_player;
+        let obs = game.observation(seat).unwrap();
+        let action = CardChoiceDetails
+            .produce(&obs, Space::FamilyGrowthWithRoom)
+            .expect("the policy must still offer a legal family growth");
+        game.apply(action)
+            .expect("a follow-up minor with a spare room after the growth is legal");
+        assert_eq!(game.public.players[seat].family, 3, "the family grew");
     }
 }

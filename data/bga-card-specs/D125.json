@@ -100,7 +100,7 @@
     ],
     "checked_by": "AI source comparison (printed text + BGA)",
     "checked_on": "2026-12-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Printed text (JA/EN) confirms: after each wood or clay accumulation space use, exactly 1 building resource may be bought from the general supply at a type-dependent food price (wood/clay/reed = 1 food, stone = 2 food). The JA 'brick' wording maps to the repository good name 'clay'. One optional owner choice per space use; no retroactive purchase. Vocabulary: trigger after_worker_space, predicate worker_space_used(spaces), operation other/kind buy_good_choice with goods/food_cost/max_distinct_goods/source, decision_owner=owner."
   }
 }

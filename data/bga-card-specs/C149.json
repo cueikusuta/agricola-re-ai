@@ -111,7 +111,7 @@
     ],
     "checked_by": "Lane-C Batch C2-2 primary source audit (Compendium v4.1 / BGA wiki)",
     "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Confirmed via Compendium v4.1 and BGA wiki (?p=2940): each time another player renovates to stone (including wood-to-stone), if owner lives in a clay house, owner may pay 2 food to build 1 clay room at no additional cost (fixed prior bogus discount:{reed:1,clay:1} and duration:instant). Kept needs_resolution pending V01/V02 cross-player renovation target predicate and out-of-turn room-build decision window."
   }
 }
