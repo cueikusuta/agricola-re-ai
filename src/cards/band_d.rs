@@ -1522,22 +1522,12 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        card(
-            "D125",
-            CardKind::Occupation,
-            vec![],
-            vec![CardEffect::AfterWorkerOptionalBuyBuildingResource {
-                spaces: vec![
-                    Space::Forest,
-                    Space::Copse,
-                    Space::Grove,
-                    Space::ClayPit,
-                    Space::Hollow,
-                ],
-                wood_clay_reed_food_cost: 1,
-                stone_food_cost: 2,
-            }],
-        ),
+        // D125 Forest Trader moved to src/cards/per_card/d125.rs:
+        // build.rs auto-collects the file into
+        // all_per_card_definitions(), and this pool chains it by exact id
+        // below (the D056/D114/D145 precedent), so the default registry
+        // still receives D125 exactly once and this pool keeps a single
+        // definition site for the id.
         CardDefinition {
             use_limit: None,
             id: "D160".to_owned(),
@@ -1712,6 +1702,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
                     || card.id == "D114"
                     || card.id == "D015"
                     || card.id == "D145"
+                    || card.id == "D125"
                     || card.id == "D022"
             }),
     )
