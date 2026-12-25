@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-05",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Free cost; no prerequisite; 0 printed points. Encoded from the BGA wiki: at the start of each harvest the owner may place 1 wood from the personal supply on the card, that wood can never be taken back, and in each feeding phase the owner gains 1 food per wood on the card (count source wood_on_card, as E038). The irretrievable placement (place_wood_on_card) is new data; the engine does not implement it. bga_checked reflects the third-party BGA wiki comparison, not official Lookout verification."
   }
 }

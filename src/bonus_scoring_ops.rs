@@ -17,7 +17,7 @@
 //! `state_hash`, `verified_basic_card_set`, and MCTS digests byte-identical.
 
 use crate::cards::CardSet;
-use crate::model::{Good, Player, PublicState, Space, Tile};
+use crate::model::{Good, Improvement, Player, PublicState, Space, Tile};
 use crate::score::{score_with_cards, Score};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,6 +47,34 @@ pub fn was_card_played_by_round(player: &Player, card_id: &str, max_round: u8) -
     match card_play_round(player, card_id) {
         Some(round) => round <= max_round,
         None => false,
+    }
+}
+
+/// Record a play round when a scoring rule needs the historical play round.
+///
+/// C100 uses the same ledger as D099 and E140. Keeping this check in one
+/// helper lets both the boardless play projection and the full dispatcher
+/// record the round without making the legacy on-play projection handle an
+/// `EndGameBonus` effect as though it were an immediate on-play effect.
+pub fn record_play_round_for_scoring(
+    card: &crate::cards::CardDefinition,
+    player: &mut Player,
+    card_id: &str,
+    round: u8,
+) {
+    if !(1..=14).contains(&round) {
+        return;
+    }
+    let needs_play_round = card.effects.iter().any(|effect| {
+        matches!(
+            effect,
+            crate::cards::CardEffect::EndGameBonus {
+                rule: crate::cards::ScoreBonusRule::RoomsExceedPeoplePlayedByRound11
+            }
+        )
+    });
+    if needs_play_round {
+        record_card_play_round(player, card_id, round);
     }
 }
 
@@ -96,6 +124,11 @@ pub struct HarvestBonusExchangeRule {
     /// (e.g. `Some((Good::Food, 1))` for C029 Beer Table).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_players_gain: Option<(Good, u32)>,
+    /// If set, the exchange is offered only when at least one player (any seat)
+    /// has the named improvement in play (e.g. B101 requires any player's
+    /// Joinery / 家具製作所). `None` means no cross-player precondition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require_any_player_improvement: Option<Improvement>,
 }
 
 impl HarvestBonusExchangeRule {
@@ -110,6 +143,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::Fixed(1),
             max_play_round: None,
             other_players_gain: None,
+            require_any_player_improvement: None,
         }
     }
 
@@ -125,6 +159,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::UpToFamilySize,
             max_play_round: Some(4),
             other_players_gain: None,
+            require_any_player_improvement: None,
         }
     }
 
@@ -140,6 +175,7 @@ impl HarvestBonusExchangeRule {
             cap: HarvestExchangeCap::Fixed(1),
             max_play_round: None,
             other_players_gain: Some((Good::Food, 1)),
+            require_any_player_improvement: None,
         }
     }
 }
@@ -653,14 +689,17 @@ pub fn optimal_empty_field_food_placement(
 /// `table`, and computes `score_with_cards` without mutating the original
 /// player state.
 pub fn preview_score_with_empty_field_food(
-    player: &Player,
+    input: crate::score::ScoringInput<'_>,
     cards: &CardSet,
     placement: &EmptyFieldFoodPlacement,
     table: &PerFieldThresholdTable,
 ) -> Result<Score, String> {
-    let mut cloned = player.clone();
+    let mut cloned = input.player().clone();
     apply_empty_field_food_placement(&mut cloned, placement, table)?;
-    Ok(score_with_cards(&cloned, cards))
+    Ok(score_with_cards(
+        crate::score::ScoringInput::new(&cloned, input.hand_len()),
+        cards,
+    ))
 }
 
 #[cfg(test)]
@@ -919,9 +958,15 @@ mod tests {
         good.placements.insert(2, 7);
 
         let game = Game::new(Config::default());
-        let base_score = score_with_cards(&player, &game.card_set);
-        let preview =
-            preview_score_with_empty_field_food(&player, &game.card_set, &good, &table).unwrap();
+        let base_score =
+            score_with_cards(crate::score::ScoringInput::new(&player, 0), &game.card_set);
+        let preview = preview_score_with_empty_field_food(
+            crate::score::ScoringInput::new(&player, 0),
+            &game.card_set,
+            &good,
+            &table,
+        )
+        .unwrap();
         assert_eq!(preview.total, base_score.total + 5);
         assert_eq!(preview.categories.get("bonus_points"), Some(&5));
         // Original player untouched by preview.

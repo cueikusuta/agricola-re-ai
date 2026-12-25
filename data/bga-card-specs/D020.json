@@ -120,7 +120,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1）: プレイ時に畑タイル2枚をこのカード上に置き、農地または耕作を使用するたびにカード上の畑タイルを最大2枚まで消費して追加で耕せる（消費式）。語彙・エンジン基盤（OnPlayPlaceFieldTilesOnCard, AfterWorkerPlowExtraFromCard）を実装し、Rustシナリオテストで動作確認済み。"
   }
 }

@@ -326,15 +326,32 @@ pub(crate) fn resolve_decision_with_clock(
 ) -> Result<(Action, DecisionOutcome), String> {
     let decision_start = Instant::now();
     // A manual D066 bake is a real action, but its optional exchange is not
-    // a guaranteed source of grain for the automatic detail policy.
+    // a guaranteed source of grain for the automatic detail policy. The same
+    // holds for Cultivation when the engine's legality (`can_sow` also
+    // accepts card-field sow targets such as E072) exceeds the automatic
+    // detail generator's farmyard-only plantings: the declined space must
+    // stay out of the automatic choice instead of failing the game on the
+    // engine's empty-detail "must cultivate" guard.
+    let declined = |space: Space| legal.contains(&space) && fallback_detail(obs, space).is_none();
+    let drop_grain_utilization = declined(Space::GrainUtilization);
+    let drop_cultivation = declined(Space::Cultivation);
+    // D023 開拓者の魂 (Pioneering Spirit): the owner-only space stays listed
+    // for its whole R3-5 window, but its only action is the plain Renovation,
+    // so an owner who can pay no renovation quote holds a space whose details
+    // the automatic generator cannot produce. As with the two spaces above,
+    // the declined space must stay out of the automatic choice instead of
+    // failing the game; the space itself remains legal for explicit details.
+    let drop_pioneering_spirit = declined(Space::PioneeringSpirit);
     let filtered;
-    let legal = if legal.contains(&Space::GrainUtilization)
-        && fallback_detail(obs, Space::GrainUtilization).is_none()
-    {
+    let legal = if drop_grain_utilization || drop_cultivation || drop_pioneering_spirit {
         filtered = legal
             .iter()
             .copied()
-            .filter(|space| *space != Space::GrainUtilization)
+            .filter(|space| {
+                !(*space == Space::GrainUtilization && drop_grain_utilization)
+                    && !(*space == Space::Cultivation && drop_cultivation)
+                    && !(*space == Space::PioneeringSpirit && drop_pioneering_spirit)
+            })
             .collect::<Vec<_>>();
         filtered.as_slice()
     } else {

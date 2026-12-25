@@ -26,6 +26,18 @@ use serde::{Deserialize, Serialize};
 use crate::model::{Game, Good, Player, Supply};
 use crate::pending::{Continuation, PendingDecision, PendingKind, Transition};
 
+/// The free, optional round-start plow of a reserved field tile: A019
+/// 手押し鋤 (Issue #2723) and B020 鎖状農具 (Issue #2610). The owner picks a
+/// legal farm cell or declines, and the reservation is consumed once either
+/// way. The card ids are explicit on purpose: another card with the same
+/// payload and action does not inherit this offer or its headless default.
+pub(crate) fn is_free_plow_reservation(entry: &crate::model::RoundSpaceDelivery) -> bool {
+    use crate::model::{RoundSpaceAction, RoundSpacePayload};
+    matches!(entry.card_id.as_str(), "A019" | "B020")
+        && matches!(entry.payload, RoundSpacePayload::FieldTile)
+        && matches!(entry.action, Some(RoundSpaceAction::Plow { food_cost: 0 }))
+}
+
 /// A reservation with a typed Web form. Do not generalize this to all
 /// round-space capabilities: an unsupported choice must not be published
 /// from an ordinary dealt card.
@@ -35,21 +47,28 @@ pub(crate) fn live_web_round_space_entry(pending: &PendingDecision) -> Option<us
         return None;
     };
     entries.iter().position(|entry| {
+        // The free plow choice keeps the boundary paused so the owner can
+        // pick the cell or decline. The web CPU path resolves this shape
+        // separately: a free placement is accepted, not declined (D091's paid
+        // plow declines).
+        if is_free_plow_reservation(entry) {
+            return true;
+        }
         let Some(action) = &entry.action else {
             return false;
         };
         match (entry.card_id.as_str(), &entry.payload, action) {
             ("D091", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 1 }) => true,
             ("A089", RoundSpacePayload::Stable, RoundSpaceAction::BuildStable) => true,
-            // A019 手押し鋤: the free plow choice keeps the boundary paused so
-            // the owner can pick the cell or decline (Issue #2723). The web
-            // CPU path resolves this shape separately — a free placement is
-            // accepted, not declined (D091's paid plow declines).
-            ("A019", RoundSpacePayload::FieldTile, RoundSpaceAction::Plow { food_cost: 0 }) => true,
             ("E028", RoundSpacePayload::Marker, RoundSpaceAction::ChooseAction { options }) => {
                 options.as_slice() == [RoundSpaceGrantedAction::FreeOccupation]
             }
             (
+                "A096" | "E152",
+                RoundSpacePayload::Marker,
+                RoundSpaceAction::ChooseAction { options },
+            )
+            | (
                 "B096",
                 RoundSpacePayload::Good {
                     good: Good::Wood,

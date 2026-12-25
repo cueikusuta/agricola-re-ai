@@ -364,16 +364,21 @@ mod tests {
 
     #[test]
     fn a074_a015_build_is_logged_once_in_both_play_orders() {
+        check_a015_build("A074", Good::Wood, 7);
+        check_a015_build("A043", Good::Food, 8);
+    }
+
+    fn check_a015_build(reward: &str, good: Good, wood_before_build: u32) {
         use crate::cards::card_set_for_game;
         use crate::engine::{Action, Detail};
         use crate::model::{Config, Game};
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let cards = card_set_for_game(2, true);
-        let mut hands = vec![vec!["A074".to_owned(), "A015".to_owned()], Vec::new()];
+        let mut hands = vec![vec![reward.to_owned(), "A015".to_owned()], Vec::new()];
         for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
             let mut remaining = cards.definitions.iter().filter(|card| {
-                card.kind == kind && !matches!(card.id.as_str(), "A074" | "A015")
+                card.kind == kind && card.id != reward && card.id != "A015"
             });
             for (seat, hand) in hands.iter_mut().enumerate() {
                 let filled = if seat == 0 && kind == CardKind::MinorImprovement {
@@ -387,7 +392,7 @@ mod tests {
             }
         }
 
-        for order in [["A074", "A015"], ["A015", "A074"]] {
+        for order in [[reward, "A015"], ["A015", reward]] {
             let mut game = Game::with_cards_and_hands_with_start_player(
                 Config {
                     seed: 74015,
@@ -438,7 +443,7 @@ mod tests {
             };
             assert_eq!(source_card, "A015");
             assert!(!valid_sites.is_empty());
-            assert_eq!(game.public.players[0].supply.wood, 7);
+            assert_eq!(game.public.players[0].supply.wood, wood_before_build);
             assert!(game.public.players[0].round_space_deliveries.is_empty());
 
             let mut declined = game.clone();
@@ -460,13 +465,13 @@ mod tests {
             );
             let actor = &game.public.players[0];
             assert_eq!(actor.occupied_stables(), 1);
-            assert_eq!(actor.supply.wood, 6);
+            assert_eq!(actor.supply.wood, wood_before_build - 1);
             let schedule = &actor.round_space_deliveries;
             assert_eq!(schedule.keys().copied().collect::<Vec<_>>(), [4, 5, 6]);
             for entries in schedule.values() {
                 assert_eq!(entries.len(), 1, "played order: {order:?}");
-                assert_eq!(entries[0].card_id, "A074");
-                assert_eq!(entries[0].payload, wood_payload());
+                assert_eq!(entries[0].card_id, reward);
+                assert_eq!(entries[0].payload, RoundSpacePayload::Good { good, amount: 1 });
             }
             assert!(game.public.players[1].round_space_deliveries.is_empty());
 

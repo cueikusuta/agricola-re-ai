@@ -110,7 +110,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Requires 1 occupation (Lookout Revised Edition Appendix p. 3). After Farmland, optionally plow one extra field; each successful placement spends one of the two field tiles on the card."
   }
 }

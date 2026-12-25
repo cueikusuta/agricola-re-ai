@@ -95,7 +95,7 @@ mod verified_band_e_tests {
             let mut player = e037_player_with_cattle(cattle);
             player.played_cards.push("E037".to_owned());
             assert_eq!(
-                crate::cards::end_game_bonus(&set, &player),
+                crate::cards::end_game_bonus(&set, crate::score::ScoringInput::new(&player, 0)),
                 expected,
                 "cattle = {cattle}"
             );
@@ -120,7 +120,10 @@ mod verified_band_e_tests {
         // unspent: 2 wood + 2 stone in the stock score -4 (PR #754 regression).
         player.played_cards.push("E124".into());
         assert_eq!(
-            end_game_bonus_for_definitions(&set.definitions, &player),
+            end_game_bonus_for_definitions(
+                &set.definitions,
+                crate::score::ScoringInput::new(&player, 0)
+            ),
             -4
         );
     }
@@ -138,11 +141,23 @@ mod verified_band_e_tests {
         player.supply.grain = 6;
         player.supply.vegetable = 7;
 
-        assert_eq!(end_game_bonus_for_definitions(&definitions, &player), -5);
+        assert_eq!(
+            end_game_bonus_for_definitions(
+                &definitions,
+                crate::score::ScoringInput::new(&player, 0)
+            ),
+            -5
+        );
 
         player.supply.wood = 0;
         player.supply.stone = 0;
-        assert_eq!(end_game_bonus_for_definitions(&definitions, &player), 0);
+        assert_eq!(
+            end_game_bonus_for_definitions(
+                &definitions,
+                crate::score::ScoringInput::new(&player, 0)
+            ),
+            0
+        );
     }
 
     #[test]
@@ -166,6 +181,38 @@ mod verified_band_e_tests {
         assert!(experimental.definition("E124").is_some());
         let official = card_set_for_game(2, false);
         assert!(official.definition("E124").is_none());
+    }
+
+    #[test]
+    fn e132_veggie_lover_is_free_zero_point_occupation_with_feeding_and_scoring_effects() {
+        let card = verified_band_e_cards()
+            .into_iter()
+            .find(|card| card.id == "E132")
+            .expect("E132 is registered");
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
+        // 収穫時: サプライの小麦1+野菜1を食料6へ（各収穫1回、任意）。
+        assert!(card
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, CardEffect::HarvestFeedingOptionalExchange { .. })));
+        // 得点計算時: ペア1/2/3組を2/4/6点へ（最終収穫後、上限3組）。
+        assert!(card.effects.iter().any(|effect| matches!(
+            effect,
+            CardEffect::HarvestFinalBonusExchange {
+                rule: crate::bonus_scoring_ops::HarvestBonusExchangeRule {
+                    card_id,
+                    phase: crate::bonus_scoring_ops::HarvestBonusPhase::AfterFinalHarvest,
+                    cost_per_exchange,
+                    points_per_exchange: 2,
+                    cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
+                    ..
+                },
+            } if card_id == "E132"
+                && cost_per_exchange.as_slice() == [(Good::Grain, 1), (Good::Vegetable, 1)]
+        )));
     }
 
     #[test]
@@ -218,6 +265,33 @@ mod verified_band_e_tests {
                 "{id} must stay out of the A/B two-player preset"
             );
         }
+    }
+
+    #[test]
+    fn e113_godmother_definition_matches_spec() {
+        // E113 教母 (Godmother): occupation, no cost, 0 printed points, and
+        // a single mandatory effect granting the owner 1 vegetable after
+        // each of their own actual Family Growth actions
+        // (data/bga-card-specs/E113.json, cases
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth /
+        // E113-not-triggered-on-other-spaces). The reward observes the
+        // family increase itself, so card-granted growth counts too.
+        let set = CardSet {
+            definitions: verified_band_e_cards(),
+        };
+        let card = set.definition("E113").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert_eq!(card.use_limit, None);
+        assert_eq!(
+            card.effects,
+            vec![CardEffect::AfterOwnFamilyGrowthGain {
+                good: Good::Vegetable,
+                amount: 1,
+            }]
+        );
+        assert_eq!(card.post_play, PostPlayDestination::PlayedArea);
     }
 
     #[test]
@@ -366,7 +440,11 @@ mod verified_band_e_tests {
             vec![2, 2, 0],
             "both leaders score even when one does not own E136"
         );
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         for score in &standings.scores[..2] {
             assert_eq!(score.categories.get("card_bonus"), Some(&2));
         }
@@ -478,9 +556,7 @@ mod verified_band_e_tests {
         use crate::model::{Crop, Tile};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: verified_band_e_cards(),
-        });
+        game.replace_card_set(CardSet::new(verified_band_e_cards()));
         game.public.round = 4;
         let field = Tile::Field {
             crop: Some(Crop::Grain),
@@ -524,7 +600,7 @@ mod verified_band_e_tests {
                 .filter(|card| card.id == "D126"),
         );
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet { definitions });
+        game.replace_card_set(CardSet::new(definitions));
         game.public.round = 4;
         let retained_field = Tile::Field {
             crop: Some(Crop::Grain),
@@ -674,7 +750,10 @@ mod verified_band_e_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("E034".into());
         // Default farm has two Room cells and 13 Empty cells -> not all used.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // Fill most cells but leave one Empty -> still 0 (boundary: 14 of 15).
         for cell in p.farm.iter_mut().take(14) {
             cell.tile = Tile::Field {
@@ -682,13 +761,19 @@ mod verified_band_e_tests {
                 remaining: 1,
             };
         }
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // All 15 cells used (two rooms + 13 fields) -> +2.
         p.farm[14].tile = Tile::Field {
             crop: Some(Crop::Vegetable),
             remaining: 1,
         };
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // Pasture tiles also count as used.
         let mut q = Player::new(0, 0);
         q.played_cards.push("E034".into());
@@ -700,7 +785,10 @@ mod verified_band_e_tests {
         for cell in q.farm.iter_mut().skip(6).take(9) {
             cell.tile = Tile::Pasture { id: 0 };
         }
-        assert_eq!(end_game_bonus(&set, &q), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            2
+        );
     }
 
     #[test]
@@ -729,12 +817,18 @@ mod verified_band_e_tests {
         // Cell 14 is an Empty tile carrying a stable: stable-on-empty.
         p.farm[14].tile = Tile::Empty;
         p.farm[14].stable = true;
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
 
         // Same layout without the stable -> not all used -> 0.
         let mut q = p.clone();
         q.farm[14].stable = false;
-        assert_eq!(end_game_bonus(&set, &q), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            0
+        );
     }
 
     #[test]
@@ -759,19 +853,34 @@ mod verified_band_e_tests {
         let mut p = Player::new(0, 0);
         p.played_cards.push("E035".into());
         assert_eq!(p.family, 2);
-        assert_eq!(end_game_bonus(&set, &p), 5);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            5
+        );
         // 3 family members -> +3.
         p.family = 3;
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
         // 4 family members -> +2.
         p.family = 4;
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
         // 5 family members -> 0 (printed card pays nothing at 5).
         p.family = 5;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
         // 1 family member is not a listed row -> 0.
         p.family = 1;
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -800,7 +909,10 @@ mod verified_band_e_tests {
         p.farm[6].tile = Tile::Room; // column 1 (1 + 5)
         p.farm[12].tile = Tile::Room; // column 2 (2 + 10)
                                       // Other cells empty -> no more columns with rooms.
-        assert_eq!(end_game_bonus(&set, &p), 3);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3
+        );
     }
 
     #[test]
@@ -815,7 +927,10 @@ mod verified_band_e_tests {
         p.farm[5].tile = Tile::Room; // column 0 (5 + 0)
         p.farm[6].tile = Tile::Room; // column 1
                                      // Column 0 has 2 rooms -> still scores 1. Column 1 scores 1. Total 2.
-        assert_eq!(end_game_bonus(&set, &p), 2);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            2
+        );
     }
 
     #[test]
@@ -827,7 +942,10 @@ mod verified_band_e_tests {
         p.played_cards.push("E032".into());
         // Default farm has rooms at cells 0 and 5 (both column 0).
         // No additional rooms added -> only column 0 has rooms.
-        assert_eq!(end_game_bonus(&set, &p), 1);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            1
+        );
     }
 
     #[test]
@@ -849,7 +967,10 @@ mod verified_band_e_tests {
         p.farm[12].stable = true; // column 2 (cell 12), stable on empty
         p.farm[12].tile = Tile::Empty;
         // None are Tile::Room -> bonus 0.
-        assert_eq!(end_game_bonus(&set, &p), 0);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            0
+        );
     }
 
     #[test]
@@ -863,7 +984,10 @@ mod verified_band_e_tests {
         for cell in p.farm.iter_mut().take(5) {
             cell.tile = Tile::Room;
         }
-        assert_eq!(end_game_bonus(&set, &p), 5);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            5
+        );
     }
 
     #[test]
@@ -1418,7 +1542,11 @@ mod verified_band_e_tests {
             remaining: 1,
         };
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2], 0),
+            &set,
+        )
+        .unwrap();
         // p1 should have +3 cross_player_card_bonus
         assert_eq!(
             standings.scores[0]
@@ -1472,7 +1600,11 @@ mod verified_band_e_tests {
         };
         p3.supply.vegetable = 1;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2, p3], 0),
+            &set,
+        )
+        .unwrap();
         // Both global leaders, including non-holder p2, score +3.
         assert_eq!(
             standings.scores[0]
@@ -1500,7 +1632,11 @@ mod verified_band_e_tests {
         let p3 = Player::new(2, 0);
         p1.played_cards.push("E135".into());
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2, p3], 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(
             standings.scores[0]
                 .categories
@@ -1555,7 +1691,11 @@ mod verified_band_e_tests {
         }
         p3.supply.vegetable = 5;
 
-        let standings = crate::score::standings_with_cards(&[p1, p2, p3], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2, p3], 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(
             standings.scores[0]
                 .categories
@@ -1589,7 +1729,11 @@ mod verified_band_e_tests {
             };
         }
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2], 0),
+            &set,
+        )
+        .unwrap();
         assert_eq!(
             standings.scores[0]
                 .categories
@@ -1617,7 +1761,11 @@ mod verified_band_e_tests {
             remaining: 1,
         };
 
-        let standings = crate::score::standings_with_cards(&[p1, p2], &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&[p1, p2], 0),
+            &set,
+        )
+        .unwrap();
         for score in standings.scores {
             assert_eq!(score.categories.get("cross_player_card_bonus"), None);
         }
@@ -3096,6 +3244,126 @@ mod verified_band_e_tests {
         game
     }
 
+    #[test]
+    fn e144_c055_each_resource_resumes_from_the_same_save() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Good, Space};
+        use crate::pending::{GainOption, PendingResolution, Transition};
+
+        let set = crate::cards::card_set_for_game(3, true);
+        let mut occupations = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::Occupation && card.id != "E144")
+            .map(|card| card.id.clone());
+        let mut minors = set
+            .definitions
+            .iter()
+            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "C055")
+            .map(|card| card.id.clone());
+        let hands = (0..3)
+            .map(|seat| {
+                let mut hand = Vec::new();
+                if seat == 0 {
+                    hand.push("E144".to_owned());
+                }
+                hand.extend(occupations.by_ref().take(7 - hand.len()));
+                if seat == 1 {
+                    hand.push("C055".to_owned());
+                }
+                hand.extend(minors.by_ref().take(14 - hand.len()));
+                hand
+            })
+            .collect();
+        let mut game = crate::Game::with_cards_and_hands_with_start_player(
+            crate::model::Config {
+                seed: 2465,
+                players: 3,
+                additional_action_space_enabled: false,
+            },
+            set,
+            hands,
+            0,
+        )
+        .unwrap();
+        for (space, detail) in [
+            (
+                Space::Lessons,
+                Detail::PlayOccupation {
+                    card_id: "E144".into(),
+                },
+            ),
+            (Space::ClayPit, Detail::None),
+            (Space::Fishing, Detail::None),
+            (Space::DayLaborer, Detail::None),
+            (Space::ReedBank, Detail::None),
+            (Space::Forest, Detail::None),
+            (Space::GrainSeeds, Detail::None),
+        ] {
+            game.apply(Action { space, detail }).unwrap();
+        }
+        assert_eq!(game.public.active_player, 1);
+        let before = game.public.players[0].supply.clone();
+        let action = Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor {
+                card_id: "C055".into(),
+            },
+        };
+        let Transition::Paused(offer) = game.apply_with_decisions(action).unwrap() else {
+            panic!("expected E144 choice");
+        };
+        assert_eq!(offer.player, 0);
+        let paused = game.save_json().unwrap();
+        for good in [Good::Wood, Good::Clay, Good::Stone] {
+            let mut resumed = crate::Game::load_json(&paused).unwrap();
+            let answer = PendingResolution::ChooseGain {
+                chosen: GainOption { good, amount: 1 },
+            };
+            assert!(matches!(
+                resumed.resolve_pending_and_resume(answer).unwrap(),
+                Transition::Completed
+            ));
+            let mut expected = before.clone();
+            expected.set(good, expected.get(good) + 1);
+            expected.reed += 1;
+            assert_eq!(resumed.public.players[0].supply, expected);
+            let saved = resumed.save_json().unwrap();
+            let replay = crate::Game::load_json(&saved).unwrap();
+            assert_eq!(replay.save_json().unwrap(), saved);
+        }
+    }
+
+    #[test]
+    fn e144_converter_builds_complete_without_a_choice() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Good, Improvement, Space};
+
+        for (improvement, good) in [
+            (Improvement::Joinery, Good::Wood),
+            (Improvement::Pottery, Good::Clay),
+            (Improvement::Basketry, Good::Reed),
+        ] {
+            let mut game = e144_major_build_game();
+            game.public.players[0].supply.set(good, 10);
+            let mut expected = game.public.players[1].supply.clone();
+            expected.set(good, expected.get(good) + 1);
+            expected.reed += 1;
+            let action = Action {
+                space: Space::MajorImprovement,
+                detail: Detail::BuyDetailed {
+                    improvement,
+                    instant_baking: vec![],
+                },
+            };
+            assert!(matches!(
+                game.apply_with_decisions(action).unwrap(),
+                crate::pending::Transition::Completed
+            ));
+            assert_eq!(game.public.players[1].supply, expected);
+        }
+    }
+
     /// Building Joinery through the UI's purchase path (`Detail::BuyWithMode`,
     /// `web/index.html` calls `game.apply()` with `purchaseMode`) must count
     /// as a build for E144 — PR #954's dispatch loop covered `Detail::Buy`
@@ -3487,16 +3755,23 @@ mod verified_band_e_tests {
         // Standard family category stays 3/person (12); the -family delta
         // lands in `card_bonus`, netting 2 points per family member. It is
         // never a negative-points category (C135 interplay).
-        assert_eq!(end_game_bonus(&set, &p), -4);
-        let sc = crate::score::score_with_cards(&p, &set);
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            -4
+        );
+        let sc = crate::score::score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(sc.categories["family"], 12);
         assert_eq!(sc.categories["card_bonus"], -4);
         // A cardless player keeps the standard 3 points per family member.
         let mut plain = Player::new(1, 0);
         plain.family = 4;
-        assert_eq!(end_game_bonus(&set, &plain), 0);
         assert_eq!(
-            crate::score::score_with_cards(&plain, &set).categories["family"],
+            end_game_bonus(&set, crate::score::ScoringInput::new(&plain, 0)),
+            0
+        );
+        assert_eq!(
+            crate::score::score_with_cards(crate::score::ScoringInput::new(&plain, 0), &set)
+                .categories["family"],
             12
         );
     }
@@ -4027,9 +4302,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.cards.hands[0] = vec!["E072".to_owned()];
         let mut improvement_market = Vec::new();
 
@@ -4071,9 +4344,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4103,9 +4374,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4129,9 +4398,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4162,9 +4429,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());
@@ -4247,9 +4512,7 @@ mod verified_band_e_tests {
         use crate::model::{Config, Game};
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet {
-            definitions: vec![e072_definition()],
-        });
+        game.replace_card_set(CardSet::new(vec![e072_definition()]));
         game.public.round = 4;
         let p = &mut game.public.players[0];
         p.played_cards.push("E072".into());

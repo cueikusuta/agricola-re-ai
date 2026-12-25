@@ -59,7 +59,7 @@ fn discard_has_exactly_one_location_and_an_ordered_private_snapshot() {
     // Game action or a fictitious replay event.
     let ids = discard(&mut game, 1, &[1, 0]);
     assert_eq!(game.cards.discarded_for(1), ids);
-    assert_eq!(game.public.players[1].hand_size, 12);
+    assert_eq!(game.cards.hands[1].len(), 12);
     assert!(game.public.players[1].has_discarded_from_hand);
     assert!(!game.public.players[0].has_discarded_from_hand);
     game.validate().unwrap();
@@ -478,7 +478,7 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
     let current = game_with_set(replay_set);
     // The sampler goldens also include the card-definition hash. Restore the
     // historical A042/A077/A121 effects for the reference side only.
-    let mut legacy_set = (*current.card_set).clone();
+    let mut legacy_set = current.card_set.card_set().clone();
     let hut = legacy_set
         .definitions
         .iter_mut()

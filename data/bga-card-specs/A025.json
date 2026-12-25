@@ -80,7 +80,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Each work phase: may use the first non-accumulating space used by any player while it holds exactly 1 person."
   }
 }

@@ -14,32 +14,43 @@ fn destination(space: Space) -> Option<Space> {
 impl Action {
     // Lower both steps to ordinary details. Neither one can request another move.
     pub(super) fn swagman_step(&self, space: Space) -> Option<Action> {
-        let Detail::WithConstructionPayment {
-            detail,
-            payment: ConstructionPayment::SwagmanBuild,
-        } = &self.detail
-        else {
+        let Detail::WithConstructionPayment { detail, payment } = &self.detail else {
             return None;
         };
-        let construction = match detail.as_ref() {
-            Detail::Build { .. } => true,
-            Detail::WithConstructionPayment {
-                detail: build,
-                payment: ConstructionPayment::Rooms { .. },
-            } => matches!(build.as_ref(), Detail::Build { .. }),
-            _ => false,
-        };
-        if destination(space).is_none() || !construction {
-            return None;
+        match payment {
+            ConstructionPayment::SwagmanBuild => {
+                let construction = match detail.as_ref() {
+                    Detail::Build { .. } => true,
+                    Detail::WithConstructionPayment {
+                        detail: build,
+                        payment: ConstructionPayment::Rooms { .. },
+                    } => matches!(build.as_ref(), Detail::Build { .. }),
+                    _ => false,
+                };
+                if destination(space).is_none() || !construction {
+                    return None;
+                }
+                Some(Action {
+                    space,
+                    detail: if space == Space::FarmExpansion {
+                        detail.as_ref().clone()
+                    } else {
+                        Detail::None
+                    },
+                })
+            }
+            // B150: `space == self.space` is the first-step lowering used by
+            // the execution/post-work paths. The follow-up step is carried
+            // verbatim in the payment instead of being derived from the
+            // destination, and is committed in `commit_work_action` below.
+            ConstructionPayment::B150MoveToOther { .. } if space == self.space => {
+                crate::cards::per_card_generated::b150::first_step(self)
+            }
+            ConstructionPayment::B150MoveToOther { .. } => None,
+            // Construction payments (Rooms/Renovation) are executed by the
+            // ordinary construction path, never lowered to a second step.
+            _ => None,
         }
-        Some(Action {
-            space,
-            detail: if space == Space::FarmExpansion {
-                detail.as_ref().clone()
-            } else {
-                Detail::None
-            },
-        })
     }
 }
 
@@ -65,6 +76,12 @@ impl Game {
     pub(crate) fn commit_work_action(&mut self, player: usize, action: &Action) -> Result<()> {
         let from = action.space;
         self.commit_worker_placement(player, from);
+        // B150 大規模農家: the combined action carries its follow-up step in
+        // the construction-payment wrapper, so it commits here instead of
+        // through the A129 destination derivation below.
+        if let Some(second) = crate::cards::per_card_generated::b150::second_action(action) {
+            return self.commit_b150_second_step(player, from, &second);
+        }
         let Some(to) = destination(from) else {
             return Ok(());
         };
@@ -113,6 +130,86 @@ impl Game {
         )?;
         if !matches!(transition, Transition::Completed) {
             return Err("unresolved A129 follow-up choice".into());
+        }
+        Ok(())
+    }
+
+    /// B150 大規模農家 (Large-Scale Farmer) second step: pay 1 food, move
+    /// the same person from `from` onto the other space of the
+    /// Farm Expansion / Major Improvement pair (which must be empty), and
+    /// execute `second` there. The first step has already resolved at this
+    /// commit boundary (the A129 ordering), so the printed 「その後でもう一方
+    /// が空いていれば」 is judged on the post-first-step board. A `second`
+    /// carrying its own B150 wrapper is refused: the printed cap is once
+    /// per turn, and one combined action is one turn, so the follow-up can
+    /// never chain a second move back. Runs on the caller's transactional
+    /// clone, so any error here leaves the submitted action unapplied.
+    fn commit_b150_second_step(
+        &mut self,
+        player: usize,
+        from: Space,
+        second: &Action,
+    ) -> Result<()> {
+        use crate::cards::per_card_generated::b150;
+        if !self.player_has_passive(player, PassiveRule::LargeScaleFarmer) {
+            return Err("B150 must be in play".into());
+        }
+        let to =
+            b150::other_space(from).ok_or("B150 requires Farm Expansion or Major Improvement")?;
+        if second.space != to {
+            return Err("B150 second step must target the other space".into());
+        }
+        if b150::second_action(second).is_some() {
+            return Err("B150 allows at most one move per turn".into());
+        }
+        let food = self.public.players[player]
+            .supply
+            .get(crate::model::Good::Food);
+        if food < b150::MOVE_FOOD_COST {
+            return Err("B150 requires 1 food to move to the other space".into());
+        }
+        // Project the two affected stacks, including any existing sharers.
+        let mut ledger = WorkerMovementLedger::default();
+        for space in [from, to] {
+            for token in self.public.space_occupancy_ledger.occupants_of(space) {
+                ledger.board_occupants.push((space, token.player));
+            }
+        }
+        ledger
+            .move_worker(player, from, to, false)
+            .map_err(|e| format!("B150 movement failed: {e:?}"))?;
+        let outcome = relocate_worker(
+            &mut self.public,
+            player,
+            from,
+            to,
+            WorkerRelocationMode::MoveAndVacate {
+                ignore_occupancy: false,
+            },
+        )?;
+        self.public
+            .space_occupancy_ledger
+            .move_latest_worker(from, to, player);
+        if outcome.source_vacated == ledger.is_space_occupied(from) {
+            return Err("B150 occupancy mismatch".into());
+        }
+        self.public.players[player]
+            .supply
+            .set(crate::model::Good::Food, food - b150::MOVE_FOOD_COST);
+        let before = self.public.players[player].clone();
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        self.execute_worker_with_field_gains(&before, second)?;
+        let (transition, _) = self.apply_post_work_card_effects(
+            player,
+            second,
+            &before,
+            PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        if !matches!(transition, Transition::Completed) {
+            return Err("unresolved B150 follow-up choice".into());
         }
         Ok(())
     }

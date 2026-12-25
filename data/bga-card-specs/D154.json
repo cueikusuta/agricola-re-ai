@@ -58,7 +58,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "解釈確定（Compendium v4.1）: 石の家への改築コストが石2軽減される。終了時、石の家に住む他プレイヤー1人につきボーナス1点。残課題は語彙・基盤不足のみ。"
   }
 }
