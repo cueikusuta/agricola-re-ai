@@ -312,6 +312,17 @@ ENGINE_WIRED_EFFECTS = {
         "e093_extra_person_acts_then_returns_to_the_supply in "
         "src/cards/per_card/e093.rs)"
     ),
+    "E125": (
+        "OnPlayChoiceGain over the four building resources, applied in "
+        "play_occupation_with_fee_impl (the mandatory choice travels as "
+        "PlayOccupationChoice, like B113/B141), and "
+        "Game::grant_e125_extra_person adds one round-only person to the "
+        "owner's work quota in the played round, recorded as ReturnToSupply "
+        "in PublicState::temporary_workers; the round boundary rebuilds the "
+        "quota from Player::family and clears that ledger, so the grant "
+        "never repeats in later rounds (src/engine/work.rs; "
+        "src/model.rs start_round; src/cards/per_card/E125.rs)"
+    ),
     "E133": (
         "run_harvest_from_stage applies each owner's BreedingPlan and then "
         "calls per_card_generated::e133::award_breeding_phase_bonus, which "
