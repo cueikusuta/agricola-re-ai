@@ -371,12 +371,14 @@ pub(super) fn card_play_detail(
             });
         }
     }
+    let play_context =
+        crate::cards::CardPlayContext::for_seat(&obs.card_definitions, &obs.public, obs.player_id);
     let mut supply = crate::cards::projected_card_supply(
         &obs.card_definitions,
         card,
         player,
         fee,
-        crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id),
+        play_context,
         None,
     )
     .ok()?;
@@ -601,10 +603,11 @@ impl DetailPolicy for SimpleDetails {
             crate::engine::placement_payer(&obs.card_definitions, player, &obs.public, Some(space))
         };
         let p = payer.as_ref();
-        let play_context = crate::cards::CardPlayContext::for_seat(&obs.public, obs.player_id);
-        let card_set = crate::cards::CardSet {
-            definitions: obs.card_definitions.clone(),
-        };
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &obs.card_definitions,
+            &obs.public,
+            obs.player_id,
+        );
         let detail = match space {
             Space::Lessons | Space::ExtraLessons => {
                 let count = p

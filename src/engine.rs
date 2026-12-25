@@ -744,8 +744,11 @@ impl Game {
                     .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
             })
             .count();
-        let play_context =
-            crate::cards::CardPlayContext::for_seat(&self.public, self.public.active_player);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &self.card_set.definitions,
+            &self.public,
+            self.public.active_player,
+        );
         let minor_affordable = |payer: &Player| {
             own_cards.iter().any(|c| {
                 // MultiType (D025) rides the minor-improvement channel only.
@@ -2391,7 +2394,11 @@ impl Game {
             })
             .count();
         let hand = &self.cards.hands[active];
-        let play_context = crate::cards::CardPlayContext::for_seat(&self.public, active);
+        let play_context = crate::cards::CardPlayContext::for_seat(
+            &self.card_set.definitions,
+            &self.public,
+            active,
+        );
         let grown = matches!(
             space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth

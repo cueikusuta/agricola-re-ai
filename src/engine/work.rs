@@ -1168,11 +1168,16 @@ impl Game {
         card_id: &str,
         food_cost: u32,
     ) -> Result<()> {
+        let cards_in_front = crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        );
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
         )
-        .with_card_counters(self.public.card_accumulations.get(&player));
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(cards_in_front));
         crate::cards::pay_replacement_food_cost(
             &self.card_set,
             &mut self.cards.hands[player],
@@ -1210,11 +1215,16 @@ impl Game {
         substitution_plan: Option<&crate::model::CostSubstitutionPlan>,
         cost_option: Option<usize>,
     ) -> Result<()> {
+        let cards_in_front = crate::cards::max_cards_in_front_any_player(
+            &self.card_set.definitions,
+            &self.public.players,
+        );
         let context = crate::cards::CardPlayContext::with_worker_spaces(
             self.public.round,
             self.public.used_by_player.get(player),
         )
-        .with_card_counters(self.public.card_accumulations.get(&player));
+        .with_card_counters(self.public.card_accumulations.get(&player))
+        .with_max_cards_in_front(Some(cards_in_front));
         crate::cards::play_validate_pay_with_plan(crate::cards::PlayValidatePayArgs {
             set: &self.card_set,
             hand: &mut self.cards.hands[player],
