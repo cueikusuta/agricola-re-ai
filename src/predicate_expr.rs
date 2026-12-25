@@ -269,8 +269,9 @@ impl CountSource {
                 })
                 .sum(),
             Self::MajorImprovementsInPlay => player.improvements.len() as u32,
-            Self::BakingImprovementsInPlay =>
-                crate::baking_capability::owned_baking_count(ctx.card_set, player),
+            Self::BakingImprovementsInPlay => {
+                crate::baking_capability::owned_baking_count(ctx.card_set, player)
+            }
             Self::CookingImprovementsInPlay => player
                 .improvements
                 .iter()
