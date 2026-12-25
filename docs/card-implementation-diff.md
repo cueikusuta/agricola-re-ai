@@ -18,13 +18,13 @@ python3 scripts/card_impl_diff.py \
 |---|---:|
 | 台帳の行数 | 840 |
 | 一次台帳の行数 | 840 |
-| `src/cards/*.rs` が定義するカードID | 689 |
-| 同・定義の総数（人数別バリアントを含む） | 691 |
-| 既定レジストリに登録されたID | 675 |
+| `src/cards/*.rs` が定義するカードID | 691 |
+| 同・定義の総数（人数別バリアントを含む） | 693 |
+| 既定レジストリに登録されたID | 677 |
 | 一次台帳が「実装済み」と主張するID | 52 |
-| 差分が1件以上あるカード | 658 |
+| 差分が1件以上あるカード | 660 |
 | うち**重い差分**（下記3節） | 12 |
-| 情報提供の差分だけのカード | 645 |
+| 情報提供の差分だけのカード | 647 |
 | パーサ限界だけのカード（効果を判定していない） | 1 |
 
 定義数はコードにある `CardDefinition` を数える。**配布可能でも公式照合済みでもない。**
@@ -35,7 +35,7 @@ JSONの `implemented` は対局向けの既定レジストリへの接続を示�
 
 - コードにあり台帳に無いID: 0 件
 - 一次台帳が実装済みと主張してコードに無いID: 0 件
-- コードにあるが一次台帳が未実装と主張するID: 637 件
+- コードにあるが一次台帳が未実装と主張するID: 639 件
 - `build_default_registry()` に未接続のID: A036, A039, B149, C035, C117, C132, D009, D024, D056, D114, E016, E033, E036, E096
 - うち旧A/B固定回帰用のみ: B149
 
@@ -66,7 +66,7 @@ Issue #115 が名指しした高リスクカードの在処:
 |---|---|---:|
 | `cost-differs-from-spec` | **重い** | 7 |
 | `cost-modelled-as-requirement` | 情報提供 | 2 |
-| `effect-hook-differs-from-spec` | 情報提供 | 262 |
+| `effect-hook-differs-from-spec` | 情報提供 | 264 |
 | `effect-hook-not-modelled-in-parser` | パーサ限界 | 1 |
 | `effect-hook-unresolved-in-code` | **重い** | 2 |
 | `effect-wired-outside-definition` | 情報提供 | 13 |
@@ -76,7 +76,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | `not-in-default-registry` | 情報提供 | 14 |
 | `player-count-variants` | 情報提供 | 1 |
 | `points-differ-from-spec` | **重い** | 4 |
-| `preliminary-says-unimplemented` | 情報提供 | 637 |
+| `preliminary-says-unimplemented` | 情報提供 | 639 |
 | `spec-cost-not-comparable` | 情報提供 | 16 |
 | `spec-points-pending-official-source` | 情報提供 | 1 |
 
@@ -365,6 +365,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | B080 | 硬磁器 | Hard Porcelain | minor_improvement/minor_improvement/minor_improvement | clay1/clay1 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B081 | 手引き車 | Handcart | minor_improvement/minor_improvement/minor_improvement | wood1/wood1 | 0/0 | work_phase_start/round_start | 未記録/2, 3, 4 | resolved | b081.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B082 | 資産価値 | Value Assets | minor_improvement/minor_improvement/minor_improvement | 0/0 | 0/0 | after_harvest/harvest_end | 未記録/2, 3, 4 | resolved | band_b.rs; pool=verified_band_b_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| B083 | 泥溜り | Muddy Puddles | minor_improvement/minor_improvement/minor_improvement | clay2/clay2 | 0/0 | other/on_play | 未記録/2, 3, 4 | resolved | b083.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B084 | どんぐりいっぱいのカゴ | Acorns Basket | minor_improvement/minor_improvement/minor_improvement | reed1/reed1 | 0/0 | on_play, prerequisite, round_start/on_play | 未記録/2, 3, 4 | resolved | b084.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B086 | トリュフ探し | Truffle Searcher | occupation/occupation/occupation | 0/0 | 0/0 | other/passive | 未記録/2, 3, 4 | resolved | animal_holding.rs; pool=verified_animal_holding_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | B089 | 馬手 | Groom | occupation/occupation/occupation | 0/0 | 0/0 | on_play, round_start/on_play | 未記録/2, 3, 4 | resolved | presets.rs; pool=verified_round_start_phase_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
@@ -676,6 +677,7 @@ Issue #115 が名指しした高リスクカードの在処:
 | D133 | ビール露店経営者 | Beer Tent Operator | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/未記録 | 3, 4/3, 4 | resolved | d133.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented` |
 | D135 | 園芸事務長 | Gardening Head Official | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other, prerequisite/end_scoring, on_play | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_three_plus_player_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D136 | 家畜活動家 | Animal Activist | occupation/occupation/occupation | 0/0 | 0/0 | on_play, other, prerequisite/passive | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_three_plus_player_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
+| D137 | 交易教師 | Trade Teacher | occupation/occupation/occupation | 0/0 | 0/0 | other, prerequisite/after_worker_space | 3, 4/3, 4 | resolved | d137.rs; pool=verified_band_a_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D138 | 動物好き | Pet Lover | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, prerequisite/before_worker_space | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented`, `effect-hook-differs-from-spec` |
 | D140 | 大口たたき | Loudmouth | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space/未記録 | 未記録/3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |
 | D141 | 種屋 | Seed Seller | occupation/occupation/occupation | 0/0 | 0/0 | after_worker_space, on_play, prerequisite/after_worker_space, on_play | 3, 4/3, 4 | resolved | band_d.rs; pool=verified_band_d_cards | `preliminary-says-unimplemented` |

@@ -338,6 +338,7 @@ pub(crate) fn post_play_offer(
                 costs: vec![(*give, *give_amount)],
                 gain_goods: vec![(*receive, *receive_amount)],
                 gain_animal: None,
+                gain_animals: Vec::new(),
                 gain_points: 0,
             };
             return Some(crate::pending::PendingDecision::new(
