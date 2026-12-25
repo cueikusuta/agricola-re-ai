@@ -149,25 +149,10 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // D145 屋根点検者 (Roof Examiner): on play, gain 2/3/4/5 reed if owner
-        // has 1/2/3/4+ major improvements in play. Spec eligibility is 2:no
-        // (data/bga-card-specs/D145.json), so — like D141 — the trailing
-        // player-count prerequisite restricts the whole card instead of
-        // hiding either gain.
-        card(
-            "D145",
-            CardKind::Occupation,
-            vec![],
-            vec![
-                CardEffect::OnPlayGainByMajorImprovementsThresholds {
-                    good: Good::Reed,
-                    tiers: vec![(1, 2), (2, 3), (3, 4), (4, 5)],
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-            ],
-        ),
+        // D145 Roof Examiner moved to src/cards/per_card/d145.rs
+        // (Issue #3549): a second D145 literal here would be a duplicate
+        // definition site; the exact-id chain below keeps the id
+        // registered exactly once.
         // D075 樹木畑: one field with two independent wood planting slots.
         CardDefinition {
             use_limit: None,
@@ -1723,7 +1708,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-D output here: D056 屠畜場 lives in its own file since
-    // Issue #3113, and D114 種商人 since Issue #3155. Only those ids are
+    // Issue #3113, D114 since Issue #3155, and D145 since #3549. Only those ids are
     // chained — every other protected consumer of this function must keep
     // seeing exactly today's card list — and verified_band_a_cards() drops
     // the ids by exact id, so the registered pools collect each card exactly
@@ -1732,7 +1717,7 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
     .chain(
         crate::cards::all_per_card_definitions()
             .into_iter()
-            .filter(|card| card.id == "D056" || card.id == "D114"),
+            .filter(|card| card.id == "D056" || card.id == "D114" || card.id == "D145"),
     )
     .collect()
 }
