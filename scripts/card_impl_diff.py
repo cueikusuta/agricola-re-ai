@@ -309,6 +309,21 @@ ENGINE_WIRED_EFFECTS = {
         "adds the printed tier to Player::bonus_points (src/harvest.rs; "
         "e133_* tests in src/cards/per_card/E133.rs)"
     ),
+    "E156": (
+        "dispatch_play_with_accumulations_and_space fires the minor/multi-type "
+        "printed-cost event (and the A027/C095 on-play major build) after the "
+        "play, the clay-construction dispatcher reports in-scan free builds, "
+        "and the shared buy sites call trigger_claypit_owner_improvement "
+        "(scanning OTHER seats' played cards for E156) "
+        "(src/card_events/dispatch/play.rs; "
+        "src/card_events/dispatch/construction.rs dispatch_clay_construction_phases; "
+        "src/card_events/dispatch.rs trigger_claypit_owner_improvement / "
+        "trigger_claypit_owner_for_new_improvements; src/engine/work.rs buy sites; "
+        "src/engine/improvements.rs granted buys; src/engine/site_manager.rs D095; "
+        "src/engine/anytime.rs E027; src/model/pending_resume.rs B027/MajorOrMinor; "
+        "src/model/pending_resume/post_work.rs clay-construction resume; "
+        "e156_* tests in src/cards/per_card/e156.rs)"
+    ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
 # official printed source is still unconfirmed; the pending question is
