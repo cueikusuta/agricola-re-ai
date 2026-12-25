@@ -892,6 +892,7 @@ if(!state)return;
 renderDraft();
 const p=state.public,scores=state.standings,harvest=state.harvest,decision=state.decision,shown=harvest?harvest.preview:p;
 const choosingFurrows=decision?.type==="furrows_sow";
+const choosingC016=decision?.type==="c016_fences"&&decision.cancellable;
 const stagingShelter=(decision?.type==="shelter_stable"||decision?.type==="shelter_cottar")&&decision.cancellable;
 const cancelPaidPlowId=state.cancel_paid_plow_id;
 const freePlow=decision?.type==="additional_plow";
@@ -905,9 +906,9 @@ const cancelSiteManagerId=state?.cancel_site_manager_id;
 const choosingSiteManager=typeof cancelSiteManagerId==="number";
 const cubeCutterId=state.cube_cutter_id;
 const choosingCubeCutter=typeof cubeCutterId==="number";
-$("saveGame").disabled=stagingShelter||choosingPaidPlow||choosingFurrows||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
+$("saveGame").disabled=stagingShelter||choosingPaidPlow||choosingFurrows||choosingC016||choosingDwellingPlan||choosingFireplace||choosingSiteManager||choosingCubeCutter;
 $("quickSave").disabled=$("saveGame").disabled;
-$("saveGame").title=stagingShelter?"雨除けと収穫を確定してから保存してください":choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":
+$("saveGame").title=stagingShelter?"雨除けと収穫を確定してから保存してください":choosingPaidPlow?"追加の耕作と収穫を確定してから保存してください":choosingCubeCutter?"サイコロ彫りの選択と収穫を確定してから保存してください":choosingFurrows?"あぜの溝の選択を確定してから保存してください":choosingC016?"畑の柵の選択と収穫を確定するか、手を取り消してから保存してください":
  choosingFireplace?"窪地のみはりの選択を確定してから保存してください":
  choosingSiteManager?"現場監督の建設を確定してから保存してください":
  choosingDwellingPlan?"住居計画の選択を確定してから保存してください":"現在の対戦をファイルに保存します";
