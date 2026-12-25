@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::other_player_interrupt_t3_ops::{
-    a142_on_reed_bank_taken, c151_grants_sow_action, A142Choice, OtherPlayerInterruptCardKind,
+    a142_on_reed_bank_taken, c151_grants_sow_action, e095_grant_bake_bread, A142Choice,
+    OtherPlayerInterruptCardKind,
 };
 
 // E148 怠け者 (Lazybones) other-player trigger: when a player other than the
@@ -1276,5 +1277,51 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         }
     }
 
+    // E095 製粉業者: when another player uses Grain Seeds, the owner gains a
+    // Bake Bread action. The grant is automatic — no decision is opened — so the
+    // engine directly grants the bake bread and continues the chain.
+    if matches!(interrupt_result, Transition::Completed) && space == Space::GrainSeeds {
+        dispatch_e095_miller_interrupt(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )?;
+    }
+
     Ok(interrupt_result)
+}
+
+/// E095 製粉業者 (Miller): when another player uses `Grain Seeds`, the owner gains a
+/// Bake Bread action. The grant is automatic (`optional: false`, `decision_owner: none`),
+/// so no accept/decline decision is opened — the engine directly grants the bake bread.
+#[allow(clippy::too_many_arguments)]
+fn dispatch_e095_miller_interrupt(
+    _card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<(), String> {
+    if space != Space::GrainSeeds {
+        return Ok(());
+    }
+    let e095_owners: Vec<usize> = players
+        .iter()
+        .enumerate()
+        .filter(|(idx, p)| *idx != actor && p.played_cards.iter().any(|id| id == "E095"))
+        .map(|(idx, _)| idx)
+        .collect();
+    for owner_idx in e095_owners {
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get("E095").copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, "E095", EventKind::WorkerPlaced, limit)?;
+        let _ = e095_grant_bake_bread(&mut players[owner_idx]);
+    }
+    Ok(())
 }

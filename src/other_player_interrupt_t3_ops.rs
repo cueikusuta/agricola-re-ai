@@ -63,6 +63,9 @@ pub enum OtherPlayerInterruptCardKind {
     /// `crate::card_events::grant_placement_income` commit), which lands
     /// both gains before the action's costs are charged.
     D139Chairman,
+    /// E095 製粉業者 (Miller): when another player uses `GrainSeeds`, the owner
+    /// gains an automatic Bake Bread action (`e095_grant_bake_bread`).
+    E095Miller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -554,6 +557,16 @@ pub fn d161_buy_vegetable(owner: &mut Player, size: D161ImprovementSize) -> Resu
     };
     owner.supply.pay(Good::Food, price)?;
     owner.supply.gain(Good::Vegetable, 1);
+    Ok(())
+}
+
+/// E095 製粉業者 (Miller): if the owner can bake bread (has grain and a baking
+/// improvement), bake as much grain as their improvements allow. Returns `Ok`
+/// even when the owner cannot bake (the effect simply has nothing to execute).
+pub fn e095_grant_bake_bread(owner: &mut Player) -> Result<(), String> {
+    if crate::engine::can_bake_bread(owner) {
+        let _ = crate::engine::bake_bread_max(owner);
+    }
     Ok(())
 }
 
