@@ -4573,7 +4573,7 @@ impl Session {
                 .filter(|p| p.player == 0 && p.is_a142_exchange())
                 .ok_or("現在は紐編みの選択ではありません。画面を再表示してください")?;
             if input["decision_id"].as_u64() != Some(pending.id) {
-                return Err("現在は紐編みの選択ではありません。画面を再表示してください");
+                return Err("現在は紐編みの選択ではありません。画面を再表示してください".to_string());
             }
             let mut next = self.clone();
             let manual_harvest = next.game.a158_needs_harvest();
@@ -4592,7 +4592,7 @@ impl Session {
                 .filter(|offer| offer.player == 0 && offer.is_a158_exchange())
                 .ok_or("現在は台所の芸術家の選択ではありません。画面を再表示してください")?;
             if input["decision_id"].as_u64() != Some(pending.id) {
-                return Err("現在は台所の芸術家の選択ではありません。画面を再表示してください");
+                return Err("現在は台所の芸術家の選択ではありません。画面を再表示してください".to_string());
             }
             let exchange: Option<crate::other_player_interrupt_t3_ops::A158Exchange> =
                 serde_json::from_value(value.clone()).map_err(|err| err.to_string())?;
