@@ -7490,7 +7490,10 @@ mod tests {
 
         let mut cards = card_set_for_game(4, true);
         if extra_minor == "A037" {
-            let historical = crate::cards::verified_basic_card_set(4).unwrap();
+            // verified_basic_card_set is 2-player only; borrow the A037
+            // definition from it (effects are replaced below). The actual
+            // 4-player game uses card_set_for_game(4, true) above.
+            let historical = crate::cards::verified_basic_card_set(2).unwrap();
             let mut card = historical.definition("A037").unwrap().clone();
             card.effects = vec![crate::cards::CardEffect::AfterRenovationOptionalExchange {
                 give: Good::Wood,
