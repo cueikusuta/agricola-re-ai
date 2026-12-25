@@ -1661,17 +1661,6 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             EffectMeta::new(TriggerPhase::After, "work_phase_start_gain")
         }
         CardEffect::WorkPhaseStartGainPointsIfResources { .. } => EffectMeta::new(
-||||||| f072375ef
-        CardEffect::StartRoundPlowFieldIfHouse { .. } => {
-            EffectMeta::new(TriggerPhase::After, "start_round_plow_field_if_house")
-        }
-        CardEffect::StockProtectorFencing { .. } => {
-            EffectMeta::new(TriggerPhase::After, "stock_protector_fencing")
-        }
-        CardEffect::WorkPhaseStartGain { .. } => {
-            EffectMeta::new(TriggerPhase::After, "work_phase_start_gain")
-        }
-        CardEffect::WorkPhaseStartGainPointsIfResources { .. } => EffectMeta::new(
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
         // the registry still indexes it under WorkerPlaced so the generic
         // after-worker scan reaches the card.

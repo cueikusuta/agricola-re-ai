@@ -3663,7 +3663,6 @@ pub enum CardEffect {
         /// Food paid per family growth (printed: 3).
         food_cost: u32,
     },
-||||||| f072375ef
     /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
     /// Family Growth action (any FG space) with the 2nd person placed this
     /// round, return the 1st person placed this round to home (reuse
