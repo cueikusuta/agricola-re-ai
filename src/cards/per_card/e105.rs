@@ -77,7 +77,8 @@ mod tests {
 
     fn e105_hands(players: usize) -> Vec<Vec<String>> {
         let cards = card_set_for_game(players, true);
-        let mut hands = vec![vec!["E105".to_owned()]; players];
+        let mut hands = vec![Vec::new(); players];
+        hands[0].push("E105".to_owned());
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let mut deck = cards
                 .definitions
@@ -124,13 +125,13 @@ mod tests {
             let food_needed = game.public.players[ap].supply.get(Good::Food) < 3;
             let food_space = [Space::TravelingPlayers, Space::Fishing, Space::DayLaborer]
                 .into_iter()
-            .find(|&s| {
-                food_needed
-                    && available.contains(&s)
-                    && !used.contains(&s)
-                    && (s == Space::DayLaborer
-                        || game.public.accumulations.get(&s).copied().unwrap_or(0) >= 1)
-            });
+                .find(|&s| {
+                    food_needed
+                        && available.contains(&s)
+                        && !used.contains(&s)
+                        && (s == Space::DayLaborer
+                            || game.public.accumulations.get(&s).copied().unwrap_or(0) >= 1)
+                });
             let non_food_space = [
                 Space::Forest,
                 Space::ClayPit,
@@ -189,10 +190,7 @@ mod tests {
                     additional_action_space_enabled: false,
                     players,
                 });
-                g.hidden_round_deck
-                    .iter()
-                    .rev()
-                    .position(|&c| c == target)
+                g.hidden_round_deck.iter().rev().position(|&c| c == target)
                     == Some(target_earliest_offset(target))
             })
             .expect("deterministic seed must reveal target at its earliest round");
@@ -390,15 +388,14 @@ mod tests {
 
             // Reject an unoffered good (Food) atomically without mutating state.
             let paused_json = game.save_json().unwrap();
-            assert!(
-                game.resolve_pending_and_resume(PendingResolution::ChooseGain {
+            assert!(game
+                .resolve_pending_and_resume(PendingResolution::ChooseGain {
                     chosen: GainOption {
                         good: Good::Food,
                         amount: 1,
                     },
                 })
-                .is_err()
-            );
+                .is_err());
             assert_eq!(game.save_json().unwrap(), paused_json);
 
             // Save & load while paused on E105 OnPlay decision, then resume.
@@ -412,7 +409,10 @@ mod tests {
                 })
                 .expect("resolving E105 on-play choice must finish turn");
             assert!(matches!(done, Transition::Completed));
-            assert!(loaded.public.players[0].played_cards.iter().any(|c| c == "E105"));
+            assert!(loaded.public.players[0]
+                .played_cards
+                .iter()
+                .any(|c| c == "E105"));
             assert!(loaded.public.used.contains(&Space::Lessons));
             assert_eq!(loaded.public.players[0].supply.get(chosen_good), 1);
             assert_eq!(loaded.public.players[0].supply.get(Good::Food), 1);
@@ -440,16 +440,14 @@ mod tests {
         let (mut game_fail, _) = game_with_seed(3, 14);
         assert!(game_fail.available_spaces().contains(&Space::ExtraLessons));
         assert!(!game_fail.legal_spaces().contains(&Space::ExtraLessons));
-        assert!(
-            game_fail
-                .apply(act(
-                    Space::ExtraLessons,
-                    Detail::PlayOccupation {
-                        card_id: "E105".into(),
-                    },
-                ))
-                .is_err()
-        );
+        assert!(game_fail
+            .apply(act(
+                Space::ExtraLessons,
+                Detail::PlayOccupation {
+                    card_id: "E105".into(),
+                },
+            ))
+            .is_err());
         assert_eq!(game_fail.public.players[0].supply.get(Good::Food), 0);
         assert_eq!(game_fail.public.players[0].supply.get(Good::Wood), 0);
 
@@ -466,7 +464,7 @@ mod tests {
                         c.kind == CardKind::Occupation
                             && can_play_in_context(
                                 &game2.card_set,
-                                &c,
+                                c,
                                 &game2.public.players[0],
                                 play_ctx,
                                 0,
@@ -497,7 +495,10 @@ mod tests {
             .expect("playing E105 as 2nd occupation on Lessons must succeed");
         // Paid 1 food fee, then gained +1 wood and +1 food -> net food unchanged, wood +1.
         assert_eq!(game2.public.players[0].supply.get(Good::Food), food_before);
-        assert_eq!(game2.public.players[0].supply.get(Good::Wood), wood_before + 1);
+        assert_eq!(
+            game2.public.players[0].supply.get(Good::Wood),
+            wood_before + 1
+        );
         assert_save_load_and_replay(&game2, &hands2);
 
         // ExtraLessons (3-player, fee 2 food): earn 2 food legally across R1-R2,
@@ -535,9 +536,15 @@ mod tests {
             })
             .expect("resolving ExtraLessons E105 choice must finish turn");
         assert!(matches!(done, Transition::Completed));
-        assert!(game3.public.players[0].played_cards.iter().any(|c| c == "E105"));
+        assert!(game3.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "E105"));
         assert_eq!(game3.public.players[0].supply.get(Good::Clay), 1);
-        assert_eq!(game3.public.players[0].supply.get(Good::Food), food3_before - 1);
+        assert_eq!(
+            game3.public.players[0].supply.get(Good::Food),
+            food3_before - 1
+        );
         assert_save_load_and_replay(&game3, &hands3);
     }
 
@@ -579,9 +586,15 @@ mod tests {
             .expect("resolving BeforeWork E105 choice must execute space");
         assert!(matches!(done, Transition::Completed));
         assert!(loaded.public.used.contains(&Space::VegetableSeeds));
-        assert_eq!(loaded.public.players[0].supply.get(Good::Reed), reed_before + 1);
+        assert_eq!(
+            loaded.public.players[0].supply.get(Good::Reed),
+            reed_before + 1
+        );
         assert_eq!(loaded.public.players[0].supply.get(Good::Wood), wood_before);
-        assert_eq!(loaded.public.players[0].supply.get(Good::Food), food_before + 1);
+        assert_eq!(
+            loaded.public.players[0].supply.get(Good::Food),
+            food_before + 1
+        );
         assert_eq!(loaded.public.players[0].supply.vegetable, veg_before + 1);
         assert_save_load_and_replay(&loaded, &hands);
 
@@ -593,9 +606,18 @@ mod tests {
         wq_game
             .apply(act(Space::WesternQuarry, Detail::None))
             .expect("headless apply on most recent WesternQuarry with E105 must succeed");
-        assert_eq!( wq_game.public.players[0].supply.get(Good::Wood), wq_wood_before + 1 );
-        assert_eq!( wq_game.public.players[0].supply.get(Good::Food), wq_food_before + 1 );
-        assert_eq!( wq_game.public.players[0].supply.get(Good::Stone), wq_stone_before + 1 );
+        assert_eq!(
+            wq_game.public.players[0].supply.get(Good::Wood),
+            wq_wood_before + 1
+        );
+        assert_eq!(
+            wq_game.public.players[0].supply.get(Good::Food),
+            wq_food_before + 1
+        );
+        assert_eq!(
+            wq_game.public.players[0].supply.get(Good::Stone),
+            wq_stone_before + 1
+        );
         assert_save_load_and_replay(&wq_game, &wq_hands);
     }
 
@@ -640,7 +662,9 @@ mod tests {
             .validate()
             .expect("without-E105 state must validate");
         let without_hash = without_e105.state_hash();
-        assert!(!without_e105.legal_spaces().contains(&Space::HouseRedevelopment));
+        assert!(!without_e105
+            .legal_spaces()
+            .contains(&Space::HouseRedevelopment));
         assert!(without_e105.apply(renovate.clone()).is_err());
         assert_eq!(without_e105.state_hash(), without_hash);
 
@@ -657,15 +681,14 @@ mod tests {
             .expect("renovation with E105 must pause for building-resource choice");
         assert!(matches!(tr, Transition::Paused(_)));
         let paused_hash = game.state_hash();
-        assert!(
-            game.resolve_pending_and_resume(PendingResolution::ChooseGain {
+        assert!(game
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
                 chosen: GainOption {
                     good: Good::Wood,
                     amount: 1,
                 },
             })
-            .is_err()
-        );
+            .is_err());
         assert_eq!(game.state_hash(), paused_hash);
         assert!(game.pending().is_some());
 
@@ -682,7 +705,8 @@ mod tests {
         assert_eq!(game.public.players[0].supply.get(Good::Clay), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Reed), 0);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 3);
-        game.validate().expect("post-renovation state must validate");
+        game.validate()
+            .expect("post-renovation state must validate");
         for event in &game.log.events {
             replayed
                 .apply_recorded(event)
@@ -746,9 +770,14 @@ mod tests {
             .unwrap();
         assert_eq!(fence_game.public.players[0].supply.get(Good::Wood), 3);
         let fence_food_before = fence_game.public.players[0].supply.get(Good::Food);
-        fence_game.apply(act(Space::ReedBank, Detail::None)).unwrap();
+        fence_game
+            .apply(act(Space::ReedBank, Detail::None))
+            .unwrap();
         assert_eq!(fence_game.public.round, 2);
-        assert_eq!( fence_game.public.revealed.last().copied(), Some(RoundCard::Fencing) );
+        assert_eq!(
+            fence_game.public.revealed.last().copied(),
+            Some(RoundCard::Fencing)
+        );
         assert_eq!(fence_game.public.active_player, 0);
 
         let fence_act = act(
@@ -764,16 +793,14 @@ mod tests {
         assert!(matches!(tr_fence, Transition::Paused(_)));
         // Choosing Clay(1) leaves only 3 wood (< 4 wood for 1-cell pasture) -> fails atomically!
         let paused_hash = fence_game.state_hash();
-        assert!(
-            fence_game
-                .resolve_pending_and_resume(PendingResolution::ChooseGain {
-                    chosen: GainOption {
-                        good: Good::Clay,
-                        amount: 1,
-                    },
-                })
-                .is_err()
-        );
+        assert!(fence_game
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
+                chosen: GainOption {
+                    good: Good::Clay,
+                    amount: 1,
+                },
+            })
+            .is_err());
         assert_eq!(fence_game.state_hash(), paused_hash);
         // Choosing Wood(1) gives 4 wood -> builds 1-cell pasture, spends 4 wood, +1 food!
         let done = fence_game
@@ -786,7 +813,10 @@ mod tests {
             .expect("choosing Wood(1) must pay for 1-cell pasture");
         assert!(matches!(done, Transition::Completed));
         assert_eq!(fence_game.public.players[0].supply.get(Good::Wood), 0);
-        assert_eq!( fence_game.public.players[0].supply.get(Good::Food), fence_food_before + 1 );
+        assert_eq!(
+            fence_game.public.players[0].supply.get(Good::Food),
+            fence_food_before + 1
+        );
         assert_eq!(fence_game.public.players[0].pastures.len(), 1);
         assert_save_load_and_replay(&fence_game, &fence_hands);
 
@@ -808,7 +838,10 @@ mod tests {
         assert_eq!(imp_game.public.players[0].supply.get(Good::Clay), 1);
         imp_game.apply(act(Space::ReedBank, Detail::None)).unwrap();
         assert_eq!(imp_game.public.round, 2);
-        assert_eq!( imp_game.public.revealed.last().copied(), Some(RoundCard::MajorImprovement) );
+        assert_eq!(
+            imp_game.public.revealed.last().copied(),
+            Some(RoundCard::MajorImprovement)
+        );
         assert_eq!(imp_game.public.active_player, 0);
         let imp_food_before = imp_game.public.players[0].supply.get(Good::Food);
 
@@ -825,16 +858,14 @@ mod tests {
             .expect("MajorImprovement with 1 clay + E105 must pause");
         assert!(matches!(tr_imp, Transition::Paused(_)));
         let imp_paused_hash = imp_game.state_hash();
-        assert!(
-            imp_game
-                .resolve_pending_and_resume(PendingResolution::ChooseGain {
-                    chosen: GainOption {
-                        good: Good::Wood,
-                        amount: 1,
-                    },
-                })
-                .is_err()
-        );
+        assert!(imp_game
+            .resolve_pending_and_resume(PendingResolution::ChooseGain {
+                chosen: GainOption {
+                    good: Good::Wood,
+                    amount: 1,
+                },
+            })
+            .is_err());
         assert_eq!(imp_game.state_hash(), imp_paused_hash);
         let done = imp_game
             .resolve_pending_and_resume(PendingResolution::ChooseGain {
@@ -845,15 +876,24 @@ mod tests {
             })
             .expect("choosing Clay(1) must pay for Fireplace2");
         assert!(matches!(done, Transition::Completed));
-        assert!(imp_game.public.players[0] .improvements .contains(&Improvement::Fireplace2));
+        assert!(imp_game.public.players[0]
+            .improvements
+            .contains(&Improvement::Fireplace2));
         assert_eq!(imp_game.public.players[0].supply.get(Good::Clay), 0);
-        assert_eq!( imp_game.public.players[0].supply.get(Good::Food), imp_food_before + 1 );
+        assert_eq!(
+            imp_game.public.players[0].supply.get(Good::Food),
+            imp_food_before + 1
+        );
         assert_save_load_and_replay(&imp_game, &imp_hands);
 
         // Headless MajorImprovement auto-selects Clay(1) and succeeds in one shot.
         let (mut imp_headless, imp_headless_hands) = game_with_seed(2, imp_seed);
-        imp_headless.apply(act(Space::ClayPit, Detail::None)).unwrap();
-        imp_headless.apply(act(Space::Forest, Detail::None)).unwrap();
+        imp_headless
+            .apply(act(Space::ClayPit, Detail::None))
+            .unwrap();
+        imp_headless
+            .apply(act(Space::Forest, Detail::None))
+            .unwrap();
         imp_headless
             .apply(act(
                 Space::Lessons,
@@ -862,11 +902,15 @@ mod tests {
                 },
             ))
             .unwrap();
-        imp_headless.apply(act(Space::ReedBank, Detail::None)).unwrap();
+        imp_headless
+            .apply(act(Space::ReedBank, Detail::None))
+            .unwrap();
         imp_headless
             .apply(buy_fireplace)
             .expect("headless MajorImprovement Fireplace2 with 1 clay + E105 must succeed");
-        assert!(imp_headless.public.players[0] .improvements .contains(&Improvement::Fireplace2));
+        assert!(imp_headless.public.players[0]
+            .improvements
+            .contains(&Improvement::Fireplace2));
         assert_eq!(imp_headless.public.players[0].supply.get(Good::Clay), 0);
         assert_save_load_and_replay(&imp_headless, &imp_headless_hands);
     }
@@ -883,8 +927,15 @@ mod tests {
                     players: 2,
                 });
                 let rev = &g.hidden_round_deck;
-                rev.iter().rev().position(|&c| c == RoundCard::VegetableSeeds) == Some(6)
-                    && rev.iter().rev().position(|&c| c == RoundCard::WesternQuarry) == Some(3)
+                rev.iter()
+                    .rev()
+                    .position(|&c| c == RoundCard::VegetableSeeds)
+                    == Some(6)
+                    && rev
+                        .iter()
+                        .rev()
+                        .position(|&c| c == RoundCard::WesternQuarry)
+                        == Some(3)
             })
             .expect("seed must reveal WesternQuarry in R5 and VegetableSeeds in R8");
 
@@ -899,7 +950,10 @@ mod tests {
             .unwrap();
             advance_rounds_feeding(&mut g, 8);
             assert_eq!(g.public.round, 8);
-            assert_eq!(g.public.revealed.last().copied(), Some(RoundCard::VegetableSeeds));
+            assert_eq!(
+                g.public.revealed.last().copied(),
+                Some(RoundCard::VegetableSeeds)
+            );
             assert!(g.public.revealed.contains(&RoundCard::WesternQuarry));
             assert_eq!(g.public.active_player, 0);
             (g, hands)
@@ -916,20 +970,31 @@ mod tests {
             .unwrap();
         assert_eq!(older_game.public.players[0].supply.get(Good::Food), food0);
         assert_eq!(older_game.public.players[0].supply.get(Good::Wood), wood0);
-        assert_eq!( older_game.public.players[0].supply.get(Good::Stone), stone0 + 1 );
+        assert_eq!(
+            older_game.public.players[0].supply.get(Good::Stone),
+            stone0 + 1
+        );
 
         // 2) Using a base space (Forest) does NOT trigger E105.
         let (mut base_game, _) = setup_r8();
         let food_base = base_game.public.players[0].supply.get(Good::Food);
         let wood_base = base_game.public.players[0].supply.get(Good::Wood);
         base_game.apply(act(Space::Forest, Detail::None)).unwrap();
-        assert_eq!(base_game.public.players[0].supply.get(Good::Food), food_base);
-        assert_eq!( base_game.public.players[0].supply.get(Good::Wood), wood_base + 3 );
+        assert_eq!(
+            base_game.public.players[0].supply.get(Good::Food),
+            food_base
+        );
+        assert_eq!(
+            base_game.public.players[0].supply.get(Good::Wood),
+            wood_base + 3
+        );
 
         // 3) Another player (player 1) using the most recently revealed round card
         //    (VegetableSeeds) does NOT trigger player 0's E105 (nor grant anything to player 1).
         let (mut other_game, _) = setup_r8();
-        other_game.apply(act(Space::DayLaborer, Detail::None)).unwrap();
+        other_game
+            .apply(act(Space::DayLaborer, Detail::None))
+            .unwrap();
         assert_eq!(other_game.public.active_player, 1);
         let p0_food = other_game.public.players[0].supply.get(Good::Food);
         let p0_wood = other_game.public.players[0].supply.get(Good::Wood);
@@ -963,7 +1028,7 @@ mod tests {
                         c.kind == CardKind::Occupation
                             && can_play_in_context(
                                 &game.card_set,
-                                &c,
+                                c,
                                 &game.public.players[0],
                                 play_ctx,
                                 0,
@@ -1027,7 +1092,10 @@ mod tests {
             })
             .expect("resolving E105 ChooseGain must complete Lessons");
         assert!(matches!(done, Transition::Completed));
-        assert!(game.public.players[0] .played_cards .iter() .any(|c| c == "E105"));
+        assert!(game.public.players[0]
+            .played_cards
+            .iter()
+            .any(|c| c == "E105"));
         assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
         assert_eq!(game.public.players[0].supply.get(Good::Food), 2);
@@ -1046,14 +1114,16 @@ mod tests {
                 },
             ))
             .expect("E105 must be playable in 3- and 4-player games");
-            assert!(game.public.players[0] .played_cards .iter() .any(|c| c == "E105"));
+            assert!(game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|c| c == "E105"));
             assert_eq!(game.public.players[0].supply.get(Good::Wood), 1);
             assert_eq!(game.public.players[0].supply.get(Good::Food), 1);
             assert_save_load_and_replay(&game, &hands);
 
             // 2) Before-worker on most recently revealed action space in 3p and 4p games.
-            let (mut r5_game, r5_hands) =
-                e105_played_and_latest(players, RoundCard::WesternQuarry);
+            let (mut r5_game, r5_hands) = e105_played_and_latest(players, RoundCard::WesternQuarry);
             let wood_before = r5_game.public.players[0].supply.get(Good::Wood);
             let food_before = r5_game.public.players[0].supply.get(Good::Food);
             let stone_before = r5_game.public.players[0].supply.get(Good::Stone);
@@ -1071,9 +1141,18 @@ mod tests {
                 .expect("resolving BeforeWork E105 choice in 3p/4p must succeed");
             assert!(matches!(done, Transition::Completed));
             assert!(r5_game.public.used.contains(&Space::WesternQuarry));
-            assert_eq!( r5_game.public.players[0].supply.get(Good::Wood), wood_before + 1 );
-            assert_eq!( r5_game.public.players[0].supply.get(Good::Food), food_before + 1 );
-            assert_eq!( r5_game.public.players[0].supply.get(Good::Stone), stone_before + 1 );
+            assert_eq!(
+                r5_game.public.players[0].supply.get(Good::Wood),
+                wood_before + 1
+            );
+            assert_eq!(
+                r5_game.public.players[0].supply.get(Good::Food),
+                food_before + 1
+            );
+            assert_eq!(
+                r5_game.public.players[0].supply.get(Good::Stone),
+                stone_before + 1
+            );
             assert_save_load_and_replay(&r5_game, &r5_hands);
         }
     }
