@@ -6083,7 +6083,7 @@ mod c094_stable_cleaner_tests {
         PostPlayDestination,
     };
     use crate::engine::{Action, ActionWindow, AnytimePayload, Detail, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Space, Tile};
+    use crate::model::{Animal, Config, Game, Good, Pasture, Space, Tile};
     use crate::pending::{PendingDecision, PendingKind, Transition};
 
     fn game_with_c094() -> Game {
@@ -6232,6 +6232,43 @@ mod c094_stable_cleaner_tests {
         assert!(game.apply_free(0, build_action(1, &[14])).is_err());
         assert_eq!(game.save_json().expect("save after"), before);
         assert!(!game.public.players[owner].farm[14].stable);
+    }
+
+    #[test]
+    fn c094_builds_on_pasture_site_without_person() {
+        // The spec's placement scope is an empty or pasture cell; the empty
+        // branch is covered by the tests above, so pin the pasture branch
+        // (Issue #3344): one stable on a fenced pasture cell, 1 wood + 1
+        // food, and no person placed.
+        let mut game = game_with_c094();
+        let owner = game.public.active_player;
+        let workers_before = game.public.workers_placed.clone();
+        {
+            let p = &mut game.public.players[owner];
+            p.farm[1].tile = Tile::Pasture { id: 0 };
+            p.pastures.push(Pasture {
+                id: 0,
+                cells: vec![1],
+                animal: None,
+                quantity: 0,
+            });
+            p.fences = crate::model::pasture_border(&[1]);
+            p.supply.set(Good::Wood, 1);
+            p.supply.set(Good::Food, 1);
+        }
+
+        let action = build_action(1, &[1]);
+        assert!(game.legal_anytime_actions(0).contains(&action));
+        game.apply_free(0, action)
+            .expect("C094 one stable on a pasture should succeed");
+
+        let p = &game.public.players[owner];
+        assert!(p.farm[1].stable);
+        assert!(matches!(p.farm[1].tile, Tile::Pasture { id: 0 }));
+        assert_eq!(p.occupied_stables(), 1);
+        assert_eq!(p.supply.get(Good::Wood), 0);
+        assert_eq!(p.supply.get(Good::Food), 0);
+        assert_eq!(game.public.workers_placed, workers_before);
     }
 
     #[test]

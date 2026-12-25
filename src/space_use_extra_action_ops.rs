@@ -19,6 +19,22 @@ use serde::{Deserialize, Serialize};
 /// additional occupation after each use of a Lessons space.
 pub const D028_OCCUPATION_FOOD_COST: u32 = 2;
 
+/// E131 市場長 adds this food to the chosen occupation's own printed and
+/// special costs; it does not replace them (Official Appendix §4).
+pub const E131_OCCUPATION_FOOD_COST: u32 = 1;
+
+/// The printed Small Theater is the four-player Traveling Players space.
+/// The designer-confirmed three-player erratum substitutes Resource Market;
+/// it is a substitution, not an additional trigger in four-player games.
+/// Two-player eligibility remains unresolved and fails closed.
+pub fn is_e131_trigger_space(space: Space, players: usize) -> bool {
+    match players {
+        3 => space == Space::ResourceMarket,
+        4 => space == Space::TravelingPlayers,
+        _ => false,
+    }
+}
+
 /// Additional action options offered by B087 (Cottager / 日雇い農夫) on `DayLaborer`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum B087CottagerAction {

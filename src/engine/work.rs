@@ -634,6 +634,68 @@ impl Game {
         }
     }
 
+    /// E093 牽引役 (Motivator): on the owner's first work turn of each round,
+    /// when every farmyard space is used and a person token is still in the
+    /// general supply, the owner may place one person from supply that round
+    /// (paraphrase of the ledger row E093 `card_text`; the in-repo ruling is
+    /// `docs/rule-decisions.md` 2026-12-24).
+    ///
+    /// The person is not a family member: `docs/rule-decisions.md`
+    /// (2026-12-24) records that it acts for that round only and goes back to
+    /// the supply in the returning-home phase. The engine therefore expresses
+    /// it as ONE extra placement in this round's quota — `work_quota[player]
+    /// += 1` plus a `PublicState::temporary_workers` entry with
+    /// `TemporaryWorkerReturnPolicy::ReturnToSupply` — and not as family
+    /// growth: `Player::family`, harvest feeding and family-size scoring stay
+    /// untouched, and the round boundary rebuilds the quota from `family` and
+    /// clears the temporary ledger, which is exactly the printed return to
+    /// supply. `validate_player_state_with_granted_persons` is the invariant
+    /// side of the same rule (`work_quota ≤ family + granted persons`).
+    ///
+    /// Timing: [`Game::start_round`] evaluates the condition for every seat
+    /// when the round opens. That is the start player's first turn exactly,
+    /// and for the other seats it is still before their first turn of the
+    /// round — a seat cannot change its own farmyard before that turn (its
+    /// first farmyard write IS that turn), and the harvest that decides
+    /// unused spaces already settled at the round boundary. Evaluating once
+    /// per round also keeps the quota stable inside the round, so the
+    /// incremental validator's `work_quota` freeze stays intact.
+    pub(crate) fn grant_e093_extra_person(&mut self, player: usize) {
+        use crate::worker_placement_ops::{
+            grant_temporary_worker_to_seat, TemporaryWorkerReturnPolicy,
+        };
+        // E093 needs a person that is still in the supply: with all five
+        // person tokens in the family nothing is left to place.
+        let eligible = self.public.players.get(player).is_some_and(|owner| {
+            owner.played_cards.iter().any(|id| id == "E093")
+                && owner.family < crate::worker_placement_t3_ops::MAX_FAMILY_MEMBERS
+                && crate::worker_placement_t3_ops::e093_has_no_unused_farm_spaces(owner)
+        });
+        if !eligible {
+            return;
+        }
+        // One granted person per round: the round boundary clears the ledger,
+        // and only an entry this card wrote counts — another card's temporary
+        // worker (A022, B024, E125) must not suppress the grant.
+        if self
+            .public
+            .temporary_workers
+            .get(&player)
+            .is_some_and(|granted| granted.iter().any(|(source, _)| source == "E093"))
+        {
+            return;
+        }
+        if let Some(quota) = self.public.work_quota.get_mut(player) {
+            *quota = (*quota).saturating_add(1);
+        }
+        grant_temporary_worker_to_seat(
+            &mut self.public,
+            player,
+            "E093",
+            TemporaryWorkerReturnPolicy::ReturnToSupply,
+        );
+    }
+
     pub(crate) fn can_declare_d024(&self, player: usize) -> bool {
         self.d024_stage(player) == SIMULTANEOUS_OFFER
             && self.current_action_window(player) == ActionWindow::OwnTurnBeforeWork
@@ -700,7 +762,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
-            action.space,
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space),
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
@@ -959,8 +1021,13 @@ impl Game {
         Ok(())
     }
 
-    /// Execute a card-provided action space (A039, A162, D116, E161).
-    fn execute_card_action_space(&mut self, actor_seat: usize, card_id: &str) -> Result<()> {
+    /// Execute a card-provided action space.
+    fn execute_card_action_space(
+        &mut self,
+        actor_seat: usize,
+        card_id: &str,
+        choice: Option<usize>,
+    ) -> Result<()> {
         use crate::card_action_space_ops::BoardOccupancySnapshot;
 
         // Build the board occupancy snapshot for A162's conditional availability.
@@ -1006,12 +1073,13 @@ impl Game {
         // ordinary worker commit. Legacy registry-only spaces keep use_space's
         // original immediate-occupancy behavior.
         let outcome = if typed_space.is_some() {
-            self.public.card_action_spaces.resolve_space(
+            self.public.card_action_spaces.resolve_space_with_choice(
                 card_id,
                 actor_seat,
                 &mut supplies,
                 &mut bonus_points,
                 &board,
+                choice,
             )
         } else {
             self.public.card_action_spaces.use_space(
@@ -1267,6 +1335,9 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
+        if detail.card_space_choice().is_some() && !space.is_card_action_space() {
+            return Err("exchange requires a card space".into());
+        }
         // Handle card action spaces before space-specific logic. A typed space
         // never falls through to an unrelated board-space implementation.
         if let Detail::UseCardActionSpace { card_id } = detail {
@@ -1281,18 +1352,17 @@ impl Game {
                         "card action space {card_id} requires {registered:?}, not {space:?}"
                     ));
                 }
-                return self.execute_card_action_space(id, card_id);
             }
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, None);
         }
         if space.is_card_action_space() {
             let card_id = match detail {
-                Detail::None => space
+                Detail::None | Detail::CardActionSpaceChoice { .. } => space
                     .card_action_space_id()
                     .expect("typed card space has a card ID"),
-                _ => return Err("card action spaces require Detail::None".into()),
+                _ => return Err("invalid card space detail".into()),
             };
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, detail.card_space_choice());
         }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -1884,6 +1954,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -1922,6 +1999,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyWithMode {
                         improvement,
@@ -1961,6 +2045,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2096,6 +2187,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &imp.cost(),
+                        )?;
                     }
                 }
                 _ => return Err("Hardworking Man (D127) rejects this detail".into()),
@@ -2751,6 +2849,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -2784,6 +2889,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -2818,6 +2930,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {
@@ -2868,6 +2987,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &i.cost(),
+                        )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -2927,6 +3053,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()
