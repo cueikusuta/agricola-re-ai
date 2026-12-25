@@ -2002,7 +2002,7 @@ impl Session {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
                 if staged
                     .pending()
-                    .is_some_and(crate::returning_home::is_pre_harvest_offer)
+                    .is_some_and(crate::returning_home::keep_live_web_home_offer)
                 {
                     self.game = *staged;
                     self.pending = None;
