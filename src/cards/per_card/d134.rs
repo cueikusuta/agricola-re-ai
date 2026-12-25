@@ -419,12 +419,13 @@ mod tests {
         place(&mut game, first, Space::Fishing);
         assert_eq!(game.public.players[0].bonus_points, 1);
 
-        // Finish round 1 by driving placements off the engine's own active
-        // player rather than assuming a fixed seat rotation: the empty
-        // DayLaborer space is used up after its first placement, so rotate
-        // through fixed legal spaces for whoever happens to move. Round 1
-        // has 2 workers per seat in 3p, six placements in total.
-        // Detail-free spaces only: Farmland would demand plow details.
+        // Advance through round 1 by driving placements off the engine's
+        // own active player rather than assuming a fixed seat rotation or
+        // worker count (CI runs have shown the round counter rolling
+        // sooner than a fixed filler count predicts): stop as soon as the
+        // engine opens round 2. Detail-free spaces only: Farmland would
+        // demand plow details. Each space takes one worker per round, so
+        // the filler list rotates through distinct spaces.
         let filler_spaces = [
             Space::DayLaborer,
             Space::GrainSeeds,
@@ -432,7 +433,9 @@ mod tests {
             Space::ReedBank,
             Space::ClayPit,
         ];
-        for space in filler_spaces {
+        let mut filler = filler_spaces.iter();
+        while game.public.round == 1 {
+            let space = *filler.next().expect("a filler space per placement");
             let active = game.public.active_player;
             place(&mut game, active, space);
         }
