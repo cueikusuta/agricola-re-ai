@@ -1,0 +1,86 @@
+name: Temporary D124 test diagnostics
+
+# TEMPORARY: the hosted-runner job logs for the Rust test jobs cannot be read
+# from the development sandbox (blob storage is unreachable), so this
+# dispatch-only workflow re-runs the full Rust test suite, captures the output
+# and publishes the failing-test section as a PR comment (readable through the
+# API). Delete this file once the D124 diagnostic cycle is finished.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  diagnose:
+    name: Diagnose Rust test failures
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the branch
+        uses: actions/checkout@v6
+
+      - name: Setup mold linker
+        uses: rui314/setup-mold@v1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ci-test-deps-v1
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+
+      - name: Install nextest (prebuilt v0.9.151)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.151
+
+      - name: Build Rust test binaries
+        run: cargo nextest run --no-run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+
+      - name: Run the full Rust test suite and capture the output
+        run: |
+          set +e
+          cargo nextest run \
+            --no-fail-fast \
+            --cargo-profile ci-test \
+            --locked \
+            --lib --tests \
+            --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval \
+            > /tmp/test-output.log 2>&1
+          echo "nextest exit status: $?"
+          exit 0
+
+      - name: Publish the failing-test section as a PR comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          first=$(grep -n "FAIL \[" /tmp/test-output.log | head -1 | cut -d: -f1 || true)
+          if [ -z "${first}" ]; then
+            first=$(grep -n "error: test run failed" /tmp/test-output.log | head -1 | cut -d: -f1 || true)
+          fi
+          {
+            echo "### Temporary D124 diagnostics (do not merge)"
+            echo
+            echo "- head: \`${GITHUB_SHA}\`"
+            echo "- failing test lines: \`$(grep -c 'FAIL \[' /tmp/test-output.log || true)\`"
+            echo
+            echo '```'
+            if [ -n "${first}" ]; then
+              tail -n "+${first}" /tmp/test-output.log | head -160
+            else
+              echo "no FAIL line found; tail of the run output:"
+              tail -120 /tmp/test-output.log
+            fi
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment 3541 --body-file /tmp/comment.md
+
+      - name: Annotate failing test names
+        if: always()
+        run: |
+          grep "FAIL \[" /tmp/test-output.log | head -10 | while IFS= read -r line; do
+            echo "::error title=nextest failure::${line}"
+          done || true
