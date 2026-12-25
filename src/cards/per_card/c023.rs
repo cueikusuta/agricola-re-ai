@@ -355,7 +355,10 @@ mod tests {
         };
         for players in [2usize, 3, 4] {
             assert!(single.projected_for_players(players).is_ok());
-            assert!(single.validate(players).is_ok());
+            assert!(
+                single.validate(players).is_err(),
+                "a one-card set cannot deal full hands"
+            );
         }
     }
 

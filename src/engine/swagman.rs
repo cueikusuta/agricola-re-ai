@@ -276,9 +276,11 @@ impl Game {
             .find(|token| token.player == player)
             .map(|token| token.kind.clone())
             .ok_or("C023 occupancy mismatch")?;
-        self.public
-            .space_occupancy_ledger
-            .record_validated_worker(second.space, player, token_kind);
+        self.public.space_occupancy_ledger.record_validated_worker(
+            second.space,
+            player,
+            token_kind,
+        );
         if outcome.source_vacated
             || !ledger.is_space_occupied(from)
             || !ledger.is_space_occupied(second.space)
