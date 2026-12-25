@@ -746,6 +746,8 @@ impl Game {
         // Record after the gains so the returning-home supply delta sees them.
         self.record_work_phase_commit(owner, chosen, &before_player);
         Ok(())
+    }
+
     /// C022 籠椅子 (Basket Chair), confirmed follow-up: move the first
     /// person placed this work phase onto this card (origin space
     /// vacated) and grant the immediate extra turn. Two cases, because
