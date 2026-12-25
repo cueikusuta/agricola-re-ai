@@ -504,7 +504,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
         }
         // The market may only contain items that were already in the
         // pre-market, or a Fireplace returned via a hearth exchange from a
-        // pre-round table. A market is not provably legal mid-round.
+        // pre-round table, or the Pottery returned by playing D060 大製陶所
+        // (Large Pottery), whose printed cost returns Pottery to the supply
+        // board. A market is not provably legal mid-round.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -515,7 +517,9 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
@@ -929,6 +933,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
         if post_counts != pre_counts {
             return Verdict::Fail("major improvement duplicated or missing".into());
         }
+        // Same market-origin rule as the work-move validator above: only a
+        // Fireplace returned via a hearth exchange, or the Pottery returned
+        // by playing D060 大製陶所, may newly appear in the market.
         let pre_tables: std::collections::BTreeSet<_> = pre
             .public
             .players
@@ -939,7 +946,9 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             let in_pre_market = pre.public.improvement_market.contains(item);
             let exchangeable = matches!(
                 item,
-                crate::model::Improvement::Fireplace2 | crate::model::Improvement::Fireplace3
+                crate::model::Improvement::Fireplace2
+                    | crate::model::Improvement::Fireplace3
+                    | crate::model::Improvement::Pottery
             ) && pre_tables.contains(item);
             if !in_pre_market && !exchangeable {
                 return Verdict::Fail("improvement appeared in market from nowhere".into());
