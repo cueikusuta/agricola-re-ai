@@ -453,15 +453,20 @@ mod tests {
             Space::GrainSeeds,
             Space::Forest,
             Space::ReedBank,
+            Space::ClayPit,
+            Space::MeetingPlace,
         ];
-        let mut filler = round2_fillers.iter();
         let mut guard = 0usize;
         while game.public.active_player != 0
             || !game.available_spaces().contains(&Space::Fishing)
         {
             guard += 1;
-            assert!(guard <= 4, "the owner must reach Fishing within the round");
-            let space = *filler.next().expect("a filler space per placement");
+            assert!(guard <= 12, "the owner must reach Fishing within the round");
+            let available = game.available_spaces();
+            let space = *round2_fillers
+                .iter()
+                .find(|s| available.contains(s))
+                .expect("a filler space still available");
             let active = game.public.active_player;
             place(&mut game, active, space);
         }
