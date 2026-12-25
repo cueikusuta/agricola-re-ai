@@ -413,6 +413,24 @@ pub fn play_from_hand_in_round(
         )
         .map_err(CardZoneError::InvalidMove)?;
     }
+    // D025 魔女の踊り場 (Witch's Dance Floor): one of the card's three roles is
+    // a sowable field — the played card itself, never a farmyard tile (ledger
+    // `card_text` 「このカードは種をまける畑であり」, `post_play.notes` of
+    // `data/bga-card-specs/D025.json`, docs/rule-decisions.md 2026-12-14
+    // Lane-C Batch C0 and 2026-12-21 `multi_type_counting`). The registration
+    // rides this same funnel as C070/D075/B113/B141/E072, so every engine play
+    // path installs the field exactly once before any later Sow can address it
+    // through `engine::card_field_sow_cell`. The shared
+    // [`crate::multi_role_card_ops::register_on_play_card_field`] helper is a
+    // no-op for every other card, and its `CardFieldSpec::standard` shape
+    // (counts/plants as 1 field, grain or vegetable, standard stack sizes) is
+    // the printed "sowable field" role. The other two roles are unaffected:
+    // the fireplace side still grants NO conversion or baking (Lookout dev
+    // errata for the English misprint, BGG #2592254), and counting the card
+    // toward the occupation / fireplace roles stays fail-closed until the
+    // per-check role choice exists (BGG #2555413).
+    crate::multi_role_card_ops::register_on_play_card_field(&mut ctx.players[player], id)
+        .map_err(CardZoneError::InvalidMove)?;
     // Only cards whose effect windows open on the NEXT round need a ledger
     // entry; the shared helper keeps the earliest round (idempotent writes).
     if crate::cards::default_registry()
