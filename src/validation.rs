@@ -99,6 +99,9 @@ pub fn check_incremental(post: &Game, pre: &Game) -> Verdict {
     if pre.public.round == post.public.round && flail_passed_left(pre, post) {
         return check_flail_placement(pre, post);
     }
+    if pre.public.round == post.public.round && d150_recall_happens(pre, post) {
+        return check_d150_placement(pre, post);
+    }
     check_incremental_impl(post, pre, PLAIN_MOVE)
 }
 
@@ -127,6 +130,94 @@ fn flail_passed_left(pre: &Game, post: &Game) -> bool {
                     space: crate::model::Space::GrainUtilization,
                 })
         })
+}
+
+// D150 recall: same shape as the E003 Flail admission, but driven by the
+// round-placement-history status flip rather than a hand transfer. The 2nd
+// worker placed on a Family Growth space triggers a mid-round retrieval of
+// the first placement home before the commit; `used` may shrink (a previously
+// used space is vacated) and the net placed delta is zero, so the plain
+// one-placement expectation below does not hold. The E003 check above stays
+// first: its recall target is GrainUtilization and it hands the played card
+// left, D150's has neither.
+fn d150_recall_happens(pre: &Game, post: &Game) -> bool {
+    let actor = pre.public.active_player;
+    if !pre
+        .public
+        .players
+        .get(actor)
+        .is_some_and(|player| player.played_cards.iter().any(|id| id == "D150"))
+    {
+        return false;
+    }
+    let Some(pre_first) = pre
+        .public
+        .round_placement_history
+        .player_nth_placement(actor, 1)
+    else {
+        return false;
+    };
+    if pre_first.status != crate::worker_relocation::PlacementStatus::Active {
+        return false;
+    }
+    let Some(post_first) = post
+        .public
+        .round_placement_history
+        .player_nth_placement(actor, 1)
+    else {
+        return false;
+    };
+    post_first.status == crate::worker_relocation::PlacementStatus::RetrievedHome
+}
+
+fn check_d150_placement(pre: &Game, post: &Game) -> Verdict {
+    use crate::worker_relocation::{retrieve_worker_mid_round, ReturnHomeSpacePolicy};
+
+    let actor = pre.public.active_player;
+    let Some(placement) = post.public.round_placement_history.records.last() else {
+        return Verdict::Fail("missing placement for D150".into());
+    };
+    if placement.player != actor
+        || !matches!(
+            placement.space,
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+        )
+    {
+        return Verdict::Fail("invalid placement for D150".into());
+    }
+    // Reproduce the recall on a pre-commit clone: the 1st worker (still
+    // Active in `pre`) is retrieved from its occupied space before the
+    // current placement commits.
+    let Some(first_space) = pre
+        .public
+        .round_placement_history
+        .player_nth_placement(actor, 1)
+        .and_then(|record| record.occupied_spaces().first().copied())
+    else {
+        return Verdict::Fail("D150 recall has no first placement to retrieve".into());
+    };
+    let mut returned = pre.search_clone();
+    if let Err(e) = retrieve_worker_mid_round(
+        &mut returned.public,
+        actor,
+        first_space,
+        ReturnHomeSpacePolicy::VacateSpace,
+    ) {
+        return Verdict::Fail(e);
+    }
+    let mut expected = returned.search_clone();
+    expected.commit_worker_placement(actor, placement.space);
+    let (want, got) = (&expected.public, &post.public);
+    if want.workers_placed != got.workers_placed
+        || want.used != got.used
+        || want.used_by_player != got.used_by_player
+        || want.space_occupants != got.space_occupants
+        || want.space_occupant_owner != got.space_occupant_owner
+        || want.round_placement_history != got.round_placement_history
+    {
+        return Verdict::Fail("D150 worker return and placement disagree".into());
+    }
+    check_incremental_impl(post, &returned, PLAIN_MOVE)
 }
 
 fn check_flail_placement(pre: &Game, post: &Game) -> Verdict {
@@ -456,9 +547,13 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             }
             continue;
         }
-        if crate::model::validate_player_state(
+        // E093 牽引役 (Motivator) adds one round-only person on top of the
+        // family, recorded in the temporary ledger; every other bound stays
+        // exact.
+        if crate::model::validate_player_state_with_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
+            post.public.granted_persons(i),
             i,
             player,
         )
@@ -877,9 +972,13 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             continue;
         }
         // Actor: validate farm invariants (shared with full validator)
-        if crate::model::validate_player_state(
+        // E093 牽引役 (Motivator) adds one round-only person on top of the
+        // family, recorded in the temporary ledger; every other bound stays
+        // exact.
+        if crate::model::validate_player_state_with_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
+            post.public.granted_persons(i),
             i,
             player,
         )

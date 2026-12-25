@@ -485,6 +485,21 @@ pub enum AnytimeActionKind {
     /// tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     TakeTopFromCardStack { cost: Vec<(Good, u32)> },
+    /// Grant a Build Room action without placing a person, paying normal cost
+    /// for the current house material, when `condition` is satisfied (e.g., E014).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+}
+
+/// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
+/// Appended after `AnytimeActionKind` so existing serde variants,
+/// saved-game bytes and `CardSet::content_hash` stay identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantBuildRoomCondition {
+    /// All other players have strictly more family members than the owner (E014).
+    AllOtherPlayersMoreFamily,
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.

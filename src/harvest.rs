@@ -633,6 +633,20 @@ pub(crate) fn yield_field_phase_for_player(
     {
         player.supply.gain(Good::Food, 1);
     }
+    // E068 サクランボ果樹園: same inline hook as `harvest_fields`.
+    if card_set.enabled() && player.played_cards.iter().any(|id| id == "E068") {
+        let last_wood_harvests = card_field_events
+            .iter()
+            .filter(|event| {
+                event.card_id == "E068"
+                    && event.crop == crate::card_field::CardFieldCrop::Wood
+                    && event.removed_last_good
+            })
+            .count() as u32;
+        if last_wood_harvests > 0 {
+            player.supply.gain(Good::Vegetable, last_wood_harvests);
+        }
+    }
     grain += card_field_events
         .iter()
         .filter(|event| event.good == Good::Grain)
@@ -1061,6 +1075,28 @@ impl Game {
                     .any(|event| event.card_id == "E072" && event.amount > 0)
             {
                 p.supply.gain(Good::Food, 1);
+            }
+            // E068 サクランボ果樹園 (Cherry Orchard): the played card itself
+            // is a wood-only field sown & harvested like grain, and each
+            // time the last wood is harvested FROM THIS CARD during the
+            // field phase the owner gains 1 vegetable (spec
+            // `data/bga-card-specs/E068.json`, `harvested_last_wood` ->
+            // gain vegetable 1, 「最後の木を収穫するたびに、野菜1を得る」).
+            // The harvested good itself stays wood; only the stack sizes
+            // follow grain. Harvesting the last wood from any OTHER card
+            // field, and non-harvest removals from this card, grant nothing.
+            if self.card_set.enabled() && p.played_cards.iter().any(|id| id == "E068") {
+                let last_wood_harvests = card_field_events
+                    .iter()
+                    .filter(|event| {
+                        event.card_id == "E068"
+                            && event.crop == crate::card_field::CardFieldCrop::Wood
+                            && event.removed_last_good
+                    })
+                    .count() as u32;
+                if last_wood_harvests > 0 {
+                    p.supply.gain(Good::Vegetable, last_wood_harvests);
+                }
             }
             // C070 レタス畑 (Lettuce Patch): each vegetable harvested from
             // THIS card field during this field phase may immediately be
@@ -1940,11 +1976,23 @@ impl Game {
             // so the breeding-phase-start grant is not judged for them.
             .filter(|(index, _, _)| !self.public.players[*index].c108_next_harvest_skip.armed)
             .collect::<Vec<_>>();
+            // E133 チャンピオンブリーダー (Champion Breeder): the printed
+            // bonus is paid on the newborns this breeding phase keeps on the
+            // farm (2 newborns -> 1 point, 3 or more -> 2 points), so it is
+            // judged right after the owner's plan applies. The definition
+            // carries no CardEffect (src/cards/per_card/E133.rs); the card
+            // set decides whether the card can be in play at all.
+            let e133_in_play = self.card_set.definition("E133").is_some();
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
                 plan.apply(player)?;
+                if e133_in_play {
+                    crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
+                        player, plan,
+                    );
+                }
             }
             // E083 牧人の笛: place the granted animals after births, following
             // normal animal-acquisition priority. Done before
