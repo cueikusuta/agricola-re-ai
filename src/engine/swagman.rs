@@ -19,9 +19,7 @@ impl Action {
         };
         match payment {
             ConstructionPayment::SwagmanBuild => {
-                if destination(space).is_none()
-                    || !matches!(detail.as_ref(), Detail::Build { .. })
-                {
+                if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. }) {
                     return None;
                 }
                 Some(Action {
@@ -142,8 +140,8 @@ impl Game {
         if !self.player_has_passive(player, PassiveRule::LargeScaleFarmer) {
             return Err("B150 must be in play".into());
         }
-        let to = b150::other_space(from)
-            .ok_or("B150 requires Farm Expansion or Major Improvement")?;
+        let to =
+            b150::other_space(from).ok_or("B150 requires Farm Expansion or Major Improvement")?;
         if second.space != to {
             return Err("B150 second step must target the other space".into());
         }

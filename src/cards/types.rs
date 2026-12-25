@@ -2080,14 +2080,6 @@ pub enum ScoreBonusRule {
     /// from [`crate::model::Player::played_card_rounds`]. Appended at the
     /// enum tail so existing serde variants and saved-game bytes are unchanged.
     RoomsExceedPeoplePlayedByRound11,
-    /// B150 大規模農家 (Large-Scale Farmer): after using the Farm Expansion
-    /// or Major Improvement action space, if the other space is empty, pay
-    /// 1 food to move the same person onto it and use that space (at most
-    /// once per turn). A continuous rule read live by the engine's two-space
-    /// commit path (`engine::swagman::commit_work_action`, the A129 Swagman
-    /// precedent), so the passive handlers are no-ops. Appended at the enum
-    /// tail so existing serde variants and saved-game bytes are unchanged.
-    LargeScaleFarmer,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

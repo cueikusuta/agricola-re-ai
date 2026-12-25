@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 0);
         assert_eq!(
             spec["bga"]["eligibility"],
-            &serde_json::json!({"2": "no", "3": "no", "4": "yes"})
+            serde_json::json!({"2": "no", "3": "no", "4": "yes"})
         );
         assert_eq!(spec["post_play"]["destination"], "played_area");
         assert_eq!(spec["review"]["status"], "bga_checked");
