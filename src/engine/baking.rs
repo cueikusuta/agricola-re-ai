@@ -67,7 +67,9 @@ pub(super) fn can_bake(p: &Player) -> bool {
 pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
     use crate::baking_capability::{quote_baking, BakingSource};
     let quote = quote_baking(
-        allocation.iter().map(|entry| (BakingSource::Major(entry.improvement), entry.grain)),
+        allocation
+            .iter()
+            .map(|entry| (BakingSource::Major(entry.improvement), entry.grain)),
         |source| match source {
             BakingSource::Major(improvement) => p.improvements.contains(&improvement),
             BakingSource::Minor(_) => false,
@@ -99,7 +101,12 @@ impl Game {
         player: usize,
         allocation: &[crate::baking_capability::BakingSourceAllocation],
     ) -> Result<Player> {
-        let mut projected = self.public.players.get(player).ok_or("invalid baking owner")?.clone();
+        let mut projected = self
+            .public
+            .players
+            .get(player)
+            .ok_or("invalid baking owner")?
+            .clone();
         bake_registered_sources(self.card_set.card_set(), &mut projected, allocation)?;
         Ok(projected)
     }
