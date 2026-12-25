@@ -998,6 +998,15 @@ if(decision.type==="e152_minor"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,b094_continue:extra});
    $("actions").append(b);
   }
+ }else if(decision.type==="a092_adopt"){
+  $("notice").textContent="養父母：食料1を払って、このラウンドで増えた新生児1人に行動させますか？";
+  for(const adopt of [true,false]){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=adopt?"食料1を払う":"辞退する";
+   if(adopt&&!decision.can_accept){b.disabled=true;b.textContent="食料1がありません";}
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,confirmed:adopt});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a108_exchange"){
   $("notice").textContent="キノコ探し：この場所に木材1を戻し、食料2を受け取りますか？";
   for(const take of [true,false]){

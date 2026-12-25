@@ -39,6 +39,12 @@ impl Game {
         }
         // Validate resolution matches pending kind
         pending.validate_resolution(&decision)?;
+        // A092's answer also has to resume rotation (or a pending harvest).
+        // Applying only the payment/newborn mutation through the standalone
+        // API would strand the game at an exhausted theoretical turn.
+        if pending.is_a092_offer() {
+            return Err("A092 requires resolve_pending_and_resume".into());
+        }
         // P1-1 FIX: the standalone API must not accept a paused WORK action.
         // Resolving a PostWork decision here would apply the choice but never
         // run the continuation (the paused work chain), so the state would stay
@@ -417,6 +423,19 @@ impl Game {
             }
         };
         let transition = match continuation {
+            crate::pending::Continuation::None if pending.is_a092_offer() => {
+                match crate::cards::per_card_generated::a092::resume(
+                    self,
+                    &pending,
+                    &resolution,
+                ) {
+                    Ok(transition) => transition,
+                    Err(error) => {
+                        *self = state_snapshot;
+                        return Err(error);
+                    }
+                }
+            }
             crate::pending::Continuation::None
                 if crate::returning_home::is_night_school_harvest(&pending) =>
             {
@@ -845,7 +864,7 @@ impl Game {
                 }
             }
         }
-        let will_harvest = next.public.workers_placed == next.public.work_quota
+        let will_harvest = next.public.a092_all_workers_placed()
             && HARVEST_ROUNDS.contains(&next.public.round);
 
         // P0-2: Re-run the remaining card-effect dispatchers from the pause point.
@@ -2564,6 +2583,11 @@ impl Game {
                 crate::paper_knife::answer(self, pending, payload)
             }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
+                if pending.is_a092_offer() {
+                    return crate::cards::per_card_generated::a092::apply_resolution(
+                        self, pending, payload,
+                    );
+                }
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
                 }

@@ -481,3 +481,20 @@ pub fn expected_active_player(
     }
     n // all players have placed their quota
 }
+
+/// A092-aware rotation: an accepted adoption adds one placeable action without
+/// changing the ordinary `work_quota` slices used by legacy callers.
+pub fn expected_active_player_for_public(start_player: usize, public: &PublicState) -> usize {
+    let n = public.players.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut next = start_player;
+    for _ in 0..n {
+        next = (next + 1) % n;
+        if public.a092_seat_has_worker(next) {
+            return next;
+        }
+    }
+    n
+}

@@ -1561,6 +1561,12 @@ fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
         if pending.player == 0 {
             break;
         }
+        if pending.is_a092_offer() {
+            game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed":false}),
+            })?;
+            continue;
+        }
         let answer = if pending.asset_value_options().is_some() {
             PendingResolution::Custom {
                 payload: json!({"purchase":null}),
@@ -1623,6 +1629,15 @@ fn finish_ordinary_harvest_before_final_bonus(
         let Transition::Paused(ref pending) = transition else {
             return Ok(transition);
         };
+        if pending.is_a092_offer() {
+            if pending.player == 0 {
+                return Ok(transition);
+            }
+            transition = game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed":false}),
+            })?;
+            continue;
+        }
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || crate::returning_home::is_ale_benches_offer(pending)
@@ -1646,6 +1661,17 @@ pub(crate) fn finish_web_followups(
         let Transition::Paused(pending) = transition else {
             return Ok(());
         };
+        if pending.is_a092_offer() {
+            // A human must answer this optional payment. CPU seats use the
+            // same deterministic decline default as headless play.
+            if pending.player == 0 {
+                return Ok(());
+            }
+            transition = game.resolve_pending_and_resume(PendingResolution::Custom {
+                payload: json!({"confirmed":false}),
+            })?;
+            continue;
+        }
         if matches!(pending.kind, PendingKind::FinalHarvestBonus { .. })
             || pending.asset_value_options().is_some()
             || pending.is_d132_exemption_offer()
@@ -2090,6 +2116,12 @@ impl Session {
                 continue;
             }
             if let Some(pending) = self.game.pending() {
+                if pending.player != 0 && pending.is_a092_offer() {
+                    self.game.resolve_pending_and_resume(PendingResolution::Custom {
+                        payload: json!({"confirmed":false}),
+                    })?;
+                    continue;
+                }
                 if pending.player != 0 && crate::paper_knife::web_offer(pending).is_some() {
                     let answer = pending
                         .headless_default_resolution()
@@ -2393,6 +2425,12 @@ impl Session {
                     let (triggers, id) = stock_protector_order(&self.game, pending).unwrap();
                     json!({"type":"b094_trigger_order","decision_id":id,"cards":triggers.iter().map(|(source, _, _)| source).collect::<Vec<_>>()})
                 },
+                PendingKind::Custom { .. } if pending.player == 0 && pending.is_a092_offer() =>
+                    json!({
+                        "type":"a092_adopt", "player":0, "source_card":"A092",
+                        "decision_id":pending.id,
+                        "can_accept":pending.context["can_accept"].as_bool().unwrap_or(false),
+                    }),
                 PendingKind::Custom { .. } if pending.player == 0 && pending.is_stock_protector_offer() =>
                     json!({"type":"b094_followup","decision_id":pending.id}),
                 PendingKind::Custom { .. }
@@ -4980,6 +5018,16 @@ impl Session {
                     .ok_or("追加の品物を選んでください。")?;
                 let chosen = options.get(index).cloned().ok_or("選べない品物です。")?;
                 PendingResolution::ChooseGain { chosen }
+            }
+            PendingKind::Custom { .. } if pending.is_a092_offer() => {
+                check_construction_id(input, pending.id)?;
+                let confirmed = input
+                    .get("confirmed")
+                    .and_then(Value::as_bool)
+                    .ok_or("食料1を払うか辞退してください")?;
+                PendingResolution::Custom {
+                    payload: json!({"confirmed":confirmed}),
+                }
             }
             PendingKind::Custom { source_card, .. } if source_card == "A003" => {
                 check_construction_id(input, pending.id)?;

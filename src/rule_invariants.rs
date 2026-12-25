@@ -209,6 +209,9 @@ fn check_player_invariants(
     player: &Player,
     work_quota: u8,
     workers_placed: u8,
+    a092_granted: u8,
+    a092_adopted: u8,
+    a092_next: u8,
     out: &mut Vec<InvariantViolation>,
 ) {
     if player.farm.len() != FARM_CELLS {
@@ -275,13 +278,21 @@ fn check_player_invariants(
         ));
     }
 
-    if work_quota > player.family || workers_placed > work_quota {
+    let ordinary_placed = workers_placed.saturating_sub(a092_adopted);
+    if work_quota > player.family
+        || ordinary_placed > work_quota
+        || a092_next > 1
+        || a092_adopted > a092_granted
+        || workers_placed < a092_adopted
+        || (a092_next != 0
+            && (a092_adopted >= a092_granted || ordinary_placed < work_quota))
+    {
         out.push(InvariantViolation::new(
             "WORKER_QUOTA_BOUNDS",
             "RE2016-HARVEST-FEEDING",
             format!(
-                "player {} has invalid workers_placed={} work_quota={} family={}",
-                player_index, workers_placed, work_quota, player.family
+                "player {} has invalid workers_placed={} work_quota={} family={} a092_granted={} a092_adopted={}",
+                player_index, workers_placed, work_quota, player.family, a092_granted, a092_adopted
             ),
         ));
     }
@@ -525,7 +536,17 @@ pub fn check_state_invariants(game: &Game) -> Vec<InvariantViolation> {
     for (idx, player) in p.players.iter().enumerate() {
         let quota = p.work_quota.get(idx).copied().unwrap_or(0);
         let placed = p.workers_placed.get(idx).copied().unwrap_or(0);
-        check_player_invariants(idx, player, quota, placed, &mut violations);
+        let ops = &player.special_ops;
+        check_player_invariants(
+            idx,
+            player,
+            quota,
+            placed,
+            ops.a092_granted_workers,
+            ops.a092_adopted_placements,
+            ops.a092_next_worker_adopted,
+            &mut violations,
+        );
     }
 
     violations

@@ -1123,6 +1123,11 @@ impl PendingDecision {
     }
 
     pub(crate) fn headless_default_resolution(&self) -> Option<PendingResolution> {
+        if self.is_a092_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed": false}),
+            });
+        }
         if let Some(payload) = crate::paper_knife::default_answer(self) {
             return Some(PendingResolution::Custom { payload });
         }
@@ -1381,6 +1386,14 @@ impl PendingKind {
     /// non-interactive fallback uses — instead of aborting the run.
     pub fn default_resolution(&self) -> Option<PendingResolution> {
         match self {
+            Self::Custom { source_card, payload }
+                if source_card == "A092" && payload["type"] == "adopt_newborn" => {
+                // Optional payment: headless/CPU play declines rather than
+                // stalling or spending food without a human choice.
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({"confirmed": false}),
+                })
+            }
             Self::ChooseGain {
                 source_card,
                 options,
@@ -1759,6 +1772,16 @@ impl PendingDecision {
             context,
             continuation: Continuation::None,
         }
+    }
+
+    /// Whether this is the card-specific A092 adoption offer. The payload
+    /// and context deliberately use the existing Custom pending shape.
+    pub fn is_a092_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "A092" && payload["type"] == "adopt_newborn"
+        ) && self.context.get("a092").and_then(serde_json::Value::as_bool) == Some(true)
     }
 
     /// Validate that the provided resolution matches this decision's kind.

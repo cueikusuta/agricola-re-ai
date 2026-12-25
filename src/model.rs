@@ -1534,9 +1534,26 @@ pub(crate) struct PlayerHashMaterialV5<'a> {
     field_goods_before_final_harvest: &'a Option<u32>,
     #[serde(skip_serializing_if = "usize_ref_is_zero")]
     stables_removed_from_stock: &'a usize,
+    /// Conditional A092 extension. Zero is omitted so the v5 byte stream and
+    /// all legacy hashes remain unchanged. Nonzero grant/offer markers make
+    /// the paused and resolved adoption states distinct to hash verification.
+    #[serde(skip_serializing_if = "u8_ref_is_zero")]
+    a092_offer_round: &'a u8,
+    #[serde(skip_serializing_if = "u8_ref_is_zero")]
+    a092_declined_round: &'a u8,
+    #[serde(skip_serializing_if = "u8_ref_is_zero")]
+    a092_granted_workers: &'a u8,
+    #[serde(skip_serializing_if = "u8_ref_is_zero")]
+    a092_adopted_placements: &'a u8,
+    #[serde(skip_serializing_if = "u8_ref_is_zero")]
+    a092_next_worker_adopted: &'a u8,
 }
 
 fn usize_ref_is_zero(n: &&usize) -> bool {
+    **n == 0
+}
+
+fn u8_ref_is_zero(n: &&u8) -> bool {
     **n == 0
 }
 
@@ -1610,6 +1627,11 @@ impl PublicState {
                     begging: &p.begging,
                     field_goods_before_final_harvest: &p.field_goods_before_final_harvest,
                     stables_removed_from_stock: &p.stables_removed_from_stock,
+                    a092_offer_round: &p.special_ops.a092_offer_round,
+                    a092_declined_round: &p.special_ops.a092_declined_round,
+                    a092_granted_workers: &p.special_ops.a092_granted_workers,
+                    a092_adopted_placements: &p.special_ops.a092_adopted_placements,
+                    a092_next_worker_adopted: &p.special_ops.a092_next_worker_adopted,
                 })
                 .collect(),
             improvement_market: &self.improvement_market,
@@ -1690,6 +1712,32 @@ impl PublicState {
 }
 
 impl PublicState {
+    /// Ordinary worker quota plus A092 actions accepted but not yet consumed.
+    /// This is a scheduler/validation view only; `work_quota` itself is never
+    /// mutated by A092.
+    pub fn a092_effective_work_quota(&self, seat: usize) -> u8 {
+        let quota = self.work_quota.get(seat).copied().unwrap_or(0);
+        let granted = self
+            .players
+            .get(seat)
+            .map(|player| player.special_ops.a092_granted_workers)
+            .unwrap_or(0);
+        quota.saturating_add(granted)
+    }
+
+    /// Whether `seat` still has an ordinary or A092-adopted placement available.
+    pub fn a092_seat_has_worker(&self, seat: usize) -> bool {
+        self.workers_placed.get(seat).copied().unwrap_or(0)
+            < self.a092_effective_work_quota(seat)
+    }
+
+    /// Whether every seat has exhausted both its ordinary quota and all A092
+    /// grants. A092 acceptance therefore postpones harvest until its adopted
+    /// action has actually been placed.
+    pub fn a092_all_workers_placed(&self) -> bool {
+        (0..self.players.len()).all(|seat| !self.a092_seat_has_worker(seat))
+    }
+
     /// Compute the set of available action spaces for this public state.
     /// Used by both `Game::validate` (full validation) and
     /// `crate::validation::check_incremental` (incremental validation)
@@ -2463,6 +2511,26 @@ impl Game {
             combined.extend_from_slice(
                 &serde_json::to_vec(&("placement_newborns", attribution))
                     .expect("placement newborn attribution serialization"),
+            );
+        }
+        // A092 reclassifies newborn return records when an adoption is
+        // accepted. Those records are outside the historical v5 state hash,
+        // so bind the whole per-round ledger while any A092 marker is active.
+        let a092_active = self.public.players.iter().any(|player| {
+            let ops = &player.special_ops;
+            ops.a092_offer_round != 0
+                || ops.a092_declined_round != 0
+                || ops.a092_granted_workers != 0
+                || ops.a092_adopted_placements != 0
+                || ops.a092_next_worker_adopted != 0
+        });
+        if a092_active {
+            combined.extend_from_slice(
+                &serde_json::to_vec(&(
+                    "a092_returning_home",
+                    &self.public.returning_home.placements,
+                ))
+                .expect("A092 returning-home ledger serialization"),
             );
         }
         format!("{:x}", Sha256::digest(&combined))
@@ -3271,6 +3339,13 @@ impl Game {
         self.grant_b024_consecutive_bonus(self.public.start_player);
         for p in &mut self.public.players {
             p.newborns = 0;
+            // A092 markers and grants are round-scoped. Clearing them here
+            // keeps the serialized special-ops state tidy at round boundaries.
+            p.special_ops.a092_offer_round = 0;
+            p.special_ops.a092_declined_round = 0;
+            p.special_ops.a092_granted_workers = 0;
+            p.special_ops.a092_adopted_placements = 0;
+            p.special_ops.a092_next_worker_adopted = 0;
         }
         let players = self.config.players;
         let mut spaces = Space::regular_for(players);
@@ -3672,7 +3747,16 @@ impl Game {
             return Err("major improvement duplicated or missing".into());
         }
         for (i, player) in p.players.iter().enumerate() {
-            validate_player_state(&p.work_quota, &p.workers_placed, i, player)?;
+            let ops = &player.special_ops;
+            validate_player_state_with_a092(
+                &p.work_quota,
+                &p.workers_placed,
+                i,
+                player,
+                ops.a092_granted_workers,
+                ops.a092_adopted_placements,
+                ops.a092_next_worker_adopted,
+            )?;
         }
         if !self.config.additional_action_space_enabled
             && p.used.iter().any(|s| s.additional_for(self.config.players))
@@ -3698,7 +3782,7 @@ impl Game {
         if !crate::card_action_space_ops::a162_gap_history_is_valid(p) {
             return Err("invalid Forest Tallyman placement history".into());
         }
-        if p.finished && (p.round != 14 || p.workers_placed != p.work_quota) {
+        if p.finished && (p.round != 14 || !p.a092_all_workers_placed()) {
             return Err("game ended before all workers were placed".into());
         }
         // A025 Bassinet / A026 Sleeping Corner re-entry: two workers may

@@ -453,7 +453,7 @@ impl Game {
         turn_state.free_action_stables_this_turn = 0;
         let stage = self.lasso_stage(current);
         let repeat = matches!(stage, MARKET_FIRST | OTHER_FIRST)
-            && self.public.workers_placed[current] < self.public.work_quota[current];
+            && self.public.a092_seat_has_worker(current);
         if let Some(slot) = self.public.consecutive_bonus_remaining.get_mut(current) {
             *slot = if repeat && stage == OTHER_FIRST {
                 MARKET_REQUIRED
@@ -467,7 +467,7 @@ impl Game {
         // engine expresses the printed simultaneous placement.
         let simultaneous_stage = self.d024_stage(current);
         let simultaneous_repeat = simultaneous_stage == SIMULTANEOUS_FIRST_PLACED
-            && self.public.workers_placed[current] < self.public.work_quota[current];
+            && self.public.a092_seat_has_worker(current);
         self.public.players[current]
             .special_ops
             .simultaneous_placement_stage = if simultaneous_repeat {
@@ -491,11 +491,18 @@ impl Game {
                 return Ok(());
             }
         }
-        let next = expected_active_player(
-            self.public.active_player,
-            &self.public.workers_placed,
-            &self.public.work_quota,
-        );
+        // A092 is considered at the first exhausted seat's theoretical turn,
+        // before rotation skips that seat. An ordinary worker turn takes
+        // priority, so this never interrupts another player's active turn.
+        if let Some(player) = crate::cards::per_card_generated::a092::offer_player(self) {
+            return crate::cards::per_card_generated::a092::offer(
+                self,
+                player,
+                feeding,
+                breeding,
+            );
+        }
+        let next = expected_active_player_for_public(self.public.active_player, &self.public);
         if next < n {
             self.public.active_player = next;
             self.free_actions_this_turn = 0;
@@ -545,7 +552,7 @@ impl Game {
     }
 
     fn lasso_eligible(&self, player: usize) -> bool {
-        let quota = self.public.work_quota[player];
+        let quota = self.public.a092_effective_work_quota(player);
         let remaining = quota.saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
@@ -616,8 +623,10 @@ impl Game {
     /// and exactly those 2 remain in the round quota. Playing D024 is an
     /// ordinary turn and never creates this offer by itself.
     fn d024_eligible(&self, player: usize) -> bool {
-        let remaining =
-            self.public.work_quota[player].saturating_sub(self.public.workers_placed[player]);
+        let remaining = self
+            .public
+            .a092_effective_work_quota(player)
+            .saturating_sub(self.public.workers_placed[player]);
         self.public.players[player]
             .played_cards
             .iter()

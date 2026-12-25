@@ -120,11 +120,20 @@ pub fn validate_search_public(
 
     // Player farm invariants (shared with full validate)
     for (i, player) in public.players.iter().enumerate() {
-        validate_player_state(&public.work_quota, &public.workers_placed, i, player)?;
+        let ops = &player.special_ops;
+        validate_player_state_with_a092(
+            &public.work_quota,
+            &public.workers_placed,
+            i,
+            player,
+            ops.a092_granted_workers,
+            ops.a092_adopted_placements,
+            ops.a092_next_worker_adopted,
+        )?;
     }
 
-    // Finished game checks
-    if public.finished && (public.round != 14 || public.workers_placed != public.work_quota) {
+    // Finished game checks include any accepted A092 actions.
+    if public.finished && (public.round != 14 || !public.a092_all_workers_placed()) {
         return Err("game ended before all workers were placed".into());
     }
     // Same shared-space rule as `Game::validate` (see the comment there):
@@ -170,11 +179,28 @@ pub fn round_for_space(s: Space) -> RoundCard {
 /// Per-player farm/animal/fence invariants shared by `Game::validate` and the
 /// validation layers (`crate::validation`). Keeping one implementation
 /// prevents the full and incremental validators from drifting apart.
+/// This compatibility wrapper has no A092 grants; live games use the
+/// A092-aware variant below.
 pub fn validate_player_state(
     work_quota: &[u8],
     workers_placed: &[u8],
     index: usize,
     player: &Player,
+) -> Result<(), String> {
+    validate_player_state_with_a092(work_quota, workers_placed, index, player, 0, 0, 0)
+}
+
+/// A092-aware form of [`validate_player_state`]. `granted` is the total number
+/// of adopted actions accepted this round, `adopted` is how many have committed,
+/// and `next` is the 0/1 marker for the next adopted placement.
+pub fn validate_player_state_with_a092(
+    work_quota: &[u8],
+    workers_placed: &[u8],
+    index: usize,
+    player: &Player,
+    granted: u8,
+    adopted: u8,
+    next: u8,
 ) -> Result<(), String> {
     if player.id != index || player.farm.len() != FARM_CELLS {
         return Err("farm shape/player mismatch".into());
@@ -226,7 +252,15 @@ pub fn validate_player_state(
         }
     }
     crate::card_field::validate_card_fields(player)?;
-    if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
+    let placed = workers_placed[index];
+    let ordinary_placed = placed.saturating_sub(adopted);
+    if next > 1
+        || adopted > granted
+        || placed < adopted
+        || ordinary_placed > work_quota[index]
+        || work_quota[index] > player.family
+        || (next != 0 && (adopted >= granted || ordinary_placed < work_quota[index]))
+    {
         return Err("invalid worker count".into());
     }
     let mut covered = BTreeSet::new();

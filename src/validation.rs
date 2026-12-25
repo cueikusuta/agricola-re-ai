@@ -207,6 +207,38 @@ const RESUME_COMPLETION: DeltaExpectation = DeltaExpectation {
 };
 
 fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> Verdict {
+    // A092 is a rotation decision, not an ordinary worker move. Acceptance
+    // changes only its separate grant/turn markers; the ordinary work_quota is
+    // frozen. Let the native resolver and full structural validator arbitrate
+    // those card-specific transitions instead of rejecting them as unrelated
+    // mid-round deltas.
+    let a092_transition = pre
+        .pending
+        .as_ref()
+        .is_some_and(|pending| pending.is_a092_offer())
+        || post
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.is_a092_offer())
+        || pre
+            .public
+            .players
+            .iter()
+            .zip(&post.public.players)
+            .any(|(before, after)| {
+                before.special_ops.a092_offer_round != after.special_ops.a092_offer_round
+                    || before.special_ops.a092_declined_round
+                        != after.special_ops.a092_declined_round
+                    || before.special_ops.a092_granted_workers
+                        != after.special_ops.a092_granted_workers
+                    || before.special_ops.a092_adopted_placements
+                        != after.special_ops.a092_adopted_placements
+                    || before.special_ops.a092_next_worker_adopted
+                        != after.special_ops.a092_next_worker_adopted
+            });
+    if a092_transition {
+        return Verdict::Unsure;
+    }
     // No current placement or resume transition opens or consumes V10 windows.
     if post.turn_flow != pre.turn_flow {
         return Verdict::Fail("unexpected turn flow change".into());
@@ -279,15 +311,11 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     // players should not have placed their full quota yet. If they have, the
     // round would advance and we would have returned Unsure.
     let expected = if (pre.lasso_declared(actor) || pre.d024_declared(actor))
-        && post.public.workers_placed[actor] < post.public.work_quota[actor]
+        && post.public.a092_seat_has_worker(actor)
     {
         actor
     } else {
-        expected_active_player(
-            pre.public.active_player,
-            &post.public.workers_placed,
-            &post.public.work_quota,
-        )
+        expected_active_player_for_public(pre.public.active_player, &post.public)
     };
     if expected >= n {
         if matches!(
@@ -433,7 +461,7 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
     }
     // 8. Farm invariants. Non-actors cannot change in a work move: verify the
     //    cheap structural bounds and decline (Unsure) if anything looks different.
-    //    The actor gets the full shared per-player check.
+    //    The actor gets the full shared per-player check, including A092 grants.
     //    Non-actor full equality (Player::PartialEq) covers id, pastures, pet,
     //    and all effect-counter fields — any drift downgrades to Unsure→full.
     for (i, player) in post.public.players.iter().enumerate() {
@@ -456,11 +484,14 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             }
             continue;
         }
-        if crate::model::validate_player_state(
+        if crate::model::validate_player_state_with_a092(
             &post.public.work_quota,
             &post.public.workers_placed,
             i,
             player,
+            player.special_ops.a092_granted_workers,
+            player.special_ops.a092_adopted_placements,
+            player.special_ops.a092_next_worker_adopted,
         )
         .is_err()
         {
@@ -698,7 +729,7 @@ pub(crate) fn check_stock_protector_followup(
 ) -> Result<(), String> {
     let actor = pre.public.active_player;
     if post.public.active_player != actor
-        || post.public.workers_placed[actor] >= post.public.work_quota[actor]
+        || !post.public.a092_seat_has_worker(actor)
         || post.public.round != pre.public.round
     {
         return Err("invalid B094 turn continuation".into());
@@ -706,11 +737,8 @@ pub(crate) fn check_stock_protector_followup(
     // Validate everything else against the ordinary rotation. This exception
     // is reachable only from the resolved, actor-owned B094 continuation.
     let mut ordinary = post.clone();
-    ordinary.public.active_player = expected_active_player(
-        actor,
-        &ordinary.public.workers_placed,
-        &ordinary.public.work_quota,
-    );
+    ordinary.public.active_player =
+        expected_active_player_for_public(actor, &ordinary.public);
     if placement_already_applied {
         check_incremental_resume_completion_or_full(&ordinary, pre)?;
     } else {
@@ -877,11 +905,14 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             continue;
         }
         // Actor: validate farm invariants (shared with full validator)
-        if crate::model::validate_player_state(
+        if crate::model::validate_player_state_with_a092(
             &post.public.work_quota,
             &post.public.workers_placed,
             i,
             player,
+            player.special_ops.a092_granted_workers,
+            player.special_ops.a092_adopted_placements,
+            player.special_ops.a092_next_worker_adopted,
         )
         .is_err()
         {
