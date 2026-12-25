@@ -5,14 +5,70 @@
     {
       "id": "C157-normal",
       "scope": "effect_only",
-      "setup": {},
+      "setup": {
+        "card_played": true,
+        "round": 3,
+        "owner_materials": {"wood": 2, "clay": 2, "reed": 0, "stone": 0},
+        "other_players_materials": {"wood": 1, "clay": 1, "reed": 0, "stone": 0}
+      },
       "action": {
-        "play": "C157"
+        "start_round": 3
       },
       "expected": {
-        "review_status": "needs_resolution"
+        "food_delta": 1
       },
-      "notes": "Fail-closed: effect details need resolution before executable test can be written."
+      "notes": "At the round-start dispatch, the owner is strictly ahead of every other player in two building material types (wood, clay), so the owner gains 1 food"
+    },
+    {
+      "id": "C157-one-type-ahead",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 3,
+        "owner_materials": {"wood": 2, "clay": 1, "reed": 0, "stone": 0},
+        "other_players_materials": {"wood": 1, "clay": 1, "reed": 0, "stone": 0}
+      },
+      "action": {
+        "start_round": 3
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "Only one building material type is strictly ahead, so the printed two-type threshold is not met"
+    },
+    {
+      "id": "C157-tie-with-rival",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "round": 3,
+        "owner_materials": {"wood": 2, "clay": 2, "reed": 0, "stone": 0},
+        "other_players_materials": {"wood": 1, "clay": 2, "reed": 0, "stone": 0}
+      },
+      "action": {
+        "start_round": 3
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "Clay is tied with another player, so only wood is strictly ahead and the two-type threshold is not met"
+    },
+    {
+      "id": "C157-without-owner",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": false,
+        "round": 3,
+        "owner_materials": {"wood": 2, "clay": 2, "reed": 0, "stone": 0},
+        "other_players_materials": {"wood": 1, "clay": 1, "reed": 0, "stone": 0}
+      },
+      "action": {
+        "start_round": 3
+      },
+      "expected": {
+        "food_delta": 0
+      },
+      "notes": "A seat without C157 in play gains nothing at the round-start dispatch"
     }
   ]
 }

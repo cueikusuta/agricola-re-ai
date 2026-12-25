@@ -1626,6 +1626,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_gain_if_stone_stock",
             &[RoundStart],
         ),
+        CardEffect::StartRoundGainIfBuildingMaterialLeader { .. } => row(
+            TriggerPhase::After,
+            "start_round_gain_if_building_material_leader",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundGainInRounds { .. } => row(
             TriggerPhase::After,
             "start_round_gain_in_rounds",

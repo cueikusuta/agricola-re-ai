@@ -640,6 +640,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
+        | CardEffect::StartRoundGainIfBuildingMaterialLeader { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
@@ -1454,6 +1455,7 @@ fn round_phase_condition_holds(
         }
         CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
+        | CardEffect::StartRoundGainIfBuildingMaterialLeader { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }

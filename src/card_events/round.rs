@@ -287,6 +287,44 @@ pub(super) fn handle_start_round_gain_if_stone_stock(
     gain_good(ctx, gain, gain_amount)
 }
 
+/// C157 資源分析者 (Resource Analyzer): before each round starts, the owner
+/// gains `amount` of `good` when the owner's stock is strictly higher than
+/// EVERY other player's stock for at least `min_kinds` building material
+/// types (wood / clay / reed / stone). The "strictly more than all others"
+/// reading comes from the printed wording itself (ledger card_text is the
+/// norm); the comparison reads the public supply counts of every seat in the
+/// round-start snapshot (`all_players`), so the gain is decided before any
+/// round-start effect of this dispatch changes a stock. The gain is not
+/// optional (`optional: false`), and an empty snapshot (dispatchers that do
+/// not carry the table) grants nothing.
+pub(super) fn handle_start_round_gain_if_building_material_leader(
+    ctx: &mut DispatchContext<'_>,
+    player: usize,
+    all_players: &[Player],
+    good: &Good,
+    amount: u32,
+    min_kinds: u32,
+) -> Result<EffectResult, String> {
+    let Some(owner) = all_players.get(player) else {
+        return Ok(EffectResult::Resolved);
+    };
+    let kinds = crate::returning_home::BUILDING_RESOURCES
+        .iter()
+        .filter(|material| {
+            let own = owner.supply.get(**material);
+            all_players
+                .iter()
+                .enumerate()
+                .filter(|(seat, _)| *seat != player)
+                .all(|(_, other)| own > other.supply.get(**material))
+        })
+        .count() as u32;
+    if kinds < min_kinds {
+        return Ok(EffectResult::Resolved);
+    }
+    gain_good(ctx, *good, amount)
+}
+
 /// Wood has already been credited. Queue only the action, so a hand minor
 /// can spend that wood and resolving the offer cannot credit it twice.
 pub(super) fn queue_task_artisan_minor(

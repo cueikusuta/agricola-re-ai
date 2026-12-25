@@ -3714,6 +3714,19 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// C157 資源分析者 (Resource Analyzer): before each round starts, when the
+    /// owner holds strictly more of at least `min_kinds` (printed: 2) of the
+    /// building material types (wood / clay / reed / stone) than EVERY other
+    /// player, the owner gains `amount` of `good` (printed: 1 food). The
+    /// comparison reads the public supply counts of every seat at the
+    /// round-start dispatch (the B070/B110 preparation-phase timing reading).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical for unaffected cards.
+    StartRoundGainIfBuildingMaterialLeader {
+        good: Good,
+        amount: u32,
+        min_kinds: u32,
+    },
 }
 
 impl CardEffect {

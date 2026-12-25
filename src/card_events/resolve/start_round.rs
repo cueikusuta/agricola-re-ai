@@ -11,7 +11,7 @@ pub(super) fn resolve_start_round(
     effect: &CardEffect,
     trigger_data: &PhaseTriggerData,
     _player_count: usize,
-    _all_players: &[Player],
+    all_players: &[Player],
     _route: ResolutionRoute,
 ) -> Result<EffectResult, String> {
     // Read before the match: the handler arms re-borrow ctx mutably, so a
@@ -176,6 +176,18 @@ pub(super) fn resolve_start_round(
         CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount } => {
             handle_start_round_gain_if_stone_space_revealed(ctx, good, *amount, trigger_data)?
         }
+        CardEffect::StartRoundGainIfBuildingMaterialLeader {
+            good,
+            amount,
+            min_kinds,
+        } => handle_start_round_gain_if_building_material_leader(
+            ctx,
+            player,
+            all_players,
+            good,
+            *amount,
+            *min_kinds,
+        )?,
         CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
             handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
         }

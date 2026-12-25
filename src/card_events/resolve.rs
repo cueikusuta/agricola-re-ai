@@ -326,6 +326,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundCollectOwnRoundSpace
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
+        | CardEffect::StartRoundGainIfBuildingMaterialLeader { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
