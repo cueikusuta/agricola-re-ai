@@ -452,21 +452,41 @@ fn project_play_card(
     id: &str,
     kind: crate::cards::CardKind,
     fee: u32,
+    shared_card_set: Option<&crate::cards::CardSet>,
 ) -> Option<usize> {
-    let set = crate::cards::CardSet {
-        definitions: obs.card_definitions.clone(),
+    let owned_set;
+    let set = match shared_card_set {
+        Some(shared) => {
+            debug_assert_eq!(shared.definitions, obs.card_definitions);
+            shared
+        }
+        None => {
+            owned_set = crate::cards::CardSet {
+                definitions: obs.card_definitions.clone(),
+            };
+            &owned_set
+        }
     };
     let mut hand = obs.hand.clone();
     let context = crate::cards::CardPlayContext::with_worker_spaces(obs.public.round, None)
         .with_card_counters(obs.public.card_accumulations.get(&obs.player_id));
-    crate::cards::play_in_context(&set, &mut hand, player, id, kind, context, fee).ok()?;
-    crate::cards::apply_player_count_play_gains(&set, player, id, obs.public.players.len()).ok()?;
+    crate::cards::play_in_context(set, &mut hand, player, id, kind, context, fee).ok()?;
+    crate::cards::apply_player_count_play_gains(set, player, id, obs.public.players.len()).ok()?;
     Some(hand.len())
 }
 
 /// Approximate only the immediate *public* effects of an action.
 /// No hidden deck, RNG, or future round information is sampled.
+#[cfg_attr(not(test), allow(dead_code))]
 fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection> {
+    project_action_with_card_set(obs, action, None)
+}
+
+fn project_action_with_card_set(
+    obs: &Observation,
+    action: &Action,
+    shared_card_set: Option<&crate::cards::CardSet>,
+) -> Option<ActionProjection> {
     let input = crate::score::scoring_input_for_observer(obs).ok()?;
     let mut hand_len = input.hand_len();
     let mut p = crate::engine::placement_payer(
@@ -517,6 +537,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
                 card_id,
                 crate::cards::CardKind::Occupation,
                 fee,
+                shared_card_set,
             )?;
         }
         (
@@ -529,6 +550,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
                 card_id,
                 crate::cards::CardKind::MinorImprovement,
                 0,
+                shared_card_set,
             )?;
             if action.space == Space::MeetingPlace {
                 add_accumulation(obs, &mut p, action.space);
@@ -573,6 +595,7 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
                 card_id,
                 crate::cards::CardKind::MinorImprovement,
                 0,
+                shared_card_set,
             )?;
         }
         (Space::Farmland, Detail::PlowTwo { cells }) => {
@@ -727,10 +750,20 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
             ) {
                 return None;
             }
-            let set = crate::cards::CardSet {
-                definitions: obs.card_definitions.clone(),
+            let owned_set;
+            let set = match shared_card_set {
+                Some(shared) => {
+                    debug_assert_eq!(shared.definitions, obs.card_definitions);
+                    shared
+                }
+                None => {
+                    owned_set = crate::cards::CardSet {
+                        definitions: obs.card_definitions.clone(),
+                    };
+                    &owned_set
+                }
             };
-            crate::engine::renovate_for_action(&mut p, &set, with_wood, target).ok()?;
+            crate::engine::renovate_for_action(&mut p, set, with_wood, target).ok()?;
         }
         (
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket,
@@ -762,19 +795,24 @@ fn project_action(obs: &Observation, action: &Action) -> Option<ActionProjection
         }
         _ => return None,
     }
-    let set = crate::cards::CardSet {
-        definitions: obs.card_definitions.clone(),
-    };
     // Projection only: this runs on an Observation (no event budget, no
     // discontinuing), so it deliberately reuses the deterministic legacy hooks.
     // The committed engine path applies the same effects through the phase
     // dispatcher with budget and per-card use limits enforced; a limited card
     // may therefore be slightly over-valued here, which only affects AI
     // preference and never the rules outcome.
-    crate::cards::after_worker(&set, &mut p, action.space).ok()?;
+    // Uses borrowed definitions directly so candidate-action projection never
+    // deep-clones `obs.card_definitions`.
+    crate::cards::after_worker_for_definitions(&obs.card_definitions, &mut p, action.space).ok()?;
     // The engine applies conditional worker rewards before occupying this
     // action space, so the trigger sees only *previously* used spaces.
-    crate::cards::after_worker_if_used(&set, &mut p, action.space, &obs.public.used).ok()?;
+    crate::cards::after_worker_if_used_for_definitions(
+        &obs.card_definitions,
+        &mut p,
+        action.space,
+        &obs.public.used,
+    )
+    .ok()?;
     Some(ActionProjection {
         player: p,
         hand_len,
@@ -823,6 +861,27 @@ pub(crate) fn action_value_with_baseline(
         .map(|(value, _)| value)
 }
 
+pub(crate) fn action_value_with_baseline_and_card_set(
+    obs: &Observation,
+    space: Space,
+    before: f64,
+    card_bonus_before: i32,
+    variant: EvaluationVariant,
+    shared_card_set: Option<&crate::cards::CardSet>,
+) -> Option<f64> {
+    let action = SimpleDetails.produce_with_card_set(obs, space, shared_card_set)?;
+    score_projected_action(
+        obs,
+        space,
+        action,
+        before,
+        card_bonus_before,
+        variant,
+        shared_card_set,
+    )
+    .map(|(value, _)| value)
+}
+
 fn action_value_and_action_with_baseline(
     obs: &Observation,
     space: Space,
@@ -832,7 +891,19 @@ fn action_value_and_action_with_baseline(
     variant: EvaluationVariant,
 ) -> Option<(f64, Action)> {
     let action = details.produce(obs, space)?;
-    let after = project_action(obs, &action)?;
+    score_projected_action(obs, space, action, before, card_bonus_before, variant, None)
+}
+
+fn score_projected_action(
+    obs: &Observation,
+    space: Space,
+    action: Action,
+    before: f64,
+    card_bonus_before: i32,
+    variant: EvaluationVariant,
+    shared_card_set: Option<&crate::cards::CardSet>,
+) -> Option<(f64, Action)> {
+    let after = project_action_with_card_set(obs, &action, shared_card_set)?;
     let mut value = evaluate_player_with(&after.player, obs.public.round, variant).total() - before;
     // Card end-game bonuses are intentionally not included in score(Player)
     // because their value depends on the public, externally defined card set.
@@ -1540,14 +1611,16 @@ impl WeightedEvaluationPolicy {
     }
 
     /// Same selection as [`Self::select_with_details`], also returning the
-    /// already-produced [`Action`] so callers like MCTS rollouts do not invoke
-    /// `details.produce` a second time on the winning space.
-    pub(crate) fn select_action_with_details(
+    /// already-produced [`Action`] and reusing a caller-owned `CardSet` so MCTS
+    /// rollouts neither invoke `CardChoiceDetails` twice on the winning space
+    /// nor deep-clone `obs.card_definitions` per candidate action.
+    pub(crate) fn select_action_with_card_choice(
         &self,
         obs: &Observation,
         legal: &[Space],
         rng: &mut ChaCha8Rng,
-        details: &dyn DetailPolicy,
+        details: &crate::policy::CardChoiceDetails,
+        shared_card_set: Option<&crate::cards::CardSet>,
     ) -> Option<(Space, Action)> {
         let mut best = f64::NEG_INFINITY;
         let mut candidates: Vec<(Space, Action)> = Vec::new();
@@ -1563,13 +1636,17 @@ impl WeightedEvaluationPolicy {
             crate::score::scoring_input_for_observer(obs).ok()?,
         );
         for &space in legal {
-            let Some((state_delta, action)) = action_value_and_action_with_baseline(
+            let Some(action) = details.produce_with_card_set(obs, space, shared_card_set) else {
+                continue;
+            };
+            let Some((state_delta, action)) = score_projected_action(
                 obs,
                 space,
-                details,
+                action,
                 before,
                 card_bonus_before,
                 variant,
+                shared_card_set,
             ) else {
                 continue;
             };
