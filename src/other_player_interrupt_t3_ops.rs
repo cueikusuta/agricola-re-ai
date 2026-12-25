@@ -365,6 +365,79 @@ pub fn a158_exchange_on_other_traveling_players(
     Ok(())
 }
 
+/// One of A158's optional exchanges after another player uses Traveling Players.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum A158Exchange {
+    Grain,
+    Sheep,
+    Vegetable,
+}
+
+impl A158Exchange {
+    const ALL: [Self; 3] = [Self::Grain, Self::Sheep, Self::Vegetable];
+
+    fn food(self) -> u32 {
+        match self {
+            Self::Grain => 4,
+            Self::Sheep => 5,
+            Self::Vegetable => 7,
+        }
+    }
+
+    fn affordable(self, owner: &Player) -> bool {
+        match self {
+            Self::Grain => owner.supply.get(Good::Grain) > 0,
+            Self::Sheep => owner.animal_count(crate::model::Animal::Sheep) > 0,
+            Self::Vegetable => owner.supply.get(Good::Vegetable) > 0,
+        }
+    }
+}
+
+/// A158: the choice belongs to the card owner, not the player taking the space.
+pub fn a158_exchange_options(owner: &Player, actor: usize, space: Space) -> Vec<A158Exchange> {
+    if actor == owner.id || space != Space::TravelingPlayers {
+        return Vec::new();
+    }
+    A158Exchange::ALL
+        .into_iter()
+        .filter(|choice| choice.affordable(owner))
+        .collect()
+}
+
+/// Resolve a chosen trade atomically. No choice means the owner declined.
+pub fn a158_on_other_traveling_players(
+    owner: &mut Player,
+    actor: usize,
+    space: Space,
+    choice: Option<A158Exchange>,
+) -> Result<(), String> {
+    let Some(choice) = choice else {
+        return Ok(());
+    };
+    if !a158_exchange_options(owner, actor, space).contains(&choice) {
+        return Err("A158 exchange was not available".into());
+    }
+    owner
+        .supply
+        .get(Good::Food)
+        .checked_add(choice.food())
+        .ok_or("food overflow")?;
+    let canonical = match choice {
+        A158Exchange::Grain => A158ExchangeChoice::Wheat,
+        A158Exchange::Sheep => A158ExchangeChoice::Sheep,
+        A158Exchange::Vegetable => A158ExchangeChoice::Vegetable,
+    };
+    let mut next = owner.clone();
+    a158_exchange_on_other_traveling_players(&mut next, actor, owner.id, space, canonical)?;
+    if choice == A158Exchange::Sheep {
+        // D036 counts any sheep exchanged for food, not just ordinary cooking.
+        next.sheep_converted_to_food = true;
+    }
+    *owner = next;
+    Ok(())
+}
+
 /// A160 リュート奏者 (Lute Player): when another player uses `TravelingPlayers`,
 /// owner gains 1 Food and 1 Wood, and may optionally buy 1 Vegetable for 2 Food.
 pub fn a160_on_other_traveling_players(

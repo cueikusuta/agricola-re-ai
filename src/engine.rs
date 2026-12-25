@@ -516,7 +516,10 @@ mod site_manager;
 /// the default immediately.
 #[derive(Clone, Copy)]
 pub(crate) enum PostWorkMode<'a> {
-    Commit(bool),
+    Commit {
+        offer_order: bool,
+        defer_a142: bool,
+    },
     HarvestPreview {
         fireplace_choice: Option<usize>,
         site_manager_choice: Option<(usize, &'a [BakeAllocation])>,
@@ -1657,6 +1660,128 @@ impl Game {
             p.cookery_lesson_turn = crate::model::CookeryLessonTurnActivity::default();
         }
         Ok(())
+    }
+
+    /// The actor's work is committed; prompt the correct owner before advancing.
+    pub(crate) fn pause_owner_choice_after_work(
+        &mut self,
+        actor: usize,
+        action: &Action,
+        preplanned: bool,
+        a142_reed_taken: u32,
+    ) -> Result<Option<Transition>> {
+        use crate::other_player_interrupt_t3_ops::a158_exchange_options;
+        use crate::pending::{Continuation, PendingDecision, PendingKind};
+        if preplanned
+            || !self.card_set.enabled()
+            || matches!(&action.detail, Detail::UseCardActionSpace { .. })
+        {
+            return Ok(None);
+        }
+        let space = action.space;
+        let Some((owner, source_card, payload)) = self.public.players.iter().find_map(|player| {
+            if space == Space::ReedBank
+                && a142_reed_taken >= 2
+                && player.played_cards.iter().any(|id| id == "A142")
+            {
+                let mut options = vec!["grain"];
+                if player.supply.food >= 2 {
+                    options.push("vegetable");
+                }
+                return Some((
+                    player.id,
+                    "A142",
+                    serde_json::json!({
+                        "type":"a142_exchange", "options":options, "reed_taken":a142_reed_taken,
+                    }),
+                ));
+            }
+            if space == Space::TravelingPlayers && player.played_cards.iter().any(|id| id == "A158")
+            {
+                let options = a158_exchange_options(player, actor, space);
+                if !options.is_empty() {
+                    return Some((
+                        player.id,
+                        "A158",
+                        serde_json::json!({"type":"a158_exchange","options":options}),
+                    ));
+                }
+            }
+            None
+        }) else {
+            return Ok(None);
+        };
+        let id = self.next_decision_id;
+        self.next_decision_id = id.checked_add(1).ok_or("decision ID overflow")?;
+        let pending = PendingDecision {
+            id,
+            player: owner,
+            kind: PendingKind::Custom {
+                source_card: source_card.into(),
+                payload,
+            },
+            state_hash_before: self.state_hash(),
+            context: serde_json::Value::Null,
+            continuation: Continuation::OwnerChoiceAfterWork { actor },
+        };
+        self.pending = Some(pending.clone());
+        Ok(Some(Transition::Paused(Box::new(pending))))
+    }
+
+    pub(crate) fn a158_needs_harvest(&self) -> bool {
+        self.public.workers_placed == self.public.work_quota
+            && HARVEST_ROUNDS.contains(&self.public.round)
+    }
+
+    fn plan_automatic_owner_choice(
+        &self,
+        pending: &crate::pending::PendingDecision,
+        policy: &dyn HarvestDetailPolicy,
+    ) -> Result<crate::pending::PendingResolution> {
+        let exchange = pending
+            .owner_choice_default()
+            .ok_or("missing owner choice default")?;
+        let mut projected = self.search_clone();
+        projected.pending = None;
+        if pending.is_a142_exchange() {
+            let owner = &mut projected.public.players[pending.player];
+            let choice = if exchange == "vegetable" {
+                crate::other_player_interrupt_t3_ops::A142Choice::BuyVegetableForTwoFood
+            } else {
+                crate::other_player_interrupt_t3_ops::A142Choice::GainGrain
+            };
+            let crate::pending::PendingKind::Custom { payload, .. } = &pending.kind else {
+                return Err("missing A142 offer".into());
+            };
+            let reed_taken = payload["reed_taken"]
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("missing A142 reed amount")?;
+            crate::other_player_interrupt_t3_ops::a142_on_reed_bank_taken(
+                owner,
+                Space::ReedBank,
+                reed_taken,
+                choice,
+            )?;
+            if exchange == "grain" {
+                crate::card_events::settle_game_grain_receipt(
+                    &mut projected,
+                    pending.player,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+        }
+        if projected.pause_at_night_school()?.is_some() {
+            return Ok(crate::pending::PendingResolution::Custom {
+                payload: serde_json::json!({"exchange":exchange}),
+            });
+        }
+        projected.prepare_pre_harvest()?;
+        let (feeding, breeding) = projected.night_school_harvest_plans(policy)?;
+        Ok(crate::pending::PendingResolution::Custom {
+            payload: serde_json::json!({"exchange":exchange,"feeding":feeding,"breeding":breeding}),
+        })
     }
 
     pub(crate) fn pause_at_night_school(&mut self) -> Result<Option<Transition>> {
@@ -2916,6 +3041,14 @@ impl Game {
                 );
             }
         }
+        let deferred_a142 = forced.is_none()
+            && forced_breeding.is_none()
+            && matches!(
+                resolution,
+                WorkResolution::Live { allow_pause: true }
+                    | WorkResolution::LiveWebRoundBoundary
+                    | WorkResolution::ReplayPaused { .. }
+            );
         next.execute_growth_checked_worker(&self.public.players[player], &action)?;
         let (card_transition, pause_step) = if let Some(play_pending) = next.pending.take() {
             (
@@ -2927,7 +3060,10 @@ impl Game {
                 player,
                 &action,
                 &self.public.players[player],
-                PostWorkMode::Commit(offer_trigger_order),
+                PostWorkMode::Commit {
+                    offer_order: offer_trigger_order,
+                    defer_a142: deferred_a142,
+                },
                 &self.public.accumulations,
                 &self.public.animal_accumulations,
             )?
@@ -3024,7 +3160,26 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
-        if let Some(transition) = next.pause_at_night_school()? {
+        let choice = next.pause_owner_choice_after_work(
+            player,
+            &action,
+            forced.is_some() || forced_breeding.is_some(),
+            if deferred_a142 {
+                self.public
+                    .accumulations
+                    .get(&Space::ReedBank)
+                    .copied()
+                    .unwrap_or(0)
+            } else {
+                0
+            },
+        )?;
+        let choice = if choice.is_some() {
+            choice
+        } else {
+            next.pause_at_night_school()?
+        };
+        if let Some(transition) = choice {
             crate::validation::check_full(&next)?;
             if forced.is_some() || forced_breeding.is_some() {
                 return Err("harvest plans precede the Night-School Student decision".into());
@@ -3231,11 +3386,14 @@ impl Game {
                         && crate::paper_knife::web_sequence_offer(self, pending).is_some())
                     || pending.asset_value_options().is_some()
                     || pending.is_d132_exemption_offer()
-                    || (pending.player == 0 && pending.wares_salesman_options().is_some()))
+                    || (pending.player == 0 && pending.wares_salesman_options().is_some())
+                    || pending.is_owner_choice_after_work())
             {
                 return Ok(step);
             }
-            let default = if (crate::returning_home::is_pre_harvest_offer(pending)
+            let default = if pending.is_owner_choice_after_work() && self.a158_needs_harvest() {
+                self.plan_automatic_owner_choice(pending, policy)?
+            } else if (crate::returning_home::is_pre_harvest_offer(pending)
                 || crate::returning_home::is_copy_offer(pending))
                 && HARVEST_ROUNDS.contains(&self.public.round)
             {
@@ -3599,7 +3757,11 @@ impl Game {
             player,
             &completion.action,
             &pre_work_player,
-            PostWorkMode::Commit(true),
+            PostWorkMode::Commit {
+                offer_order: true,
+                defer_a142: completion.harvest_plans.is_none()
+                    && completion.breeding_plans.is_none(),
+            },
             &pre_work_accum,
             &pre_work_animal_accum,
         )?;
@@ -3665,6 +3827,15 @@ impl Game {
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
+        }
+        if let Some(choice) = next.pause_owner_choice_after_work(
+            player,
+            &completion.action,
+            completion.harvest_plans.is_some() || completion.breeding_plans.is_some(),
+            pre_work_accum.get(&Space::ReedBank).copied().unwrap_or(0),
+        )? {
+            *self = next;
+            return Ok(choice);
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);

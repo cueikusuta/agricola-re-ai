@@ -1206,6 +1206,22 @@ if(decision.type==="e152_minor"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,purchase});
    $("actions").append(b);
   }
+ }else if(decision.type==="a142_exchange"){
+  $("notice").textContent="紐編み：小麦1を受け取るか、食料2で野菜1を購入してください。";
+  for(const option of decision.options){
+   const b=document.createElement("button");b.type="button";
+   b.textContent=option==="grain"?"小麦1を受け取る":"食料2で野菜1を購入";
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a142_exchange:option});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="a158_exchange"){
+  $("notice").textContent="台所の芸術家：共通のストックから食料を得る交換を選ぶか、辞退できます。";
+  const labels={grain:"小麦1 → 食料4",sheep:"羊1 → 食料5",vegetable:"野菜1 → 食料7"};
+  for(const option of [...decision.options,null]){
+   const b=document.createElement("button");b.type="button";b.textContent=option===null?"辞退する":labels[option];
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,a158_exchange:option});
+   $("actions").append(b);
+  }
  }else if(decision.type==="asset_value_purchase"){
   const names={wood:"木材",clay:"レンガ",reed:"葦",stone:"石材"};
   $("notice").textContent="資産価値：収穫後、資材を1つ買うか辞退できます。";

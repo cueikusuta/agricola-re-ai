@@ -1053,6 +1053,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         worker_ordinal,
         all_accumulated_animals_accommodated,
         false,
+        false,
         revealed_round_cards,
         card_stacks,
     )
@@ -1091,6 +1092,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
     worker_is_last: bool,
+    defer_a142: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
     // C081 資源拠点: the on-card multiset registry, threaded read-write so
     // the dedicated after-worker scan can move a marker from the played card
@@ -1142,7 +1144,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
             &trigger,
             previous_accumulations,
             true,
-            allow_choose_trigger_order_pause,
+            allow_choose_trigger_order_pause || defer_a142,
             round,
             card_accumulations,
             card_uses_game,
@@ -1208,7 +1210,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         &trigger,
         previous_accumulations,
         false,
-        allow_choose_trigger_order_pause,
+        allow_choose_trigger_order_pause || defer_a142,
         round,
         card_accumulations,
         card_uses_game,

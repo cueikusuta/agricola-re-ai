@@ -542,7 +542,7 @@ impl Game {
         let action = first.as_ref().unwrap_or(action);
         let (allow_pause, fireplace_choice, mut site_manager_choice, mut selected_plow) = match mode
         {
-            PostWorkMode::Commit(allow_pause) => (allow_pause, None, None, None),
+            PostWorkMode::Commit { offer_order, .. } => (offer_order, None, None, None),
             PostWorkMode::HarvestPreview {
                 fireplace_choice,
                 site_manager_choice,
@@ -865,7 +865,7 @@ impl Game {
             &action.detail,
             after,
         ) {
-            if matches!(mode, PostWorkMode::Commit(_)) {
+            if matches!(mode, PostWorkMode::Commit { .. }) {
                 return Ok((
                     Transition::Paused(Box::new(decision)),
                     Some(crate::pending::ChainStep::AfterMinorFromHand),
@@ -1022,6 +1022,13 @@ impl Game {
         // An actual receipt can grow a seat other than the worker's owner, so
         // snapshot every seat's family count before the dispatch.
         let previous_family: Vec<_> = self.public.players.iter().map(|p| p.family).collect();
+        let defer_a142 = matches!(
+            mode,
+            PostWorkMode::Commit {
+                defer_a142: true,
+                ..
+            }
+        );
         let result = crate::card_events::dispatch_after_worker_with_board_spaces_and_accumulations(
             &self.card_set,
             player,
@@ -1061,6 +1068,7 @@ impl Game {
             self.public.workers_placed[player] + 1,
             action_accommodated_all_accumulated_animals(action),
             self.public.workers_placed[player] + 1 == self.public.work_quota[player],
+            defer_a142,
             self.public.revealed.clone(),
             // C081 資源拠点: the on-card multiset registry, so the
             // dedicated after-worker scan can move a marker from the
@@ -1157,7 +1165,7 @@ impl Game {
         // (BGA bug #118212/#193508, fixed 2026-07-31). The effect fires at
         // most once per round per owner; the cap lives in
         // `public.card_uses` (cleared at round start).
-        if let PostWorkMode::Commit(_) = mode {
+        if let PostWorkMode::Commit { .. } = mode {
             // The two printed Wish-for-Children spaces only; the
             // engine-specific ModestFamilyGrowth (a 2-player extra action)
             // is intentionally excluded, matching A026 Sleeping Corner.
@@ -1200,7 +1208,11 @@ impl Game {
                 }
             }
         }
-        if let PostWorkMode::Commit(order_is_interactive) = mode {
+        if let PostWorkMode::Commit {
+            offer_order: order_is_interactive,
+            ..
+        } = mode
+        {
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
                 &self.public.players,

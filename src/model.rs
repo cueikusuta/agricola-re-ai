@@ -2867,6 +2867,23 @@ impl Game {
         if replayed.state_hash() != result_state_hash {
             return Err("saved game differs from logged action replay".into());
         }
+        let a158_live = |game: &Game| {
+            game.public.players.iter().any(|p| {
+                p.played_cards
+                    .iter()
+                    .any(|id| matches!(id.as_str(), "A158" | "A142"))
+            }) && game.pending().is_some_and(|p| {
+                p.is_owner_choice_after_work()
+                    || crate::returning_home::is_night_school_harvest(p)
+                    || p.context["night_school_field_choices"] == true
+            })
+        };
+        if (a158_live(&result) || a158_live(&replayed))
+            && (result.pending != replayed.pending
+                || result.public.returning_home != replayed.public.returning_home)
+        {
+            return Err("saved owner choice or harvest differs from logged action replay".into());
+        }
         // A152 uses data outside the legacy V5 hash. The saved data must
         // reproduce normal play; a valid snapshot stamp alone is not enough.
         let is_home_choice = |game: &Game| {
