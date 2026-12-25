@@ -136,7 +136,7 @@ mod tests {
         CommitBoundary, PostPlayDestination,
     };
     use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Pasture, Player, Space, Tile};
+    use crate::model::{pasture_border, Animal, Config, Game, Good, Pasture, Player, Space, Tile};
     use crate::score::score;
 
     const ID: &str = "B083";
@@ -198,13 +198,17 @@ mod tests {
         game
     }
 
-    /// Give `player` an unfenced two-cell pasture (capacity 4). A fresh game has
+    /// Give `player` a fenced two-cell pasture (capacity 4). A fresh game has
     /// no pasture at all (`Player::new`), so without one the pet slot would be the
     /// only animal space and every goods case would read as a housing case.
     fn add_pasture(player: &mut Player, id: u8, cells: &[usize]) {
         for &cell in cells {
             player.farm[cell].tile = Tile::Pasture { id };
         }
+        // `validate` compares `player.fences` against the union of the pasture
+        // borders exactly (the b029/b035 fixture pattern), so the fence edges
+        // must be placed together with the tiles.
+        player.fences.extend(pasture_border(cells));
         player.pastures.push(Pasture {
             id,
             cells: cells.to_vec(),
@@ -502,6 +506,9 @@ mod tests {
         {
             let player = &mut game.public.players[0];
             player.pastures.clear();
+            // The fixture fences its pasture; a farm with no pasture at all
+            // must also drop the fence edges or `validate` rejects the state.
+            player.fences.clear();
             player.farm[1].tile = Tile::Empty;
             player.farm[2].tile = Tile::Empty;
             player.pet = Some(Animal::Cattle);
