@@ -1157,7 +1157,9 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
 
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
-    if c016_fences(decision, 0) { return Some(c016_view(game, id, true)); }
+    if c016_fences(decision, 0) {
+        return Some(c016_view(game, id, true));
+    }
     if let Some(offer) = shelter_offer(game, decision, id) {
         return Some(offer);
     }
@@ -1705,7 +1707,9 @@ fn c016_answer(input: &Value, id: u64) -> Result<PendingResolution, String> {
     if input.get("decision_id").and_then(Value::as_u64) != Some(id) {
         return Err("現在の畑の柵の選択ではありません".into());
     }
-    let value = input.get("detail").ok_or("牧場を選ぶか、辞退してください")?;
+    let value = input
+        .get("detail")
+        .ok_or("牧場を選ぶか、辞退してください")?;
     let detail = if value.is_null() {
         None
     } else {
