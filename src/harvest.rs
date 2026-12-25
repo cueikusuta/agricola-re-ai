@@ -2545,7 +2545,8 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // yield, so it can also cover a remaining meal (the D056 feeding
     // pattern). Raw conversions and workshop processing never counted
     // toward the batch.
-    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_feeding_bonus(
+    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, 0)
+        + crate::d_round_and_cooking_ops::gypsy_crock_feeding_bonus(
         p,
         vegetables_at_feed_start,
         sheep_at_feed_start,

@@ -157,7 +157,7 @@ pub fn place_animals(
         // C053 三つ足やかん (Gypsy's Crock): the animals cooked in this one
         // accommodation form one simultaneous batch (1 additional food per
         // pair).
-        crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, plan.cook);
+        let _ = crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, plan.cook);
         // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle lets the
         // owner place 1 of that food on the card (best-effort from the yield
         // that just landed in the supply).

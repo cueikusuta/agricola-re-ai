@@ -123,7 +123,7 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
     // forms one simultaneous batch. Grain baked on an oven (ClayOven /
     // StoneOven, no pot icon) never counts: the printed card requires a
     // cooking improvement.
-    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, cooking_grain);
+    let _ = crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, cooking_grain);
     // B029 料理教室: baking bread is the pot-improvement half of the printed
     // same-turn pair (the printed definition lists パンを焼く). This is the
     // single conversion choke point, so every bake route — sow/buy/renovate
