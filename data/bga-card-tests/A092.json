@@ -62,19 +62,23 @@
         "card_played": true,
         "round": 4,
         "owner_food": 1,
+        "owner_workers": 2,
+        "other_workers": 5,
         "family_grown_this_round": 1
       },
       "action": {
-        "offer_separate_grant": true
+        "offer_separate_grant_at_theoretical_third_owner_turn": true
       },
       "expected": {
         "offer_required": true,
         "automatic_effect_execution_allowed": false,
         "ordinary_work_quota_unchanged": true,
-        "accept_then_place_adopted_worker": true,
+        "turn_timing": "AB AB A? BBB",
+        "accept_then_place_adopted_worker_before_remaining_b_turns": true,
+        "decline_out_for_round": true,
         "save_load_replay_equal": true
       },
-      "notes": "Acceptance pays 1 food, removes one newborn, and grants one adopted worker action without changing ordinary work_quota. Decline leaves the member newborn and ends that round's offer."
+      "notes": "BGA #47375 developer contract: after AB AB, ask Alice at her theoretical third turn as A?. Acceptance pays 1 food, removes one newborn, and inserts one adopted worker action before Bob's remaining BBB turns without changing ordinary work_quota. Decline leaves the member newborn and makes Alice out for A092 for the rest of the round."
     }
   ]
 }

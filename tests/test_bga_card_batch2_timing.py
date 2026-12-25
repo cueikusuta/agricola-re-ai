@@ -45,9 +45,18 @@ class Batch2TimingRegression(unittest.TestCase):
         params = spec["effects"][0]["steps"][0]["params"]
         self.assertTrue(params["ordinary_work_quota_unchanged"])
         self.assertEqual(params["adoption_ledger"], "separate_grant_and_adopted_placement")
+        self.assertEqual(params["turn_timing"], "AB AB A? BBB")
+        self.assertTrue(params["decline_out_for_round"])
+        references = {reference["url"]: reference for reference in spec["bga"]["references"]}
+        self.assertIn("https://en.boardgamearena.com/bug?id=47375", references)
+        self.assertIn("duplicate of #47375", references[
+            "https://en.boardgamearena.com/bug?id=48234"
+        ]["note"])
         cases = {case["id"]: case for case in get("A092", "bga-card-tests")["cases"]}
-        self.assertIn("A092-timing-contract", cases)
-        self.assertTrue(cases["A092-timing-contract"]["expected"]["save_load_replay_equal"])
+        timing = cases["A092-timing-contract"]
+        self.assertEqual(timing["expected"]["turn_timing"], "AB AB A? BBB")
+        self.assertTrue(timing["expected"]["decline_out_for_round"])
+        self.assertTrue(timing["expected"]["save_load_replay_equal"])
 
     def test_portmonger_a103_resolved_to_bga_checked(self) -> None:
         spec = get("A103")
