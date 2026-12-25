@@ -283,6 +283,7 @@ fn dispatch_after_worker_any_player(
                         space
                     }
                     CardEffect::AfterAnyWorkerGain { space, .. } => *space,
+                    CardEffect::AfterAnyWorkerBonusPoints { space, .. } => *space,
                     CardEffect::AfterAnyWorkerOthersGain { space, .. } => *space,
                     CardEffect::AfterAnyWorkerGainByCountIfNotActor { space, .. } => *space,
                     CardEffect::AfterAnyWorkerWoodlandPairGain { .. } => {
@@ -371,6 +372,25 @@ fn dispatch_after_worker_any_player(
                                 crate::trigger_phase::GainSource::CardEffect,
                             )?;
                         }
+                    }
+                    CardEffect::AfterAnyWorkerBonusPoints { amount, .. } => {
+                        // D134 牡蠣食べ (Oyster Eater): 1 bonus point per use
+                        // of the printed space by ANY player, credited to the
+                        // owner on `bonus_points` (counted in final scoring),
+                        // NOT `card_points`: `card_points` must always equal
+                        // the printed-points sum of played cards
+                        // (`validate_card_points`), so mid-game grants live
+                        // on `bonus_points` (the B132 pattern). The printed
+                        // companion duty (skip the next person placement this
+                        // round, place that person on a later turn) is NOT
+                        // resolved here: the live work phase never consults a
+                        // deferral, so it stays open in
+                        // data/bga-card-specs/D134.json unresolved_fields.
+                        let owner = &mut players[card_owner];
+                        owner.bonus_points = owner
+                            .bonus_points
+                            .checked_add(i32::try_from(*amount).unwrap_or(i32::MAX))
+                            .ok_or("bonus point overflow")?;
                     }
                     CardEffect::AfterAnyWorkerPigMarketGainAnimal { animal, amount } => {
                         let owner = &mut players[card_owner];
@@ -622,6 +642,65 @@ fn dispatch_after_any_take_card_stacks(
                     card_stacks.remove(&key);
                 }
                 player.supply.gain(good, 1);
+                consume_budget(event_budget)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// C163 素材運び (Material Deliveryman): resolve
+/// `AfterAnyTakeAccumulationCountGain` for ALL owners in the same after-worker
+/// slot as the C081 scan (before the Interrupt phase). Whenever ANY player
+/// (the owner included) takes at least the threshold number of goods from an
+/// accumulation space, the card owner gains the matching tier's goods from the
+/// general supply. Only the single highest matching row pays.
+///
+/// 'Goods' includes building resources, food and animals
+/// (`docs/bga-card-effect-vocabulary.md` `after_take_from_accumulation`,
+/// `snapshot=before_event`). The taken amount is the used accumulation space's
+/// PRE-placement pile: an accumulation space pays out everything, so the
+/// pre-count equals the amount taken. Animal markets read
+/// `previous_animal_accumulations`; goods spaces read `previous_accumulations`.
+/// A dispatch path without the matching snapshot fails closed.
+fn dispatch_after_any_take_accumulation_count_gain(
+    card_set: &CardSet,
+    space: Space,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    players: &mut [Player],
+    event_budget: &mut u32,
+) -> Result<(), String> {
+    let Some(kind) = crate::space_accum::space_accum_kind(space) else {
+        return Ok(());
+    };
+    let pre_count = match kind {
+        crate::space_accum::SpaceAccumKind::Animal(_) => {
+            previous_animal_accumulations.and_then(|before| before.get(&space).copied())
+        }
+        crate::space_accum::SpaceAccumKind::Good(_) => {
+            previous_accumulations.and_then(|before| before.get(&space).copied())
+        }
+    };
+    let Some(pre_count) = pre_count else {
+        return Ok(());
+    };
+    for player in players.iter_mut() {
+        let played_cards = player.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterAnyTakeAccumulationCountGain { tiers } = effect else {
+                    continue;
+                };
+                let Some((_, gains)) = tiers.iter().find(|(min, _)| pre_count >= *min) else {
+                    continue;
+                };
+                for (good, amount) in gains {
+                    player.supply.gain(*good, *amount);
+                }
                 consume_budget(event_budget)?;
             }
         }
@@ -973,6 +1052,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_animal_accumulations,
         worker_ordinal,
         all_accumulated_animals_accommodated,
+        false,
         revealed_round_cards,
         card_stacks,
     )
@@ -1010,6 +1090,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
     // C081 資源拠点: the on-card multiset registry, threaded read-write so
     // the dedicated after-worker scan can move a marker from the played card
@@ -1037,6 +1118,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last,
     };
 
     if matches!(
@@ -1144,6 +1226,16 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         event_budget,
     )?;
 
+    // C163 素材運び: any-player accumulation take threshold tiers.
+    dispatch_after_any_take_accumulation_count_gain(
+        card_set,
+        space,
+        previous_accumulations,
+        previous_animal_accumulations,
+        players,
+        event_budget,
+    )?;
+
     // Recreate ctx for Interrupt phase (re-borrow the mutables)
     let _player_count = players.len();
     let mut ctx = DispatchContext {
@@ -1189,6 +1281,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail,
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last: false,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -1276,5 +1369,133 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         }
     }
 
+    if matches!(interrupt_result, Transition::Completed)
+        && space == Space::GrainSeeds
+        && pending.is_none()
+    {
+        if let Some(mut decision) = crate::card_events::e095_miller_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            // Replay must skip the same optional actor decisions (e.g. E115)
+            // that headless dispatch bypassed before reaching Miller.
+            if !allow_choose_trigger_order_pause {
+                decision.context[BYPASSED_TRIGGER_ORDER] = serde_json::Value::Bool(true);
+            }
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+    // A159 海の指物師 (Joiner of the Sea): another player's Fishing / Reed Bank
+    // use lets the owner hand that player 1 of their wood for 2 / 3 food from
+    // the common stock. The owner's accept/decline decision opens here, after
+    // the actor's own chain completed, mirroring the C152 scan above.
+    if matches!(interrupt_result, Transition::Completed) {
+        if let Some(decision) = dispatch_a159_joiner_offer(
+            card_set,
+            player,
+            space,
+            players,
+            event_budget,
+            card_uses,
+            card_use_limits,
+        )? {
+            *pending = Some(decision.clone());
+            return Ok(Transition::Paused(Box::new(decision)));
+        }
+    }
+
     Ok(interrupt_result)
+}
+
+/// A159 海の指物師 (Joiner of the Sea): whenever another player uses the
+/// Fishing (漁) or Reed Bank (葦原) accumulation space, the card owner MAY hand
+/// that player 1 wood and take 2 (Fishing) or 3 (Reed Bank) food from the
+/// common stock (ledger `card_text`). Opens the owner's accept/decline decision
+/// after the actor's own chain completed, the same position as the E148
+/// reserved-stable and C152 Puppeteer scans.
+///
+/// Owners are scanned clockwise from the acting seat so the resolution order is
+/// deterministic, and the printed "may" only opens a decision when the owner
+/// actually holds the 1 wood it hands over: without wood the effect is not
+/// performable and no decision is forced. The deck holds a single A159, but the
+/// scan still returns the first eligible owner (the same convention the other
+/// cross-player scans use).
+fn dispatch_a159_joiner_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &mut [Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    let accumulation = crate::multiplayer_and_pass_ops::MarineAccumSpace::from_space(space);
+    if accumulation.a159_food_reward().is_none() {
+        return Ok(None);
+    }
+    for offset in 1..players.len() {
+        let owner = (actor + offset) % players.len();
+        let played_cards = players[owner].played_cards.clone();
+        for card_id in &played_cards {
+            let Some(card) = card_set.definition(card_id) else {
+                continue;
+            };
+            let is_joiner = card.effects.iter().any(|effect| {
+                matches!(
+                    effect,
+                    CardEffect::OtherPlayerInterruptCard { kind }
+                        if *kind == OtherPlayerInterruptCardKind::A159JoinerOfTheSea
+                )
+            });
+            if !is_joiner {
+                continue;
+            }
+            // The printed "may" needs 1 wood in the owner's supply: without it
+            // the effect is not performable, so no decision is opened and no
+            // trigger budget is spent (`marine_carpenter_can_trigger` also
+            // re-checks the printed space scope and the distinct seats).
+            let can_trigger = crate::multiplayer_and_pass_ops::marine_carpenter_can_trigger(
+                owner,
+                actor,
+                accumulation,
+                &players[owner].supply,
+            );
+            if !can_trigger {
+                continue;
+            }
+            consume_budget(event_budget)?;
+            let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+            check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+            let decision = PendingDecision::new(
+                0,
+                owner,
+                PendingKind::Custom {
+                    source_card: card_id.clone(),
+                    payload: serde_json::json!({
+                        "type": "a159_joiner_of_the_sea",
+                        "actor": actor,
+                        "space": space,
+                    }),
+                },
+                String::new(),
+                serde_json::json!({
+                    "card": card_id,
+                    // The actor's own After/Interrupt phases already ran, so
+                    // the resume position sits past every actor card (the E148
+                    // sentinel: card_index = the actor's played-card count).
+                    "card_index": players[actor].played_cards.len(),
+                    "effect_index": 0,
+                    "phase": "Interrupt",
+                }),
+            );
+            return Ok(Some(decision));
+        }
+    }
+    Ok(None)
 }

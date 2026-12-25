@@ -12,8 +12,9 @@ never taken.
 
 The allocation report MUST be run with `--alloc-only` and `--features
 perf-count-alloc`. It produces only `scenarios` with allocation fields
-(clone, observation, sample_game, sample_game_with_template) and omits `fixed_sim_searches` and
-`ten_second_searches` (empty arrays). The timing report is the plain build
+(clone, observation, sample_game, sample_game_with_template, indexed_card_set_build)
+and omits `fixed_sim_searches` and `ten_second_searches` (empty arrays).
+The timing report is the plain build
 without `--alloc-only` and contains all timing measurements.
 """
 import json
@@ -22,7 +23,13 @@ import sys
 
 ALLOC_FIELDS = tuple(
     f"{operation}_{metric}"
-    for operation in ("clone", "observation", "sample_game", "sample_game_with_template")
+    for operation in (
+        "clone",
+        "observation",
+        "sample_game",
+        "sample_game_with_template",
+        "indexed_card_set_build",
+    )
     for metric in ("allocations", "allocated_bytes")
 )
 

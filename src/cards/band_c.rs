@@ -1818,26 +1818,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "C156".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
-                    space: Space::CattleMarket,
-                    animal: Animal::Cattle,
-                    add_amount: 1,
-                    gain_grain: 1,
-                    gain_food_per_animal: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // C156 装蹄師 (Hoof Caregiver) moved to src/cards/per_card/c156.rs
+        // (Issue #3498); build.rs auto-collects it into
+        // all_per_card_definitions(), which verified_band_c_cards() chains.
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.
@@ -1851,20 +1834,6 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::OnPlayImmediateAction {
                 kind:
                     crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C127LoverFamilyGrowth,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
-        // C165 獲物捕り (Game Catcher): occupation, no cost, 0 points. On play,
-        // pay `remaining_harvests(round)` food to gain 1 cattle + 1 boar.
-        // Implemented in `on_play_immediate_batch_ops::apply_c165_game_catcher`.
-        CardDefinition {
-            use_limit: None,
-            id: "C165".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::OnPlayImmediateAction {
-                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::C165GameCatcher,
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
@@ -1923,9 +1892,10 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
     ]
     // Per-card definitions (src/cards/per_card/*.rs, collected by build.rs)
     // join the band-C output here: C069 区画整理 lives in its own file since
-    // Issue #2777. Only band-C ids are chained so per-card files of other
-    // bands keep their own pools (the registry rejects a duplicated external
-    // id across the independent card arrays).
+    // Issue #2777, and C016 畑の柵 since Issue #3329. Only band-C ids are
+    // chained so per-card files of other bands keep their own pools (the
+    // registry rejects a duplicated external id across the independent
+    // card arrays).
     .into_iter()
     .chain(
         crate::cards::all_per_card_definitions()
