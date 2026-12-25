@@ -263,6 +263,13 @@ ENGINE_WIRED_EFFECTS = {
         "(src/card_zones.rs); the field phase awards one food only when that "
         "field yields a crop (src/harvest.rs; src/cards/band_e_tests.rs)"
     ),
+    "E068": (
+        "play_from_hand_in_round registers the wood-only card field "
+        "(src/card_zones.rs); wood sowing reaches it through "
+        "wood_sow_cells (src/engine.rs), and the field phase grants 1 "
+        "vegetable only when the last wood is harvested from this card "
+        "(src/harvest.rs; src/cards/per_card/e068.rs)"
+    ),
     "E112": (
         "the owner's per-field grain retention choices ride "
         "FeedingPlan::e112_leave_crop_fields, validated in "
@@ -285,6 +292,12 @@ ENGINE_WIRED_EFFECTS = {
         "field_doctor_allows, and execute_growth_checked_worker spends the "
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
+    ),
+    "E133": (
+        "run_harvest_from_stage applies each owner's BreedingPlan and then "
+        "calls per_card_generated::e133::award_breeding_phase_bonus, which "
+        "adds the printed tier to Player::bonus_points (src/harvest.rs; "
+        "e133_* tests in src/cards/per_card/E133.rs)"
     ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
