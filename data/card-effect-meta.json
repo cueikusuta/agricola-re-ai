@@ -1627,6 +1627,11 @@
       "tag": "replant_last_crop_after_harvest"
     },
     {
+      "variant": "ReturnFirstPersonOnSecondFamilyGrowth",
+      "phase": "after",
+      "tag": "return_first_person_on_second_family_growth"
+    },
+    {
       "variant": "ReturningHomeCopyEffect",
       "phase": "after",
       "tag": "returning_home_copy_effect"
