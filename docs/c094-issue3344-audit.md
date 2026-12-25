@@ -11,6 +11,8 @@ main の C094 定義は印刷本文（要約: いつでも、人物を置かず�
 
 本 PR で追加したのは、仕様の対象範囲のうち従来テストで固定されていなかった「牧草地マスへの建設」分岐を pin する回帰テスト 1 件（`c094_builds_on_pasture_site_without_person`）と本監査記録のみである。台帳 CSV・仕様 JSON は触らない（台帳ステータスの更新は機械同期の担当であり、Issue の指示どおり）。
 
+なお現 main のコミット済み生成レポート `docs/card-implementation-diff.{json,md}` は既存時点で陳腐化しており（集計値 686/671 に対し実測 689/674）、`Python unittest discovery` がその旨で失敗するため、生成スクリプト（`python3 scripts/card_impl_diff.py --json docs/card-implementation-diff.json --markdown docs/card-implementation-diff.md`）で再生成した。差分は集計値のみ（各ファイル7〜8行）で、本変更起因ではなくクリーンな現 main ツリーでも同じ3テストの失敗を再現し、再生成で解消することを確認した。
+
 ## 印刷本文との照合
 
 典拠: `data/bga-card-base-ledger.csv` の C094 行 `card_text`（AGENTS §6 の台帳原文転記フィールド例外）と `data/bga-card-specs/C094.json`。カード原文の全文は本書に転記せず要約で照合する。副次出典は下記「出典」に明記するが、タイミング境界の確定根拠には使わない。
@@ -30,7 +32,7 @@ main の C094 定義は印刷本文（要約: いつでも、人物を置かず�
 
 ## PR #3141 の C094 差分を持ち込まない理由
 
-PR #3141 の C094 関連差分は `src/cards/band_c.rs` からの定義削除と `src/cards/per_card/c094.rs`（新規）への移動のみで、移行後の定義は main の `band_c.rs` 定義と逐語的に同一（windows・frequency・cost・max すべて同値）である。1枚1ファイルへの移動は本 Issue の完了条件（発動条件・対象範囲・コストの確認）ではなく、移動を伴う差分は持ち込まない。`docs/card-implementation-diff.*` もファイル移動に伴う再生成物であり生成しない。
+PR #3141 の C094 関連差分は `src/cards/band_c.rs` からの定義削除と `src/cards/per_card/c094.rs`（新規）への移動のみで、移行後の定義は main の `band_c.rs` 定義と逐語的に同一（windows・frequency・cost・max すべて同値）である。1枚1ファイルへの移動は本 Issue の完了条件（発動条件・対象範囲・コストの確認）ではなく、移動を伴う差分は持ち込まない。ファイル移動に伴う `docs/card-implementation-diff.*` の再生成物は持ち込まない（上記の再生成は現 main 側の陳腐化した集計値の同期であり、ファイル移動とは無関係）。
 
 ## 曖昧なルールと解釈（記録）
 
