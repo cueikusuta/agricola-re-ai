@@ -129,6 +129,7 @@ pub(super) fn resolve_effect(
         CardEffect::OnPlayPlowUpTo { .. }
         | CardEffect::OnPlayGain { .. }
         | CardEffect::OnPlayGainBegging { .. }
+        | CardEffect::OnPlayBakeBread
         | CardEffect::OnPlayBuildMajorImprovement { .. }
         | CardEffect::OnPlayGainChoice { .. }
         | CardEffect::OnPlayGainPerStored { .. }

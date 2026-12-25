@@ -3085,11 +3085,25 @@ fn apply_a061_winnowing_fan(
 }
 
 /// Resolve C107 (Baker) at the start of each harvest feeding phase.
-fn apply_c107_baker(players: &mut [Player], plans: &[FeedingPlan], card_set: &CardSet) -> Result<()> {
+fn apply_c107_baker(
+    players: &mut [Player],
+    plans: &[FeedingPlan],
+    card_set: &CardSet,
+) -> Result<()> {
     for (player, plan) in players.iter_mut().zip(plans.iter()) {
-        if !plan.c107_bake_bread || player.c108_next_harvest_skip.armed { continue; }
-        let owns = player.played_cards.iter().any(|id| card_set.definition(id).is_some_and(|d| d.effects.iter().any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))));
-        if !owns || !crate::engine::can_bake_bread(player) { continue; }
+        if !plan.c107_bake_bread || player.c108_next_harvest_skip.armed {
+            continue;
+        }
+        let owns = player.played_cards.iter().any(|id| {
+            card_set.definition(id).is_some_and(|d| {
+                d.effects
+                    .iter()
+                    .any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))
+            })
+        });
+        if !owns || !crate::engine::can_bake_bread(player) {
+            continue;
+        }
         let _ = crate::engine::bake_bread_max(player);
     }
     Ok(())
