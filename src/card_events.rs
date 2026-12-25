@@ -88,7 +88,8 @@ pub use dispatch::{
 pub(crate) use dispatch::{
     cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
     dispatch_room_build_rewards, dispatch_room_construction_reactions,
-    dispatch_stable_build_rewards, wares_salesman_work_offer,
+    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
+    trigger_claypit_owner_improvement, wares_salesman_work_offer,
 };
 pub use dispatch::{
     dispatch_after_worker_with_board_spaces_and_accumulations,
@@ -386,6 +387,58 @@ pub(crate) fn settle_family_growth(
     Ok(())
 }
 
+pub(crate) fn e095_miller_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    if space != Space::GrainSeeds {
+        return Ok(None);
+    }
+    for card_owner in (1..players.len()).map(|offset| (actor + offset) % players.len()) {
+        let owner = &players[card_owner];
+        let Some(card_id) = owner.played_cards.iter().find(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects
+                    .contains(&CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::E095Miller,
+                    })
+            })
+        }) else {
+            continue;
+        };
+        if !crate::engine::can_bake_bread(owner) {
+            continue;
+        }
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+        return Ok(Some(PendingDecision::new(
+            0,
+            card_owner,
+            PendingKind::BakeBread {
+                source_card: card_id.clone(),
+                trigger_space: Space::GrainSeeds,
+            },
+            String::new(),
+            serde_json::json!({
+                "card": card_id,
+                "actor": actor,
+                "space": Space::GrainSeeds,
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            }),
+        )));
+    }
+    Ok(None)
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
 pub(crate) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
@@ -428,16 +481,12 @@ pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
     actor: usize,
-    space: Space,
+    space: Option<Space>,
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    let gains = crate::engine::placement_income(
-        &set.definitions,
-        &public.players[actor],
-        public,
-        Some(space),
-    );
+    let gains =
+        crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
         if amount == 0 {
             continue;
@@ -722,6 +771,7 @@ fn resolve_phase_scan(
             sow_detail: trigger_data.sow_detail.clone(),
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
+            worker_is_last: trigger_data.worker_is_last,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1021,6 +1071,11 @@ pub struct PhaseTriggerData {
     /// accommodated all of them on the farm without cooking or discarding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_accumulated_animals_accommodated: bool,
+    /// Whether this is the owner's final person placement of the round.
+    /// Only the after-worker dispatcher sets this; other trigger paths fail
+    /// closed for effects that require the last-person predicate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub worker_is_last: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1045,6 +1100,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: Option<Good>,
             #[serde(default)]
             all_accumulated_animals_accommodated: bool,
+            #[serde(default)]
+            worker_is_last: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1066,6 +1123,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             sow_detail: h.sow_detail,
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
+            worker_is_last: h.worker_is_last,
         })
     }
 }

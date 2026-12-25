@@ -146,6 +146,7 @@ pub fn dispatch_harvest_field_with_board_spaces(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     resolve_phase(
@@ -281,6 +282,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     resolve_phase(
@@ -406,6 +408,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -502,6 +505,7 @@ pub fn dispatch_before_bake_bread(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let before = resolve_phase(
         &mut ctx,
@@ -588,6 +592,7 @@ pub fn dispatch_after_bake_bread(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let after = resolve_phase(
         &mut ctx,
@@ -683,6 +688,7 @@ pub fn dispatch_round_end_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {

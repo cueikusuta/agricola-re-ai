@@ -114,6 +114,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::WorkPhaseStartTakeBuildingMaterialFromRichSpace
                         | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
                         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
+                        | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
                         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
                         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
                         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }

@@ -390,6 +390,18 @@ impl Game {
                     {
                         completion.site_manager_baked = true;
                     }
+                    // B130 汎農: a confirmed follow-up pays, executes the
+                    // sibling space, and rewrites `completion.action` onto
+                    // it (inside the snapshot transaction), so the resume
+                    // commits the moved person there exactly once.
+                    if pending.is_full_peasant_offer() {
+                        if let Err(error) =
+                            self.apply_b130_full_peasant(player, &mut completion, &resolution)
+                        {
+                            *self = state_snapshot;
+                            return Err(error);
+                        }
+                    }
                     match self.resume_post_work(
                         player,
                         resume,

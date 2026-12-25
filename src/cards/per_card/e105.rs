@@ -187,7 +187,7 @@ mod tests {
             .find(|&seed| {
                 let (g, _) = game_with_seed(players, seed);
                 g.hidden_round_deck.iter().rev().position(|&c| c == target)
-                    == Some(target_earliest_offset(target))
+                    == Some(target_earliest_offset(target) - 1)
             })
             .expect("deterministic seed must reveal target at its earliest round");
         let (mut game, hands) = game_with_seed(players, seed);
@@ -233,7 +233,7 @@ mod tests {
         (0..512)
             .find(|&seed| {
                 let (g, _) = game_with_seed(players, seed);
-                g.hidden_round_deck.iter().rev().nth(1).copied() == Some(target)
+                g.hidden_round_deck.last().copied() == Some(target)
             })
             .expect("stage 1 round cards must appear in Round 2")
     }
