@@ -141,7 +141,8 @@ mod tests {
     ));
 
     fn make_hands(set: &CardSet, players: usize) -> Vec<Vec<String>> {
-        let mut hands = vec![vec![CARD_ID.to_owned()]; players];
+        let mut hands = vec![Vec::new(); players];
+        hands[0].push(CARD_ID.to_owned());
         let mut used = std::collections::BTreeSet::from([CARD_ID.to_owned()]);
         for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
             let pool: Vec<String> = set

@@ -19,7 +19,8 @@ impl Action {
         };
         match payment {
             ConstructionPayment::SwagmanBuild => {
-                if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. }) {
+                if destination(space).is_none() || !matches!(detail.as_ref(), Detail::Build { .. })
+                {
                     return None;
                 }
                 Some(Action {
