@@ -1,0 +1,734 @@
+//! Printed baking capabilities. A card slot is not a physical major improvement:
+//! it must never enter the market or the player's major-improvement collection.
+//! Minor slots are tied to the actual held card definitions. The normal work
+//! and granted on-play bake endpoints still require their own typed wiring.
+
+use crate::model::Improvement;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MinorBakingSlot {
+    IronOven,
+    SimpleOven,
+}
+
+impl MinorBakingSlot {
+    pub const ALL: [Self; 2] = [Self::IronOven, Self::SimpleOven];
+
+    pub const fn external_id(self) -> &'static str {
+        match self {
+            Self::IronOven => "E063",
+            Self::SimpleOven => "E064",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BakingSource {
+    Major(Improvement),
+    Minor(MinorBakingSlot),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BakingProfile {
+    pub max_grain: u32,
+    pub food_per_grain: u32,
+    pub cooking_symbol: bool,
+}
+
+impl BakingSource {
+    pub const fn profile(self) -> Option<BakingProfile> {
+        let (max_grain, food_per_grain, cooking_symbol) = match self {
+            Self::Major(Improvement::Fireplace2 | Improvement::Fireplace3) => (u32::MAX, 2, true),
+            Self::Major(Improvement::Hearth4 | Improvement::Hearth5) => (u32::MAX, 3, true),
+            Self::Major(Improvement::ClayOven) => (1, 5, false),
+            Self::Major(Improvement::StoneOven) => (2, 4, false),
+            Self::Major(_) => return None,
+            Self::Minor(MinorBakingSlot::IronOven) => (1, 6, false),
+            Self::Minor(MinorBakingSlot::SimpleOven) => (1, 3, false),
+        };
+        Some(BakingProfile { max_grain, food_per_grain, cooking_symbol })
+    }
+}
+
+/// A real card's registered passive must match its own immutable slot ID.
+/// The played zone alone, an effect on another card, or a fake major piece
+/// cannot establish ownership.
+pub(crate) fn owns_baking_source(
+    set: &crate::cards::CardSet,
+    player: &crate::model::Player,
+    source: BakingSource,
+) -> bool {
+    owns_baking_source_in_defs(&set.definitions, player, source)
+}
+
+pub(crate) fn owns_baking_source_in_defs(
+    definitions: &[crate::cards::CardDefinition],
+    player: &crate::model::Player,
+    source: BakingSource,
+) -> bool {
+    match source {
+        BakingSource::Major(improvement) => {
+            major_baking_profile(improvement).is_some() && player.improvements.contains(&improvement)
+        }
+        BakingSource::Minor(slot) => {
+            let id = slot.external_id();
+            player.played_cards.iter().any(|played| played == id)
+                && definitions.iter().find(|card| card.id == id).is_some_and(|card| {
+                    card.kind == crate::cards::CardKind::MinorImprovement
+                        && card.post_play == crate::cards::PostPlayDestination::PlayedArea
+                        && card.effects.iter().filter(|effect| matches!(effect,
+                            crate::cards::CardEffect::Passive {
+                                rule: crate::cards::PassiveRule::MinorBakingSlot(_),
+                            }
+                        )).count() == 1
+                        && card.effects.iter().any(|effect| matches!(effect,
+                            crate::cards::CardEffect::Passive {
+                                rule: crate::cards::PassiveRule::MinorBakingSlot(value),
+                            } if *value == slot
+                        ))
+                })
+        }
+    }
+}
+
+/// Actual owned slots from public card definitions, available to a player's
+/// own detail policy and editor without revealing any hidden hand or deck.
+pub fn owned_baking_sources(
+    definitions: &[crate::cards::CardDefinition],
+    player: &crate::model::Player,
+) -> Vec<BakingSource> {
+    let physical = player.improvements.iter().copied().filter_map(|improvement| {
+        major_baking_profile(improvement).map(|_| BakingSource::Major(improvement))
+    });
+    let minor = MinorBakingSlot::ALL.into_iter().map(BakingSource::Minor)
+        .filter(|&source| owns_baking_source_in_defs(definitions, player, source));
+    physical.chain(minor).collect()
+}
+
+/// The same ownership rule for symbol prerequisites and E067/C137 counts.
+/// Minor slots are not stored in the base major-improvement vector.
+pub fn owned_baking_count(set: &crate::cards::CardSet, player: &crate::model::Player) -> u32 {
+    let physical = player.improvements.iter()
+        .filter(|&&improvement| major_baking_profile(improvement).is_some()).count() as u32;
+    let minor = MinorBakingSlot::ALL.into_iter().filter(|&slot| owns_baking_source(set, player, BakingSource::Minor(slot)))
+        .count() as u32;
+    physical + minor
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BakingSourceAllocation {
+    pub source: BakingSource,
+    pub grain: u32,
+}
+
+/// Identify only the ordinary minor purchase action itself, never a separate
+/// workerless reservation/relocation whose continuation is not this lane.
+pub(crate) fn oven_purchase_card(action: &crate::engine::Action) -> Option<&str> {
+    use crate::engine::Detail;
+    use crate::model::Space;
+    if !matches!(action.space, Space::MeetingPlace | Space::MajorImprovement
+        | Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth) {
+        return None;
+    }
+    let detail = match &action.detail {
+        Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+        other => other,
+    };
+    match detail {
+        Detail::PlayMinor { card_id } | Detail::GrowWithMinor { card_id }
+            | Detail::PlayMinorCostOption { card_id, .. }
+            if MinorBakingSlot::ALL.iter().any(|slot| slot.external_id() == card_id.as_str()) =>
+            Some(card_id.as_str()),
+        _ => None,
+    }
+}
+
+pub(crate) fn can_open_typed_bake_grant(
+    set: &crate::cards::CardSet,
+    owner: &crate::model::Player,
+) -> bool {
+    // The current granted parent supports mandatory baking rewards, not
+    // nested optional pre/post-bake exchanges. Keep those combinations held.
+    crate::engine::can_bake_registered(set, owner)
+        && !owner.played_cards.iter().any(|id| set.definition(id).is_some_and(|card| {
+            card.effects.iter().any(|effect| matches!(effect,
+                crate::cards::CardEffect::BeforeBakeOptionalExchange { .. }
+                | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. }
+                | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. }))
+        }))
+}
+
+/// The printed on-play free bake, after actual payment and zone movement.
+/// This is the existing AfterCardPlay cursor, so earlier E122 choices and
+/// later card/worker effects run exactly once around this optional child.
+pub(crate) fn on_play_bake_offer(
+    set: &crate::cards::CardSet,
+    owner: &crate::model::Player,
+    action: &crate::engine::Action,
+    card_index: usize,
+    effect_index: usize,
+) -> Option<crate::pending::PendingDecision> {
+    let source = oven_purchase_card(action)?;
+    if owner.played_cards.get(card_index)?.as_str() != source
+        || !can_open_typed_bake_grant(set, owner) {
+        return None;
+    }
+    let card = set.definition(source)?;
+    let crate::cards::CardEffect::Passive {
+        rule: crate::cards::PassiveRule::MinorBakingSlot(slot),
+    } = card.effects.get(effect_index)? else { return None; };
+    if !owns_baking_source(set, owner, BakingSource::Minor(*slot)) {
+        return None;
+    }
+    Some(crate::pending::PendingDecision::new(
+        0, owner.id,
+        crate::pending::PendingKind::GrantedAction {
+            source_card: source.to_owned(),
+            action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+            trigger_space: action.space,
+            optional: true,
+        },
+        String::new(),
+        serde_json::json!({
+            "card_index": card_index, "effect_index": effect_index, "phase":"After",
+            "minor_oven_on_play": true,
+        }),
+    ))
+}
+
+pub(crate) fn typed_bake_grant_is_genuine(
+    game: &crate::model::Game,
+    pending: &crate::pending::PendingDecision,
+) -> bool {
+    use crate::pending::{Continuation, PendingKind, ChainStep};
+    use crate::turn_flow_ops::GrantedActionKind;
+    let PendingKind::GrantedAction {
+        source_card, action: GrantedActionKind::BakeBread, trigger_space, optional,
+    } = &pending.kind else { return false; };
+    let Some(owner) = game.public.players.get(pending.player) else { return false; };
+    let Continuation::PostWork { player, resume, completion } = &pending.continuation else { return false; };
+    if *player != pending.player || completion.action.space != *trigger_space
+        || !owner.played_cards.contains(source_card) {
+        return false;
+    }
+    if pending.context["minor_oven_on_play"] == true {
+        return *optional
+            && resume.step == ChainStep::AfterCardPlay
+            && !completion.previous_player.played_cards.contains(source_card)
+            && oven_purchase_card(&completion.action) == Some(source_card.as_str())
+            && on_play_bake_offer(
+                game.card_set.card_set(), owner, &completion.action,
+                resume.after.card_index, resume.after.effect_index,
+            ).is_some_and(|expected| expected.kind == pending.kind);
+    }
+    game.card_set.definition(source_card).is_some_and(|card| {
+        card.effects.iter().any(|effect| matches!(effect,
+            crate::cards::CardEffect::GrantActionAfterSpace {
+                spaces, action: GrantedActionKind::BakeBread, optional: printed_optional,
+            } if spaces.contains(trigger_space) && printed_optional == optional
+        ))
+    })
+}
+
+/// A preceding E122 after-minor choice remains associated with the actual
+/// oven purchase, so the Web sequence can continue into the on-play bake.
+pub(crate) fn oven_cottar_pending(pending: &crate::pending::PendingDecision) -> bool {
+    use crate::pending::{Continuation, PendingKind, ChainStep};
+    let Continuation::PostWork { player, resume, completion } = &pending.continuation else { return false; };
+    *player == pending.player && resume.step == ChainStep::AfterCardPlay
+        && oven_purchase_card(&completion.action).is_some()
+        && matches!(&pending.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "E122")
+}
+
+pub const fn major_baking_profile(improvement: Improvement) -> Option<BakingProfile> {
+    BakingSource::Major(improvement).profile()
+}
+
+/// Physical and card oven identities are distinct. A single action may use
+/// multiple already-owned slots, but at most once each with its printed cap.
+/// The caller provides the verified ownership predicate; this calculation does
+/// not grant or register a capability or mutate the player's resources.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BakingQuote {
+    pub grain: u32,
+    pub food: u32,
+    pub cooking_grain: u32,
+}
+
+pub(crate) fn quote_baking(
+    allocation: impl IntoIterator<Item = (BakingSource, u32)>,
+    owns: impl Fn(BakingSource) -> bool,
+) -> Result<BakingQuote, String> {
+    let mut used = std::collections::BTreeSet::new();
+    let mut quote = BakingQuote::default();
+    for (source, grain) in allocation {
+        if grain == 0 || !used.insert(source) || !owns(source) {
+            return Err("invalid baking improvement or repeated use".into());
+        }
+        let profile = source.profile().ok_or("improvement cannot bake")?;
+        if grain > profile.max_grain {
+            return Err("oven baking cap exceeded".into());
+        }
+        if profile.cooking_symbol {
+            quote.cooking_grain = quote.cooking_grain.checked_add(grain).ok_or("grain count overflow")?;
+        }
+        quote.grain = quote.grain.checked_add(grain).ok_or("grain count overflow")?;
+        quote.food = quote.food.checked_add(grain.checked_mul(profile.food_per_grain)
+            .ok_or("food count overflow")?).ok_or("food count overflow")?;
+    }
+    Ok(quote)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    #[test]
+    fn major_baking_profiles_are_the_six_existing_physical_pieces() {
+        let actual = Improvement::ALL.into_iter().filter_map(|improvement| {
+            major_baking_profile(improvement).map(|profile| {
+                assert_eq!(profile.cooking_symbol, improvement.is_cooking());
+                (improvement, profile.max_grain, profile.food_per_grain)
+            })
+        }).collect::<Vec<_>>();
+        assert_eq!(actual, vec![
+            (Improvement::Fireplace2, u32::MAX, 2),
+            (Improvement::Fireplace3, u32::MAX, 2),
+            (Improvement::Hearth4, u32::MAX, 3),
+            (Improvement::Hearth5, u32::MAX, 3),
+            (Improvement::ClayOven, 1, 5),
+            (Improvement::StoneOven, 2, 4),
+        ]);
+        assert!(major_baking_profile(Improvement::LargePottery).is_none());
+    }
+
+    #[test]
+    fn typed_card_oven_slots_are_separate_and_require_ownership() {
+        let iron = BakingSource::Minor(MinorBakingSlot::IronOven);
+        let clay = BakingSource::Minor(MinorBakingSlot::SimpleOven);
+        let physical = BakingSource::Major(Improvement::ClayOven);
+        let pot = BakingSource::Major(Improvement::Fireplace2);
+        assert_eq!(MinorBakingSlot::IronOven.external_id(), "E063");
+        assert_eq!(MinorBakingSlot::SimpleOven.external_id(), "E064");
+        let owned = |source| [iron, clay, physical, pot].contains(&source);
+        assert_eq!(quote_baking([(iron,1), (clay,1), (physical,1), (pot,2)], owned).unwrap(),
+            BakingQuote { grain: 5, food: 18, cooking_grain: 2 });
+        assert!(quote_baking([(iron,2)], owned).is_err());
+        assert!(quote_baking([(clay,1), (clay,1)], owned).is_err());
+        assert!(quote_baking([(iron,1)], |source| source == physical).is_err());
+        assert!(quote_baking([(pot,0)], owned).is_err());
+        assert!(quote_baking([(pot,u32::MAX)], owned).is_err());
+    }
+
+    pub(crate) fn real_oven_game(rounds: usize, grant: bool) -> crate::model::Game {
+        real_oven_game_for_owner(rounds, grant, 0)
+    }
+
+    pub(crate) fn real_oven_game_for_owner(rounds: usize, grant: bool, owner: usize) -> crate::model::Game {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        // Use real catalog definitions in an explicit held fixed-deal test,
+        // not a normal random deal or injected played-card/market piece.
+        let ids = ["E063", "E064"];
+        let mut set = card_set_for_game(2, true);
+        for id in ids {
+            assert!(set.definition(id).is_none());
+            set.definitions.push(crate::cards::card_definition(id).unwrap());
+        }
+        if grant && set.definition("E115").is_none() {
+            set.definitions.push(crate::cards::card_definition("E115").unwrap());
+        }
+        set.definitions.sort_by_key(|card| !(ids.contains(&card.id.as_str())
+            || (grant && card.id == "E115")));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for seat in [owner, 1 - owner] {
+                hands[seat].extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3600, additional_action_space_enabled: true },
+            set,
+            hands,
+            owner,
+        ).unwrap();
+        let iron = BakingSource::Minor(MinorBakingSlot::IronOven);
+        let one = |source| BakingSourceAllocation { source, grain: 1 };
+        assert!(game.preview_registered_baking(owner, &[one(iron)]).is_err());
+        let first_round_second = if grant {
+            (Space::Lessons, Detail::PlayOccupation { card_id: "E115".into() })
+        } else {
+            (Space::ClayPit, Detail::None)
+        };
+        for (first, first_detail, second, second_detail) in [
+            (Space::ResourceMarket, Detail::None, first_round_second.0, first_round_second.1),
+            (Space::ResourceMarket, Detail::None, Space::ClayPit, Detail::None),
+            (Space::ResourceMarket, Detail::None, Space::GrainSeeds, Detail::None),
+            (Space::MajorImprovement, Detail::PlayMinor { card_id: "E063".into() },
+                Space::MeetingPlace, Detail::PlayMinor { card_id: "E064".into() }),
+            (Space::ClayPit, Detail::None, Space::GrainSeeds, Detail::None),
+            (Space::MajorImprovement, Detail::Buy {
+                improvement: Improvement::Fireplace2, instant_bake: 0,
+            }, Space::GrainSeeds, Detail::None),
+        ].into_iter().take(rounds) {
+            for (space, detail) in [
+                (first, first_detail), (Space::Fishing, Detail::None),
+                (second, second_detail), (Space::Forest, Detail::None),
+            ] {
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        game
+    }
+
+    #[test]
+    fn actual_minor_oven_ownership_is_held_from_deals_and_quotes_only_after_play() {
+        use crate::model::Game;
+        use crate::predicate_expr::{CountSource, PredicateContext};
+        let registry = crate::registry::build_default_registry().unwrap();
+        let ids = ["E063", "E064"];
+        for players in 2..=4 {
+            let pool = crate::registry::CardPool::new(&registry, players);
+            for id in ids {
+                let card = registry.get_by_external(id).expect("typed held definition");
+                assert!(!pool.contains(card.id));
+            }
+        }
+
+        let game = real_oven_game(6, false);
+        let iron = BakingSource::Minor(MinorBakingSlot::IronOven);
+        let simple = BakingSource::Minor(MinorBakingSlot::SimpleOven);
+        let pot = BakingSource::Major(Improvement::Fireplace2);
+        let one = |source| BakingSourceAllocation { source, grain: 1 };
+        assert_eq!(game.public.round, 7);
+        let owner = &game.public.players[0];
+        assert_eq!(owner.improvements, vec![Improvement::Fireplace2]);
+        assert_eq!(game.public.improvement_market.len(), 9);
+        assert_eq!(owner.supply.grain, 3);
+        let context = PredicateContext::new(&game.public, game.card_set.card_set(), 0);
+        assert_eq!(CountSource::BakingImprovementsInPlay.eval(&context), 3);
+        assert_eq!(CountSource::MajorImprovementsInPlay.eval(&context), 1);
+        assert_eq!(CountSource::CookingImprovementsInPlay.eval(&context), 1);
+
+        let before = game.save_json().unwrap();
+        let result = game.preview_registered_baking(0, &[one(iron), one(simple), one(pot)]).unwrap();
+        assert_eq!(result.supply.grain, 0);
+        assert_eq!(result.supply.food, owner.supply.food + 11);
+        assert!(game.preview_registered_baking(1, &[one(iron)]).is_err());
+        assert!(game.preview_registered_baking(0, &[one(iron), one(iron)]).is_err());
+        assert!(game.preview_registered_baking(0, &[BakingSourceAllocation {
+            source: simple, grain: 2,
+        }]).is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+
+        let mut wrong = game.card_set.card_set().clone();
+        let definition = wrong.definitions.iter_mut().find(|card| card.id == "E063").unwrap();
+        definition.effects = vec![crate::cards::CardEffect::Passive {
+            rule: crate::cards::PassiveRule::MinorBakingSlot(MinorBakingSlot::SimpleOven),
+        }];
+        assert_eq!(owned_baking_count(&wrong, owner), 2);
+        assert!(!owns_baking_source(&wrong, owner, iron));
+        let loaded = Game::load_json(&before).unwrap();
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(owned_baking_count(loaded.card_set.card_set(), &loaded.public.players[0]), 3);
+    }
+
+
+    #[test]
+    fn registered_oven_only_grain_utilization_is_real_and_replayable() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Space};
+        let mut game = real_oven_game(4, false);
+        assert_eq!(game.public.round, 5);
+        assert!(game.public.players[0].improvements.is_empty());
+        assert_eq!(game.public.players[0].supply.grain, 1);
+        assert!(game.legal_spaces().contains(&Space::GrainUtilization));
+        let iron = BakingSourceAllocation { source: BakingSource::Minor(MinorBakingSlot::IronOven), grain: 1 };
+        let before = game.save_json().unwrap();
+        for baking in [vec![], vec![iron, iron], vec![BakingSourceAllocation { grain: 2, ..iron }]] {
+            assert!(game.apply_with_decisions(Action {
+                space: Space::GrainUtilization,
+                detail: Detail::BakeWithSources { baking },
+            }).is_err());
+            assert_eq!(game.save_json().unwrap(), before);
+        }
+        let detail = Detail::BakeWithSources { baking: vec![iron] };
+        assert!(game.apply_with_decisions(Action { space: Space::DayLaborer, detail: detail.clone() }).is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+        let nested = Detail::WithConstructionPayment {
+            detail: Box::new(Detail::None),
+            payment: crate::engine::ConstructionPayment::B150MoveToOther {
+                second: Box::new(Action { space: Space::GrainUtilization, detail: detail.clone() }),
+            },
+        };
+        assert!(game.apply_with_decisions(Action { space: Space::FarmExpansion, detail: nested }).is_err());
+        assert_eq!(game.save_json().unwrap(), before);
+        let food = game.public.players[0].supply.food;
+        game.apply(Action { space: Space::GrainUtilization, detail }).unwrap();
+        assert_eq!(game.public.players[0].supply.grain, 0);
+        assert_eq!(game.public.players[0].supply.food, food + 6);
+        assert_eq!(game.public.workers_placed, vec![1, 0]);
+        assert_eq!(game.public.active_player, 1);
+        assert!(game.public.used.contains(&Space::GrainUtilization));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+    #[test]
+    fn mixed_oven_ordinary_and_e115_granted_bakes_use_same_actual_receipts() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        use crate::turn_flow_ops::GrantedActionKind;
+        let allocation = [
+            BakingSource::Minor(MinorBakingSlot::IronOven),
+            BakingSource::Minor(MinorBakingSlot::SimpleOven),
+            BakingSource::Major(Improvement::Fireplace2),
+        ].into_iter().map(|source| BakingSourceAllocation { source, grain: 1 }).collect::<Vec<_>>();
+        let mut ordinary = real_oven_game(6, false);
+        let food = ordinary.public.players[0].supply.food;
+        ordinary.apply(Action {
+            space: Space::GrainUtilization,
+            detail: Detail::BakeWithSources { baking: allocation.clone() },
+        }).unwrap();
+        assert_eq!(ordinary.public.players[0].supply.food, food + 11);
+        assert_eq!(ordinary.public.players[0].supply.grain, 0);
+        assert_eq!(Game::load_json(&ordinary.save_json().unwrap()).unwrap().public, ordinary.public);
+
+        let mut granted = real_oven_game(6, true);
+        let food = granted.public.players[0].supply.food;
+        let grain = granted.public.players[0].supply.grain;
+        assert_eq!(grain, 3);
+        let transition = granted.apply_with_decisions(Action {
+            space: Space::GrainSeeds,
+            detail: Detail::None,
+        }).unwrap();
+        assert!(matches!(transition, Transition::Paused(ref pending)
+            if matches!(&pending.kind, PendingKind::GrantedAction {
+                source_card, action: GrantedActionKind::BakeBread, ..
+            } if source_card == "E115")));
+        let paused = granted.save_json().unwrap();
+        let mut forged = granted.clone();
+        let pending = forged.pending_mut().unwrap();
+        if let PendingKind::GrantedAction { source_card, .. } = &mut pending.kind {
+            *source_card = "E064".to_owned();
+        }
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+        assert!(forged.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources { baking: allocation.clone() }),
+        }).is_err());
+        let mut declined = granted.clone();
+        declined.resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None }).unwrap();
+        assert_eq!(declined.public.players[0].supply.grain, grain + 1);
+        assert_eq!(declined.public.players[0].supply.food, food);
+        assert!(granted.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources { baking: vec![allocation[0], allocation[0]] }),
+        }).is_err());
+        assert_eq!(granted.save_json().unwrap(), paused);
+        granted = Game::load_json(&paused).unwrap();
+        granted.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources { baking: allocation }),
+        }).unwrap();
+        assert_eq!(granted.public.players[0].supply.food, food + 11);
+        assert_eq!(granted.public.players[0].supply.grain, grain - 2);
+        assert!(granted.public.used.contains(&Space::GrainSeeds));
+        assert!(!granted.public.used.contains(&Space::GrainUtilization));
+        assert_eq!(granted.public.workers_placed, vec![1, 0]);
+        assert_eq!(granted.public.active_player, 1);
+        assert_eq!(Game::load_json(&granted.save_json().unwrap()).unwrap().public, granted.public);
+    }
+
+
+    #[test]
+    fn physical_only_e115_grant_also_rejects_a_forged_saved_source() {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut set = card_set_for_game(2, true);
+        if set.definition("E115").is_none() {
+            set.definitions.push(crate::cards::card_definition("E115").unwrap());
+        }
+        set.definitions.sort_by_key(|card| card.id != "E115");
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for hand in &mut hands {
+                hand.extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        assert!(set.definition("E063").is_none());
+        assert!(set.definition("E064").is_none());
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3600, additional_action_space_enabled: false },
+            set, hands, 0,
+        ).unwrap();
+        for (first, first_detail, second, second_detail) in [
+            (Space::Lessons, Detail::PlayOccupation { card_id: "E115".into() }, Space::ClayPit, Detail::None),
+            (Space::DayLaborer, Detail::None, Space::ClayPit, Detail::None),
+            (Space::DayLaborer, Detail::None, Space::GrainSeeds, Detail::None),
+            (Space::MajorImprovement, Detail::Buy {
+                improvement: Improvement::Fireplace2, instant_bake: 0,
+            }, Space::MeetingPlace, Detail::None),
+        ] {
+            for (space, detail) in [
+                (first, first_detail), (Space::Fishing, Detail::None),
+                (second, second_detail), (Space::Forest, Detail::None),
+            ] {
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 5);
+        let transition = game.apply_with_decisions(Action { space: Space::GrainSeeds, detail: Detail::None }).unwrap();
+        assert!(matches!(transition, Transition::Paused(ref p) if matches!(&p.kind,
+            PendingKind::GrantedAction { source_card, .. } if source_card == "E115")));
+        let saved = game.save_json().unwrap();
+        let mut forged = game.clone();
+        if let PendingKind::GrantedAction { source_card, .. } = &mut forged.pending_mut().unwrap().kind {
+            *source_card = "E064".into();
+        }
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+        game = Game::load_json(&saved).unwrap();
+        let food = game.public.players[0].supply.food;
+        let grain = game.public.players[0].supply.grain;
+        game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources {
+                baking: vec![BakingSourceAllocation {
+                    source: BakingSource::Major(Improvement::Fireplace2), grain: 1,
+                }],
+            }),
+        }).unwrap();
+        assert_eq!(game.public.players[0].supply.food, food + 2);
+        assert_eq!(game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+
+    pub(crate) fn final_oven_choice_game(owner: usize, occupation: &str, grain_seed_grant: bool) -> crate::model::Game {
+        use crate::cards::{card_set_for_game, CardKind};
+        use crate::engine::{Action, Detail};
+        use crate::model::{Config, Game, Space};
+        let opponent = 1 - owner;
+        let mut set = card_set_for_game(2, true);
+        let featured = ["E063", "E064", occupation];
+        for id in featured {
+            if set.definition(id).is_none() {
+                set.definitions.push(crate::cards::card_definition(id).unwrap());
+            }
+        }
+        set.definitions.sort_by_key(|card| !featured.contains(&card.id.as_str()));
+        let mut hands = vec![Vec::new(); 2];
+        for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+            let mut definitions = set.definitions.iter().filter(|card| card.kind == kind);
+            for seat in [owner, opponent] {
+                hands[seat].extend(definitions.by_ref().take(7).map(|card| card.id.clone()));
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            Config { players: 2, seed: 3600, additional_action_space_enabled: true },
+            set, hands, owner,
+        ).unwrap();
+        for round in 1..=3 {
+            let second = match round {
+                1 => (Space::Lessons, Detail::PlayOccupation { card_id: occupation.into() }),
+                2 => (Space::ClayPit, Detail::None),
+                _ => (Space::GrainSeeds, Detail::None),
+            };
+            for (seat, space, detail) in [
+                (owner, Space::ResourceMarket, Detail::None),
+                (opponent, Space::Fishing, Detail::None),
+                (owner, second.0, second.1),
+                (opponent, if round == 3 { Space::MeetingPlace } else { Space::Forest }, Detail::None),
+            ] {
+                assert_eq!(game.public.active_player, seat);
+                game.apply(Action { space, detail }).unwrap();
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        assert_eq!(game.public.active_player, opponent);
+        game.apply(Action { space: Space::Fishing, detail: Detail::None }).unwrap();
+        if grain_seed_grant {
+            // Headless ordinary purchase declines the new oven grant, so the
+            // real last-worker Grain Seeds still has a separate E115 choice.
+            game.apply(Action {
+                space: Space::MajorImprovement,
+                detail: Detail::PlayMinor { card_id: "E063".into() },
+            }).unwrap();
+        } else {
+            game.apply(Action { space: Space::DayLaborer, detail: Detail::None }).unwrap();
+        }
+        game.apply(Action { space: Space::Forest, detail: Detail::None }).unwrap();
+        assert_eq!(game.public.active_player, owner);
+        assert!(game.will_harvest_after_work());
+        game
+    }
+
+    #[test]
+    fn oven_paid_on_play_grants_own_source_and_resumes_once_without_fake_action() {
+        use crate::engine::{Action, Detail};
+        use crate::model::{Game, Space};
+        use crate::pending::{PendingKind, PendingResolution, Transition};
+        let mut game = real_oven_game(3, false);
+        let stone = game.public.players[0].supply.stone;
+        let grain = game.public.players[0].supply.grain;
+        let food = game.public.players[0].supply.food;
+        let transition = game.apply_with_decisions(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor { card_id: "E063".into() },
+        }).unwrap();
+        assert!(matches!(transition, Transition::Paused(ref pending)
+            if matches!(&pending.kind, PendingKind::GrantedAction {
+                source_card, ..
+            } if source_card == "E063")));
+        assert_eq!(game.public.players[0].supply.stone, stone - 3);
+        assert_eq!(game.public.players[0].supply.grain, grain);
+        assert_eq!(game.public.players[0].card_points, 2);
+        let paused = game.save_json().unwrap();
+        let mut invalid = game.clone();
+        assert!(invalid.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::Sow { plantings: vec![], bake: 1 }),
+        }).is_err());
+        assert_eq!(invalid.save_json().unwrap(), paused);
+        let mut forged = game.clone();
+        forged.pending_mut().unwrap().context["minor_oven_on_play"] = serde_json::json!(false);
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+
+        let mut declined = Game::load_json(&paused).unwrap();
+        declined.resolve_pending_and_resume(PendingResolution::GrantedAction { detail: None }).unwrap();
+        assert_eq!(declined.public.players[0].supply.grain, grain);
+        assert_eq!(declined.public.workers_placed, vec![1, 0]);
+        declined.apply(Action { space: Space::Fishing, detail: Detail::None }).unwrap();
+        declined.apply_with_decisions(Action {
+            space: Space::MeetingPlace,
+            detail: Detail::PlayMinor { card_id: "E064".into() },
+        }).unwrap();
+        assert!(declined.pending().is_some_and(|p| matches!(&p.kind,
+            PendingKind::GrantedAction { source_card, .. } if source_card == "E064")));
+        let after_purchase = declined.public.players[0].supply.food;
+        declined.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources { baking: vec![BakingSourceAllocation {
+                // E064's grant may use the earlier owned E063, not just itself.
+                source: BakingSource::Minor(MinorBakingSlot::IronOven), grain: 1,
+            }]}),
+        }).unwrap();
+        assert_eq!(declined.public.players[0].supply.food, after_purchase + 6);
+        assert_eq!(declined.public.workers_placed, vec![2, 1]);
+        assert_eq!(Game::load_json(&declined.save_json().unwrap()).unwrap().public, declined.public);
+
+        game = Game::load_json(&paused).unwrap();
+        game.resolve_pending_and_resume(PendingResolution::GrantedAction {
+            detail: Some(Detail::BakeWithSources { baking: vec![BakingSourceAllocation {
+                source: BakingSource::Minor(MinorBakingSlot::IronOven), grain: 1,
+            }]}),
+        }).unwrap();
+        assert_eq!(game.public.players[0].supply.grain, grain - 1);
+        assert_eq!(game.public.players[0].supply.food, food + 6);
+        assert_eq!(game.public.workers_placed, vec![1, 0]);
+        assert!(!game.public.used.contains(&Space::GrainUtilization));
+        assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+    }
+
+}
