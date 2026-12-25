@@ -843,7 +843,7 @@ pub fn run_mass_replay(
 
         let replay_hash_matched = match Game::replay_with_cards(
             game.config.clone(),
-            (*game.card_set).clone(),
+            game.card_set.card_set().clone(),
             &game.log.events,
         ) {
             Ok(replayed) => replayed.state_hash() == final_state_hash,
@@ -1328,7 +1328,7 @@ pub fn run_seat_rotated_eval_match(
             let final_state_hash = game.state_hash();
             let replay_hash_matched = Game::replay_with_cards(
                 game.config.clone(),
-                (*game.card_set).clone(),
+                game.card_set.card_set().clone(),
                 &game.log.events,
             )
             .map(|replayed| replayed.state_hash() == final_state_hash)
