@@ -390,23 +390,33 @@ mod tests {
         place(&mut game, 0, Space::Fishing);
         assert_eq!(game.public.players[0].card_points, 1);
 
-        // Finish round 1 (2 workers per seat in a 3p round 1: seats 1 and 2
-        // still owe one placement each, seat 0 owes its second). Fishing
-        // re-accumulates next round, so the second use lands in round 2.
-        place(&mut game, 1, Space::DayLaborer);
-        place(&mut game, 2, Space::GrainSeeds);
-        place(&mut game, 0, Space::Farmland);
-        place(&mut game, 1, Space::Forest);
-        place(&mut game, 2, Space::ReedBank);
+        // Finish round 1 by driving placements off the engine's own active
+        // player rather than assuming a fixed seat rotation: the empty
+        // DayLaborer space is used up after its first placement, so rotate
+        // through fixed legal spaces for whoever happens to move. Round 1
+        // has 2 workers per seat in 3p, six placements in total.
+        let filler_spaces = [
+            Space::DayLaborer,
+            Space::GrainSeeds,
+            Space::Farmland,
+            Space::Forest,
+            Space::ReedBank,
+        ];
+        for space in filler_spaces {
+            place(&mut game, game.public.active_player, space);
+        }
         assert_eq!(game.public.round, 2, "round 1 ends and round 2 opens");
-        // Round 2 opens with the seat after the start player (seat 0): the
-        // engine hands the first turn of a fresh round to the next seat
-        // (the `next_worker_or_round` sweep), so seats 1 and 2 move before
-        // seat 0 owes its first round-2 placement.
-        assert_eq!(game.public.active_player, 1);
 
-        place(&mut game, 1, Space::DayLaborer);
-        place(&mut game, 2, Space::GrainSeeds);
+        // Fishing re-accumulates in round 2. Drive placements off the
+        // active player again (each space takes only one worker per
+        // round) until the owner, seat 0, moves, then have them use
+        // Fishing for the second printed point.
+        let round2_fillers = [Space::DayLaborer, Space::GrainSeeds];
+        let mut filler = round2_fillers.iter();
+        while game.public.active_player != 0 {
+            let space = *filler.next().expect("a filler space per placement");
+            place(&mut game, game.public.active_player, space);
+        }
         place(&mut game, 0, Space::Fishing);
         assert_eq!(
             game.public.players[0].card_points,
