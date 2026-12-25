@@ -258,6 +258,13 @@ impl Game {
             crate::card_events::building_resources_converted_to_food_by_improvement(item),
             None,
         );
+        // E156 粘土坑所有者: a granted-action build is a 「建設」 for
+        // other players' Claypit Owner (printed cost).
+        crate::card_events::trigger_claypit_owner_improvement(
+            player_id,
+            &mut self.public.players,
+            &item.cost(),
+        )?;
         Ok(())
     }
 }
@@ -346,6 +353,13 @@ pub(crate) fn buy_major_for_on_play(
         crate::card_events::building_resources_converted_to_food_by_improvement(item),
         None,
     );
+    // E156 粘土坑所有者: an on-play major build is a 「建設」 for
+    // other players' Claypit Owner (printed cost).
+    crate::card_events::trigger_claypit_owner_improvement(
+        player_id,
+        &mut game.public.players,
+        &item.cost(),
+    )?;
     Ok(exchanged)
 }
 

@@ -1323,6 +1323,7 @@ impl Game {
                             &card_use_limits,
                         )?;
                     }
+                    let e156_improvements_before = players[player].improvements.len();
                     let bought = players[player]
                         .improvements
                         .iter()
@@ -1400,6 +1401,17 @@ impl Game {
                             true, // post-work chain: allow ChooseTriggerOrder pause
                         )?
                     };
+                    // E156 粘土坑所有者: report major improvements that
+                    // handler effects built during this resumed clay-construction
+                    // After phase (e.g. E027's free build) before any second
+                    // pause is committed, exactly once. Pushes made before a
+                    // pause in the fresh pass are already in the snapshot.
+                    crate::card_events::trigger_claypit_owner_for_new_improvements(
+                        player,
+                        &mut players,
+                        e156_improvements_before,
+                    )?;
+                    let e156_interrupt_before = players[player].improvements.len();
                     if let Transition::Paused(p) = after_transition {
                         // A second pause during resume: commit the partially-resumed
                         // state and return Transition::Paused instead of erroring out.
@@ -1452,6 +1464,15 @@ impl Game {
                             true, // post-work chain: allow ChooseTriggerOrder pause
                         )?
                     };
+                    // E156 粘土坑所有者: report major improvements that
+                    // handler effects built during this resumed
+                    // clay-construction Interrupt phase. The snapshot excludes
+                    // everything already reported above.
+                    crate::card_events::trigger_claypit_owner_for_new_improvements(
+                        player,
+                        &mut players,
+                        e156_interrupt_before,
+                    )?;
                     if let Transition::Paused(p) = transition {
                         return Err(format!("unexpected pause during resume: {p:?}"));
                     }
@@ -3875,6 +3896,13 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(item),
                     None,
                 );
+                // E156 粘土坑所有者: a granted-action build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    pending.player,
+                    &mut self.public.players,
+                    &item.cost(),
+                )?;
                 Ok(())
             }
             // D027 再教育: `None` declines the printed 「〜できる」; a chosen
@@ -3966,6 +3994,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: a granted-action build is a
+                        // 「建設」 for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            pending.player,
+                            &mut self.public.players,
+                            &item.cost(),
+                        )?;
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {

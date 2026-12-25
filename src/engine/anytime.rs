@@ -1447,6 +1447,13 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(imp),
                     None,
                 );
+                // E156 粘土坑所有者: an anytime free build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    id,
+                    &mut self.public.players,
+                    &imp.cost(),
+                )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                 cost,
