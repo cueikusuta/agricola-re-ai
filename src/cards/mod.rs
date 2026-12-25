@@ -3704,6 +3704,7 @@ pub enum CardEffect {
     AfterFenceBuildPlaceFoodOnRoundSpaces {
         amount: u32,
     },
+}
 
 impl CardEffect {
     /// Stable public name for this implemented effect category. Used to build
