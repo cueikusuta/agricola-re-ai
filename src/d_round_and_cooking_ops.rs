@@ -145,7 +145,7 @@ pub fn gypsy_crock_bonus_food(owner: &Player, goods_converted: u32) -> u32 {
 /// cooking-improvement use outside the harvest feeding phase: the owner gains
 /// 1 additional food per pair of goods converted at the same time. Returns
 /// the food granted. (The feeding phase uses `gypsy_crock_bonus_food`
-/// directly so the bonus joins the owed split, like the D056 bonus.)
+/// directly so the bonus joins the owed split, like the `D056` bonus.)
 pub fn apply_gypsy_crock_bonus(owner: &mut Player, goods_converted: u32) -> u32 {
     let bonus = gypsy_crock_bonus_food(owner, goods_converted);
     if bonus > 0 {

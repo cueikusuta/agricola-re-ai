@@ -2557,10 +2557,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     if fireplace_vegetable_rate {
         cooked_goods += vegetables_at_feed_start - p.supply.vegetable;
     }
-    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, cooked_goods);
-    if crock_bonus > 0 {
-        use_food(p, &mut owed, crock_bonus);
-    }
+    let _crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, cooked_goods);
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.
     // The feeding phase is complete for this player: cards whose capacity
