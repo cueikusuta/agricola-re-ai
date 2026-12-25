@@ -149,12 +149,16 @@ impl RegisteredCard {
                 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
                 // A142 Cord Maker and C152 Puppeteer are called from live
                 // worker-placement dispatch (`cord_maker_offer` / the C152
-                // interrupt scan); every other interrupt card stays a
-                // helper-only catalog entry that is not dealt into games.
+                // interrupt scan), and D139 Chairman from the pre-placement
+                // income point (`placement_income` /
+                // `grant_placement_income`); every other interrupt card
+                // stays a helper-only catalog entry that is not dealt into
+                // games.
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
                         | OtherPlayerInterruptCardKind::C152Puppeteer
+                        | OtherPlayerInterruptCardKind::D139Chairman
                 );
             }
             matches!(

@@ -478,7 +478,7 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
     let current = game_with_set(replay_set);
     // The sampler goldens also include the card-definition hash. Restore the
     // historical A042/A077/A121 effects for the reference side only.
-    let mut legacy_set = (*current.card_set).clone();
+    let mut legacy_set = current.card_set.card_set().clone();
     let hut = legacy_set
         .definitions
         .iter_mut()
