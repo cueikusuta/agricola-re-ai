@@ -588,6 +588,21 @@ impl Game {
                             });
                         }
                     }
+                    crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                        match condition {
+                            crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                                if crate::action_timing_ops::can_use_anytime_room_build(
+                                    self, player,
+                                ) {
+                                    out.push(FreeAction::CardAnytime {
+                                        card_id: card_id.clone(),
+                                        effect_index,
+                                        payload: AnytimePayload::Simple,
+                                    });
+                                }
+                            }
+                        }
+                    }
                     crate::cards::AnytimeActionKind::BuyFromCardCounter { rates } => {
                         // One canonical free action per purchasable rate: the
                         // rate's cost must fit the supply and its single gain
@@ -1774,6 +1789,16 @@ impl Game {
                         );
                     }
                     _ => return Err("expected crudite field vegetable discard payload".into()),
+                }
+            }
+            crate::cards::AnytimeActionKind::GrantBuildRoomWithoutPerson { condition } => {
+                if !matches!(payload, AnytimePayload::Simple) {
+                    return Err("expected Simple payload for granted build room".into());
+                }
+                match condition {
+                    crate::cards::GrantBuildRoomCondition::AllOtherPlayersMoreFamily => {
+                        crate::action_timing_ops::apply_anytime_room_build(self, id, None)?;
+                    }
                 }
             }
             crate::cards::AnytimeActionKind::RenovateClayToStone => {

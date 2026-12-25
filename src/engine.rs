@@ -114,7 +114,11 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
     p.card_fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .filter(|(_, field)| {
+            // D075 樹木畑 and E068 サクランボ果樹園: wood-only card fields
+            // sown like grain keep Sow available while the owner holds wood.
+            matches!(field.spec.card_id.as_str(), "D075" | "E068") && p.supply.wood > 0
+        })
         .flat_map(|(index, field)| {
             field
                 .slots
@@ -326,6 +330,54 @@ pub(crate) fn outrider_income(
         .unwrap_or_default()
 }
 
+/// Seats holding a played D139 Chairman whose definition carries the
+/// `D139Chairman` interrupt kind. D139 is a single physical card, so a real
+/// game has at most one such seat; the scan nevertheless reports every
+/// qualifying seat so previews and the commit path agree on custom sets.
+pub(crate) fn d139_owner_seats(
+    defs: &[crate::cards::CardDefinition],
+    public: &PublicState,
+) -> Vec<usize> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    let Some(definition) = defs.iter().find(|card| card.id == "D139") else {
+        return Vec::new();
+    };
+    let is_chairman = definition.effects.iter().any(|effect| {
+        matches!(
+            effect,
+            crate::cards::CardEffect::OtherPlayerInterruptCard { kind }
+                if *kind == OtherPlayerInterruptCardKind::D139Chairman
+        )
+    });
+    if !is_chairman {
+        return Vec::new();
+    }
+    public
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| player.played_cards.iter().any(|id| id == "D139"))
+        .map(|(seat, _)| seat)
+        .collect()
+}
+
+/// D139 議長 (Chairman) pre-action gain for the acting player: before a
+/// Meeting Place use resolves, the acting player gains 1 food whenever any
+/// seat holds the played Chairman (their own Chairman when they are the
+/// owner, another seat's Chairman otherwise). The non-acting owner's gain
+/// is committed by `grant_placement_income`, which reads the same owner
+/// scan, so preview and commit cannot disagree.
+pub(crate) fn d139_chairman_income(
+    defs: &[crate::cards::CardDefinition],
+    public: &PublicState,
+    space: Space,
+) -> u32 {
+    if space != Space::MeetingPlace {
+        return 0;
+    }
+    u32::from(!d139_owner_seats(defs, public).is_empty())
+}
+
 /// One list of the guaranteed pre-placement gains, for both payment previews
 /// and actual payment. A missing space means only unconditional placement
 /// income is available.
@@ -334,7 +386,7 @@ pub(crate) fn placement_income(
     player: &Player,
     public: &PublicState,
     space: Option<Space>,
-) -> [(&'static str, Good, u32); 5] {
+) -> [(&'static str, Good, u32); 6] {
     let (workman_good, workman_amount) = space
         .and_then(|space| workman_placement_gain(defs, player, public, space))
         .unwrap_or((Good::Wood, 0));
@@ -356,6 +408,11 @@ pub(crate) fn placement_income(
             space.map_or(0, |space| stock_protector_income(defs, player, space)),
         ),
         ("A126", workman_good, workman_amount),
+        (
+            "D139",
+            Good::Food,
+            space.map_or(0, |space| d139_chairman_income(defs, public, space)),
+        ),
     ]
 }
 
