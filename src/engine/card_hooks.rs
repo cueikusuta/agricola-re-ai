@@ -643,13 +643,18 @@ impl Game {
                     // OnPlayBuildFireplace (A139 Hollow Warden), the D095 Site
                     // Manager purchase and OnPlayRenovate (A013, etc.).
                     else {
-                        if let Some(decision) = crate::on_play_real_actions::post_play_offer(
+                        if let Some(decision) = (if first.is_none() {
+                            crate::baking_capability::on_play_bake_offer(
+                                &self.card_set, &self.public.players[player], action,
+                                card_index, effect_index,
+                            )
+                        } else { None }).or_else(|| crate::on_play_real_actions::post_play_offer(
                             card,
                             &self.public.players[player],
                             action.space,
                             card_index,
                             effect_index,
-                        ) {
+                        )) {
                             return Ok((
                                 Transition::Paused(Box::new(decision)),
                                 Some(crate::pending::ChainStep::AfterCardPlay),
