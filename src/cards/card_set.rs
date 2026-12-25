@@ -32,6 +32,21 @@ pub struct CardSet {
 }
 
 impl CardSet {
+    /// Canonical constructor for building a [`CardSet`] from card definitions.
+    pub fn new(definitions: Vec<CardDefinition>) -> Self {
+        Self { definitions }
+    }
+
+    /// Seal this [`CardSet`] into an immutable, O(1)-indexed [`IndexedCardSet`].
+    pub fn into_indexed(self) -> IndexedCardSet {
+        IndexedCardSet::new(self)
+    }
+
+    /// Build an immutable, O(1)-indexed [`IndexedCardSet`] by cloning definitions.
+    pub fn to_indexed(&self) -> IndexedCardSet {
+        IndexedCardSet::new(self.clone())
+    }
+
     pub fn definition(&self, id: &str) -> Option<&CardDefinition> {
         self.definitions.iter().find(|card| card.id == id)
     }
@@ -1182,6 +1197,161 @@ pub(crate) fn project_effects_for_players(
     result
 }
 
+/// Immutable, O(1)-indexed wrapper around a [`CardSet`].
+///
+/// Because the inner [`CardSet`] is owned privately with no mutable accessors
+/// (and deliberately no `DerefMut`), `definitions` and the ID lookup index can
+/// never diverge after construction. `PartialEq`, `Eq`, `Serialize`, and
+/// `Deserialize` depend solely on the underlying [`CardSet`], preserving
+/// `definitions` ordering and `LOG_VERSION=5` `state_hash` compatibility.
+#[derive(Clone)]
+pub struct IndexedCardSet {
+    set: CardSet,
+    by_id: std::collections::HashMap<Box<str>, usize>,
+}
+
+impl std::fmt::Debug for IndexedCardSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IndexedCardSet")
+            .field("set", &self.set)
+            .finish()
+    }
+}
+
+impl IndexedCardSet {
+    /// Seal a [`CardSet`] behind an immutable boundary and build its O(1) ID index.
+    ///
+    /// When an unvalidated set contains duplicate IDs, the first definition index
+    /// wins, matching [`CardSet::definition`]'s linear first-match semantics.
+    pub fn new(set: CardSet) -> Self {
+        let mut by_id = std::collections::HashMap::with_capacity(set.definitions.len());
+        for (idx, card) in set.definitions.iter().enumerate() {
+            if !by_id.contains_key(card.id.as_str()) {
+                by_id.insert(card.id.as_str().into(), idx);
+            }
+        }
+        Self { set, by_id }
+    }
+
+    /// Convenience constructor directly from a vector of definitions.
+    pub fn from_definitions(definitions: Vec<CardDefinition>) -> Self {
+        Self::new(CardSet::new(definitions))
+    }
+
+    /// Read-only view of the underlying [`CardSet`].
+    pub fn card_set(&self) -> &CardSet {
+        &self.set
+    }
+
+    /// Consume this indexed wrapper and return the underlying [`CardSet`],
+    /// dropping the index so stale lookups are impossible.
+    pub fn into_card_set(self) -> CardSet {
+        self.set
+    }
+
+    /// Read-only slice of all card definitions in their original order.
+    pub fn definitions(&self) -> &[CardDefinition] {
+        &self.set.definitions
+    }
+
+    /// O(1) lookup by card ID.
+    pub fn definition(&self, id: &str) -> Option<&CardDefinition> {
+        self.by_id.get(id).map(|&idx| &self.set.definitions[idx])
+    }
+
+    /// O(1) index lookup into [`Self::definitions`] by card ID.
+    pub fn definition_index(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.set.enabled()
+    }
+
+    pub fn content_hash(&self) -> String {
+        self.set.content_hash()
+    }
+
+    pub fn validate(&self, players: usize) -> Result<(), String> {
+        self.set.validate(players)
+    }
+
+    /// Project the underlying set for `players` and return a freshly indexed wrapper.
+    pub fn projected_for_players(&self, players: usize) -> Result<Self, String> {
+        self.set.projected_for_players(players).map(Self::new)
+    }
+}
+
+impl Default for IndexedCardSet {
+    fn default() -> Self {
+        Self::new(CardSet::default())
+    }
+}
+
+impl std::ops::Deref for IndexedCardSet {
+    type Target = CardSet;
+
+    fn deref(&self) -> &Self::Target {
+        &self.set
+    }
+}
+
+impl AsRef<CardSet> for IndexedCardSet {
+    fn as_ref(&self) -> &CardSet {
+        &self.set
+    }
+}
+
+impl From<CardSet> for IndexedCardSet {
+    fn from(set: CardSet) -> Self {
+        Self::new(set)
+    }
+}
+
+impl From<IndexedCardSet> for CardSet {
+    fn from(indexed: IndexedCardSet) -> Self {
+        indexed.into_card_set()
+    }
+}
+
+impl PartialEq for IndexedCardSet {
+    fn eq(&self, other: &Self) -> bool {
+        self.set == other.set
+    }
+}
+
+impl Eq for IndexedCardSet {}
+
+impl PartialEq<CardSet> for IndexedCardSet {
+    fn eq(&self, other: &CardSet) -> bool {
+        self.set == *other
+    }
+}
+
+impl PartialEq<IndexedCardSet> for CardSet {
+    fn eq(&self, other: &IndexedCardSet) -> bool {
+        *self == other.set
+    }
+}
+
+impl Serialize for IndexedCardSet {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.set.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for IndexedCardSet {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        CardSet::deserialize(deserializer).map(Self::new)
+    }
+}
+
 /// Private: must never be serialized into a player's Observation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CardState {
@@ -1404,5 +1574,166 @@ impl CardState {
         self.validate_location_invariant(set, players)?;
         self.validate_initial_distribution(set, players)?;
         self.validate_card_points(set, players)
+    }
+}
+
+#[cfg(test)]
+mod indexed_card_set_tests {
+    use super::*;
+
+    fn sample_def(id: &str, kind: CardKind, points: i32) -> CardDefinition {
+        CardDefinition {
+            id: id.to_string(),
+            kind,
+            cost: vec![],
+            points,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    #[test]
+    fn indexed_lookup_matches_linear_for_known_unknown_and_duplicate_ids() {
+        let first_dup = sample_def("DUP1", CardKind::Occupation, 1);
+        let second_dup = sample_def("DUP1", CardKind::MinorImprovement, 5);
+        let unique = sample_def("UNIQ", CardKind::MinorImprovement, 2);
+        let raw = CardSet::new(vec![first_dup.clone(), unique.clone(), second_dup]);
+        let indexed = raw.to_indexed();
+
+        assert_eq!(indexed.definition("DUP1"), raw.definition("DUP1"));
+        assert_eq!(indexed.definition("DUP1"), Some(&first_dup));
+        assert_eq!(indexed.definition_index("DUP1"), Some(0));
+        assert_eq!(indexed.definition("UNIQ"), raw.definition("UNIQ"));
+        assert_eq!(indexed.definition_index("UNIQ"), Some(1));
+        assert_eq!(indexed.definition("MISSING"), None);
+        assert_eq!(indexed.definition_index("MISSING"), None);
+        assert_eq!(indexed.definitions(), raw.definitions.as_slice());
+
+        // Deserializing JSON containing duplicate IDs also rebuilds the index
+        // with first-match semantics.
+        let dup_json = serde_json::to_string(&raw).expect("serialize duplicate card_set");
+        let dup_loaded: IndexedCardSet =
+            serde_json::from_str(&dup_json).expect("deserialize duplicate indexed card_set");
+        assert_eq!(dup_loaded.definition("DUP1"), Some(&first_dup));
+        assert_eq!(dup_loaded.definition_index("DUP1"), Some(0));
+        assert_eq!(dup_loaded.definition("UNIQ"), Some(&unique));
+        assert_eq!(dup_loaded.definition("MISSING"), None);
+    }
+
+    #[test]
+    fn indexed_preserves_equality_order_serde_json_and_content_hash() {
+        let a = sample_def("C002", CardKind::Occupation, 0);
+        let b = sample_def("C001", CardKind::MinorImprovement, 3);
+        let set_ab = CardSet::new(vec![a.clone(), b.clone()]);
+        let set_ba = CardSet::new(vec![b, a]);
+
+        let idx_ab = IndexedCardSet::new(set_ab.clone());
+        let idx_ba = IndexedCardSet::new(set_ba.clone());
+
+        assert_eq!(idx_ab, set_ab);
+        assert_eq!(set_ab, idx_ab);
+        assert_ne!(idx_ab, idx_ba);
+        assert_eq!(idx_ab.content_hash(), set_ab.content_hash());
+
+        let raw_json = serde_json::to_string(&set_ab).expect("raw card_set json");
+        let idx_json = serde_json::to_string(&idx_ab).expect("indexed card_set json");
+        assert_eq!(idx_json, raw_json);
+
+        let roundtrip: IndexedCardSet =
+            serde_json::from_str(&idx_json).expect("deserialize indexed card_set");
+        assert_eq!(roundtrip, idx_ab);
+        assert_eq!(roundtrip.definition("C002"), set_ab.definition("C002"));
+        assert_eq!(roundtrip.definition("C001"), set_ab.definition("C001"));
+        assert_eq!(roundtrip.definition("NOPE"), None);
+    }
+
+    #[test]
+    fn indexed_projection_matches_card_set_projection_across_player_counts() {
+        for players in 2..=4 {
+            let base = crate::cards::card_set_for_game(players, true);
+            let indexed_base = base.to_indexed();
+            let expected = base.projected_for_players(players).expect("raw projection");
+            let actual = indexed_base
+                .projected_for_players(players)
+                .expect("indexed projection");
+            assert_eq!(actual, expected);
+            assert_eq!(actual.content_hash(), expected.content_hash());
+            for def in &expected.definitions {
+                assert_eq!(actual.definition(&def.id), expected.definition(&def.id));
+            }
+            assert_eq!(actual.definition("NON_EXISTENT_ID"), None);
+        }
+
+        // Non-vacuous error parity: projecting a 2p-only set onto 3p must fail
+        // with the exact same error message.
+        let mut two_player_only = sample_def("ONLY2P", CardKind::Occupation, 0);
+        two_player_only.effects.push(CardEffect::Prerequisite {
+            rule: CardRequirement::MaximumPlayers(2),
+        });
+        two_player_only.effects.push(CardEffect::OnPlayGain {
+            good: Good::Food,
+            amount: 1,
+        });
+        let raw_2p = CardSet::new(vec![two_player_only]);
+        let expected_err = raw_2p
+            .projected_for_players(3)
+            .expect_err("2p-only card must reject 3p projection");
+        let actual_err = raw_2p
+            .to_indexed()
+            .projected_for_players(3)
+            .expect_err("indexed 2p-only card must reject 3p projection");
+        assert_eq!(actual_err, expected_err);
+    }
+
+    #[test]
+    fn indexed_game_state_hash_save_load_default_and_replace_non_staleness() {
+        let config = crate::model::Config {
+            players: 2,
+            seed: 42,
+            additional_action_space_enabled: false,
+        };
+        let card_set = crate::cards::verified_basic_card_set(2).expect("verified 2p pool");
+        let mut game = crate::model::Game::with_cards(config, card_set).expect("game with cards");
+        let hash_before = game.state_hash();
+        let saved = game.save_json().expect("save json");
+        let loaded = crate::model::Game::load_json(&saved).expect("load json");
+        assert_eq!(loaded.state_hash(), hash_before);
+        assert_eq!(loaded.card_set, game.card_set);
+        for def in loaded.card_set.definitions() {
+            assert_eq!(
+                loaded.card_set.definition(&def.id),
+                loaded.card_set.card_set().definition(&def.id)
+            );
+        }
+
+        // Replacing card_set must invalidate CACHED_CARD_SET_JSON and match a
+        // fresh game's state_hash with the same replacement set.
+        let replacement = CardSet::new(vec![sample_def("FRESH1", CardKind::Occupation, 2)]);
+        game.replace_card_set(replacement.clone());
+        let hash_after = game.state_hash();
+        assert_ne!(hash_after, hash_before);
+        assert_eq!(
+            game.card_set.definition("FRESH1").map(|c| c.points),
+            Some(2)
+        );
+        let fresh_copy = game.clone();
+        assert_eq!(fresh_copy.state_hash(), hash_after);
+
+        // Omitting `card_set` from Game JSON (serde default path) must construct
+        // an empty, valid Arc<IndexedCardSet>.
+        let cardless = crate::model::Game::new(crate::model::Config::default());
+        let mut val: serde_json::Value =
+            serde_json::from_str(&cardless.save_json().expect("cardless save"))
+                .expect("parse save json");
+        let obj = val.as_object_mut().expect("game json object");
+        obj.remove("card_set");
+        if let Some(log) = obj.get_mut("log").and_then(|v| v.as_object_mut()) {
+            log.remove("card_set");
+        }
+        let deserialized: crate::model::Game =
+            serde_json::from_value(val).expect("deserialize Game with omitted card_set");
+        assert!(!deserialized.card_set.enabled());
+        assert_eq!(deserialized.card_set.definition("A001"), None);
     }
 }

@@ -22,7 +22,7 @@ import sys
 
 ALLOC_FIELDS = tuple(
     f"{operation}_{metric}"
-    for operation in ("clone", "observation", "sample_game")
+    for operation in ("clone", "observation", "sample_game", "indexed_card_set_build")
     for metric in ("allocations", "allocated_bytes")
 )
 

@@ -1,7 +1,7 @@
 //! M3: information-safe, re-determinized Monte Carlo tree search.
 //! A fresh hidden round order is sampled from the public revealed cards for
 //! each simulation. No Game reference (or hidden RNG) enters SpacePolicy.
-use crate::cards::{CardKind, CardSet, CardState};
+use crate::cards::{CardKind, CardState, IndexedCardSet};
 use crate::evaluation::{DetailAwareEvaluationPolicy, WeightedEvaluationPolicy};
 use crate::model::{
     default_event_budget, validate_search_public, Config, Game, Observation, RngStreams, RoundCard,
@@ -148,15 +148,15 @@ pub(crate) fn short_hand_kind_counts(
 /// Precomputed per-search card metadata shared across all simulations of a
 /// single MCTS/PUCT decision so `obs.card_definitions` is not cloned per sample.
 pub(crate) struct SearchCardTemplate {
-    card_set: Arc<CardSet>,
+    card_set: Arc<IndexedCardSet>,
     card_use_limits: BTreeMap<String, u32>,
 }
 
 impl SearchCardTemplate {
     pub(crate) fn from_observation(obs: &Observation) -> Self {
-        let card_set = Arc::new(CardSet {
-            definitions: obs.card_definitions.clone(),
-        });
+        let card_set = Arc::new(IndexedCardSet::from_definitions(
+            obs.card_definitions.clone(),
+        ));
         let card_use_limits = obs
             .card_definitions
             .iter()
@@ -172,7 +172,7 @@ impl SearchCardTemplate {
 fn sample_private_cards_with_set(
     obs: &Observation,
     rng: &mut ChaCha8Rng,
-    set: &CardSet,
+    set: &IndexedCardSet,
 ) -> Option<CardState> {
     let players = obs.public.players.len();
     if obs.player_id >= players || obs.hand_counts.len() != players {

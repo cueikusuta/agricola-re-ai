@@ -1100,7 +1100,7 @@ pub fn check_replay(game: &Game) -> Result<(), String> {
     // Gate 2: replaying the recorded event log must reproduce the state.
     let replayed = Game::replay_with_setup_and_start_player_inner(
         game.config.clone(),
-        (*game.card_set).clone(),
+        game.card_set.card_set().clone(),
         game.log.initial_hands.clone(),
         game.log.initial_start_player_override,
         &game.log.events,
@@ -1642,7 +1642,7 @@ mod tests {
     #[test]
     fn tampered_card_set_swap_declines() {
         let (pre, mut post) = mid_round_pair();
-        post.card_set = std::sync::Arc::new(crate::cards::CardSet::default());
+        post.replace_card_set(crate::cards::CardSet::default());
         assert_eq!(check_incremental(&post, &pre), Verdict::Unsure);
     }
 

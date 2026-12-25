@@ -2143,10 +2143,9 @@ mod tests {
 
     fn minstrel_game() -> Game {
         let mut game = test_game(4);
-        game.card_set = crate::cards::CardSet {
-            definitions: crate::cards::verified_round_start_cards(),
-        }
-        .into();
+        game.replace_card_set(crate::cards::CardSet::new(
+            crate::cards::verified_round_start_cards(),
+        ));
         game.public.players[1].played_cards.push("A151".into());
         game.public.players[1].supply.set(Good::Clay, 2);
         game.public.revealed = vec![RoundCard::MajorImprovement];
@@ -2585,10 +2584,9 @@ mod tests {
         // (data/bga-card-tests/E113.json:
         // E113-vegetable-on-family-growth / E113-multiple-family-growth).
         let mut game = test_game(2);
-        game.card_set = crate::cards::CardSet {
-            definitions: crate::cards::verified_band_e_cards(),
-        }
-        .into();
+        game.replace_card_set(crate::cards::CardSet::new(
+            crate::cards::verified_band_e_cards(),
+        ));
         game.public.players[0].played_cards.push("E113".into());
         // Default two rooms plus these two give the empty rooms both growths
         // require (family 2 -> 3 -> 4).
