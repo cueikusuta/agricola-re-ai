@@ -1044,6 +1044,29 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // B019 突き鋤 (Plow Sharpener): minor improvement, cost 2 wood, 0 points,
+        // prerequisite 1 occupation. On play, place 2 field tiles on this card.
+        // Each time the owner uses the Farmland action space, may plow 1 extra
+        // field from the field tiles on this card (optional, every use, only
+        // consumes on successful placement). Spec: data/bga-card-specs/B019.json.
+        CardDefinition {
+            use_limit: None,
+            id: "B019".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![(Good::Wood, 2)],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(1),
+                },
+                CardEffect::OnPlayPlaceFieldTilesOnCard { amount: 2 },
+                CardEffect::AfterWorkerPlowExtraFromCard {
+                    space: Space::Farmland,
+                    max: 1,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
         // B020 鎖状農具 (Chain Float): minor improvement costing 3 wood, 0
         // points, no prerequisites. On play, place a field tile on each of
         // the round spaces 7, 8 and 9 rounds ahead (current round + 7/8/9)
