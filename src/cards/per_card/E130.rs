@@ -245,11 +245,23 @@ mod live_tests {
     use crate::model::{Good, Improvement, RoundCard, Space, Supply, Tile};
     use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
 
-    /// E130 played, three rooms for a 2-person household, two clay, and the
-    /// Basic Wish for Children space revealed: the state every discount case
-    /// below starts from.
-    fn wish_for_children_setup() -> crate::model::Game {
+    /// E130 played at Lessons, `round_card` revealed, four rooms for the
+    /// 2-person household and two clay.
+    ///
+    /// Returns the pristine state (E130 still in hand, no recorded events) and
+    /// the state after the occupation play. `roundtrip` replays the log from
+    /// its origin, so the first value has to be the state *before* the Lessons
+    /// event rather than a clone taken after it.
+    fn e130_played_setup(round_card: RoundCard) -> (crate::model::Game, crate::model::Game) {
         let mut game = draft("E130", 2);
+        // The 2-person house starts with rooms at farm cells 0 and 5; adding
+        // cells 1 and 2 gives four rooms, so the Wish for Children room check
+        // passes for a 2-person household.
+        game.public.players[0].farm[1].tile = Tile::Room;
+        game.public.players[0].farm[2].tile = Tile::Room;
+        game.public.players[0].supply.clay = 2;
+        game.public.revealed.push(round_card);
+        let initial = game.clone();
         game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -258,12 +270,13 @@ mod live_tests {
         })
         .unwrap();
         assert!(game.public.players[0].played_cards.contains(&"E130".into()));
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
-        for cell in 0..3 {
-            game.public.players[0].farm[cell].tile = Tile::Room;
-        }
-        game.public.players[0].supply.clay = 2;
-        game
+        (initial, game)
+    }
+
+    /// E130 played and the Basic Wish for Children space revealed: the state
+    /// every discount case below starts from.
+    fn wish_for_children_setup() -> (crate::model::Game, crate::model::Game) {
+        e130_played_setup(RoundCard::FamilyGrowthWithRoom)
     }
 
     /// Position of the offer for `improvement`, with its discounted cost.
@@ -293,8 +306,7 @@ mod live_tests {
     /// family still grows.
     #[test]
     fn e130_offers_one_clay_less_on_a_major_before_the_family_grows() {
-        let mut game = wish_for_children_setup();
-        let initial = game.clone();
+        let (initial, mut game) = wish_for_children_setup();
         let step = game
             .apply_with_decisions(Action {
                 space: Space::FamilyGrowthWithRoom,
@@ -347,8 +359,7 @@ mod live_tests {
     /// resolves the space itself.
     #[test]
     fn e130_decline_keeps_the_supply_and_still_grows_the_family() {
-        let mut game = wish_for_children_setup();
-        let initial = game.clone();
+        let (initial, mut game) = wish_for_children_setup();
         assert!(matches!(
             game.apply_with_decisions(Action {
                 space: Space::FamilyGrowthWithRoom,
@@ -372,17 +383,7 @@ mod live_tests {
     /// (no room needed) opens the same offer.
     #[test]
     fn e130_offers_the_discount_on_the_urgent_wish_space_too() {
-        let mut game = draft("E130", 2);
-        game.apply(Action {
-            space: Space::Lessons,
-            detail: Detail::PlayOccupation {
-                card_id: "E130".into(),
-            },
-        })
-        .unwrap();
-        game.public.revealed.push(RoundCard::FamilyGrowthNoRoom);
-        game.public.players[0].supply.clay = 2;
-        let initial = game.clone();
+        let (initial, mut game) = e130_played_setup(RoundCard::FamilyGrowthNoRoom);
         let step = game
             .apply_with_decisions(Action {
                 space: Space::FamilyGrowthNoRoom,
@@ -413,7 +414,11 @@ mod live_tests {
     /// effect resolves inside the work action instead of pausing the game.
     #[test]
     fn e130_offers_nothing_when_no_improvement_is_affordable() {
-        let mut game = wish_for_children_setup();
+        let (_initial, mut game) = wish_for_children_setup();
+        // An empty hand, an empty market and an empty supply leave no candidate
+        // at all, so the offer cannot open for a price the owner cannot pay.
+        game.cards.hands[0].clear();
+        game.public.improvement_market.clear();
         game.public.players[0].supply = Supply::default();
         let step = game
             .apply_with_decisions(Action {
@@ -428,7 +433,7 @@ mod live_tests {
     /// A second household (no E130) sees no offer at all.
     #[test]
     fn e130_offer_needs_the_card() {
-        let mut game = wish_for_children_setup();
+        let (_initial, mut game) = wish_for_children_setup();
         game.public.players[0]
             .played_cards
             .retain(|card| card != "E130");
