@@ -168,6 +168,10 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterFenceBuildStable { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_fence_build_stable")
         }
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => EffectMeta::new(
+            TriggerPhase::After,
+            "after_fence_build_place_food_on_round_spaces",
+        ),
         CardEffect::AfterFenceNewPastureGain { .. } => {
             EffectMeta::new(TriggerPhase::After, "after_fence_new_pasture_gain")
         }

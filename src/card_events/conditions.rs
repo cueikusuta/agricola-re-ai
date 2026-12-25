@@ -724,6 +724,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::PlowField { .. }
         | CardEffect::AfterFenceBuildExchange { .. }
         | CardEffect::AfterFenceBuildStable { .. }
+        | CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. }
         | CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
         | CardEffect::AfterFenceNewPastureGain { .. }
         | CardEffect::AfterStableBuiltGainFood { .. }
@@ -1871,6 +1872,17 @@ fn farm_and_other_condition_holds(
             fence_amount,
             ..
         } => can_offer_fence_build_exchange(trigger, player, card_id, *wood_amount, *fence_amount),
+        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => {
+            // Project decision D-1/D-7 (rule-decisions.md, fence-stable-six-cards):
+            // WorkerPlaced site + pre-action snapshot diff, fail closed without
+            // a snapshot. Must already be in play before the action started.
+            *amount > 0
+                && trigger.site == EventKind::WorkerPlaced
+                && trigger.previous_player.as_ref().is_some_and(|previous| {
+                    previous.played_cards.iter().any(|id| id == card_id)
+                        && player.fences.len() > previous.fences.len()
+                })
+        }
         CardEffect::AfterFenceBuildStable { amount, wood_cost } => {
             if *amount == 0 || trigger.site != EventKind::WorkerPlaced {
                 return false;

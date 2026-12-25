@@ -3644,6 +3644,17 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
+    /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
+    /// measured against `previous_player.fences`), place `amount` food on
+    /// each of the next remaining round spaces, up to the number of fences
+    /// just built (rounds past 14 are dropped). Each fence-building event
+    /// schedules independently and stacks in `round_space_deliveries`.
+    /// Paired with `StartRoundCollectOwnRoundSpace`. Appended at the enum
+    /// tail so existing variants' serialized representation is unaffected.
+    AfterFenceBuildPlaceFoodOnRoundSpaces {
+        amount: u32,
+    },
 }
 
 impl CardEffect {

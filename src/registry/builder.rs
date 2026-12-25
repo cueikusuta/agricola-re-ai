@@ -755,6 +755,7 @@ impl CardRegistryBuilder {
                     EventKind::CardPlayed
                 }
                 crate::cards::CardEffect::AfterFenceBuildStable { .. }
+                | crate::cards::CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. }
                 | crate::cards::CardEffect::AfterFenceBuildExchange { .. }
                 | crate::cards::CardEffect::AfterFencePlaceSheepOnLargePasture { .. }
                 | crate::cards::CardEffect::AfterFenceNewPastureGain { .. }
@@ -1717,6 +1718,7 @@ impl CardRegistryBuilder {
                         | crate::cards::CardEffect::AfterFenceNewPastureGain { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuiltGainFood { amount, .. }
                         | crate::cards::CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. }
+                        | crate::cards::CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount }
                         | crate::cards::CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
                             amount,
                             ..

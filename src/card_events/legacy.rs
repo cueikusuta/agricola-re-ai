@@ -346,6 +346,8 @@ pub fn apply_on_play_effects_legacy(
             // A043: this is a post-worker scheduling effect, not an on-play
             // effect; the legacy play projection intentionally does nothing.
             CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { .. } => {}
+            // E108: post-fence-build scheduling, never an on-play grant.
+            CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { .. } => {}
             // A074: post-worker scheduling effect like A043, just with a
             // good parameter; the legacy play projection does nothing too.
             CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { .. } => {}
