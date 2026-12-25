@@ -161,6 +161,7 @@ impl RegisteredCard {
                         | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
+                        | OtherPlayerInterruptCardKind::E095Miller
                 );
             }
             matches!(

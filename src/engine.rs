@@ -43,7 +43,7 @@ pub(crate) use improvements::{
     affordable, affordable_with_cards, animal_plan_with_cooked_overflow, buy_major_for_on_play,
     buy_major_improvement, grant_after_improvement_printed_cost_gain,
     grant_animals_after_major_improvement, major_cost, major_improvement_cost_on_space,
-    payable_major_cost, schedule_after_major_improvement,
+    payable_major_cost, payable_major_cost_with_cards, schedule_after_major_improvement,
 };
 use improvements::{
     buy_improvement, buy_improvement_on_space, can_buy, major_cost_with_cards, PurchaseArgs,
@@ -114,7 +114,11 @@ pub(crate) fn wood_sow_cells(p: &Player) -> impl Iterator<Item = usize> + '_ {
     p.card_fields
         .iter()
         .enumerate()
-        .filter(|(_, field)| field.spec.card_id == "D075" && p.supply.wood > 0)
+        .filter(|(_, field)| {
+            // D075 樹木畑 and E068 サクランボ果樹園: wood-only card fields
+            // sown like grain keep Sow available while the owner holds wood.
+            matches!(field.spec.card_id.as_str(), "D075" | "E068") && p.supply.wood > 0
+        })
         .flat_map(|(index, field)| {
             field
                 .slots

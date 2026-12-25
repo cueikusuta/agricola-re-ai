@@ -478,6 +478,33 @@ pub enum AnytimeActionKind {
     /// tail so existing serde variants, saved-game bytes and
     /// `CardSet::content_hash` stay identical.
     TakeTopFromCardStack { cost: Vec<(Good, u32)> },
+    /// Grant a Build Room action without placing a person, paying normal cost
+    /// for the current house material, when `condition` is satisfied (e.g., E014).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+    /// D124 密使 (Emissary): anytime place 1 unit of a distinct personal-supply
+    /// good (`allowed_goods`) onto this card's unique set
+    /// (`public.card_storage`, irretrievable) to gain `gain` goods into the
+    /// owner's supply. Each good type may be placed at most once on this card
+    /// (e.g., printed `allowed_goods`: wood, clay, reed, stone, grain,
+    /// vegetable, food; `gain`: 1 stone). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// identical.
+    PlaceUniqueGoodOnCardForGain {
+        allowed_goods: Vec<Good>,
+        gain: Vec<(Good, u32)>,
+    },
+}
+
+/// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
+/// Appended after `AnytimeActionKind` so existing serde variants,
+/// saved-game bytes and `CardSet::content_hash` stay identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantBuildRoomCondition {
+    /// All other players have strictly more family members than the owner (E014).
+    AllOtherPlayersMoreFamily,
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
@@ -504,6 +531,14 @@ impl AnytimeActionKind {
         match self {
             Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
                 receive_animals == &[Animal::Cattle]
+            }
+            Self::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                !allowed_goods.is_empty()
+                    && !gain.is_empty()
+                    && gain.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }
