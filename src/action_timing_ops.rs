@@ -114,6 +114,22 @@ pub enum ActionTimingEffect {
     OptionalBuildStable { wood_cost: u32 },
     /// Grant an extra action (B092, B094, B108, E014).
     GrantAction(GrantedTimingAction),
+    /// D119 (Wood Barterer / 森の労役者): the owner picks EITHER a flat gain
+    /// or a one-for-one exchange repeated up to `max_exchanges` times. The two
+    /// branches are exclusive on the printed card, so one effect carries both
+    /// and the answer travels as a [`GainOrExchangeChoice`] through
+    /// [`apply_gain_or_exchange_choice`]; [`apply_timing_rule_effect`] refuses
+    /// to pick a branch on the owner's behalf.
+    ///
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay byte-identical.
+    OptionalGainOrOneForOneExchange {
+        gain_good: Good,
+        gain_amount: u32,
+        give_good: Good,
+        receive_good: Good,
+        max_exchanges: u32,
+    },
 }
 
 /// Persistent action-timing rule stored on a [`Player`] when a timing card is played.
@@ -295,6 +311,52 @@ impl ActionTimingRule {
             true,
         )
     }
+
+    /// D119 (Wood Barterer / 森の労役者): immediately before the owner uses an
+    /// action space that carries the Build Fences (柵の建設) or Build Rooms
+    /// (部屋の建設) action, they may either gain 2 wood or exchange up to 2 wood
+    /// into 1 reed each (1:1, so 0/1/2 units). The matching revised-board
+    /// spaces are Fencing, Farm Expansion and Farm Redevelopment
+    /// (data/bga-card-specs/D119.json `conditions[0].params.spaces`).
+    ///
+    /// The rule is keyed on the action space itself, so a card-granted
+    /// fencing / room-building action that never occupies a board space
+    /// (B093 親友 and friends) cannot reach it — the ruling recorded in the
+    /// spec's `review.notes` and contract case
+    /// `D119-not-triggered-by-card-granted-action`.
+    pub fn d119_wood_barter() -> Self {
+        Self::new(
+            "D119",
+            ActionTimingPhase::BeforeWorkerSpace,
+            ActionSpaceCondition::SpaceIn(vec![
+                Space::Fencing,
+                Space::FarmExpansion,
+                Space::FarmRedevelopment,
+            ]),
+            ActionTimingEffect::OptionalGainOrOneForOneExchange {
+                gain_good: Good::Wood,
+                gain_amount: 2,
+                give_good: Good::Wood,
+                receive_good: Good::Reed,
+                max_exchanges: 2,
+            },
+            true,
+        )
+    }
+}
+
+/// The owner's answer to an [`ActionTimingEffect::OptionalGainOrOneForOneExchange`]
+/// offer (D119 森の労役者: gain 2 wood, or exchange 0/1/2 wood for 1 reed each).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GainOrExchangeChoice {
+    /// Decline the printed 「どちらかを選んで行える」.
+    Decline,
+    /// Take the flat gain branch.
+    Gain,
+    /// Take the exchange branch `count` times (each exchange turns one
+    /// `give_good` into one `receive_good`).
+    Exchange { count: u32 },
 }
 
 /// Outcome of resolving a single [`ActionTimingRule`].
@@ -552,6 +614,78 @@ pub fn apply_timing_rule_effect(
         ActionTimingEffect::GrantAction(action) => {
             Ok(ActionTimingOutcome::PendingGrantedAction(*action))
         }
+        // The owner's either/or choice cannot be defaulted here: picking a
+        // branch for them would silently change the printed offer, so the
+        // shared applier refuses and the caller resolves the offer through
+        // `apply_gain_or_exchange_choice` with the owner's answer.
+        ActionTimingEffect::OptionalGainOrOneForOneExchange { .. } => {
+            Err(GAIN_OR_EXCHANGE_NEEDS_CHOICE.into())
+        }
+    }
+}
+
+/// Error text for [`ActionTimingEffect::OptionalGainOrOneForOneExchange`]: the
+/// branch belongs to the owner, so nothing may default it.
+const GAIN_OR_EXCHANGE_NEEDS_CHOICE: &str =
+    "the gain-or-exchange offer needs an explicit GainOrExchangeChoice";
+
+/// Applies the owner's [`GainOrExchangeChoice`] for a rule whose effect is
+/// [`ActionTimingEffect::OptionalGainOrOneForOneExchange`] (D119 森の労役者).
+///
+/// The offer is transactional: an unaffordable or over-sized exchange leaves
+/// `player.supply` untouched and returns the error, so a refused answer never
+/// costs resources.
+pub fn apply_gain_or_exchange_choice(
+    player: &mut Player,
+    rule: &ActionTimingRule,
+    choice: GainOrExchangeChoice,
+) -> Result<ActionTimingOutcome, String> {
+    let ActionTimingEffect::OptionalGainOrOneForOneExchange {
+        gain_good,
+        gain_amount,
+        give_good,
+        receive_good,
+        max_exchanges,
+    } = &rule.effect
+    else {
+        return Err(format!(
+            "{} carries no gain-or-exchange offer",
+            rule.card_id
+        ));
+    };
+    match choice {
+        GainOrExchangeChoice::Decline => Ok(ActionTimingOutcome::Declined),
+        GainOrExchangeChoice::Gain => {
+            player.supply.gain(*gain_good, *gain_amount);
+            Ok(ActionTimingOutcome::GainedGood {
+                good: *gain_good,
+                amount: *gain_amount,
+            })
+        }
+        GainOrExchangeChoice::Exchange { count } => {
+            if count > *max_exchanges {
+                return Err(format!(
+                    "exchange count {count} exceeds the printed maximum {max_exchanges}"
+                ));
+            }
+            if count == 0 {
+                return Ok(ActionTimingOutcome::Declined);
+            }
+            if player.supply.get(*give_good) < count {
+                return Err(format!(
+                    "insufficient {:?} for a {count}-unit exchange",
+                    give_good
+                ));
+            }
+            player.supply.pay(*give_good, count)?;
+            player.supply.gain(*receive_good, count);
+            Ok(ActionTimingOutcome::ExchangedGood {
+                gave_good: *give_good,
+                gave_amount: count,
+                received_good: *receive_good,
+                received_amount: count,
+            })
+        }
     }
 }
 
@@ -751,7 +885,7 @@ pub fn remove_one_animal_from_farm(player: &mut Player, animal: Animal) -> Resul
     remove_farm_animal_at(player, animal, None)
 }
 
-fn remove_farm_animal_at(
+pub(crate) fn remove_farm_animal_at(
     player: &mut Player,
     animal: Animal,
     source: Option<&AnimalLocation>,
@@ -787,7 +921,7 @@ fn remove_farm_animal_at(
     Err(format!("no {animal:?} at the selected farm location"))
 }
 
-fn place_received_animals_default(
+pub(crate) fn place_received_animals_default(
     player: &mut Player,
     animal: Animal,
     amount: u32,
@@ -1169,6 +1303,17 @@ impl ActionTimingScenario {
         room_cell: Option<usize>,
     ) -> Result<GrantedActionOutcome, String> {
         apply_granted_action(&mut self.game, player_idx, action, room_cell)
+    }
+
+    /// Resolves a gain-or-exchange offer (D119 森の労役者) on `player_idx`
+    /// with the owner's explicit [`GainOrExchangeChoice`].
+    pub fn run_gain_or_exchange_choice(
+        &mut self,
+        player_idx: usize,
+        rule: &ActionTimingRule,
+        choice: GainOrExchangeChoice,
+    ) -> Result<ActionTimingOutcome, String> {
+        apply_gain_or_exchange_choice(&mut self.game.public.players[player_idx], rule, choice)
     }
 
     /// Executes an anytime tiered exchange (e.g. B080) for `player_idx`.

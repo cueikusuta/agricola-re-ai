@@ -1,4 +1,6 @@
-//! A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024/A056).
+//! A-deck after_worker_space simple gain cards (A015/A018/A021/A023/A024).
+//! A056 かご moved to its per-card file src/cards/per_card/a056.rs
+//! (Issue #3106, wave 2); it reaches the registry through the band-A chain.
 //! Ported from the deleted monolithic `src/cards.rs` into the module
 //! layout main adopted; definitions and helpers are unchanged apart from
 //! the `post_play` field main's `CardDefinition` now requires.
@@ -6,7 +8,7 @@ use super::{CardDefinition, CardEffect, CardKind, CardRequirement};
 use crate::cards::PostPlayDestination;
 use crate::model::{Good, Space};
 
-/// Aデッキ after_worker_space カード 6枚 (A015/A018/A021/A023/A024/A056)。
+/// Aデッキ after_worker_space カード 5枚 (A015/A018/A021/A023/A024)。
 /// 全て MinorImprovement で、ワーカー配置後に特定スペース使用時に発動する効果を持つ。
 pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
     fn minor(
@@ -81,7 +83,9 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
             ],
         ),
         // A023 採石事業所 (Stone Company)
-        // Cost: 2 clay + 1 reed. After using Western/Eastern Quarry: Improvement action that must spend 1+ stone.
+        // Cost: 2 clay + 1 reed, 1 point. After using Western or Eastern
+        // Quarry: a Major or Minor Improvement action; the chosen improvement
+        // must have an effective payable cost that spends at least 1 stone.
         minor(
             "A023",
             vec![(Good::Clay, 2), (Good::Reed, 1)],
@@ -103,46 +107,6 @@ pub fn verified_after_worker_space_cards() -> Vec<CardDefinition> {
                 },
                 CardEffect::AfterWorkerSpaceBakeBread {
                     spaces: vec![Space::Farmland, Space::Cultivation],
-                },
-            ],
-        ),
-        // A056 かご (Basket): cost 1 reed, 0 points. After using a wood
-        // accumulation space (Forest/Copse/Grove), the owner MAY exchange
-        // 2 wood for 3 food, and the exchanged wood is placed onto that
-        // accumulation space (spec `return_to: accumulation_space`,
-        // data/bga-card-specs/A056.json; contract A056-normal asserts
-        // wood_delta -2 / food_delta +3 / space_wood_delta +2).
-        // Each of the three wood spaces is one `AfterWorkerOptionalExchange`
-        // effect, the same row pattern B017 森林鋤 uses for its three wood
-        // spaces. The A056-specific `return_to: accumulation_space` half is
-        // resolved by the dedicated ("A056", "optional_exchange") arm in
-        // `apply_after_worker_optional_decision` (src/card_events/worker.rs);
-        // the shared B063 味見 arm pays to the supply only and is unchanged.
-        minor(
-            "A056",
-            vec![(Good::Reed, 1)],
-            0,
-            vec![
-                CardEffect::AfterWorkerOptionalExchange {
-                    space: Space::Forest,
-                    give: Good::Wood,
-                    give_amount: 2,
-                    receive: Good::Food,
-                    receive_amount: 3,
-                },
-                CardEffect::AfterWorkerOptionalExchange {
-                    space: Space::Copse,
-                    give: Good::Wood,
-                    give_amount: 2,
-                    receive: Good::Food,
-                    receive_amount: 3,
-                },
-                CardEffect::AfterWorkerOptionalExchange {
-                    space: Space::Grove,
-                    give: Good::Wood,
-                    give_amount: 2,
-                    receive: Good::Food,
-                    receive_amount: 3,
                 },
             ],
         ),

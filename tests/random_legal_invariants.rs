@@ -46,6 +46,7 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::Sow { .. } => "Sow",
         Detail::SowDetailed { .. } => "SowDetailed",
         Detail::Cultivate { .. } => "Cultivate",
+        Detail::AgrarianFences { .. } => "AgrarianFences",
         Detail::Buy { .. } => "Buy",
         Detail::BuyDetailed { .. } => "BuyDetailed",
         Detail::BuyWithMode { .. } => "BuyWithMode",
@@ -56,9 +57,14 @@ fn detail_kind(detail: &Detail) -> &'static str {
         Detail::WithCostSubstitution { .. } => "WithCostSubstitution",
         Detail::DayLaborerGain(_) => "DayLaborerGain",
         Detail::WithConstructionPayment { .. } => "WithConstructionPayment",
+        Detail::HardworkingMan { .. } => "HardworkingMan",
         Detail::PlayMinorWithPlow { .. } => "PlayMinorWithPlow",
         Detail::PlowTwo { .. } => "PlowTwo",
         Detail::CultivateTwo { .. } => "CultivateTwo",
+        Detail::UseCardActionSpace { .. } => "UseCardActionSpace",
+        Detail::RenovateAndPlayMinor { .. } => "RenovateAndPlayMinor",
+        Detail::FamilyGrowthInsteadOfMinor => "FamilyGrowthInsteadOfMinor",
+        Detail::CardActionSpaceChoice { .. } => "CardActionSpaceChoice",
     }
 }
 
@@ -135,6 +141,14 @@ fn seeds() -> Vec<u64> {
 }
 
 fn play_one(mode: Mode, seed: u64) -> Result<Coverage, String> {
+    play_one_inner(mode, seed, true)
+}
+
+fn play_one_inner(
+    mode: Mode,
+    seed: u64,
+    verify_hashes_and_replay: bool,
+) -> Result<Coverage, String> {
     let mut coverage = Coverage::default();
     let config = Config {
         players: mode.players,
@@ -151,6 +165,11 @@ fn play_one(mode: Mode, seed: u64) -> Result<Coverage, String> {
         None => Game::new(config.clone()),
     };
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x5DEE_CE66_D1CE_11E5);
+    let mut prev_hash = if verify_hashes_and_replay {
+        Some(game.state_hash())
+    } else {
+        None
+    };
 
     for step in 0..MOVE_LIMIT {
         if game.public.finished {
@@ -173,15 +192,17 @@ fn play_one(mode: Mode, seed: u64) -> Result<Coverage, String> {
         .ok_or_else(|| format!("detail policy declined {space:?} at step {step}"))?;
         coverage.spaces.insert(space);
         coverage.details.insert(detail_kind(&action.detail));
-        let before = game.state_hash();
         game.apply(action)
             .map_err(|error| format!("apply failed at step {step}: {error}"))?;
-        let after = game.state_hash();
-        assert_ne!(
-            after, before,
-            "an applied action must change the state hash at step {step}"
-        );
-        coverage.trace.push(after);
+        if let Some(before) = prev_hash.as_ref() {
+            let after = game.state_hash();
+            assert_ne!(
+                after, *before,
+                "an applied action must change the state hash at step {step}"
+            );
+            coverage.trace.push(after.clone());
+            prev_hash = Some(after);
+        }
         game.validate()
             .map_err(|error| format!("invariant violation after step {step}: {error}"))?;
     }
@@ -194,20 +215,23 @@ fn play_one(mode: Mode, seed: u64) -> Result<Coverage, String> {
             game.public.round
         ));
     }
-    // The recorded log must rebuild the identical final state without
-    // re-running any policy decision.
-    let replay = match &card_set {
-        Some(set) => Game::replay_with_cards(config, set.clone(), &game.log.events),
-        None => Game::replay(config, &game.log.events),
-    }
-    .map_err(|error| format!("replay failed: {error}"))?;
-    if replay.state_hash() != game.state_hash() {
-        return Err("replay state hash mismatch".into());
-    }
-    // A restored save must match as well (save/restore path stays in sync).
-    let restored = Game::load_json(&game.save_json()?)?;
-    if restored.state_hash() != game.state_hash() {
-        return Err("save/restore state hash mismatch".into());
+    if verify_hashes_and_replay {
+        let final_hash = prev_hash.unwrap_or_else(|| game.state_hash());
+        // The recorded log must rebuild the identical final state without
+        // re-running any policy decision.
+        let replay = match &card_set {
+            Some(set) => Game::replay_with_cards(config, set.clone(), &game.log.events),
+            None => Game::replay(config, &game.log.events),
+        }
+        .map_err(|error| format!("replay failed: {error}"))?;
+        if replay.state_hash() != final_hash {
+            return Err("replay state hash mismatch".into());
+        }
+        // A restored save must match as well (save/restore path stays in sync).
+        let restored = Game::load_json(&game.save_json()?)?;
+        if restored.state_hash() != final_hash {
+            return Err("save/restore state hash mismatch".into());
+        }
     }
     Ok(coverage)
 }
@@ -250,7 +274,7 @@ fn random_legal_play_covers_major_action_types() {
     // coverage gate when isolating one failing random game.
     for mode in modes() {
         for seed in DEFAULT_SEEDS {
-            total.merge(&play_one(mode, seed).expect("random legal play"));
+            total.merge(&play_one_inner(mode, seed, false).expect("random legal play"));
         }
     }
     eprintln!("covered spaces: {:?}", total.spaces);

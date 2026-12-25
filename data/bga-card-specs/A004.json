@@ -62,12 +62,7 @@
   "effects": [
     {
       "trigger": "on_play",
-      "conditions": [
-        {
-          "predicate": "rooms_exceed_people",
-          "params": {}
-        }
-      ],
+      "conditions": [],
       "steps": [
         {
           "operation": "gain_resource",
@@ -87,7 +82,24 @@
               ]
             }
           }
-        },
+        }
+      ],
+      "optional": false,
+      "frequency": "once_per_play",
+      "duration": "instant",
+      "snapshot": "after_event",
+      "order": 1,
+      "decision_owner": "none"
+    },
+    {
+      "trigger": "on_play",
+      "conditions": [
+        {
+          "predicate": "rooms_exceed_people",
+          "params": {}
+        }
+      ],
+      "steps": [
         {
           "operation": "gain_resource",
           "target": "owner",
@@ -101,7 +113,7 @@
       "frequency": "once_per_play",
       "duration": "instant",
       "snapshot": "after_event",
-      "order": 1,
+      "order": 2,
       "decision_owner": "none"
     }
   ],
@@ -115,11 +127,16 @@
     ],
     "test_case_ids": [
       "A004-normal",
-      "A004-no-bonus"
+      "A004-no-bonus",
+      "A004-boundary",
+      "A004-cost-food",
+      "A004-cost-grain",
+      "A004-cost-insufficient-food",
+      "A004-cost-insufficient-grain"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Gain 1 wood per room; if rooms exceed people, gain 1 extra wood; pass left."
   }
 }

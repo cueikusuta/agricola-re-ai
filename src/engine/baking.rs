@@ -71,6 +71,7 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
     let mut used = BTreeSet::new();
     let mut total = 0u32;
     let mut food = 0u32;
+    let mut cooking_grain = 0u32;
     for entry in allocation {
         if entry.grain == 0
             || !used.insert(entry.improvement)
@@ -87,6 +88,11 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         };
         if entry.grain > cap {
             return Err("oven baking cap exceeded".into());
+        }
+        if entry.improvement.is_cooking() {
+            cooking_grain = cooking_grain
+                .checked_add(entry.grain)
+                .ok_or("grain count overflow")?;
         }
         total = total
             .checked_add(entry.grain)
@@ -111,28 +117,21 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         .ok_or("food count overflow")?;
     p.supply.grain = remaining_grain;
     p.supply.food = resulting_food;
-    // C053 三つ足やかん (Gypsy's Crock): 「鍋進歩を使って品物2つを同時に
-    // 食料に変えるたび、追加で食料1を得る。」 Grain baked on a cooking
-    // improvement (fireplace/hearth, the bowl-icon family) is a conversion of
-    // goods into food; one baking action is one simultaneous batch. Ovens
-    // carry no bowl icon and never count (`is_cooking` gate below). Baking
-    // bread together with cooking another good on the same improvement also
-    // counts per Compendium v4.1 (spec test `C053-bake-plus-cook`).
-    let cooking_grain: u32 = allocation
-        .iter()
-        .filter(|entry| entry.improvement.is_cooking())
-        .map(|entry| entry.grain)
-        .sum();
-    if cooking_grain >= crate::c053_gypsys_crock_ops::GOODS_PER_BATCH
-        && crate::c053_gypsys_crock_ops::player_has_gypsys_crock(p)
-    {
-        let bonus = crate::c053_gypsys_crock_ops::gypsys_crock_bonus_food(cooking_grain);
-        p.supply.food = p
-            .supply
-            .food
-            .checked_add(bonus)
-            .ok_or("food count overflow")?;
-    }
+    // C053 三つ足やかん (Gypsy's Crock): grain baked on a cooking improvement
+    // (fireplace / cooking hearth, the pot-icon improvements) counts as goods
+    // converted to food, so one baking action's cooking-improvement grain
+    // forms one simultaneous batch. Grain baked on an oven (ClayOven /
+    // StoneOven, no pot icon) never counts: the printed card requires a
+    // cooking improvement.
+    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, cooking_grain);
+    // B029 料理教室: baking bread is the pot-improvement half of the printed
+    // same-turn pair (the printed definition lists パンを焼く). This is the
+    // single conversion choke point, so every bake route — sow/buy/renovate
+    // work details, granted bake actions, harvest-feeding A061 bakes and the
+    // non-harvest round-end bake — records here; the non-turn routes are dead
+    // for the award because the per-turn flags are cleared at
+    // `prepare_pre_harvest` and every turn boundary.
+    crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
     Ok(())
 }
 
@@ -223,63 +222,4 @@ pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
     bake_allocated(p, &allocation)?;
     let food_baked = p.supply.get(Good::Food) - food_before;
     Ok((grain_baked, food_baked))
-}
-
-#[cfg(test)]
-mod c053_gypsys_crock_tests {
-    use super::*;
-
-    #[test]
-    fn c053_grants_bonus_food_when_two_grain_are_baked_on_a_fireplace() {
-        let mut p = Player::new(0, 0);
-        p.improvements.push(Improvement::Fireplace2);
-        p.played_cards.push("C053".into());
-        p.supply.grain = 3;
-        bake_allocated(
-            &mut p,
-            &[BakeAllocation {
-                improvement: Improvement::Fireplace2,
-                grain: 2,
-            }],
-        )
-        .unwrap();
-        // 2 grain -> 4 food plus the C053 batch bonus of 1 (C053-normal).
-        assert_eq!(p.supply.grain, 1);
-        assert_eq!(p.supply.food, 5);
-    }
-
-    #[test]
-    fn c053_does_not_fire_for_one_baked_grain_or_oven_baking() {
-        let mut single = Player::new(0, 0);
-        single.improvements.push(Improvement::Fireplace2);
-        single.played_cards.push("C053".into());
-        single.supply.grain = 2;
-        bake_allocated(
-            &mut single,
-            &[BakeAllocation {
-                improvement: Improvement::Fireplace2,
-                grain: 1,
-            }],
-        )
-        .unwrap();
-        // One grain converted alone is not a batch of 2 (C053-one-good).
-        assert_eq!(single.supply.grain, 1);
-        assert_eq!(single.supply.food, 2);
-
-        let mut oven = Player::new(0, 0);
-        oven.improvements.push(Improvement::StoneOven);
-        oven.played_cards.push("C053".into());
-        oven.supply.grain = 3;
-        bake_allocated(
-            &mut oven,
-            &[BakeAllocation {
-                improvement: Improvement::StoneOven,
-                grain: 2,
-            }],
-        )
-        .unwrap();
-        // Ovens carry no bowl icon: 2 grain -> 8 food with no C053 bonus.
-        assert_eq!(oven.supply.grain, 1);
-        assert_eq!(oven.supply.food, 8);
-    }
 }

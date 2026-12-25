@@ -81,11 +81,16 @@
     "unresolved_fields": [],
     "test_case_ids": [
       "A128-normal",
-      "A128-not-triggered"
+      "A128-not-triggered",
+      "A128-stone-discount",
+      "A128-wood-no-discount",
+      "A128-boundary-no-site",
+      "A128-insufficient-resource",
+      "A128-every-use-repeat"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "When another player uses Reed Bank: may build a room with 1 clay or 2 stone cheaper."
   }
 }

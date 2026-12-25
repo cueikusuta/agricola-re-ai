@@ -68,7 +68,7 @@
       "expected": {
         "review_status": "needs_resolution"
       },
-      "notes": "Pending: converting 2 goods without a named cooking-improvement site (e.g. spread across conversion sites). The engine counts one batch per site (one feeding phase, one bake action, one cook plan); cross-site batching awaits a primary ruling."
+      "notes": "Fail-closed: V01 after_cooking_conversion and simultaneous batch conversion predicate are not yet implemented."
     }
   ]
 }
