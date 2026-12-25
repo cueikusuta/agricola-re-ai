@@ -375,10 +375,13 @@ fn expansion_stables_wood(prev: &Player, supply: &mut Supply, stables: usize) ->
     }
     let has_c056 = prev.played_cards.iter().any(|id| id == "C056");
     let mut clay_stable_used = false;
-    let mut occupied = prev.occupied_stables();
+    let base_occupied = prev.occupied_stables();
     let mut wood = 0u32;
     for idx in 0..stables {
         let remaining = (stables - idx) as u32;
+        // Stables built earlier in this action raise the occupied count
+        // exactly once per iteration (no manual loop counter).
+        let occupied = base_occupied + idx;
         if has_c056
             && !clay_stable_used
             && supply.get(Good::Clay) >= 1
@@ -418,7 +421,6 @@ fn expansion_stables_wood(prev: &Player, supply: &mut Supply, stables: usize) ->
             };
             wood = wood.saturating_add(paid);
         }
-        occupied += 1;
     }
     wood
 }
