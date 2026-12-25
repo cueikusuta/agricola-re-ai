@@ -53,6 +53,16 @@ pub enum OtherPlayerInterruptCardKind {
     /// then builds an improvement, the owner may buy 1 vegetable for 3/2/1 food (none/small/
     /// major improvement).
     D161CabbageBuyer,
+    /// D139 議長 (Chairman): whenever the Meeting Place action space is
+    /// used, before that action resolves the owner gains 1 food and the
+    /// player using the space gains 1 food (the owner using it gains 1
+    /// food once). Unlike the other kinds here this is not an optional
+    /// interrupt and is not read by the after-worker interrupt scan; the
+    /// live wiring is the shared pre-placement income point
+    /// (`crate::engine::placement_income` preview plus
+    /// `crate::card_events::grant_placement_income` commit), which lands
+    /// both gains before the action's costs are charged.
+    D139Chairman,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
