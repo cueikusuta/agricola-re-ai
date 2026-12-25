@@ -269,7 +269,6 @@ mod tests {
         let mut game = a159_engine_game();
         play_a159_and_hold_wood(&mut game);
         let owner_food_before = game.public.players[0].supply.get(Good::Food);
-        let actor_food_before = game.public.players[1].supply.get(Good::Food);
 
         let transition = game
             .apply_with_decisions(Action {
@@ -281,6 +280,9 @@ mod tests {
             panic!("expected the A159 offer, got {:?}", transition);
         };
         assert_eq!(decision.player, 0, "the A159 owner decides");
+        // Fishing itself already paid the acting player 1 food; the A159 gift
+        // must not move the actor's food at all, so snapshot after the pause.
+        let actor_food_after_fishing = game.public.players[1].supply.get(Good::Food);
 
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({"accept": true}),
@@ -296,8 +298,8 @@ mod tests {
         );
         assert_eq!(
             game.public.players[1].supply.get(Good::Food),
-            actor_food_before,
-            "the actor's food is untouched by the gift"
+            actor_food_after_fishing,
+            "the gift adds no food to the acting player"
         );
         assert!(!game.has_pending(), "the offer is resolved");
     }
