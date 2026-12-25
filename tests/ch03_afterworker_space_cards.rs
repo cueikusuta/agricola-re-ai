@@ -7,8 +7,8 @@
 
 use agricola_re_ai::card_events::dispatch_after_worker;
 use agricola_re_ai::cards::{
-    verified_after_worker_space_cards, CardDefinition, CardEffect, CardKind, CardRequirement,
-    CardSet,
+    verified_after_worker_space_cards, verified_band_a_cards, CardDefinition, CardEffect, CardKind,
+    CardRequirement, CardSet,
 };
 use agricola_re_ai::engine::{Action, Detail};
 use agricola_re_ai::model::{Config, Game, Good, House, Improvement, RoundCard, Space, Tile};
@@ -1367,8 +1367,13 @@ fn a056_headless_apply_declines_and_continues() {
 
 #[test]
 fn a056_cost_reed_one_and_no_points() {
-    let s = ch03_card_set();
-    let card = s.definition("A056").expect("A056 in the ch03 pool");
+    // A056 moved to src/cards/per_card/a056.rs (Issue #3106, wave 2) and
+    // rejoins verified_band_a_cards through the build.rs-collected per-card
+    // chain, so the 5-card after_worker_space preset no longer carries it.
+    let card = verified_band_a_cards()
+        .into_iter()
+        .find(|c| c.id == "A056")
+        .expect("A056 in the band-A per-card chain");
     assert_eq!(card.kind, CardKind::MinorImprovement);
     assert_eq!(card.cost, vec![(Good::Reed, 1)]);
     assert_eq!(card.points, 0);

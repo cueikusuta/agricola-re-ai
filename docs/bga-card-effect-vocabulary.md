@@ -290,7 +290,7 @@
 ### 参照時点・保留
 - `A082` の閾値4以上は通常アクション解決**後**。同じ累積スペースの通常取得品を2回数えない。`A082-normal-action-drains-space` の回帰テストを参照。
 - `A071` の「いつでも」は `passive` だけでは人物を置かない合法な操作として確定できない。フリーアクションAPIで手番境界、連続実行、取消、再演ハッシュを定義するまで実装禁止。
-- `A089` のラウンド14を超えるマーカーは既存の`needs_resolution`のままとし、未知のラウンド15以降を生成しない。
+- `A089` は2026-12-04の出典照合で `bga_checked`（+3/+6/+9のうち14以下のみ、`overflow: "ignore"`）へ昇格し、Issue #1969 / PR #2911 で印刷本文準拠の各スペース任意（部分集合選択 `optional: true` / `decision_owner: "owner"` / `selection: "any_subset"`、0〜3個）として確定済み。未知のラウンド15以降を生成しない。
 
 ## 2026-11-09追補：Issue #226 A091〜A114の追加語彙
 
@@ -622,6 +622,7 @@
 | パラメータ / 新操作 | 構造・意味・エッジケース規則 | 根拠カードと記述 |
 |---|---|---|
 | `schedule`（`rounds` の統一拡張） | `{"mode": "offsets", "offsets": [3, 6, 9], "overflow": "discard"}`（現在ラウンド+k、**14を超えるラウンドは生成せず破棄**） / `{"mode": "next_n", "n": 6, "overflow": "discard"}` / `{"mode": "fixed_remaining", "rounds": [8, 10, 12]}` / `{"mode": "alternating_next_n", "sequence": ["wood","clay","wood","clay","wood","clay"]}` / `{"mode": "offset_expr", "expr": {"op":"add","args":["current_round","building_materials_count"]}}` | `A089` 厩設計士（+3/+6/+9）、`C065` 穀物倉庫（8/10/12の残り）、`C078` ヒキガエル（+5/7/9/11/13）、`C166` 牛使い（+5/+8）、`D022` 労働許可証（現在R+資材数）、`D091` 鋤手（+4/+7/+10）、`D111` 内装業者（次6R、複数改築時は重複積載）、`D147` 罠づくり、`E120` くず回収者（木/レンガ交互6R） |
+| `selection`（任意配置の部分集合選択） | `"any_subset"`（`offsets` のうち 14 以下の候補から 0〜`offsets.len()` 個を所有者が個別に選択。供給上限がある場合は残り個数まで。`optional: true` / `decision_owner: "owner"` と併用。エンジン側は `RoundSpaceTargets::ChooseOffsets { offsets, min: 0, max }` に対応） | `A089` 厩設計士（+3/+6/+9 の部分集合選択。現行 `A089.json` は `offsets` / `relative_to` / `max_round: 14` / `overflow: "ignore"` と併用し、`ignore` と `discard` の表記統一は `docs/vocab-design/future-round-deliveries.md` の U1 に残す） |
 | `marker_kind` 拡張 | 既存品物に加え `stone_room_conditional`（R12開始時に石の家なら無料建設・そうでなければ破棄）、`field_tile`（無料耕作マーカー）、`person_from_supply`（指定ラウンドのみ使用可能な人物） | `B014` 鷹の塔、`D022` 労働許可証、`D091` 鋤手 |
 | `reveal_round_space_early` (`operation: other`) | `round: 14`。ラウンド14のアクションスペースカードを早期公開する | `B023` 最終章 |
 

@@ -1,8 +1,9 @@
-//! A108's optional return of wood belongs to the worker's owner, including
-//! on the last worker before the manual feeding/breeding screens.
+//! A108 (wood for food) and A164 (wood for a sheep) both return the paid wood
+//! to the used space. The choice belongs to the worker's owner, including on
+//! the last worker before the manual feeding/breeding screens.
 use super::{finish_web_followups, HarvestWork, PendingHarvest, Session};
 use crate::engine::Action;
-use crate::model::{Game, Good, Space};
+use crate::model::{Animal, Game, Good, Space};
 use crate::pending::{Continuation, PendingDecision, PendingKind, PendingResolution, Transition};
 use serde_json::{json, Value};
 
@@ -21,8 +22,13 @@ pub(super) struct MushroomSequence {
 
 enum Offer<'a> {
     Exchange,
+    SheepExchange,
     PaidPlow(&'a [usize]),
     Order(&'a [(String, usize, String)]),
+}
+
+fn is_exchange_card(card_id: &str) -> bool {
+    matches!(card_id, "A108" | "A164")
 }
 
 fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
@@ -39,6 +45,14 @@ fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
         {
             Some(Offer::Exchange)
         }
+        PendingKind::Custom {
+            source_card,
+            payload,
+        } if source_card == "A164"
+            && payload["type"] == "after_worker_optional_animal_exchange" =>
+        {
+            Some(Offer::SheepExchange)
+        }
         PendingKind::PlowFields {
             source_card,
             valid_sites,
@@ -47,7 +61,9 @@ fn offer(pending: &PendingDecision, space: Space) -> Option<Offer<'_>> {
             ..
         } if source_card == "A091" && !valid_sites.is_empty() => Some(Offer::PaidPlow(valid_sites)),
         PendingKind::ChooseTriggerOrder { triggers, .. }
-            if triggers.iter().any(|(source, _, _)| source == "A108") =>
+            if triggers
+                .iter()
+                .any(|(source, _, _)| is_exchange_card(source)) =>
         {
             Some(Offer::Order(triggers))
         }
@@ -62,33 +78,27 @@ fn is_owner_wood_work(pending: &PendingDecision, space: Space) -> bool {
             if completion.action.space == space)
 }
 
-/// Preserve the prior browser defaults for other effects only in the exact
-/// wood action being staged for A108. A115's mandatory sow still takes place.
+/// Every other effect of this exact wood action keeps the default that the
+/// ordinary browser path applies to it, so owning another wood-space card never
+/// blocks the last worker before a harvest. A115's mandatory sow still takes
+/// place. An effect order or a field site is never picked for the owner.
 fn companion_default(pending: &PendingDecision, space: Space) -> Option<PendingResolution> {
-    if !is_owner_wood_work(pending, space) {
+    if !is_owner_wood_work(pending, space) || offer(pending, space).is_some() {
         return None;
     }
     match &pending.kind {
-        PendingKind::Custom {
-            source_card,
-            payload,
-        } if matches!(
-            (source_card.as_str(), payload["type"].as_str()),
-            ("A056" | "B017", Some("after_worker_optional"))
-                | ("A164", Some("after_worker_optional_animal_exchange"))
-        ) =>
-        {
-            pending.kind.default_resolution()
-        }
-        PendingKind::SowOneField {
-            source_card,
-            trigger_space,
-            options,
-        } if source_card == "A115" && *trigger_space == space && !options.is_empty() => {
-            pending.kind.default_resolution()
-        }
-        _ => None,
+        PendingKind::ChooseTriggerOrder { .. } | PendingKind::PlowFields { .. } => None,
+        kind => kind.default_resolution(),
     }
+}
+
+fn exchange_answer(input: &Value, key: &str) -> Result<PendingResolution, String> {
+    let confirmed = input[key]
+        .as_bool()
+        .ok_or("木材を交換するか辞退してください。")?;
+    Ok(PendingResolution::Custom {
+        payload: json!({ "confirmed": confirmed }),
+    })
 }
 
 fn resume(
@@ -112,12 +122,12 @@ impl MushroomWork {
     ) -> Result<Transition, String> {
         for answer in &self.answers {
             let Transition::Paused(pending) = &step else {
-                return Err("キノコ探しの選択を再現できません。".into());
+                return Err("木材の交換の選択を再現できません。".into());
             };
             if offer(pending, self.action.space).is_none()
                 && companion_default(pending, self.action.space).as_ref() != Some(answer)
             {
-                return Err("キノコ探しと同時の効果を再現できません。".into());
+                return Err("木材の交換と同時の効果を再現できません。".into());
             }
             step = resume(game, answer.clone(), preview.then_some(self.action.space))?;
         }
@@ -131,7 +141,7 @@ impl MushroomWork {
             self.answer_cards(&mut projected, first, true)?,
             Transition::Completed
         ) {
-            return Err("先にキノコ探しの選択を確定してください。".into());
+            return Err("先に木材の交換の選択を確定してください。".into());
         }
         Ok(projected)
     }
@@ -144,11 +154,11 @@ impl MushroomSequence {
         probe: &Transition,
     ) -> Result<Option<Self>, String> {
         let space = action.space;
-        let owns_mushroom = game.public.players[0]
+        let owns_exchange = game.public.players[0]
             .played_cards
             .iter()
-            .any(|id| id == "A108");
-        if !owns_mushroom
+            .any(|id| is_exchange_card(id));
+        if !owns_exchange
             || !matches!(probe, Transition::Paused(p)
                 if offer(p, space).is_some() || companion_default(p, space).is_some())
         {
@@ -191,14 +201,31 @@ impl MushroomSequence {
             Offer::Exchange => Some(json!({
                 "type":"a108_exchange", "source_card":"A108", "player":0, "decision_id":id,
             })),
+            Offer::SheepExchange => {
+                // The engine houses the sheep with this same derived plan, so
+                // the player sees where it goes, or that it would be lost.
+                let owner = &self.game.public.players[0];
+                let plan = crate::card_events::auto_animal_plan(owner, Animal::Sheep, 1);
+                Some(json!({
+                    "type":"a164_exchange", "source_card":"A164", "player":0,
+                    "decision_id":id, "plan":plan,
+                }))
+            }
             Offer::PaidPlow(cells) => Some(json!({
                 "type":"a108_paired_plow", "source_card":"A091", "player":0,
                 "decision_id":id, "cells":cells, "food_cost":3,
             })),
-            Offer::Order(triggers) => Some(json!({
-                "type":"a108_trigger_order", "source_card":"A108", "player":0, "decision_id":id,
-                "cards":triggers.iter().map(|(card,_,_)|card).collect::<Vec<_>>(),
-            })),
+            Offer::Order(triggers) => {
+                let cards: Vec<&str> = triggers
+                    .iter()
+                    .map(|(source, _, _)| source.as_str())
+                    .collect();
+                let source = cards.iter().find(|card| is_exchange_card(card));
+                Some(json!({
+                    "type":"a108_trigger_order", "source_card":source, "player":0,
+                    "decision_id":id, "cards":cards,
+                }))
+            }
         }
     }
 }
@@ -207,25 +234,19 @@ impl Session {
     pub(super) fn resolve_mushroom_sequence(&mut self, input: &Value) -> Result<(), String> {
         let mut next = self.clone();
         let Some(PendingHarvest::MushroomSequence(mut staged)) = next.pending.take() else {
-            return Err("現在のキノコ探しの選択ではありません。".into());
+            return Err("現在の木材の交換の選択ではありません。".into());
         };
         let id = input["decision_id"].as_u64();
         if id.is_none() || id != staged.id || input.as_object().is_none_or(|o| o.len() != 2) {
-            return Err("現在のキノコ探しの選択ではありません。".into());
+            return Err("現在の木材の交換の選択ではありません。".into());
         }
         if input["cancel"] == true {
             *self = next;
             return Ok(());
         }
         let answer = match staged.offer() {
-            Some(Offer::Exchange) => {
-                let confirmed = input["a108_exchange"]
-                    .as_bool()
-                    .ok_or("木材を交換するか辞退してください。")?;
-                PendingResolution::Custom {
-                    payload: json!({ "confirmed": confirmed }),
-                }
-            }
+            Some(Offer::Exchange) => exchange_answer(input, "a108_exchange")?,
+            Some(Offer::SheepExchange) => exchange_answer(input, "a164_exchange")?,
             Some(Offer::PaidPlow(cells)) => {
                 let site_indices = match input.get("a108_plow_cell") {
                     Some(Value::Null) => Vec::new(),
@@ -248,7 +269,7 @@ impl Session {
                     .map_err(|_| "すべてのカードの順番を選んでください。")?;
                 PendingResolution::ChooseTriggerOrder { chosen_order }
             }
-            None => return Err("キノコ探しと同時の選択に対応していません。".into()),
+            None => return Err("木材の交換と同時の選択に対応していません。".into()),
         };
         let preview_space = next
             .game
@@ -285,5 +306,312 @@ impl Session {
         }
         *self = next;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::breeding::BreedingPlan;
+    use crate::cards::{card_set_for_game, CardDefinition, CardKind, CardSet, PostPlayDestination};
+    use crate::engine::Detail;
+    use crate::harvest::FeedingPlan;
+    use crate::model::Config;
+
+    fn plain(space: Space) -> Action {
+        Action {
+            space,
+            detail: Detail::None,
+        }
+    }
+
+    fn lessons(card_id: &str) -> Action {
+        Action {
+            space: Space::Lessons,
+            detail: Detail::PlayOccupation {
+                card_id: card_id.to_owned(),
+            },
+        }
+    }
+
+    fn filler(id: String, kind: CardKind) -> CardDefinition {
+        CardDefinition {
+            use_limit: None,
+            id,
+            kind,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+        }
+    }
+
+    /// Seat 0 plays `cards` at Lessons through logged actions and never takes
+    /// wood. It is then up with Forest free: on its first worker of round 3,
+    /// or on the last worker before the round 4 harvest.
+    fn ready(cards: &[&str], last_worker: bool) -> Session {
+        let config = Config {
+            players: 4,
+            seed: 164,
+            additional_action_space_enabled: false,
+        };
+        let pool = card_set_for_game(4, true);
+        let mut definitions = Vec::new();
+        let mut hands: Vec<Vec<String>> = vec![Vec::new(); 4];
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            for index in 0..7 {
+                let occupation = match cards.get(index) {
+                    Some(id) if seat == 0 => pool.definition(id).unwrap().clone(),
+                    _ => filler(format!("OCC_{seat}_{index}"), CardKind::Occupation),
+                };
+                let minor = filler(format!("MIN_{seat}_{index}"), CardKind::MinorImprovement);
+                hand.extend([occupation.id.clone(), minor.id.clone()]);
+                definitions.extend([occupation, minor]);
+            }
+        }
+        let mut game = Game::with_cards_and_hands_with_start_player(
+            config.clone(),
+            CardSet { definitions },
+            hands,
+            0,
+        )
+        .unwrap();
+
+        // Seat 1 takes the start marker in round 1, so seat 0 places last.
+        let mut turns = vec![
+            (0, lessons(cards[0])),
+            (1, plain(Space::MeetingPlace)),
+            (2, plain(Space::ReedBank)),
+            (3, plain(Space::Fishing)),
+            (0, plain(Space::DayLaborer)),
+            (1, plain(Space::Hollow)),
+            (2, plain(Space::TravelingPlayers)),
+            (3, plain(Space::Copse)),
+        ];
+        let second = cards.get(1).map(|id| lessons(id));
+        for first in [
+            second.unwrap_or_else(|| plain(Space::GrainSeeds)),
+            plain(Space::GrainSeeds),
+            plain(Space::GrainSeeds),
+        ] {
+            turns.extend([
+                (1, plain(Space::ClayPit)),
+                (2, plain(Space::ReedBank)),
+                (3, plain(Space::Fishing)),
+                (0, first),
+                (1, plain(Space::Hollow)),
+                (2, plain(Space::TravelingPlayers)),
+                (3, plain(Space::Copse)),
+                (0, plain(Space::DayLaborer)),
+            ]);
+        }
+        turns.truncate(if last_worker { 31 } else { 19 });
+        for (seat, action) in turns {
+            assert_eq!(game.public.active_player, seat);
+            let step = game.apply_with_decisions(action).unwrap();
+            assert!(matches!(step, Transition::Completed));
+        }
+        assert_eq!(game.public.active_player, 0);
+        assert_eq!(game.will_harvest_after_work(), last_worker);
+        let mut session = Session::new(config).unwrap();
+        session.game = game;
+        session
+    }
+
+    fn use_forest(session: &mut Session) -> Value {
+        session
+            .play(&json!({"space":Space::Forest,"detail":Detail::None}))
+            .unwrap();
+        session.view()["decision"].clone()
+    }
+
+    fn forest_wood(accumulations: &std::collections::BTreeMap<Space, u32>) -> u32 {
+        accumulations.get(&Space::Forest).copied().unwrap_or(0)
+    }
+
+    fn assert_save_replays(before: &Session, after: &Session) {
+        let mut restored = before.clone();
+        let save = after.export_save().unwrap();
+        restored.import_save(&save).unwrap();
+        assert_eq!(restored.game.state_hash(), after.game.state_hash());
+    }
+
+    #[test]
+    fn a164_web_owner_exchanges_declines_or_cancels() {
+        let initial = ready(&["A164"], false);
+        let wood = initial.game.public.players[0].supply.wood;
+        let pile = forest_wood(&initial.game.public.accumulations);
+        let mut offered = initial.clone();
+        let decision = use_forest(&mut offered);
+        assert_eq!(decision["type"], "a164_exchange");
+        assert_eq!(decision["source_card"], "A164");
+        assert_eq!(decision["plan"]["pet"], true);
+        let id = decision["decision_id"].as_u64().unwrap();
+
+        for invalid in [
+            json!({"decision_id":id}),
+            json!({"decision_id":id,"a108_exchange":true}),
+            json!({"decision_id":id,"a164_exchange":"yes"}),
+            json!({"decision_id":id + 1,"a164_exchange":true}),
+        ] {
+            assert!(offered.resolve_decision(&invalid).is_err());
+            assert_eq!(offered.view()["decision"], decision);
+        }
+
+        let mut cancelled = offered.clone();
+        cancelled
+            .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+            .unwrap();
+        assert!(cancelled.view()["decision"].is_null());
+        assert_eq!(cancelled.game.state_hash(), initial.game.state_hash());
+
+        for take in [true, false] {
+            let mut trial = offered.clone();
+            trial
+                .resolve_decision(&json!({"decision_id":id,"a164_exchange":take}))
+                .unwrap();
+            assert!(trial.view()["decision"].is_null());
+            let owner = &trial.game.public.players[0];
+            assert_eq!(owner.supply.wood, wood + pile - u32::from(take));
+            assert_eq!(owner.animal_count(Animal::Sheep), u32::from(take));
+            assert_eq!(
+                forest_wood(&trial.game.public.accumulations),
+                u32::from(take)
+            );
+            assert_save_replays(&initial, &trial);
+        }
+    }
+
+    #[test]
+    fn a164_web_offer_warns_when_the_sheep_has_no_room() {
+        let mut session = ready(&["A164"], false);
+        session.game.public.players[0].pet = Some(Animal::Sheep);
+        let decision = use_forest(&mut session);
+        assert_eq!(decision["plan"]["pet"], false);
+        assert_eq!(decision["plan"]["discard"], 1);
+        session
+            .resolve_decision(&json!({
+                "decision_id":decision["decision_id"], "a164_exchange":true,
+            }))
+            .unwrap();
+        let owner = &session.game.public.players[0];
+        assert_eq!(owner.animal_count(Animal::Sheep), 1);
+        assert_eq!(forest_wood(&session.game.public.accumulations), 1);
+    }
+
+    #[test]
+    fn a164_and_a108_web_resolve_in_the_chosen_order() {
+        let initial = ready(&["A164", "A108"], false);
+        let before = initial.game.public.players[0].supply.clone();
+        let pile = forest_wood(&initial.game.public.accumulations);
+        let mut offered = initial.clone();
+        let order = use_forest(&mut offered);
+        assert_eq!(order["type"], "a108_trigger_order");
+        assert_eq!(order["cards"], json!(["A164", "A108"]));
+        let keys = ["a164_exchange", "a108_exchange"];
+
+        for first in [0, 1] {
+            for (sheep, food) in [(true, true), (true, false), (false, true)] {
+                let mut trial = offered.clone();
+                trial
+                    .resolve_decision(&json!({
+                        "decision_id":order["decision_id"], "order":[first, 1 - first],
+                    }))
+                    .unwrap();
+                for index in [first, 1 - first] {
+                    let decision = trial.view()["decision"].clone();
+                    assert_eq!(decision["type"], keys[index]);
+                    let mut answer = json!({"decision_id":decision["decision_id"]});
+                    answer[keys[index]] = Value::Bool([sheep, food][index]);
+                    trial.resolve_decision(&answer).unwrap();
+                }
+                let returned = u32::from(sheep) + u32::from(food);
+                let owner = &trial.game.public.players[0];
+                assert_eq!(owner.supply.wood, before.wood + pile - returned);
+                assert_eq!(owner.supply.food, before.food + 2 * u32::from(food));
+                assert_eq!(owner.animal_count(Animal::Sheep), u32::from(sheep));
+                assert_eq!(forest_wood(&trial.game.public.accumulations), returned);
+                assert_save_replays(&initial, &trial);
+            }
+        }
+    }
+
+    #[test]
+    fn a164_web_choice_beside_another_wood_card_reaches_the_harvest() {
+        let mut offered = ready(&["A164", "B147"], true);
+        let grain = offered.game.public.players[0].supply.grain;
+        assert!(grain > 0, "B147 must be able to pay for its boar");
+        let order = use_forest(&mut offered);
+        assert_eq!(order["type"], "a108_trigger_order");
+        assert_eq!(order["source_card"], "A164");
+        assert_eq!(order["cards"], json!(["A164", "B147"]));
+
+        for first in [0, 1] {
+            let mut trial = offered.clone();
+            trial
+                .resolve_decision(&json!({
+                    "decision_id":order["decision_id"], "order":[first, 1 - first],
+                }))
+                .unwrap();
+            let decision = trial.view()["decision"].clone();
+            assert_eq!(decision["type"], "a164_exchange");
+            trial
+                .resolve_decision(&json!({
+                    "decision_id":decision["decision_id"], "a164_exchange":true,
+                }))
+                .unwrap();
+            let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                panic!("the exchange must lead to feeding");
+            };
+            let settled = work.preview(&trial.game, None).unwrap();
+            let owner = &settled.players[0];
+            assert_eq!(owner.animal_count(Animal::Sheep), 1);
+            // B147 has no browser choice yet: its existing decline still applies.
+            assert_eq!(owner.animal_count(Animal::Boar), 0);
+            assert_eq!(owner.supply.grain, grain);
+        }
+    }
+
+    #[test]
+    fn a164_web_choice_precedes_the_harvest() {
+        let initial = ready(&["A164"], true);
+        let mut offered = initial.clone();
+        let decision = use_forest(&mut offered);
+        assert_eq!(decision["type"], "a164_exchange");
+        assert!(offered.view()["harvest"].is_null());
+
+        for take in [true, false] {
+            let mut trial = offered.clone();
+            trial
+                .resolve_decision(&json!({
+                    "decision_id":decision["decision_id"], "a164_exchange":take,
+                }))
+                .unwrap();
+            let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                panic!("the exchange must lead to feeding");
+            };
+            let settled = work.preview(&trial.game, None).unwrap();
+            assert_eq!(
+                settled.players[0].animal_count(Animal::Sheep),
+                u32::from(take)
+            );
+            assert_eq!(forest_wood(&settled.accumulations), u32::from(take));
+
+            trial
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &trial.pending else {
+                panic!("feeding must lead to breeding");
+            };
+            let fed = work.preview(&trial.game, Some(feeding)).unwrap();
+            let breeding = BreedingPlan::simple(&fed.players[0]);
+            trial.harvest(&json!({"breeding":breeding})).unwrap();
+            assert_eq!(trial.game.public.round, 5);
+            assert_eq!(
+                trial.game.public.players[0].animal_count(Animal::Sheep),
+                u32::from(take)
+            );
+            assert_save_replays(&initial, &trial);
+        }
     }
 }

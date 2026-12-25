@@ -95,7 +95,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Purchase window confirmed (Compendium v4.1): one-time immediate purchase on play using registered buy_animal vocabulary. See docs/rule-decisions.md."
   }
 }

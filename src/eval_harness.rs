@@ -26,7 +26,7 @@ use crate::policy::{
     play_to_end, CardChoiceDetails, DetailPolicy, GreedyPolicy, RandomPolicy, SimpleDetails,
     SpacePolicy,
 };
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -843,7 +843,7 @@ pub fn run_mass_replay(
 
         let replay_hash_matched = match Game::replay_with_cards(
             game.config.clone(),
-            (*game.card_set).clone(),
+            game.card_set.card_set().clone(),
             &game.log.events,
         ) {
             Ok(replayed) => replayed.state_hash() == final_state_hash,
@@ -869,7 +869,7 @@ pub fn run_mass_replay(
             true
         };
 
-        let standings = standings_with_cards(&game.public.players, &game.card_set);
+        let standings = standings_for_game(&game).map_err(|error| error.to_string())?;
         let scores = standings
             .scores
             .iter()
@@ -1328,7 +1328,7 @@ pub fn run_seat_rotated_eval_match(
             let final_state_hash = game.state_hash();
             let replay_hash_matched = Game::replay_with_cards(
                 game.config.clone(),
-                (*game.card_set).clone(),
+                game.card_set.card_set().clone(),
                 &game.log.events,
             )
             .map(|replayed| replayed.state_hash() == final_state_hash)
@@ -1337,7 +1337,7 @@ pub fn run_seat_rotated_eval_match(
                 replay_matches += 1;
             }
 
-            let standings = standings_with_cards(&game.public.players, &game.card_set);
+            let standings = standings_for_game(&game).map_err(|error| error.to_string())?;
             let focus_score = standings.scores[focus_seat].total;
             let opp_sum: i64 = standings
                 .scores

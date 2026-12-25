@@ -127,7 +127,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Occupation. On play gain 1 stone. Ongoing: Major improvements in the bottom row of the 2016 Revised Edition supply board (clay_oven, stone_oven, joinery, pottery, basketry; excluding top row fireplace_2, fireplace_3, hearth_4, hearth_5, well per BGA #103994) can be built when taking a 'Minor Improvement' action (excluding non-action 'play a minor improvement' effects such as Equipper B131 per BGA #73640). Fully expressed using registered vocabulary (on_play gain_resource + passive allow_major_via_minor with explicit improvements array)."
   }
 }

@@ -76,7 +76,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "in_progress",
+    "implementation_status": "tested",
     "notes": "Build 1 stable for free (the card cost is still paid); pass left."
   }
 }

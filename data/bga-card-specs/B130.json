@@ -96,7 +96,7 @@
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
   "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
-  "notes": "Uses A129's use_other_space_with_same_person kind with even_occupied:false (other space must be unoccupied) and max_per_turn:1 (A097 precedent). Third-party BGA wiki check only; not official Lookout verification."
+  "implementation_status": "implemented",
+  "notes": "Uses A129's use_other_space_with_same_person kind with even_occupied:false (other space must be unoccupied) and max_per_turn:1 (A097 precedent). Third-party BGA wiki check only; not official Lookout verification. Implemented in src/cards/per_card/b130.rs (Issue #3528) as CardEffect::AfterWorkerMoveSamePersonToOtherSpace with a FinishPlacement offer (B094 shape); confirming pays 1 food, uses the sibling space with the same person, and vacates the first space."
  }
 }
