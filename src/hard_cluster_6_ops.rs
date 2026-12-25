@@ -1,5 +1,6 @@
 //! Priority 4 Hard Cluster 6 card mechanics
-//! (D139, E030, E054, E062, E081, E103, E109, E123, E132, E133, E134).
+//! (E030, E054, E062, E081, E103, E109, E123, E132, E133, E134; D139 moved
+//! to its per-card wiring, see below).
 //!
 //! Like `hard_cluster_7_ops.rs`, these cards stay `needs_resolution` in
 //! `data/bga-card-specs/*.json` because their effects need engine/vocabulary
