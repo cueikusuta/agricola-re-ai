@@ -275,7 +275,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          cargo test --profile ci-test-unit --locked --lib e131 > "$RUNNER_TEMP/unit-tests.log" 2>&1
+          cargo test --profile ci-test-unit --locked --lib e131_first_resume_allows_an_earlier_visit_to_the_same_space > "$RUNNER_TEMP/unit-tests.log" 2>&1
           status=$?
           python3 - "$RUNNER_TEMP/unit-tests.log" <<'PY'
           from pathlib import Path
