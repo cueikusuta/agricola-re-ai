@@ -1,0 +1,47 @@
+name: Card implementation report
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/cards/**'
+      - 'src/registry.rs'
+      - 'src/registry/**'
+      - 'build.rs'
+      - 'data/**'
+      - 'docs/card-catalog-ae-*.csv'
+      - 'scripts/card_impl_diff.py'
+      - 'scripts/per_card_audit_sources.py'
+      - 'scripts/analyze_card_unlocks.py'
+      - '.github/workflows/card-implementation-report.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate reports
+        run: >-
+          python3 scripts/card_impl_diff.py
+          --json target/card-audit/card-implementation-diff.json
+          --markdown target/card-audit/card-implementation-diff.md
+      - name: Verify reports and ledger consistency
+        run: >-
+          python3 scripts/card_impl_diff.py --check-reports --check
+          --json target/card-audit/card-implementation-diff.json
+          --markdown target/card-audit/card-implementation-diff.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: card-implementation-diff-${{ github.sha }}
+          path: |
+            target/card-audit/card-implementation-diff.json
+            target/card-audit/card-implementation-diff.md
+          if-no-files-found: error

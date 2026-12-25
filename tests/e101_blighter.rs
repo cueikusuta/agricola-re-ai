@@ -469,7 +469,7 @@ fn stored_bonus_is_verified_for_each_seat_even_without_prodigy() {
     let g = game(2, false, false);
     // Remove E098 from the definition set and deal again; both use the same
     // pool from a recorded setup, so no fixture mutates accepted play history.
-    let mut set = (*g.card_set).clone();
+    let mut set = g.card_set.card_set().clone();
     set.definitions.retain(|d| d.id != "E098");
     let mut hands = g.cards.hands.clone();
     if let Some((p, i)) = hands
