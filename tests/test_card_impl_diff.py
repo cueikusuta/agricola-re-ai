@@ -250,7 +250,7 @@ class ReportHonestyTests(unittest.TestCase):
         self.assertEqual(
             sorted(hard),
             [
-                "A037", "B048", "B055", "B072", "C075", "C117", "C120",
+                "A037", "B048", "B055", "B072", "C075", "C117", "C120", "C131",  # C131: Grain-Seeds trigger has no vocabulary yet (Issue #3513).
                 "E021", "E031", "E038", "E052", "E056",
             ],
         )
