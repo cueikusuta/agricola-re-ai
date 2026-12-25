@@ -169,8 +169,14 @@ mod tests {
     #[test]
     fn e030_playability_requires_exactly_two_adults() {
         // Exactly 2 adults play, paying 1 wood or 1 clay.
-        assert_eq!(can_play_e030_childs_toy(2, 1, 0, E030PaymentChoice::Wood), Ok((0, 0)));
-        assert_eq!(can_play_e030_childs_toy(2, 0, 1, E030PaymentChoice::Clay), Ok((0, 0)));
+        assert_eq!(
+            can_play_e030_childs_toy(2, 1, 0, E030PaymentChoice::Wood),
+            Ok((0, 0))
+        );
+        assert_eq!(
+            can_play_e030_childs_toy(2, 0, 1, E030PaymentChoice::Clay),
+            Ok((0, 0))
+        );
         assert_eq!(
             can_play_e030_childs_toy(2, 0, 0, E030PaymentChoice::Wood).unwrap_err(),
             "E030 requires 1 wood"
@@ -190,7 +196,11 @@ mod tests {
 
     #[test]
     fn e030_feeding_cost_composes_discount_after_inflation() {
-        assert_eq!(e030_newborn_feeding_cost(false, 0), 1, "the printed newborn cost");
+        assert_eq!(
+            e030_newborn_feeding_cost(false, 0),
+            1,
+            "the printed newborn cost"
+        );
         assert_eq!(
             e030_newborn_feeding_cost(true, 0),
             2,
