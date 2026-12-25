@@ -224,8 +224,17 @@ mod tests {
         // origin space, and the freed person is placed again at once.
         let mut game = opening(3);
         until_active(&mut game, 0);
+        let origin = [
+            Space::GrainSeeds,
+            Space::ReedBank,
+            Space::ClayPit,
+            Space::CattleMarket,
+        ]
+        .into_iter()
+        .find(|space| game.legal_spaces().contains(space))
+        .expect("a first-placement space must stay legal");
         game.apply(Action {
-            space: Space::GrainSeeds,
+            space: origin,
             detail: Detail::None,
         })
         .unwrap();
@@ -242,7 +251,7 @@ mod tests {
         assert!(matches!(transition, Transition::Completed));
         assert_eq!(hosted_on_c022(&game), 1, "first person hosted on C022");
         assert!(
-            !game.public.used.contains(&Space::GrainSeeds),
+            !game.public.used.contains(&origin),
             "origin space vacated"
         );
         assert_eq!(game.public.active_player, 0, "same player acts again");
