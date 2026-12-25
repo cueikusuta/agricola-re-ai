@@ -88,6 +88,23 @@ impl Game {
         self.resume_pending_with_room_event(resolution, RoomEventSource::Preview)
     }
 
+    /// Resolve an oven/E115 choice on the disposable final-worker projection.
+    pub(crate) fn preview_resume_typed_bake_grant(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                || crate::baking_capability::oven_cottar_pending(pending)
+        }) {
+            return Err("expected typed bake grant or preceding oven choice".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution, RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     /// Preview an A073 answer without starting feeding on the discarded clone.
     pub(crate) fn preview_resume_a073_sow(
         &mut self,
@@ -2920,7 +2937,21 @@ impl Game {
             (
                 PendingKind::GrantedAction { action, .. },
                 PendingResolution::GrantedAction { detail },
-            ) => self.execute_granted_action(pending.player, *action, detail.as_ref()),
+            ) => {
+                if matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
+                    && !crate::baking_capability::typed_bake_grant_is_genuine(self, pending)
+                {
+                    return Err("typed bake requires a genuine granted action".into());
+                }
+                // The oven's printed grant has only this explicit route;
+                // legacy physical-only formats cannot bypass ownership.
+                if pending.context["minor_oven_on_play"] == true && detail.is_some()
+                    && !matches!(detail, Some(crate::engine::Detail::BakeWithSources { .. }))
+                {
+                    return Err("oven on-play baking requires typed allocation".into());
+                }
+                self.execute_granted_action(pending.player, *action, detail.as_ref())
+            },
             (
                 PendingKind::BuildRooms {
                     valid_sites,
