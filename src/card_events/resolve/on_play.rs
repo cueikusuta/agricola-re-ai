@@ -33,6 +33,7 @@ pub(super) fn resolve_on_play(
         }
         CardEffect::OnPlayGain { good, amount } => handle_on_play_gain(ctx, player, good, *amount)?,
         CardEffect::OnPlayGainBegging { amount } => handle_on_play_gain_begging(ctx, *amount)?,
+        CardEffect::OnPlayBakeBread => EffectResult::Resolved,
         // A027 窯置き場: the granted fixed-cost build from the improvement
         // market; no market entry / unpayable cost is a clean no-op.
         CardEffect::OnPlayBuildMajorImprovement { options, cost } => {

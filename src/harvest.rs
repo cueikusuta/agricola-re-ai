@@ -96,6 +96,8 @@ pub struct FeedingPlan {
     /// (the PR #327 byte-identical pattern).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a061_bake: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub c107_bake_bread: bool,
     /// A062 樽詰ビール (Beer Keg): during the feeding phase of each harvest
     /// the owner may exchange `a062_grain` grain (1..=3) for exactly 3 food
     /// and `grain - 1` bonus points. 0 declines. Validated: <= 3.
@@ -266,6 +268,7 @@ impl Default for FeedingPlan {
             a118_wood_buys: 0,
             c070_cook: 0,
             a061_bake: false,
+            c107_bake_bread: false,
             a062_grain: 0,
             c055_convert: None,
             c059_cook: false,
@@ -1210,6 +1213,7 @@ impl Game {
         // once per harvest on every path that reaches the feeding phase (a
         // fresh run and a post-pause replan alike both call this function).
         apply_a061_winnowing_fan(&mut self.public.players, feeding, &self.card_set)?;
+        apply_c107_baker(&mut self.public.players, feeding, &self.card_set)?;
         execute_harvest_feeding_exchanges(
             &mut self.public.players,
             feeding,
@@ -3076,6 +3080,17 @@ fn apply_a061_winnowing_fan(
             .food
             .checked_add(gain_food)
             .ok_or("food overflow")?;
+    }
+    Ok(())
+}
+
+/// Resolve C107 (Baker) at the start of each harvest feeding phase.
+fn apply_c107_baker(players: &mut [Player], plans: &[FeedingPlan], card_set: &CardSet) -> Result<()> {
+    for (player, plan) in players.iter_mut().zip(plans.iter()) {
+        if !plan.c107_bake_bread || player.c108_next_harvest_skip.armed { continue; }
+        let owns = player.played_cards.iter().any(|id| card_set.definition(id).is_some_and(|d| d.effects.iter().any(|e| matches!(e, CardEffect::HarvestFeedingBakeBread))));
+        if !owns || !crate::engine::can_bake_bread(player) { continue; }
+        let _ = crate::engine::bake_bread_max(player);
     }
     Ok(())
 }
