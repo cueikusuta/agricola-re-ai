@@ -1800,6 +1800,25 @@ fn preferred_card(
             {
                 return None;
             }
+            // `can_play_in_context` alone is not sufficient: the caller next
+            // builds the action detail with `card_play_detail`, which can
+            // still decline (e.g. a round-space placement whose minimum
+            // count the projected supply cannot fund, or a choice option
+            // with no affordable tier). Selecting such a card here would
+            // make the whole detail policy decline for the chosen space
+            // ("detail policy declined") even though another playable card
+            // in hand has a producible detail. Require the detail too.
+            if card_play_detail(
+                obs,
+                space,
+                id.clone(),
+                kind == crate::cards::CardKind::Occupation,
+                fee,
+            )
+            .is_none()
+            {
+                return None;
+            }
             Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
