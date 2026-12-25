@@ -61,7 +61,8 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::cards::{
-        can_play_in_context, cards_in_front, max_cards_in_front_any_player, verified_basic_card_set,
+        can_play_in_context, cards_in_front, max_cards_in_front_any_player,
+        verified_basic_card_set,
         CardDefinition, CardEffect, CardKind, CardPlayContext, CardRequirement, CardSet,
         PostPlayDestination,
     };
