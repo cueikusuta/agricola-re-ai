@@ -210,6 +210,7 @@ pub fn validate_player_state(
 /// (round-only persons from the supply); the quota bound allows
 /// family + granted_persons, while A092 adopted placements count on top of
 /// ordinary placements.
+#[allow(clippy::too_many_arguments)] // merges E093 granted_persons with the A092 adopted-placement ledger
 pub fn validate_player_state_with_a092_and_granted_persons(
     work_quota: &[u8],
     workers_placed: &[u8],
