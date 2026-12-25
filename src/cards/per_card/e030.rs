@@ -459,6 +459,9 @@ mod tests {
     #[test]
     fn e030_newborn_requires_two_food_in_the_feeding_phase() {
         let mut with_card = e030_game();
+        // Grant the printed cost first: the choice cost needs 1 wood or
+        // 1 clay in supply, and the default supply carries none.
+        with_card.public.players[0].supply.wood = 1;
         play_e030(&mut with_card);
         with_card.public.players[0].family = 4;
         with_card.public.players[0].newborns = 1;
@@ -491,6 +494,7 @@ mod tests {
     #[test]
     fn e030_without_newborns_costs_no_extra_food() {
         let mut with_card = e030_game();
+        with_card.public.players[0].supply.wood = 1;
         play_e030(&mut with_card);
         with_card.public.players[0].family = 3;
         with_card.public.players[0].newborns = 0;
@@ -524,6 +528,7 @@ mod tests {
     #[test]
     fn e030_feeding_cost_composes_with_the_feeding_discount() {
         let mut game = e030_game();
+        game.public.players[0].supply.wood = 1;
         play_e030(&mut game);
         game.public.players[0].family = 4;
         game.public.players[0].newborns = 1;
@@ -538,6 +543,7 @@ mod tests {
         assert_eq!(owner.begging, 0);
 
         let mut floored = e030_game();
+        floored.public.players[0].supply.wood = 1;
         play_e030(&mut floored);
         floored.public.players[0].family = 4;
         floored.public.players[0].newborns = 1;
