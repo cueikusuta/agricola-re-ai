@@ -441,6 +441,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterRoomBuildPerRoomFoodPoints { .. }
         | CardEffect::StockProtectorFencing { .. }
         | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+        | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. }
         | CardEffect::AfterAnyWoodRoomBuildGain { .. }
         | CardEffect::AfterOtherPlayerRenovationGain { .. }
         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { .. }

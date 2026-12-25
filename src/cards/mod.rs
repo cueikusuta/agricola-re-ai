@@ -3713,6 +3713,28 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// B152 駆け出し画家 (Junior Artist): each time the owner uses
+    /// `trigger_space` (printed: Day Laborer), AFTER that use they may pay
+    /// `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to one of `target_spaces` — printed Small Theater (the
+    /// four-player Traveling Players space) or Lessons (both Lessons spaces,
+    /// the B029/C131 reading in `docs/rule-decisions.md`) — only while that
+    /// target is still unoccupied, to use it. The offer pauses at the
+    /// FinishPlacement step of the post-work chain (the B130 汎農 shape):
+    /// on confirmation the food is paid, the chosen target's core action
+    /// executes with the confirmed detail (Traveling Players takes its
+    /// accumulation; Lessons plays an occupation for its normal fee), and
+    /// the placement commit lands on the target instead of the trigger, so
+    /// Day Laborer is vacated; declining commits Day Laborer as usual. The
+    /// one-shot headless path declines. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay byte-identical for unaffected cards.
+    AfterWorkerMoveSamePersonToChoiceSpace {
+        trigger_space: Space,
+        target_spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+    },
 }
 
 impl CardEffect {
@@ -3997,7 +4019,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToChoiceSpace { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
