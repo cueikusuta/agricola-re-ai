@@ -261,13 +261,16 @@ impl Game {
                                     }
                                 }
                                 if card_index >= prev_len {
-                                    if let Some(dec) = crate::on_play_real_actions::post_play_offer(
+                                    if let Some(dec) = crate::baking_capability::on_play_bake_offer(
+                                        &card_set, &players[player], &completion.action,
+                                        card_index, effect_index,
+                                    ).or_else(|| crate::on_play_real_actions::post_play_offer(
                                         card,
                                         &players[player],
                                         completion.action.space,
                                         card_index,
                                         effect_index,
-                                    ) {
+                                    )) {
                                         next.cards = cards;
                                         next.public.players = players;
                                         next.public.improvement_market = improvement_market;
