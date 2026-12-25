@@ -520,6 +520,10 @@ pub(super) fn resolve_effect(
         // D097 無心する学生: the per-harvest free occupation play is
         // scheduled and resolved by the returning-home machinery.
         | CardEffect::HarvestStartFreeOccupation
+        // C097 種子研究者: both halves are scheduled and resolved by the
+        // returning-home machinery (`scheduled_gains` + the fee-0
+        // `seed_pair_free_occupation_effects` offer).
+        | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::SpecialBreed { .. }
