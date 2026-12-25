@@ -186,13 +186,13 @@ mod tests {
         if d124_in_hand {
             seat0_hand_occs.push(CARD.to_owned());
         }
-        while seat0_occs.len() + seat0_hand_occs.len() < 7 {
+        while seat0_hand_occs.len() < 7 {
             let id = format!("PAD_OCC_{occ_idx}");
             occ_idx += 1;
             definitions.push(pad_definition(id.clone(), CardKind::Occupation));
             seat0_hand_occs.push(id);
         }
-        while seat1_occs.len() + seat1_hand_occs.len() < 7 {
+        while seat1_hand_occs.len() < 7 {
             let id = format!("PAD_OCC_{occ_idx}");
             occ_idx += 1;
             definitions.push(pad_definition(id.clone(), CardKind::Occupation));
@@ -214,7 +214,10 @@ mod tests {
         let mut hand1 = seat1_hand_occs;
         hand1.extend(seat1_hand_minors);
 
-        let config = Config { seed, ..Config::default() };
+        let config = Config {
+            seed,
+            ..Config::default()
+        };
         let card_set = CardSet { definitions };
         let hands = vec![hand0, hand1];
         let res = Game::with_cards_and_hands_with_start_player(config, card_set, hands, 0);
@@ -246,7 +249,11 @@ mod tests {
         assert_eq!(def.points, 0);
         assert!(def.use_limit.is_none());
         assert_eq!(def.post_play, PostPlayDestination::PlayedArea);
-        assert!(!has_invalid_card_structure(def.points, &def.cost, &def.effects));
+        assert!(!has_invalid_card_structure(
+            def.points,
+            &def.cost,
+            &def.effects
+        ));
 
         match def.effects.as_slice() {
             [CardEffect::Anytime(spec)] => {
@@ -327,8 +334,20 @@ mod tests {
 
     #[test]
     fn d124_is_auto_registered_in_default_registry_and_deal_pools() {
-        assert_eq!(all_per_card_definitions().iter().filter(|card| card.id == CARD).count(), 1);
-        assert_eq!(verified_band_a_cards().iter().filter(|card| card.id == CARD).count(), 1);
+        assert_eq!(
+            all_per_card_definitions()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
+        assert_eq!(
+            verified_band_a_cards()
+                .iter()
+                .filter(|card| card.id == CARD)
+                .count(),
+            1
+        );
         assert!(default_registry().get_by_external(CARD).is_some());
         for players in 2..=4usize {
             let experimental = card_set_for_game(players, true);
@@ -346,13 +365,23 @@ mod tests {
 
     #[test]
     fn d124_ordinary_occupation_play_via_lessons() {
-        let set = CardSet { definitions: vec![card_definition()] };
+        let set = CardSet {
+            definitions: vec![card_definition()],
+        };
         let mut hand = vec![CARD.to_owned()];
         let mut player = Player::new(0, 0);
         player.supply.set(Good::Wood, 1);
         let def = set.definition(CARD).expect("D124 defined");
         assert!(can_play(&set, def, &player, 1, 0));
-        let played = play(&set, &mut hand, &mut player, CARD, CardKind::Occupation, 1, 0);
+        let played = play(
+            &set,
+            &mut hand,
+            &mut player,
+            CARD,
+            CardKind::Occupation,
+            1,
+            0,
+        );
         assert!(played.is_ok());
         assert!(hand.is_empty());
         assert_eq!(player.played_cards, vec![CARD.to_owned()]);
@@ -366,7 +395,10 @@ mod tests {
     #[test]
     fn d124_exchange_wood_for_stone_and_own_turn_windows() {
         let mut game = d124_game(1240);
-        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnBeforeWork);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0].supply.set(Good::Stone, 0);
 
@@ -381,12 +413,16 @@ mod tests {
         assert!(storage.contains_unique(CardStorageItem::Good(Good::Wood)));
         assert_eq!(storage.distinct_type_count(), 1);
         assert!(!game.legal_anytime_actions(0).contains(&wood_move));
-        game.validate().expect("valid state after D124 wood placement");
+        game.validate()
+            .expect("valid state after D124 wood placement");
 
         // `OwnTurnAfterWork` window (retained own turn after a work placement)
         // still allows placing a different distinct good (`Clay`).
         game.public.round_placement_history.retained_work_turn_for = Some(0);
-        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnAfterWork);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnAfterWork
+        );
         game.public.players[0].supply.set(Good::Wood, 1);
         game.public.players[0].supply.set(Good::Clay, 1);
         assert!(!game.legal_anytime_actions(0).contains(&wood_move));
@@ -425,7 +461,10 @@ mod tests {
             assert_eq!(game.public.players[0].supply.get(good), expected_good_after);
             let stone_delta = if good == Good::Stone { 0 } else { 1 };
             let expected_stone = stone_before + stone_delta;
-            assert_eq!(game.public.players[0].supply.get(Good::Stone), expected_stone);
+            assert_eq!(
+                game.public.players[0].supply.get(Good::Stone),
+                expected_stone
+            );
             let storage = game.public.card_storage(0, CARD);
             let storage = storage.expect("storage present");
             assert!(storage.contains_unique(CardStorageItem::Good(good)));
@@ -468,7 +507,8 @@ mod tests {
         let storage = game.public.card_storage(0, CARD);
         let storage = storage.expect("storage present");
         assert_eq!(storage.distinct_type_count(), 2);
-        game.validate().expect("valid state after distinct placements");
+        game.validate()
+            .expect("valid state after distinct placements");
     }
 
     #[test]
@@ -511,10 +551,14 @@ mod tests {
             },
         })];
         let mut restricted_game = d124_game(1244);
-        restricted_game.replace_card_set(CardSet { definitions: vec![restricted_def] });
+        restricted_game.replace_card_set(CardSet {
+            definitions: vec![restricted_def],
+        });
         restricted_game.public.players[0].supply.set(Good::Food, 1);
         let food_move = place_action(Good::Food);
-        assert!(!restricted_game.legal_anytime_actions(0).contains(&food_move));
+        assert!(!restricted_game
+            .legal_anytime_actions(0)
+            .contains(&food_move));
         assert!(restricted_game.apply_free(0, food_move).is_err());
         assert_eq!(restricted_game.public.players[0].supply.get(Good::Food), 1);
         assert!(restricted_game.public.card_storage(0, CARD).is_none());
@@ -539,7 +583,9 @@ mod tests {
     #[test]
     fn d124_card_storage_is_irreversible_and_excluded_from_scoring_and_tiebreak() {
         let mut game = d124_game(1245);
-        let set = CardSet { definitions: vec![card_definition()] };
+        let set = CardSet {
+            definitions: vec![card_definition()],
+        };
         let mut player = Player::new(0, 0);
         player.played_cards.push(CARD.to_owned());
         player.supply.set(Good::Wood, 1);
@@ -555,7 +601,10 @@ mod tests {
         let without_storage_score = score(&player);
         let with_storage_score = score(&game.public.players[0]);
         assert_eq!(with_storage_score.total, without_storage_score.total);
-        assert_eq!(with_storage_score.tiebreak_resources, without_storage_score.tiebreak_resources);
+        assert_eq!(
+            with_storage_score.tiebreak_resources,
+            without_storage_score.tiebreak_resources
+        );
         assert_eq!(with_storage_score.tiebreak_resources, 1);
         let card_input = ScoringInput::new(&game.public.players[0], 0);
         let card_scored = score_with_cards(card_input, &set);
@@ -572,20 +621,36 @@ mod tests {
         //    can place Wood for Stone and pass validate + save/load + replay.
         let mut game = d124_game_setup(true, false, false, 1246);
         assert!(game.cards.hands[0].contains(&CARD.to_owned()));
-        let r1 = game.apply(Action { space: Space::Forest, detail: Detail::None });
+        let r1 = game.apply(Action {
+            space: Space::Forest,
+            detail: Detail::None,
+        });
         assert!(r1.is_ok());
-        let r2 = game.apply(Action { space: Space::DayLaborer, detail: Detail::None });
+        let r2 = game.apply(Action {
+            space: Space::DayLaborer,
+            detail: Detail::None,
+        });
         assert!(r2.is_ok());
         let r3 = game.apply(Action {
             space: Space::Lessons,
-            detail: Detail::PlayOccupation { card_id: CARD.to_owned() },
+            detail: Detail::PlayOccupation {
+                card_id: CARD.to_owned(),
+            },
         });
         assert!(r3.is_ok());
-        assert!(game.public.players[0].played_cards.contains(&CARD.to_owned()));
-        let r4 = game.apply(Action { space: Space::ClayPit, detail: Detail::None });
+        assert!(game.public.players[0]
+            .played_cards
+            .contains(&CARD.to_owned()));
+        let r4 = game.apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        });
         assert!(r4.is_ok());
         assert_eq!(game.public.round, 2);
-        assert_eq!(game.current_action_window(0), ActionWindow::OwnTurnBeforeWork);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnBeforeWork
+        );
 
         let wood_before = game.public.players[0].supply.get(Good::Wood);
         assert!(wood_before >= 1);
@@ -597,7 +662,10 @@ mod tests {
         assert!(applied.is_ok());
         assert_eq!(game.state_hash(), state_hash_before);
         assert_ne!(game.integrity_hash(), integrity_before);
-        assert_eq!(game.public.players[0].supply.get(Good::Wood), wood_before - 1);
+        assert_eq!(
+            game.public.players[0].supply.get(Good::Wood),
+            wood_before - 1
+        );
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
         game.validate().expect("valid state after D124 placement");
         let replay_check = crate::validation::check_replay(&game);
@@ -614,7 +682,10 @@ mod tests {
         let mut e124_game = d124_game_setup(false, true, false, 1247);
         e124_game.public.players[0].supply.set(Good::Wood, 1);
         e124_game.public.players[0].supply.set(Good::Stone, 0);
-        let discard_wood = FreeAction::DiscardGood { good: Good::Wood, quantity: 1 };
+        let discard_wood = FreeAction::DiscardGood {
+            good: Good::Wood,
+            quantity: 1,
+        };
         assert!(e124_game.apply_free(0, discard_wood).is_err());
         let placed_on_d124 = e124_game.apply_free(0, place_action(Good::Wood));
         assert!(placed_on_d124.is_ok());
