@@ -551,9 +551,16 @@ mod tests {
             },
         })];
         let mut restricted_game = d124_game(1244);
-        restricted_game.replace_card_set(CardSet {
-            definitions: vec![restricted_def],
-        });
+        // Keep every other definition (including the `PAD_*` filler cards the
+        // starting hands reference) so the game still passes `validate()`.
+        let mut restricted_defs = restricted_game.card_set.definitions().to_vec();
+        for def in &mut restricted_defs {
+            if def.id == CARD {
+                *def = restricted_def.clone();
+            }
+        }
+        restricted_game.replace_card_set(CardSet::new(restricted_defs));
+        restricted_game.validate().expect("restricted game valid");
         restricted_game.public.players[0].supply.set(Good::Food, 1);
         let food_move = place_action(Good::Food);
         assert!(!restricted_game
@@ -625,19 +632,19 @@ mod tests {
             space: Space::Forest,
             detail: Detail::None,
         });
-        assert!(r1.is_ok());
+        assert!(r1.is_ok(), "r1 Forest must succeed: {r1:?}");
         let r2 = game.apply(Action {
             space: Space::DayLaborer,
             detail: Detail::None,
         });
-        assert!(r2.is_ok());
+        assert!(r2.is_ok(), "r2 DayLaborer must succeed: {r2:?}");
         let r3 = game.apply(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
                 card_id: CARD.to_owned(),
             },
         });
-        assert!(r3.is_ok());
+        assert!(r3.is_ok(), "r3 Lessons PlayOccupation D124 must succeed: {r3:?}");
         assert!(game.public.players[0]
             .played_cards
             .contains(&CARD.to_owned()));
@@ -645,7 +652,7 @@ mod tests {
             space: Space::ClayPit,
             detail: Detail::None,
         });
-        assert!(r4.is_ok());
+        assert!(r4.is_ok(), "r4 ClayPit must succeed: {r4:?}");
         assert_eq!(game.public.round, 2);
         assert_eq!(
             game.current_action_window(0),
@@ -656,11 +663,15 @@ mod tests {
         assert!(wood_before >= 1);
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 0);
 
+        // Placing Wood onto D124 and gaining 1 Stone mutates `Player::supply`
+        // (wood -1, stone +1), so both `state_hash` (v5 supply material) and
+        // `integrity_hash` change. Clearing `card_storage` alone keeps
+        // `state_hash` stable while changing `integrity_hash`.
         let state_hash_before = game.state_hash();
         let integrity_before = game.integrity_hash();
         let applied = game.apply_free(0, place_action(Good::Wood));
-        assert!(applied.is_ok());
-        assert_eq!(game.state_hash(), state_hash_before);
+        assert!(applied.is_ok(), "D124 apply_free must succeed: {applied:?}");
+        assert_ne!(game.state_hash(), state_hash_before);
         assert_ne!(game.integrity_hash(), integrity_before);
         assert_eq!(
             game.public.players[0].supply.get(Good::Wood),
@@ -669,7 +680,7 @@ mod tests {
         assert_eq!(game.public.players[0].supply.get(Good::Stone), 1);
         game.validate().expect("valid state after D124 placement");
         let replay_check = crate::validation::check_replay(&game);
-        assert!(replay_check.is_ok());
+        assert!(replay_check.is_ok(), "check_replay must pass: {replay_check:?}");
         let saved = game.save_json().expect("save_json succeeds");
         let restored = Game::load_json(&saved).expect("load_json succeeds");
         assert_eq!(restored.integrity_hash(), game.integrity_hash());
@@ -677,18 +688,32 @@ mod tests {
         let restored_storage = restored_storage.expect("restored D124 storage");
         assert!(restored_storage.contains_unique(CardStorageItem::Good(Good::Wood)));
 
+        // Tampering with `card_storage` alone keeps `state_hash` but breaks
+        // `integrity_hash`: goods stored on the card are not part of the v5
+        // public supply material, yet they are covered by the integrity check.
+        let mut tampered = restored.clone();
+        tampered.public.card_storage.clear();
+        assert_eq!(tampered.state_hash(), restored.state_hash());
+        assert_ne!(tampered.integrity_hash(), restored.integrity_hash());
+
         // 2. E124 non-interaction: E124 blocks ordinary voluntary discard of
         //    Wood/Stone, while D124 placing Wood on D124 is still permitted.
         let mut e124_game = d124_game_setup(false, true, false, 1247);
         e124_game.public.players[0].supply.set(Good::Wood, 1);
         e124_game.public.players[0].supply.set(Good::Stone, 0);
+        e124_game
+            .validate()
+            .expect("valid initial state with E124 + D124");
         let discard_wood = FreeAction::DiscardGood {
             good: Good::Wood,
             quantity: 1,
         };
         assert!(e124_game.apply_free(0, discard_wood).is_err());
         let placed_on_d124 = e124_game.apply_free(0, place_action(Good::Wood));
-        assert!(placed_on_d124.is_ok());
+        assert!(
+            placed_on_d124.is_ok(),
+            "D124 placement under E124 must succeed: {placed_on_d124:?}"
+        );
         assert_eq!(e124_game.public.players[0].supply.get(Good::Wood), 0);
         assert_eq!(e124_game.public.players[0].supply.get(Good::Stone), 1);
         assert!(e124_game.pending.is_none());
@@ -700,8 +725,11 @@ mod tests {
         e144_game.public.players[0].supply.set(Good::Wood, 1);
         e144_game.public.players[1].supply.set(Good::Wood, 0);
         e144_game.public.players[1].supply.set(Good::Reed, 0);
+        e144_game
+            .validate()
+            .expect("valid initial state with D124 + E144");
         let e144_applied = e144_game.apply_free(0, place_action(Good::Wood));
-        assert!(e144_applied.is_ok());
+        assert!(e144_applied.is_ok(), "D124 with E144 must succeed: {e144_applied:?}");
         assert!(e144_game.pending.is_none());
         assert_eq!(e144_game.public.players[1].supply.get(Good::Wood), 0);
         assert_eq!(e144_game.public.players[1].supply.get(Good::Reed), 0);
