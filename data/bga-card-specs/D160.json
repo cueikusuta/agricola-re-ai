@@ -66,7 +66,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
-    "implementation_status": "implemented",
+    "implementation_status": "in_progress",
     "notes": "ルール意味論確定（公式付録§6 / Compendium v4.1 / BGA wiki ?p=2761）: 他のプレイヤーがそのラウンドで自分の1人目に配置した人物で「家族を増やす」アクション（Basic Wish for Children の家族成長および Urgent Wish for Children の両方、さらに1人目の配置で行うカード付与の家族成長を含む。Basic Wish で小進歩のみ行い家族を増やさない場合は不発）を行うたび、所有者は共通ストックから小麦1を強制獲得する。所有者の家族成長や他プレイヤーの2人目以降の人物では不発。残課題は V01/V02 語彙・基盤不足のみのため fail-closed で needs_resolution 維持。"
   }
 }

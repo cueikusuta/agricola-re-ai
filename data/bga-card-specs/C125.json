@@ -93,7 +93,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-09",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Confirmed per Official Appendix and Compendium v4.1: building resources are wood, clay, reed, and stone; 'not in your supply' means 0 in personal supply; optional placement before start player uses 1 of owner's normal people. 2026-12-09 re-checked against the BGA wiki page: the placement happens at the start of the work phase before the regular placements, the game then continues from the start player, and the placed person counts against the normal worker quota. `optional` is true for the printed 'may'."
   }
 }

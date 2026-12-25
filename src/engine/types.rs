@@ -280,6 +280,16 @@ pub enum Detail {
         instant_bake: u32,
         pastures: Vec<Vec<usize>>,
     },
+    /// House Redevelopment renovation followed by playing a minor improvement
+    /// from hand. The hand play is a "Major or Minor Improvement" action, so
+    /// `is_improvement_action` is `true` for this path and A109 小商人 fires.
+    /// The market-purchase path (`bonus_improvement`) intentionally does NOT
+    /// fire A109 because buying from the supply board is not playing from
+    /// hand (Issue #390 decision in docs/rule-decisions.md).
+    RenovateAndPlayMinor {
+        card_id: String,
+        pastures: Vec<Vec<usize>>,
+    },
     /// Explicit detail policy for the mandatory renovation followed by a
     /// distinct optional follow-up action on the correct card.
     RenovateDetailed {
@@ -332,6 +342,45 @@ pub enum Detail {
     UseCardActionSpace {
         card_id: String,
     },
+    /// D127 稼ぎ頭 (Hardworking Man): personal action space granting Day
+    /// Laborer (+2 food, without triggering `Space::DayLaborer` combos),
+    /// optional Build Room (`rooms`), and optional Major Improvement
+    /// (`improvement`, major only — not minor). Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    HardworkingMan {
+        rooms: Vec<usize>,
+        improvement: Option<Improvement>,
+        #[serde(default)]
+        instant_bake: u32,
+        #[serde(default = "default_purchase_mode")]
+        mode: PurchaseMode,
+    },
+    /// D021 男児希望 (Recruitment): the Meeting Place's Minor Improvement
+    /// action is taken as a Family Growth action instead. Legal only for the
+    /// owner of a played card carrying
+    /// `PassiveRule::MinorActionFamilyGrowthSubstitute` and only while an empty
+    /// room exists (the card's printed 「家に空き部屋があるなら」, enforced by
+    /// the family-growth gate). The placement still takes the start-player
+    /// token that the Meeting Place grants. Appended at the enum tail so
+    /// existing serialized details stay unchanged.
+    FamilyGrowthInsteadOfMinor,
+    /// Zero-based exchange selected by the acting player.
+    CardActionSpaceChoice {
+        option: usize,
+    },
+}
+
+impl Detail {
+    pub(super) fn card_space_choice(&self) -> Option<usize> {
+        match self {
+            Self::CardActionSpaceChoice { option } => Some(*option),
+            _ => None,
+        }
+    }
+}
+
+fn default_purchase_mode() -> PurchaseMode {
+    PurchaseMode::Auto
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -347,6 +396,17 @@ pub enum ConstructionPayment {
         target: RenovationTarget,
         #[serde(default)]
         with_wood: bool,
+    },
+    /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
+    /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
+    /// the same person onto the other (empty) space, and execute `second`
+    /// there. The wrapper rides the same two-space commit path as
+    /// `SwagmanBuild` (A129); `second` is a plain action whose space must be
+    /// the other member of the pair and whose detail must not itself carry a
+    /// B150 move (the printed once-per-turn cap). Appended at the enum tail
+    /// so existing serialized payments stay unchanged.
+    B150MoveToOther {
+        second: Box<Action>,
     },
 }
 
@@ -511,6 +571,8 @@ pub enum ActionWindow {
     HarvestFeeding { player: usize },
     HarvestBeforeBreeding { player: usize },
     RoundStartAfterSetup,
+    FeedingPhase { player: usize },
+    RoundBoundary { player: usize },
     Closed,
 }
 
@@ -533,7 +595,7 @@ impl ActionWindow {
             ) | (
                 Self::RoundStartAfterSetup,
                 crate::cards::AnytimeWindowKind::RoundStartAfterSetup
-            )
+            ),
         )
     }
 }
@@ -565,6 +627,45 @@ pub enum AnytimePayload {
     /// to replace with 1 vegetable in place.
     FieldGrainToVegetable {
         field: usize,
+    },
+    /// B157 塩作り (Salt Making): which animal was chosen to pay (Sheep/Boar/Cattle).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    PlaceOnFutureRoundSpacesAnimalCost {
+        animal: Animal,
+    },
+    /// C094 厩掃除人 (Stable Cleaner): how many stables to build and on which
+    /// farm cells.
+    BuildStables {
+        count: u8,
+        cells: Vec<usize>,
+    },
+    /// C050 厩の庭 (Stable Yard): which boar location pays, plus the explicit
+    /// sheep payment and cattle housing choice. Appended at the enum tail so
+    /// existing serde variants, saved-game bytes and `CardSet::content_hash`
+    /// stay identical.
+    StableYard {
+        boar: AnimalLocation,
+        sheep_trade: crate::action_timing_ops::FarmAnimalExchangeChoice,
+    },
+    /// C057 生野菜 (Crudite): farm field cell whose top vegetable is discarded
+    /// for food. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay identical.
+    FieldVegetableDiscard {
+        field: usize,
+    },
+    /// C057 生野菜 (Crudite): virtual card field (by providing card id) and
+    /// slot whose top vegetable is discarded for food.
+    CardFieldVegetableDiscard {
+        card_id: String,
+        slot: usize,
+    },
+    /// D124 密使 (Emissary): which distinct personal-supply good is placed onto
+    /// the card's unique storage set to gain the configured reward. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    PlaceGoodOnCard {
+        good: Good,
     },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

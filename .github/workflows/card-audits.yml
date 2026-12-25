@@ -22,20 +22,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  player-field-audit:
-    name: Player fields must match the allowlist
+  card-and-player-audits:
+    name: Player fields and card reachability audits
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v6
-      - run: python3 scripts/check_player_model_growth.py --strict
-      - run: python3 -m unittest discover -s tests -p test_player_model_growth.py -v
-
-  card-reachability:
-    name: Card reachability has no new duplicate definitions
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-      - run: python3 scripts/audit_card_reachability.py --check
-      - run: python3 -m unittest discover -s tests -p test_card_reachability.py -v
+      - name: Player fields must match the allowlist
+        run: |
+          python3 scripts/check_player_model_growth.py --strict
+          python3 -m unittest discover -s tests -p test_player_model_growth.py -v
+      - name: Card reachability has no new duplicate definitions
+        run: |
+          python3 scripts/audit_card_reachability.py --check
+          python3 -m unittest discover -s tests -p test_card_reachability.py -v

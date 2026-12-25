@@ -151,6 +151,12 @@ pub(super) fn handle_prerequisite(
             p.occupied_stables() >= usize::from(*min)
         }
         crate::cards::CardRequirement::HasImprovement(imp) => p.improvements.contains(imp),
+        // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any one of
+        // the listed improvements satisfies the OR (same semantics as
+        // cards::play_cost::prerequisites_met_in_context).
+        crate::cards::CardRequirement::HasImprovementAnyOf { improvements } => {
+            improvements.iter().any(|imp| p.improvements.contains(imp))
+        }
         crate::cards::CardRequirement::MinimumCardsInFront(min) => {
             let occ_count = p
                 .played_cards
@@ -252,6 +258,11 @@ pub(super) fn handle_prerequisite(
         crate::cards::CardRequirement::PlayViaMajorImprovementOnly => trigger
             .space
             .is_none_or(|space| space == crate::model::Space::MajorImprovement),
+        // D021 男児希望: the ledger prerequisite 「家に人物がいない」 — a room
+        // without a person (built rooms strictly exceed the family size). The
+        // play transaction does not change either number, so the post-play
+        // clone reads the same values the play-time validator saw.
+        crate::cards::CardRequirement::HasEmptyRoom => p.rooms() > usize::from(p.family),
     };
 
     if !ok {
@@ -301,7 +312,9 @@ pub(super) fn handle_passive(
         }
         // A025 Bassinet: per-round state (bassinet_first_occupied_used) is
         // reset at round start; nothing to do on play.
-        crate::cards::PassiveRule::Swagman | crate::cards::PassiveRule::BassinetFirstOccupied => {}
+        crate::cards::PassiveRule::Swagman
+        | crate::cards::PassiveRule::BassinetFirstOccupied
+        | crate::cards::PassiveRule::LargeScaleFarmer => {}
         // B151 小百姓: the occupancy rule is continuous state read live by
         // the engine's availability gates; nothing to accumulate on play.
         crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -362,6 +375,9 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::CarpentersHammer
         | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
         crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+        // D021 男児希望: the Meeting Place arm reads the permission live from
+        // the played card definitions; no player state is written.
+        crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
         crate::cards::PassiveRule::StoneRoomDiscount(n) => {
             p.stone_room_cost_discount += n;
         }
@@ -412,6 +428,22 @@ pub(super) fn handle_passive(
             );
         }
         crate::cards::PassiveRule::CardHousingLatch => p.grant_card_housing(card_id),
+        crate::cards::PassiveRule::TemporaryHousing { until_round } => {
+            // A127 間借り人: the card houses 1 person only through the
+            // `until_round` (round 9) returning-home phase. Playing it after
+            // that deadline grants no housing and arms no expiry removal.
+            if ctx.round <= *until_round {
+                crate::persistent_effects::register_temporary_housing(
+                    p,
+                    crate::persistent_effects::TemporaryHousingRule::new(
+                        card_id,
+                        1,
+                        *until_round,
+                        true,
+                    ),
+                );
+            }
+        }
         crate::cards::PassiveRule::StrawThatchedRoof => {
             crate::persistent_effects::register_cost_waiver(
                 p,
@@ -438,6 +470,7 @@ pub(super) fn handle_passive(
         | crate::cards::PassiveRule::ClayPlasterer
         | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
         | crate::cards::PassiveRule::BunkBeds
+        | crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(_)
         | crate::cards::PassiveRule::ChimneySweep => {}
     }
     Ok(EffectResult::Resolved)

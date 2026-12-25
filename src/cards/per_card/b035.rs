@@ -459,7 +459,7 @@ mod tests {
             assert_eq!(p.animal_acquisition_bonus_fired.len(), 1);
             assert!(p.animal_acquisition_bonus_fired.contains("B035"));
             assert_eq!(
-                crate::score::score_with_cards(p, &cards).categories["cards"],
+                crate::score::score_with_cards(crate::score::ScoringInput::new(p, 0), &cards).categories["cards"],
                 2
             );
         };

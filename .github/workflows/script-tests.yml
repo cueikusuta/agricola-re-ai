@@ -5,7 +5,17 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/**'
+      - 'tests_harness/*.rs'
+      - 'build.rs'
+      - 'Cargo.toml'
       - '.github/workflows/**'
+      # Check ledger consistency and report generation on card-only PRs too.
+      - 'src/cards/**'
+      - 'src/registry.rs'
+      - 'src/registry/**'
+      - 'build.rs'
+      - 'data/**'
+      - 'docs/card-catalog-ae-*.csv'
   workflow_dispatch:
 
 permissions:

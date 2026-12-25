@@ -29,6 +29,26 @@ pub fn e146_reseller() -> CardDefinition {
     }
 }
 
+/// E149 真夜中の柵作り (Midnight Fencer): no-cost, 0 VP occupation.
+/// At the start of the final harvest (round 14 only), the owner may once per
+/// game take up to 2 unbuilt fence materials from each other player and
+/// immediately build them on their own farmyard at no cost; the farmyard may
+/// exceed the 15-fence limit (spec: data/bga-card-specs/E149.json).
+pub fn e149_midnight_fencer() -> CardDefinition {
+    CardDefinition {
+        use_limit: None,
+        id: "E149".to_owned(),
+        kind: CardKind::Occupation,
+        cost: vec![],
+        points: 0,
+        effects: vec![CardEffect::HarvestStartTakeUnbuiltFencesAndBuild {
+            max_per_other_player: 2,
+            allow_over_15_fences: true,
+        }],
+        post_play: crate::cards::PostPlayDestination::PlayedArea,
+    }
+}
+
 /// E148 怠け者 (Lazybones): 4+ player occupation, no cost, 0 VP.
 /// On play, place unbuilt stables from personal supply onto any subset of
 /// Grain Seeds, Farmland, Day Laborer, and Farm Expansion; while reserved they
@@ -81,6 +101,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
     };
     vec![
         e146_reseller(),
+        e149_midnight_fencer(),
         // E013 Stone House Reconstruction: one stone to play, one printed point.
         CardDefinition {
             use_limit: None,
@@ -577,7 +598,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E113 教母 (Godmother): 1 vegetable per own Family Growth action,
-        // including a growth provided by another card.
+        // including a growth provided by another card (spec cases
+        // E113-vegetable-on-family-growth / E113-multiple-family-growth /
+        // E113-not-triggered-on-other-spaces). The mandatory reward settles
+        // on the actual family increase, not on the action space used.
         CardDefinition {
             use_limit: None,
             id: "E113".to_owned(),
@@ -634,7 +658,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // E037 牛の頭骨 (Ox Skull): minor improvement, no cost, prerequisite
         // 1 cattle, 0 printed points. When played, gain 1 food (English card
         // text / Compendium v4.1; the Japanese wiki summary omitted it). At
@@ -663,6 +686,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
+        // E006 再集計 (Recount): cost 0; on play, for each of wood/clay/
         // reed/stone the owner already holds at least 4 of, gain 1 of that
         // good, then pass the card to the left neighbor's hand
         // (PostPlayPassLeft). The card does not remain in the owner's
@@ -1126,6 +1150,7 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
                         cap: crate::bonus_scoring_ops::HarvestExchangeCap::Fixed(3),
                         max_play_round: None,
                         other_players_gain: None,
+                        require_any_player_improvement: None,
                     },
                 },
             ],
@@ -1685,13 +1710,8 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // action at the normal cost (mandatory: spec effect `order: 0`,
         // `optional: false`), then a Build Fences action at the normal cost
         // (optional: spec effect `order: 1`, `optional: true`,
-        // `decision_owner: owner`). The two spec steps carry no conditions
-        // and resolve independently in the play's Before chain: the
-        // renovation half degrades to a no-op when the normal-cost payment
-        // cannot be made (the play never fails), and the fence half picks
-        // the deterministic first legal cell in farm order
-        // (`CardEffect::OnPlayBuildFences`,
-        // data/bga-card-specs/E094.json).
+        // `decision_owner: owner`). Preserves main's full OnPlayRenovate +
+        // OnPlayBuildFences implementation (data/bga-card-specs/E094.json).
         CardDefinition {
             use_limit: None,
             id: "E094".to_owned(),
@@ -1813,6 +1833,59 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             cost: vec![],
             points: 0,
             effects: vec![],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E078 手品 (Sleight of Hand): minor improvement, no cost, 0 points.
+        // Prereq: at least 3 played occupations. On play, optionally exchange
+        // up to 4 building resources 1:1 into other building resources.
+        // Exchange helper: `on_play_immediate_ops::apply_sleight_of_hand_exchange`
+        // (auto-mode `resolve_immediate_on_play` is a no-op; the sibling
+        // `on_play_immediate_batch_ops::apply_e078_sleight_of_hand` enforces
+        // the same 3-occupation activation gate).
+        CardDefinition {
+            use_limit: None,
+            id: "E078".to_owned(),
+            kind: CardKind::MinorImprovement,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumOccupations(3),
+                },
+                CardEffect::OnPlayImmediateAction {
+                    kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E078SleightOfHand,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E106 急ぎの売り手 (Hasty Seller): occupation, no cost, 0 points.
+        // On play, optionally sell up to `family` building resources for food
+        // (Wood/Clay -> 2 Food, Reed/Stone -> 3 Food).
+        // Implemented in `on_play_immediate_batch_ops::apply_e106_hasty_seller`.
+        CardDefinition {
+            use_limit: None,
+            id: "E106".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E106HastySeller,
+            }],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
+        },
+        // E127 勤勉な農夫 (Diligent Farmer): occupation, no cost, 0 points.
+        // On play, if at least 3 scoring categories are at maximum 4 points,
+        // build 1 free room (adjacent to existing room).
+        // Implemented in `on_play_immediate_batch_ops::apply_e127_diligent_farmer`.
+        CardDefinition {
+            use_limit: None,
+            id: "E127".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![CardEffect::OnPlayImmediateAction {
+                kind: crate::on_play_immediate_batch_ops::ImmediateOnPlayKind::E127DiligentFarmerFreeRoom,
+            }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // E161 パン職人の長老 (Elder Baker): owner-only action space granting 3 grain;
