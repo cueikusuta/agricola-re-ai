@@ -15,7 +15,9 @@ nothing compared that statement with the code. This tool does only that:
   registers from those only reachable through another preset;
 * compares each card with the audit ledger, the preliminary catalog, the BGA
   spec JSON (`data/bga-card-specs/<ID>.json`) and the base ledger, and writes
-  the differences to `docs/card-implementation-diff.json` / `.md`.
+  the differences to `target/card-audit/card-implementation-diff.json` / `.md`.
+  The Card implementation report workflow publishes both files as a GitHub
+  Actions artifact named for the audited commit SHA.
 
 It never decides which side is right. A difference is a finding for review, not
 a rule change: the preliminary classification, the spec JSON and the code can
@@ -58,8 +60,9 @@ PRELIMINARY = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
 AUDIT = ROOT / "docs" / "card-catalog-ae-audit.csv"
 BASE_LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS_DIR = ROOT / "data" / "bga-card-specs"
-DEFAULT_JSON = ROOT / "docs" / "card-implementation-diff.json"
-DEFAULT_MARKDOWN = ROOT / "docs" / "card-implementation-diff.md"
+REPORT_DIR = ROOT / "target" / "card-audit"
+DEFAULT_JSON = REPORT_DIR / "card-implementation-diff.json"
+DEFAULT_MARKDOWN = REPORT_DIR / "card-implementation-diff.md"
 
 UNIMPLEMENTED = "未実装または未照合"
 IMPLEMENTED_REFERENCES = {
@@ -1698,12 +1701,12 @@ def render_markdown(report: dict) -> str:
     lines = [
         "# 実装×台帳 一対一差分レポート（Issue #115 / M10-DATA）",
         "",
-        "再生成:",
+        "正本は GitHub Actions の `Card implementation report` が保存する "
+        "Artifact `card-implementation-diff-<SHA>`。同じ SHA で次のコマンドを実行すると、"
+        "`target/card-audit/` に JSON と Markdown を再生成できる。",
         "",
         "```sh",
-        "python3 scripts/card_impl_diff.py \\",
-        "  --json docs/card-implementation-diff.json \\",
-        "  --markdown docs/card-implementation-diff.md",
+        "python3 scripts/card_impl_diff.py",
         "```",
         "",
         f"**{REPORT_NOTE}**",
@@ -2000,7 +2003,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if stale_reports:
         print(
-            "regenerate the reports without --check-reports and commit the results",
+            "regenerate the reports without --check-reports for the same revision",
             file=sys.stderr,
         )
         return 1
