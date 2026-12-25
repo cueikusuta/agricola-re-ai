@@ -1558,8 +1558,7 @@ impl Game {
         if !four_player_offer
             && crate::returning_home::paid_farmland_effects(self).is_empty()
             && crate::returning_home::harvest_start_free_occupation_effects(self).is_empty()
-            && crate::returning_home::harvest_start_optional_family_growth_effects(self)
-                .is_empty()
+            && crate::returning_home::harvest_start_optional_family_growth_effects(self).is_empty()
         {
             return Ok(None);
         }
