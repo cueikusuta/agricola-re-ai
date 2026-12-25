@@ -2860,8 +2860,30 @@ impl Game {
         // re-projecting, re-validating, and re-dealing the full card set.
         let mut replayed = initial;
         let expect_pause_at_end = result.pending.is_some();
+        // Before #3628 a paid B003 play of C140 omitted the stored rule.
+        // Reproduce that representation before later events freeze a Player
+        // in WorkCompletion. Never edit the save or relax pending equality.
+        let mut legacy_owner = result.public.players.iter().position(|p| {
+            p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
+        });
         for index in 0..result.log.events.len() {
+            let moonshine = legacy_owner.filter(|&seat| {
+                replayed.cards.hands.get(seat).is_some_and(|hand| {
+                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                })
+            });
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+            if let Some(seat) = moonshine {
+                let owner = &mut replayed.public.players[seat];
+                if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
+                    && owner.played_cards.iter().any(|id| id == "C140")
+                {
+                    owner
+                        .alternative_action_rules
+                        .retain(|r| r.card_id != "C140");
+                    legacy_owner = None;
+                }
+            }
         }
         let result_state_hash = result.state_hash();
         if replayed.state_hash() != result_state_hash {
