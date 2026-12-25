@@ -288,6 +288,24 @@ fn add_card_indexes_exact_event_buckets() {
 }
 
 #[test]
+fn thresher_joins_each_normal_pool_but_unwired_timing_cards_do_not() {
+    let registry = build_default_registry().unwrap();
+    let thresher = registry.card_id("C112").expect("Thresher is registered");
+    let unwired = registry.card_id("B092").expect("B092 is catalogued");
+    for players in 2..=4 {
+        let pool = CardPool::new(&registry, players);
+        assert!(
+            pool.contains(thresher),
+            "Thresher must be dealt at {players}p"
+        );
+        assert!(
+            !pool.contains(unwired),
+            "B092 is still unwired at {players}p"
+        );
+    }
+}
+
+#[test]
 fn pool_official_vs_experimental() {
     let review_verified = CardReview {
         card_id: "A001".into(),

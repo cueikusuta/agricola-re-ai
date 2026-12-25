@@ -1120,6 +1120,28 @@ if(decision.type==="e152_minor"){
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
    $("actions").append(b);
   }
+ }else if(decision.type==="c112_d017_plow"){
+  $("notice").textContent="追加で耕すマスを選ぶか、追加の耕作を辞退してください。";
+  for(const [label,body] of [
+   ...decision.cells.map(cell=>[`マス ${cell} を耕す`,{c112_d017_cell:cell}]),
+   ["耕さない",{c112_d017_cell:null}],
+   ["この手を取り消す",{cancel:true}],
+  ]){
+   const b=document.createElement("button");b.type="button";b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
+   $("actions").append(b);
+  }
+ }else if(decision.type==="c112_thresher"){
+  $("notice").textContent=`脱穀者：手を実行する直前に食料${decision.food}で小麦${decision.grain}を買えます。小麦がないと成立しない手は取り消してください。`;
+  for(const [id,label,body] of [
+   ["c112Buy","小麦を買う",{confirmed:true}],
+   ["c112Decline","買わずに手を実行",{confirmed:false}],
+   ["c112Cancel","この手を取り消す",{cancel:true}],
+  ]){
+   const b=document.createElement("button");b.type="button";b.id=id;b.textContent=label;
+   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,...body});
+   $("actions").append(b);
+  }
  }else if(decision.type==="a168_b063_exchange"){
   $("notice").textContent=`味見：小麦${decision.grain}を食料${decision.food}に交換しますか？`;
   for(const [id,label,body] of [
@@ -1514,7 +1536,9 @@ case "grain_utilization":
   select("耕地の垣根（B026）","agrarianFences",[["normal","種まき・パン焼き"],["fence_first","柵 → 種まきかパン焼き（任意）"],["fence_last","種まきかパン焼き（任意） → 柵"]],"normal");
   fencePaymentField(state.b026_fence_hints);fenceFields(state.b026_fence_hints);
  }
- plantFields();bakeFields();break;
+ plantFields();bakeFields();
+ if(state.c112_can_buy_seed)$("plants").placeholder+="。脱穀者で小麦1を買って使えます";
+ break;
 case "cultivation":add("耕すマス（空欄なら耕さない）","plow","text",hints.plow_cells&&hints.plow_cells.length?String(hints.plow_cells[0]):"");skimmerFields("plow",hints.skimmer_plow_pairs);plantFields();break;
 case "major_improvement":select("種類","buyKind",[["major","主要改善"],["minor","小改善"]]);buyFields("");minorPaymentField(select("使う小改善","minor",choiceFrom(hints.minors&&hints.minors.length?hints.minors:state.hand.filter(id=>state.card_definitions.some(c=>c.id===id&&c.kind==="minor_improvement")),true)),$("buyKind"));break;
 case "house_redevelopment":buyFields("");break;

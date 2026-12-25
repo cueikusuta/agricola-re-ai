@@ -879,21 +879,12 @@ impl Game {
             })
         };
         let round_space_payer = |space| {
-            let mut payer = placement_payer(
+            placement_payer(
                 &self.card_set.definitions,
                 &self.public.players[self.public.active_player],
                 &self.public,
                 Some(space),
-            );
-            // C112 can supply the first grain for the action being selected.
-            if matches!(space, Space::GrainUtilization | Space::Cultivation)
-                && me.supply.food > 0
-                && payer.supply.grain == 0
-                && me.played_cards.iter().any(|id| id == "C112")
-            {
-                payer.to_mut().supply.grain = 1;
-            }
-            payer
+            )
         };
         // Check for A025 (Bassinet) and A026 (Sleeping Corner) passive effects.
         let has_bassinet = self.player_has_passive(
@@ -1047,6 +1038,9 @@ impl Game {
                     can_sow(&payer)
                         || can_bake(&payer)
                         || self.can_unlock_bake_before_work(self.public.active_player)
+                        || self
+                            .c112_grain_payer(&payer, s)
+                            .is_some_and(|projected| can_sow(&projected) || can_bake(&projected))
                         || (me.played_cards.iter().any(|id| id == "B026") && can_fence(&payer))
                 }
                 Space::MajorImprovement => {
@@ -1095,7 +1089,14 @@ impl Game {
                 Space::ModestFamilyGrowth => {
                     self.public.round >= 5 && self.can_grow_on_room_space(me)
                 }
-                Space::Cultivation => available_field(me) || can_sow(&round_space_payer(s)),
+                Space::Cultivation => {
+                    let payer = round_space_payer(s);
+                    available_field(me)
+                        || can_sow(&payer)
+                        || self
+                            .c112_grain_payer(&payer, s)
+                            .is_some_and(|projected| can_sow(&projected))
+                }
                 Space::HouseRedevelopment | Space::FarmRedevelopment => {
                     let payer = placement_payer(
                         &self.card_set.definitions,
@@ -3260,6 +3261,15 @@ impl Game {
         }
     }
 
+    pub(crate) fn c112_grain_payer(
+        &self,
+        player: &crate::model::Player,
+        space: Space,
+    ) -> Option<crate::model::Player> {
+        let card = self.card_set.definition("C112")?;
+        crate::action_timing_ops::c112_grain_payer(player, card, space)
+    }
+
     /// Returns true if `player` owns a `before_bake_bread` card (B067 手押し台車,
     /// D066 陶磁器) that can supply grain before baking AND the player owns a
     /// baking improvement, unlocking `Space::GrainUtilization` even with 0 grain.
@@ -3554,6 +3564,7 @@ impl Game {
         next_owner: usize,
         next_card_index: usize,
         mut completion: crate::pending::WorkCompletion,
+        preview_before_harvest: bool,
     ) -> Result<Transition> {
         if let Some(action) = self.canonical_typed_action(&completion.action)? {
             completion.action = action;
@@ -3668,6 +3679,18 @@ impl Game {
         }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
+        if will_harvest && preview_before_harvest {
+            *self = next;
+            return Ok(Transition::Completed);
+        }
+        if let Some(transition) = next.pause_at_night_school()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the Night-School Student decision".into());
+            }
+            *self = next;
+            return Ok(transition);
+        }
         let policy = crate::harvest::SimpleHarvestDetails;
         let harvest_plans = if will_harvest {
             let plans = if let Some(value) = completion.harvest_plans {

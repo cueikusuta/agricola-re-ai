@@ -690,7 +690,7 @@ impl HarvestWork {
                 let mut projected = game.search_clone();
                 let mut step = projected.apply_with_decisions(action.clone())?;
                 if !(animal_purchase_work_space(action.space)
-                    || action.space == Space::Farmland
+                    || c112_work_space(action.space)
                     || crate::on_play_real_actions::shelter_work_play(&game.card_set, action)
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
@@ -986,6 +986,13 @@ fn stock_protector_order<'a>(
     .then_some((triggers.as_slice(), decision.id))
 }
 
+fn c112_work_space(space: Space) -> bool {
+    matches!(
+        space,
+        Space::GrainUtilization | Space::Farmland | Space::Cultivation
+    )
+}
+
 fn animal_purchase_work_space(space: Space) -> bool {
     space == Space::GrainSeeds || crate::space_use_extra_action_ops::is_lessons_space(space)
 }
@@ -997,6 +1004,8 @@ fn preview_resume_animal_purchase(
 ) -> Result<Transition, String> {
     if space == Space::GrainSeeds {
         game.preview_resume_grain_sequence(resolution)
+    } else if c112_work_space(space) {
+        game.preview_resume_a073_sow(resolution, space)
     } else {
         game.preview_resume_lesson_animal_purchase(resolution, space)
     }
@@ -1160,6 +1169,17 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         choice["decision_id"] = json!(id);
         return Some(choice);
     }
+    if a073_sow(decision, 0)
+        && matches!(
+            &decision.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if c112_work_space(completion.action.space)
+        )
+    {
+        let mut offer = a073_view(id);
+        offer["cancellable"] = json!(true);
+        return Some(offer);
+    }
     if let Some(cards) = farmland_plow_order(decision) {
         return Some(json!({"type":"farmland_trigger_order","decision_id":id,"cards":cards}));
     }
@@ -1208,6 +1228,39 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
         .iter()
         .any(|card| card == "A168");
     match &decision.kind {
+        PendingKind::BeforeWorkerExchange {
+            source_card,
+            pay_good: Good::Food,
+            pay_amount,
+            gain_good: Good::Grain,
+            gain_amount,
+            ..
+        } if source_card == "C112" => Some(json!({
+            "type":"c112_thresher", "player":0, "source_card":"C112",
+            "decision_id":id, "food":pay_amount, "grain":gain_amount,
+        })),
+        PendingKind::PlowFields {
+            source_card,
+            valid_sites,
+            amount: 1,
+            cost,
+            ..
+        } if source_card == "D017"
+            && game.public.players[0]
+                .played_cards
+                .iter()
+                .any(|id| id == "C112")
+            && matches!(
+                &decision.continuation,
+                crate::pending::Continuation::BeforeWork { completion, .. }
+                    if c112_work_space(completion.action.space)
+            ) =>
+        {
+            Some(json!({
+                "type":"c112_d017_plow", "player":0, "source_card":"D017",
+                "decision_id":id, "cells":valid_sites, "cost":cost,
+            }))
+        }
         PendingKind::BeforeWorkerExchange {
             source_card,
             pay_good: Good::Grain,
@@ -1333,6 +1386,28 @@ impl Session {
                     .ok_or("追加の品物を選んでください。")?;
                 let chosen = options.get(index).cloned().ok_or("選べない品物です。")?;
                 PendingResolution::ChooseGain { chosen }
+            }
+            Some("c112_thresher") => PendingResolution::BeforeWorkerExchange {
+                take: input["confirmed"]
+                    .as_bool()
+                    .ok_or("小麦購入か辞退を選んでください。")?,
+            },
+            Some("a073_sow") => a073_answer(input, *id)?,
+            Some("c112_d017_plow") => {
+                let cell = input
+                    .get("c112_d017_cell")
+                    .ok_or("畑を選ぶか辞退してください。")?;
+                let site_indices = if cell.is_null() {
+                    vec![]
+                } else {
+                    let cell = cell.as_u64().ok_or("畑のマスが不正です。")?;
+                    let index = offer["cells"]
+                        .as_array()
+                        .and_then(|cells| cells.iter().position(|item| item.as_u64() == Some(cell)))
+                        .ok_or("現在はそのマスを耕せません。")?;
+                    vec![index]
+                };
+                PendingResolution::PlowFields { site_indices }
             }
             Some("b166_trigger_order" | "farmland_trigger_order") => {
                 let chosen_order = if let Some(order) = input.get("order") {
@@ -1476,6 +1551,14 @@ impl Session {
                     next.pending = None;
                     next.advance_cpu()?;
                 }
+            }
+            Transition::Paused(ref pending)
+                if !harvesting && crate::returning_home::keep_live_web_home_offer(pending) =>
+            {
+                next.game = trial;
+                next.pending = None;
+                next.advance_cpu()?;
+                next.bind_stage_id();
             }
             Transition::Paused(_) => {
                 if post_work_sequence_offer(&trial, 0).is_none() {
@@ -2725,6 +2808,10 @@ impl Session {
                 "detail_hints": detail_hints,
                 "free_action_hints": free_action_hints,
                 "fence_hints": fence_hints,
+                "c112_can_buy_seed": human_turn
+                    && self.game.c112_grain_payer(
+                        &self.game.public.players[0], Space::GrainUtilization
+                    ).is_some(),
                 "b026_fence_only": b026_fence_only,
                 "b026_fence_hints": b026_fence_hints,
                 "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
@@ -3777,20 +3864,22 @@ impl Session {
             self.pending = Some(PendingHarvest::MushroomSequence(stage));
             return Ok(());
         }
-        if (animal_purchase_work_space(space) || space == Space::Farmland)
-            && post_work_sequence_offer(&projection, 0).is_some_and(|value| {
-                matches!(
-                    value["type"].as_str(),
-                    Some(
-                        "b166_trigger_order"
-                            | "a168_animal_purchase"
-                            | "a168_b063_exchange"
-                            | "a168_d092_growth"
-                            | "farmland_trigger_order"
-                    )
-                )
-            })
-        {
+        if post_work_sequence_offer(&projection, 0).is_some_and(|value| {
+            let kind = value["type"].as_str();
+            (space == Space::Farmland && kind == Some("farmland_trigger_order"))
+                || (c112_work_space(space)
+                    && matches!(kind, Some("c112_thresher" | "c112_d017_plow")))
+                || (animal_purchase_work_space(space)
+                    && matches!(
+                        kind,
+                        Some(
+                            "b166_trigger_order"
+                                | "a168_animal_purchase"
+                                | "a168_b063_exchange"
+                                | "a168_d092_growth"
+                        )
+                    ))
+        }) {
             // The probe omits events for previews; rebuild the staged
             // action on a full clone so a committed chain preserves replay.
             let mut staged = self.game.clone();

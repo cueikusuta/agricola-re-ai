@@ -963,55 +963,6 @@ fn is_occupation_play_detail(detail: &crate::engine::Detail) -> bool {
     }
 }
 
-fn before_space_exchange(
-    effect: &CardEffect,
-    card_id: &str,
-    actor: usize,
-    player: &crate::model::Player,
-    space: Space,
-) -> Option<PendingDecision> {
-    use crate::action_timing_ops::{
-        ActionSpaceCondition, ActionTimingEffect, ActionTimingPhase, ActionTimingRule,
-    };
-
-    let CardEffect::Passive {
-        rule:
-            crate::cards::PassiveRule::ActionTiming(ActionTimingRule {
-                phase: ActionTimingPhase::BeforeWorkerSpace,
-                condition: ActionSpaceCondition::SpaceIn(spaces),
-                effect:
-                    ActionTimingEffect::OptionalExchangeGood {
-                        give_good,
-                        give_amount,
-                        receive_good,
-                        receive_amount,
-                    },
-                optional: true,
-                ..
-            }),
-    } = effect
-    else {
-        return None;
-    };
-    if !spaces.contains(&space) || player.supply.get(*give_good) < *give_amount {
-        return None;
-    }
-    Some(PendingDecision::new(
-        0,
-        actor,
-        crate::pending::PendingKind::BeforeWorkerExchange {
-            source_card: card_id.to_owned(),
-            pay_good: *give_good,
-            pay_amount: *give_amount,
-            gain_good: *receive_good,
-            gain_amount: *receive_amount,
-            auto_take: player.supply.get(*receive_good) == 0,
-        },
-        String::new(),
-        serde_json::json!({ "card": card_id, "stage": "before_worker_space" }),
-    ))
-}
-
 /// Scan the acting player's played cards for pre-work triggers.
 ///
 /// Stage `Actor` first runs the before-sow plow scan
@@ -1056,18 +1007,57 @@ pub fn dispatch_before_work_step(
             let Some(card) = card_set.definition(card_id) else {
                 continue;
             };
+            // Card-only placement keeps a placeholder board space in Action;
+            // it is not actual use of Grain Utilization, Farmland or Cultivation.
+            let effective_detail = match &action.detail {
+                crate::engine::Detail::WithCostSubstitution { detail, .. } => detail.as_ref(),
+                detail => detail,
+            };
+            let board_space = !matches!(
+                effective_detail,
+                crate::engine::Detail::UseCardActionSpace { .. }
+            );
+            let thresher = board_space
+                .then(|| {
+                    crate::action_timing_ops::c112_exchange(&players[actor], card, action.space)
+                })
+                .flatten();
+            if let Some((pay_good, pay_amount, gain_good, gain_amount)) = thresher {
+                // Preserve the ordinary headless policy: only buy grain if the
+                // submitted action actually requires it rather than buying by default.
+                let stock = players[actor].supply.grain;
+                let required =
+                    crate::action_timing_ops::c112_requested_grain(&action.detail, &players[actor]);
+                let auto_take = gain_good == Good::Grain
+                    && required > stock
+                    && stock
+                        .checked_add(gain_amount)
+                        .is_some_and(|paid| required <= paid);
+                consume_budget(event_budget)?;
+                let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+                check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+                let decision = PendingDecision::new(
+                    0,
+                    actor,
+                    crate::pending::PendingKind::BeforeWorkerExchange {
+                        source_card: card_id.clone(),
+                        pay_good,
+                        pay_amount,
+                        gain_good,
+                        gain_amount,
+                        auto_take,
+                    },
+                    String::new(),
+                    serde_json::json!({"card": card_id, "stage": "before_worker_space"}),
+                );
+                return Ok(Some((
+                    decision,
+                    crate::pending::BeforeWorkStage::Actor,
+                    card_idx + 1,
+                    start_owner,
+                )));
+            }
             for effect in &card.effects {
-                if let Some(decision) =
-                    before_space_exchange(effect, card_id, actor, &players[actor], action.space)
-                {
-                    consume_budget(event_budget)?;
-                    return Ok(Some((
-                        decision,
-                        crate::pending::BeforeWorkStage::Actor,
-                        card_idx + 1,
-                        start_owner,
-                    )));
-                }
                 if let CardEffect::PlowField {
                     trigger: crate::cards::PlowFieldTrigger::BeforeUnconditionalSow,
                     amount,
@@ -1087,6 +1077,41 @@ pub fn dispatch_before_work_step(
                         },
                     };
                     let mut actor_snapshot = players[actor].clone();
+                    // Cultivation's D017 offer checks that its site can coexist
+                    // with the submitted sow. If C112 comes later in this actor
+                    // chain, include its seed only in that disposable check.
+                    if board_space
+                        && matches!(action.space, Space::Cultivation)
+                        && card_id == "D017"
+                    {
+                        let requested_grain = crate::action_timing_ops::c112_requested_grain(
+                            &action.detail,
+                            &actor_snapshot,
+                        );
+                        if requested_grain > actor_snapshot.supply.grain
+                            && players[actor].played_cards[card_idx + 1..]
+                                .iter()
+                                .any(|id| id == "C112")
+                        {
+                            if let Some((pay, fee, gain, amount)) =
+                                card_set.definition("C112").and_then(|card| {
+                                    crate::action_timing_ops::c112_exchange(
+                                        &actor_snapshot,
+                                        card,
+                                        action.space,
+                                    )
+                                })
+                            {
+                                let total = actor_snapshot
+                                    .supply
+                                    .get(gain)
+                                    .checked_add(amount)
+                                    .ok_or("resource overflow")?;
+                                actor_snapshot.supply.pay(pay, fee)?;
+                                actor_snapshot.supply.set(gain, total);
+                            }
+                        }
+                    }
                     let crate::sow_hooks::BeforeSowOutcome::Suspended(decision) =
                         crate::sow_hooks::evaluate_before_sow_hook(
                             &hook,

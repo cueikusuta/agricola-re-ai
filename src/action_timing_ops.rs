@@ -143,6 +143,103 @@ pub struct ActionTimingRule {
     pub optional: bool,
 }
 
+/// The implemented C112 offer in the real work phase. The preexisting rule
+/// declaration remains the single source for its three spaces and price.
+pub(crate) fn c112_exchange(
+    player: &crate::model::Player,
+    card: &crate::cards::CardDefinition,
+    space: Space,
+) -> Option<(Good, u32, Good, u32)> {
+    if card.id != "C112" {
+        return None;
+    }
+    card.effects.iter().find_map(|effect| {
+        let crate::cards::CardEffect::Passive {
+            rule: crate::cards::PassiveRule::ActionTiming(rule),
+        } = effect
+        else {
+            return None;
+        };
+        match (&rule.phase, &rule.condition, &rule.effect) {
+            (
+                ActionTimingPhase::BeforeWorkerSpace,
+                ActionSpaceCondition::SpaceIn(spaces),
+                ActionTimingEffect::OptionalExchangeGood {
+                    give_good,
+                    give_amount,
+                    receive_good,
+                    receive_amount,
+                },
+            ) if rule.optional
+                && spaces.contains(&space)
+                && player.supply.get(*give_good) >= *give_amount =>
+            {
+                Some((*give_good, *give_amount, *receive_good, *receive_amount))
+            }
+            _ => None,
+        }
+    })
+}
+
+/// Preview the same optional seed payment used by the work-phase decision.
+pub(crate) fn c112_grain_payer(
+    player: &crate::model::Player,
+    card: &crate::cards::CardDefinition,
+    space: Space,
+) -> Option<crate::model::Player> {
+    if !player.played_cards.iter().any(|id| id == &card.id) {
+        return None;
+    }
+    let (pay, cost, gain, amount) = c112_exchange(player, card, space)?;
+    let mut projected = player.clone();
+    projected.supply.pay(pay, cost).ok()?;
+    let total = projected.supply.get(gain).checked_add(amount)?;
+    projected.supply.set(gain, total);
+    Some(projected)
+}
+
+/// Grain charged by the submitted work before any optional acquisition.
+pub(crate) fn c112_requested_grain(
+    detail: &crate::engine::Detail,
+    player: &crate::model::Player,
+) -> u32 {
+    use crate::engine::Detail;
+    let seed_cost = |plantings: &[crate::engine::Plant]| {
+        plantings
+            .iter()
+            // D075 encodes wood in a tagged slot, not as an actual grain seed.
+            .filter(|p| !p.is_wood() && p.crop == crate::model::Crop::Grain)
+            .map(|p| 1 + u32::from(p.extra && player.extra_sow_crop_per_field > 0))
+            .fold(0u32, u32::saturating_add)
+    };
+    match detail {
+        Detail::Sow { plantings, bake } => seed_cost(plantings).saturating_add(*bake),
+        Detail::SowDetailed { plantings, baking }
+        | Detail::AgrarianFences {
+            plantings, baking, ..
+        } => baking
+            .iter()
+            .map(|entry| entry.grain)
+            .fold(seed_cost(plantings), u32::saturating_add),
+        Detail::WithCostSubstitution { detail, plan } => {
+            let requested = c112_requested_grain(detail, player);
+            if matches!(detail.as_ref(), Detail::AgrarianFences { .. }) {
+                plan.substitutions
+                    .iter()
+                    .filter(|payment| payment.material_to == crate::model::Good::Grain)
+                    .map(|payment| payment.amount)
+                    .fold(requested, u32::saturating_add)
+            } else {
+                requested
+            }
+        }
+        Detail::Cultivate { plantings, .. } | Detail::CultivateTwo { plantings, .. } => {
+            seed_cost(plantings)
+        }
+        _ => 0,
+    }
+}
+
 impl ActionTimingRule {
     pub fn new(
         card_id: impl Into<String>,

@@ -150,9 +150,13 @@ impl RegisteredCard {
             } = effect
             {
                 use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
-                // Only Sweep has a live placement-income path for this timing rule.
-                return self.external_id != "B120"
-                    || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
+                // Only Sweep has a live placement-income path for B120, and
+                // only Thresher's declared payment has a live before-work
+                // dispatcher path for C112; other timing helpers stay out of
+                // normal games until their own event path is wired.
+                return (self.external_id != "B120"
+                    || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove))
+                    && (self.external_id != "C112" || *rule != ActionTimingRule::c112_thresher());
             }
             if let OtherPlayerInterruptCard { kind } = effect {
                 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
@@ -178,6 +182,8 @@ impl RegisteredCard {
                 // These helpers are not called from live event dispatch.
                 OtherPlayerReactionCard { .. }
                     | OnPlayCarriageTrip
+                    // D127's helper is not an actual worker placement yet.
+                    | Passive { rule: crate::cards::PassiveRule::HardworkingManPersonalSpace }
                     // Round-start handlers explicitly keep these dormant until
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }

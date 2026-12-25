@@ -245,6 +245,89 @@ fn plantings(p: &Player, new_field: Option<usize>) -> Vec<Plant> {
     );
     result
 }
+
+// Generate the ordinary Grain Utilization detail before considering C112's
+// optional purchase, so existing sowing and baking choices spend nothing new.
+fn grain_utilization_detail(
+    p: &Player,
+    obs: &Observation,
+    card_set: &crate::cards::CardSet,
+) -> Option<Detail> {
+    let plant = plantings(p, None);
+    // Baking is allocated by the replaceable detail policy, not
+    // chosen by rule application. A default policy may still use
+    // the oven(s) and then one cooking card.
+    let grain_used = plant
+        .iter()
+        .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
+        .count() as u32;
+    let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
+    let mut remaining = if plant.is_empty() {
+        // B067 can make baking legal even with no grain in hand.
+        // Count only the acting player's visible accumulation workers,
+        // before they place the baking worker.
+        let workers = obs
+            .public
+            .space_occupant_owner
+            .iter()
+            .filter(|&(&space, &owner)| {
+                owner == obs.player_id
+                    && space.is_accumulation_space(obs.public.players.len(), true)
+            })
+            .count() as u32;
+        let guaranteed_grain = p
+            .played_cards
+            .iter()
+            .filter_map(|id| card_set.definition(id))
+            .flat_map(|card| &card.effects)
+            .filter_map(|effect| match effect {
+                crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
+                    good: Good::Grain,
+                    amount,
+                } => Some(amount.saturating_mul(workers)),
+                _ => None,
+            })
+            .fold(0u32, u32::saturating_add);
+        unplanted_grain.saturating_add(guaranteed_grain)
+    } else {
+        0
+    };
+    let mut baking = Vec::new();
+    for (improvement, cap) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
+        if p.improvements.contains(&improvement) && remaining > 0 {
+            let grain = remaining.min(cap);
+            remaining -= grain;
+            baking.push(BakeAllocation { improvement, grain });
+        }
+    }
+    if remaining > 0 {
+        if let Some(improvement) = p
+            .improvements
+            .iter()
+            .copied()
+            .find(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+            .or_else(|| {
+                p.improvements
+                    .iter()
+                    .copied()
+                    .find(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3))
+            })
+        {
+            baking.push(BakeAllocation {
+                improvement,
+                grain: remaining,
+            });
+        }
+    }
+    if plant.is_empty() && baking.is_empty() {
+        return None;
+    }
+    Some(Detail::SowDetailed {
+        plantings: plant,
+        baking,
+    })
+}
+
 fn animal_plan(p: &Player, animal: Animal, quantity: u32) -> AnimalPlan {
     let mut plan = AnimalPlan::discard_all(animal, 0);
     let mut remaining = quantity;
@@ -798,81 +881,30 @@ impl SimpleDetails {
                 }
             }
             Space::GrainUtilization => {
-                let plant = plantings(p, None);
-                // Baking is allocated by the replaceable detail policy, not
-                // chosen by rule application. A default policy may still use
-                // the oven(s) and then one cooking card.
-                let grain_used = plant
-                    .iter()
-                    .filter(|x| !x.is_wood() && x.crop == Crop::Grain)
-                    .count() as u32;
-                let unplanted_grain = p.supply.grain.saturating_sub(grain_used);
-                let mut remaining = if plant.is_empty() {
-                    // B067 can make baking legal even with no grain in hand.
-                    // Count only the acting player's visible accumulation workers,
-                    // before they place the baking worker.
-                    let workers = obs
-                        .public
-                        .space_occupant_owner
-                        .iter()
-                        .filter(|&(&space, &owner)| {
-                            owner == obs.player_id
-                                && space.is_accumulation_space(obs.public.players.len(), true)
-                        })
-                        .count() as u32;
-                    let guaranteed_grain = p
-                        .played_cards
-                        .iter()
-                        .filter_map(|id| obs.card_definitions.iter().find(|c| c.id == *id))
-                        .flat_map(|card| &card.effects)
-                        .filter_map(|effect| match effect {
-                            crate::cards::CardEffect::BeforeBakeGainPerAccumulationWorker {
-                                good: Good::Grain,
-                                amount,
-                            } => Some(amount.saturating_mul(workers)),
-                            _ => None,
-                        })
-                        .fold(0u32, u32::saturating_add);
-                    unplanted_grain.saturating_add(guaranteed_grain)
-                } else {
-                    0
-                };
-                let mut baking = Vec::new();
-                for (improvement, cap) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)]
-                {
-                    if p.improvements.contains(&improvement) && remaining > 0 {
-                        let grain = remaining.min(cap);
-                        remaining -= grain;
-                        baking.push(BakeAllocation { improvement, grain });
-                    }
-                }
-                if remaining > 0 {
-                    if let Some(improvement) = p
-                        .improvements
-                        .iter()
-                        .copied()
-                        .find(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-                        .or_else(|| {
-                            p.improvements.iter().copied().find(|i| {
-                                matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3)
-                            })
-                        })
-                    {
-                        baking.push(BakeAllocation {
-                            improvement,
-                            grain: remaining,
-                        });
-                    }
-                }
-                if plant.is_empty() && baking.is_empty() {
-                    return None;
-                }
-                Detail::SowDetailed {
-                    plantings: plant,
-                    baking,
-                }
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                grain_utilization_detail(p, obs, card_set).or_else(|| {
+                    let projected = crate::action_timing_ops::c112_grain_payer(
+                        p,
+                        card_set.definition("C112")?,
+                        space,
+                    )?;
+                    grain_utilization_detail(&projected, obs, card_set)
+                })?
             }
             Space::Cultivation => {
+                let card_set = resolve_card_set(shared_card_set, &mut owned_card_set, obs);
+                let sow = |player: &Player, cell| {
+                    let seeds = plantings(player, cell);
+                    if !seeds.is_empty() {
+                        return seeds;
+                    }
+                    card_set
+                        .definition("C112")
+                        .and_then(|card| {
+                            crate::action_timing_ops::c112_grain_payer(player, card, space)
+                        })
+                        .map_or(seeds, |projected| plantings(&projected, cell))
+                };
                 let pair = crate::engine::may_plow_two(p, &obs.card_definitions)
                     .then(|| crate::engine::skimmer_plow_pairs(p).next())
                     .flatten();
@@ -883,7 +915,7 @@ impl SimpleDetails {
                     }
                     Detail::CultivateTwo {
                         cells,
-                        plantings: plantings(&projected, None),
+                        plantings: sow(&projected, None),
                     }
                 } else {
                     let cell = empty_field_target(p);
@@ -899,7 +931,7 @@ impl SimpleDetails {
                     }
                     Detail::Cultivate {
                         plow: cell,
-                        plantings: sowings,
+                        plantings: sow(p, cell),
                     }
                 }
             }
