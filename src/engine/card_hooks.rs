@@ -1102,9 +1102,8 @@ impl Game {
                     .any(|id| id == crate::e040_bee_statue_ops::E040_CARD_ID)
             });
         if e040_day_laborer {
-            let _ = crate::e040_bee_statue_ops::on_after_worker_space_e040(
-                self, player, action.space,
-            )?;
+            let _ =
+                crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
         }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised
