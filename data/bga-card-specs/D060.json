@@ -108,7 +108,7 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "identity.kind: 公式出典（Farmers of the Moor RE Rules / Compendium v4.1）で小進歩デッキ配布・小進歩または大進歩アクションでプレイ可・場では小進歩1枚または大進歩1枚（2枚同時不可）と確定済みだが、multi_type のエンジン表現は部分実装にとどまる。レジストリは D060 を小進歩裏面として小進歩チャネルで配布・プレイ可とし（registry deal_kind）、製陶所返却はプレイディスパッチで実行する（cost_expr の return_improvement(pottery) に対応し、エンジン経由プレイで回帰テスト済み）。一方、大進歩アクションからのプレイと、場で大進歩1枚として有利に数える汎用カウント（MinimumMajorImprovements / MajorImprovements 等は player.improvements のみを見る）は未実装。B031 の「製陶所またはその改良進歩」OR 前提だけは has_any_improvement のカード固有分岐で接続済み（2026-12-25、Issue #3547 で再照合。返却実行と anytime／採点時支払いは実装・テスト済みのため本項目から除いた）"
+      "identity.kind: multi_type のエンジン表現は部分実装にとどまる（大進歩アクションからのプレイ・大進歩としての汎用カウント未実装）。レジストリは D060 を小進歩裏面として小進歩チャネルで配布・プレイ可とし（registry deal_kind）、製陶所返却はプレイディスパッチで実行する（cost_expr の return_improvement(pottery) に対応し、エンジン経由プレイで回帰テスト済み）。"
     ],
     "test_case_ids": [
       "D060-cost-prereq",
