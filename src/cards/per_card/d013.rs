@@ -528,6 +528,54 @@ mod tests {
         assert_eq!(p.supply.food, 3);
     }
 
+    #[test]
+    fn d013_rejects_a_forged_payload_atomically_and_renovates_without_a_worker() {
+        // Transplanted from PR #3141 `workerless_building_and_renovation_...`
+        // (`src/cards/anytime_tests.rs`): the registry projection must carry
+        // the printed definition unchanged, a forged `Quantity(0)` payload
+        // must be rejected without changing state, and the genuine `Simple`
+        // payload must renovate workerlessly (clay house, 2 rooms, 2 stone).
+        let definition = card_definition();
+        let projected = crate::registry::build_default_registry()
+            .expect("default registry builds")
+            .get_by_external(CARD)
+            .expect("D013 in the default registry")
+            .to_card_definition_for_players(2);
+        assert_eq!(projected.id, definition.id);
+        assert_eq!(projected.kind, definition.kind);
+        assert_eq!(projected.cost, definition.cost);
+        assert_eq!(projected.points, definition.points);
+        assert_eq!(projected.effects, definition.effects);
+        assert_eq!(projected.post_play, definition.post_play);
+
+        let mut game = game_with_d013(House::Clay, 2);
+        assert!(game.legal_anytime_actions(0).is_empty());
+        game.public.players[0].supply.stone = 2;
+
+        let action = d013_action();
+        assert!(game.legal_anytime_actions(0).contains(&action));
+
+        let mut forged = action.clone();
+        if let FreeAction::CardAnytime { payload, .. } = &mut forged {
+            *payload = AnytimePayload::Quantity(0);
+        }
+        let hash_before = game.state_hash();
+        assert!(game.apply_free(0, forged).is_err());
+        assert_eq!(game.state_hash(), hash_before);
+        assert_eq!(game.public.players[0].house, House::Clay);
+        assert_eq!(game.public.players[0].supply.stone, 2);
+
+        game.apply_free(0, action.clone())
+            .expect("D013 clay->stone with the Simple payload");
+        assert_eq!(game.public.players[0].house, House::Stone);
+        assert_eq!(game.public.players[0].supply.stone, 0);
+        assert_eq!(game.public.workers_placed[0], 0);
+        assert!(game.legal_anytime_actions(0).is_empty());
+        assert!(game.apply_free(0, action).is_err(), "already Stone");
+        game.validate()
+            .expect("valid game state after forged-payload rejection");
+    }
+
     // ---------------- turn windows & boundary guards ----------------
 
     #[test]

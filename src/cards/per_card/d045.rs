@@ -24,8 +24,7 @@
 // flip is left to the batch step that owns the ledger CSV.
 
 use crate::cards::{
-    CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundCountSource,
-    RoundSpaceTargets,
+    CardDefinition, CardEffect, CardKind, PostPlayDestination, RoundCountSource, RoundSpaceTargets,
 };
 use crate::model::{Good, RoundSpacePayload};
 
@@ -82,12 +81,15 @@ mod tests {
         }
     }
 
-    /// A player keeping `sheep` sheep in a single pasture.
+    /// A player keeping `sheep` sheep in pastures sized to hold them: a plain
+    /// pasture holds 2 animals per cell (no stable, no bonus), so the cell
+    /// count is `ceil(sheep / 2)`. Over-capacity fixtures are not legal farms.
     fn owner_with_sheep(sheep: u32) -> Player {
         let mut player = Player::new(0, 0);
+        let cell_count = sheep.div_ceil(2).max(1) as usize;
         player.pastures.push(Pasture {
             id: 0,
-            cells: vec![2],
+            cells: (2..2 + cell_count).collect(),
             animal: Some(Animal::Sheep),
             quantity: sheep,
         });
@@ -448,12 +450,23 @@ mod tests {
         .expect("D045 scenario game setup");
         let owner = &mut game.public.players[0];
         owner.supply.stone = 2;
+        owner.farm[2].tile = crate::model::Tile::Pasture { id: 0 };
+        owner.farm[3].tile = crate::model::Tile::Pasture { id: 1 };
         owner.pastures.push(Pasture {
             id: 0,
             cells: vec![2],
             animal: Some(Animal::Sheep),
-            quantity: 3,
+            quantity: 2,
         });
+        owner.pastures.push(Pasture {
+            id: 1,
+            cells: vec![3],
+            animal: Some(Animal::Sheep),
+            quantity: 1,
+        });
+        for cell in [2usize, 3usize] {
+            owner.fences.extend(crate::model::cell_edges(cell));
+        }
 
         let action = Action {
             space: Space::MeetingPlace,
@@ -470,7 +483,11 @@ mod tests {
             "D045 stays in the played area"
         );
         let marked: Vec<u8> = owner.round_space_deliveries.keys().copied().collect();
-        assert_eq!(marked, vec![2, 3, 4], "a round-1 play with 3 sheep marks 2-4");
+        assert_eq!(
+            marked,
+            vec![2, 3, 4],
+            "a round-1 play with 3 sheep marks 2-4"
+        );
         for round in [2_u8, 3, 4] {
             assert_eq!(
                 owner.round_space_deliveries.get(&round).unwrap()[0].payload,

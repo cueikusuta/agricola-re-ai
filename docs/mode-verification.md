@@ -7,7 +7,7 @@
 - `src/verification.rs`：1試合分の検証ロジックと機械可読な結果型
 - `src/bin/mode_verify.rs`：seed範囲を回して `games.jsonl` と `summary.json` を出力するCLI
 - `tests/mode_verification.rs`：必須CIに残す小さなスイープ（各モード2 seed）
-- `.github/workflows/mode-verification.yml`：1,000試合目標の手動実行（通常PR CIとは分離）
+- `.github/workflows/mode-verification.yml`：mainへの関連変更で自動実行し、1,000試合目標の手動実行も可能（通常PR CIとは分離）。カードなし検証なので、カード定義・カード効果ハンドラだけの変更（`src/cards/**`、`src/card_events/**`、`src/card_events.rs`）では起動しない
 - `scripts/mode_verify_summary.py`：集約のfail-closed検証（後述）
 - `tests/test_mode_verify_summary.py`：集約規則の回帰テスト（正常・欠落・0件・重複・不一致）
 

@@ -59,7 +59,7 @@ fn discard_has_exactly_one_location_and_an_ordered_private_snapshot() {
     // Game action or a fictitious replay event.
     let ids = discard(&mut game, 1, &[1, 0]);
     assert_eq!(game.cards.discarded_for(1), ids);
-    assert_eq!(game.public.players[1].hand_size, 12);
+    assert_eq!(game.cards.hands[1].len(), 12);
     assert!(game.public.players[1].has_discarded_from_hand);
     assert!(!game.public.players[0].has_discarded_from_hand);
     game.validate().unwrap();
@@ -478,7 +478,7 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
     let current = game_with_set(replay_set);
     // The sampler goldens also include the card-definition hash. Restore the
     // historical A042/A077/A121 effects for the reference side only.
-    let mut legacy_set = (*current.card_set).clone();
+    let mut legacy_set = current.card_set.card_set().clone();
     let hut = legacy_set
         .definitions
         .iter_mut()
@@ -528,6 +528,28 @@ fn ismcts_empty_discard_preserves_fixed_worlds_and_rng_position() {
             amount: 1,
         },
     );
+    // A122 (PR #3282) migrated from two AfterWorkerGain effects in
+    // verified_worker_bonus_cards to one AfterWorkerGainBundle in its
+    // per-card file. The sampler goldens below were captured against the
+    // two-gain serialization, so restore that historical shape for the
+    // reference side only (same pattern as the A121 restoration above).
+    let pan_baker = legacy_set
+        .definitions
+        .iter_mut()
+        .find(|c| c.id == "A122")
+        .unwrap();
+    pan_baker.effects = vec![
+        CardEffect::AfterWorkerGain {
+            space: Space::GrainUtilization,
+            good: Good::Clay,
+            amount: 2,
+        },
+        CardEffect::AfterWorkerGain {
+            space: Space::GrainUtilization,
+            good: Good::Wood,
+            amount: 1,
+        },
+    ];
     let original = game_with_set(legacy_set);
     assert_ne!(
         original.card_set.content_hash(),
