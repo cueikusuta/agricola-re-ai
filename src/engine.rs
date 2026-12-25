@@ -3671,6 +3671,14 @@ impl Game {
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
         }
+        if let Some(transition) = next.pause_at_live_returning_home_offer()? {
+            crate::validation::check_full(&next)?;
+            if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
+                return Err("harvest plans precede the returning-home decision".into());
+            }
+            *self = next;
+            return Ok(transition);
+        }
         let will_harvest = next.public.workers_placed == next.public.work_quota
             && HARVEST_ROUNDS.contains(&next.public.round);
         let policy = crate::harvest::SimpleHarvestDetails;
