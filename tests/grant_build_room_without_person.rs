@@ -60,7 +60,7 @@ fn setup_scenario_with_card() -> Scenario {
         })],
         post_play: agricola_re_ai::cards::PostPlayDestination::PlayedArea,
     });
-    s.game.card_set = std::sync::Arc::new(set);
+    s.game.card_set = std::sync::Arc::new(set.into());
     // The card is already in play for player 0; player 0 stays active (OwnTurnBeforeWork).
     s.game.public.players[0]
         .played_cards
