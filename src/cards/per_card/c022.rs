@@ -57,7 +57,7 @@ mod tests {
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_band_c_cards,
     };
-    use crate::engine::action_grant_tests::draft;
+    use crate::engine::action_grant_tests::{draft, roundtrip};
     use crate::engine::{Action, Detail};
     use crate::model::{Game, Space};
     use crate::pending::{PendingKind, PendingResolution, Transition};
@@ -225,6 +225,7 @@ mod tests {
         // confirming moves that first person onto the card, vacates the
         // origin space, and the freed person is placed again at once.
         let mut game = opening(3);
+        let initial = game.clone();
         until_active(&mut game, 0);
         let origin = [
             Space::GrainSeeds,
@@ -262,8 +263,7 @@ mod tests {
             "extra-turn grant consumed by the rotation"
         );
         assert!(!game.legal_spaces().is_empty(), "extra placement is legal");
-        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
-        assert_eq!(loaded.state_hash(), game.state_hash());
+        roundtrip(initial, &game);
     }
 
     #[test]
@@ -272,6 +272,7 @@ mod tests {
         // phase; confirming moves that same person onto the card and
         // frees them to place again immediately.
         let mut game = opening(2);
+        let initial = game.clone();
         until_active(&mut game, 0);
         let transition = play_c022(&mut game, Space::MajorImprovement);
         assert_c022_offer(&transition);
@@ -283,8 +284,7 @@ mod tests {
         assert!(matches!(transition, Transition::Completed));
         assert_eq!(hosted_on_c022(&game), 1, "playing person hosted on C022");
         assert_eq!(game.public.active_player, 0);
-        let loaded = Game::load_json(&game.save_json().unwrap()).unwrap();
-        assert_eq!(loaded.state_hash(), game.state_hash());
+        roundtrip(initial, &game);
     }
 
     #[test]
