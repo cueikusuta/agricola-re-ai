@@ -300,6 +300,9 @@ pub enum Detail {
         occupancy: Option<Vec<PastureOccupancy>>,
     },
     Animals(AnimalPlan),
+    /// D138: keep the single animal on the space; the submitted plan
+    /// applies to a same-species animal from the supply instead.
+    LeaveSingleMarketAnimal(AnimalPlan),
     /// Play a minor improvement selecting a specific alternative play-cost
     /// option index (0-based in `raw_card_cost_options` order for `V08_PLAY_COST`).
     PlayMinorCostOption {

@@ -690,6 +690,7 @@ impl HarvestWork {
                 let mut projected = game.search_clone();
                 let mut step = projected.apply_with_decisions(action.clone())?;
                 if !(animal_purchase_work_space(action.space)
+                    || d138_market_work(action.space)
                     || action.space == Space::Farmland
                     || crate::on_play_real_actions::shelter_work_play(&game.card_set, action)
                     || crate::paper_knife::worker_play_space(Some(action.space))
@@ -990,6 +991,13 @@ fn animal_purchase_work_space(space: Space) -> bool {
     space == Space::GrainSeeds || crate::space_use_extra_action_ops::is_lessons_space(space)
 }
 
+fn d138_market_work(space: Space) -> bool {
+    matches!(
+        space,
+        Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+    )
+}
+
 fn preview_resume_animal_purchase(
     game: &mut Game,
     space: Space,
@@ -997,6 +1005,8 @@ fn preview_resume_animal_purchase(
 ) -> Result<Transition, String> {
     if space == Space::GrainSeeds {
         game.preview_resume_grain_sequence(resolution)
+    } else if d138_market_work(space) {
+        game.preview_resume_a073_sow(resolution, space)
     } else {
         game.preview_resume_lesson_animal_purchase(resolution, space)
     }
@@ -1159,6 +1169,54 @@ fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     if let Some(mut choice) = crate::paper_knife::web_sequence_offer(game, decision) {
         choice["decision_id"] = json!(id);
         return Some(choice);
+    }
+    if let PendingKind::ChooseTriggerOrder { triggers, .. } = &decision.kind {
+        if matches!(
+            &decision.continuation,
+            crate::pending::Continuation::PostWork { completion, .. }
+                if matches!(&completion.action.detail, Detail::LeaveSingleMarketAnimal(_))
+        ) && triggers.iter().any(|(source, _, _)| source == "A147")
+        {
+            let cards: Vec<_> = triggers.iter().map(|(source, _, _)| source).collect();
+            return Some(json!({"type":"d138_trigger_order","decision_id":id,"cards":cards}));
+        }
+    }
+    if let PendingKind::Custom {
+        source_card,
+        payload,
+    } = &decision.kind
+    {
+        if source_card == "A147"
+            && payload["type"] == "optional_buy_animal"
+            && payload["mode"] == "same"
+            && matches!(
+                &decision.continuation,
+                crate::pending::Continuation::PostWork { completion, .. }
+                    if matches!(&completion.action.detail, Detail::LeaveSingleMarketAnimal(_))
+            )
+        {
+            let name = payload["animal"].as_str()?;
+            let animal = match name {
+                "sheep" => Animal::Sheep,
+                "boar" => Animal::Boar,
+                "cattle" => Animal::Cattle,
+                _ => return None,
+            };
+            let cost = u32::try_from(payload["food_cost"].as_u64()?).ok()?;
+            let options: Vec<_> = crate::card_events::fixed_animal_purchase_options(
+                &game.public.players[0],
+                animal,
+                cost,
+                &game.card_set,
+            )
+            .into_iter()
+            .map(|plan| json!({"animal":name,"cost":cost,"plan":plan}))
+            .collect();
+            return Some(json!({
+                "type":"d138_a147_purchase", "player":0, "source_card":"A147",
+                "decision_id":id, "options":options,
+            }));
+        }
     }
     if let Some(cards) = farmland_plow_order(decision) {
         return Some(json!({"type":"farmland_trigger_order","decision_id":id,"cards":cards}));
@@ -1334,7 +1392,7 @@ impl Session {
                 let chosen = options.get(index).cloned().ok_or("選べない品物です。")?;
                 PendingResolution::ChooseGain { chosen }
             }
-            Some("b166_trigger_order" | "farmland_trigger_order") => {
+            Some("b166_trigger_order" | "farmland_trigger_order" | "d138_trigger_order") => {
                 let chosen_order = if let Some(order) = input.get("order") {
                     serde_json::from_value::<Vec<usize>>(order.clone())
                         .map_err(|_| "すべてのカードの順番を選んでください。")?
@@ -1410,7 +1468,7 @@ impl Session {
                     payload: json!({"confirmed":confirmed}),
                 }
             }
-            Some("a168_animal_purchase") => {
+            Some("a168_animal_purchase" | "d138_a147_purchase") => {
                 let payload = match input.get("option") {
                     Some(Value::Null) => json!({"confirmed":false}),
                     Some(option) => {
@@ -2725,6 +2783,9 @@ impl Session {
                 "detail_hints": detail_hints,
                 "free_action_hints": free_action_hints,
                 "fence_hints": fence_hints,
+                "d138_market_choice": human_turn
+                    && self.game.config.players >= 3
+                    && self.game.public.players[0].played_cards.iter().any(|id| id == "D138"),
                 "b026_fence_only": b026_fence_only,
                 "b026_fence_hints": b026_fence_hints,
                 "farm_redevelopment_fence_hints": farm_redevelopment_fence_hints,
@@ -3777,20 +3838,22 @@ impl Session {
             self.pending = Some(PendingHarvest::MushroomSequence(stage));
             return Ok(());
         }
-        if (animal_purchase_work_space(space) || space == Space::Farmland)
-            && post_work_sequence_offer(&projection, 0).is_some_and(|value| {
-                matches!(
-                    value["type"].as_str(),
-                    Some(
-                        "b166_trigger_order"
-                            | "a168_animal_purchase"
-                            | "a168_b063_exchange"
-                            | "a168_d092_growth"
-                            | "farmland_trigger_order"
-                    )
-                )
-            })
-        {
+        if post_work_sequence_offer(&projection, 0).is_some_and(|value| {
+            let kind = value["type"].as_str();
+            (d138_market_work(space)
+                && matches!(kind, Some("d138_trigger_order" | "d138_a147_purchase")))
+                || ((animal_purchase_work_space(space) || space == Space::Farmland)
+                    && matches!(
+                        kind,
+                        Some(
+                            "b166_trigger_order"
+                                | "a168_animal_purchase"
+                                | "a168_b063_exchange"
+                                | "a168_d092_growth"
+                                | "farmland_trigger_order"
+                        )
+                    ))
+        }) {
             // The probe omits events for previews; rebuild the staged
             // action on a full clone so a committed chain preserves replay.
             let mut staged = self.game.clone();

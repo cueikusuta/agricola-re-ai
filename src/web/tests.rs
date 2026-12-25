@@ -6025,3 +6025,426 @@ fn a_save_name_is_a_safe_file_name() {
     assert!(name.starts_with("agricola-2p-seed48-round1"), "{name}");
     assert!(!name.contains('/') && !name.contains('\\'), "{name}");
 }
+
+#[test]
+fn d138_real_three_player_singleton_respects_replacement_and_normal_take() {
+    for (animal, market) in [
+        (Animal::Sheep, Space::SheepMarket),
+        (Animal::Boar, Space::PigMarket),
+        (Animal::Cattle, Space::CattleMarket),
+    ] {
+        d138_singleton_market_path(animal, market);
+    }
+}
+
+fn d138_singleton_market_path(animal: Animal, market: Space) {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    use crate::model::RoundCard;
+
+    assert!(!card_set_for_game(2, true)
+        .definitions
+        .iter()
+        .any(|card| card.id == "D138"));
+    let cards = card_set_for_game(3, true);
+    assert!(cards.definition("D138").is_some());
+    assert!(card_set_for_game(4, true).definition("D138").is_some());
+    let with_b021 = market != Space::SheepMarket;
+    let mut hands = vec![vec!["D138".to_owned()], vec![], vec![]];
+    if with_b021 {
+        hands[0].push("B021".to_owned());
+    }
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut defs = cards
+            .definitions
+            .iter()
+            .filter(|card| !matches!(card.id.as_str(), "D138" | "B021") && card.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let kept = usize::from(seat == 0 && (kind == CardKind::Occupation || with_b021));
+            hand.extend(defs.by_ref().take(7 - kept).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let candidate = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 3,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .expect("ordinary deal");
+            let early_sheep = candidate.hidden_round_deck.last() == Some(&RoundCard::SheepMarket);
+            (market != Space::SheepMarket || early_sheep).then_some(candidate)
+        })
+        .expect("Sheep Market is newly revealed in round two");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        assert!(game.available_spaces().contains(&space));
+        game.apply(Action { space, detail }).unwrap();
+    };
+    work(
+        &mut game,
+        0,
+        Space::Lessons,
+        Detail::PlayOccupation {
+            card_id: "D138".into(),
+        },
+    );
+    work(&mut game, 1, Space::Forest, Detail::None);
+    work(&mut game, 2, Space::ClayPit, Detail::None);
+    work(&mut game, 0, Space::DayLaborer, Detail::None);
+    work(&mut game, 1, Space::Fishing, Detail::None);
+    work(&mut game, 2, Space::ReedBank, Detail::None);
+    // Follow the revealed board, not a forced round number or injected pile.
+    let keep_market_unused = |game: &mut Game| {
+        for (seat, space) in [
+            Space::Forest,
+            Space::ClayPit,
+            Space::DayLaborer,
+            Space::Fishing,
+            Space::ReedBank,
+            Space::GrainSeeds,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if with_b021 && game.public.round == 2 && seat == 3 {
+                work(
+                    game,
+                    0,
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "B021".into(),
+                    },
+                );
+            } else {
+                work(game, seat % 3, space, Detail::None);
+            }
+        }
+    };
+    while !game.available_spaces().contains(&market) {
+        assert!(game.public.round < 14, "normal market reveal");
+        keep_market_unused(&mut game);
+    }
+    assert_eq!(game.public.animal_accumulations[&market], 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game.clone();
+    let saved = session.export_save().unwrap();
+    let before = game.public.players[0].supply.clone();
+    let plan = AnimalPlan {
+        pet: true,
+        ..AnimalPlan::discard_all(animal, 0)
+    };
+    assert!(session
+        .play(&json!({
+            "space":market,
+            "detail":Detail::LeaveSingleMarketAnimal(AnimalPlan::discard_all(animal, 2)),
+        }))
+        .is_err());
+    assert_eq!(session.export_save().unwrap(), saved);
+
+    for replace in [false, true] {
+        let mut trial = session.clone();
+        let detail = if replace {
+            Detail::LeaveSingleMarketAnimal(plan.clone())
+        } else {
+            Detail::Animals(plan.clone())
+        };
+        trial
+            .play(&json!({"space":market, "detail":detail}))
+            .unwrap();
+        let player = &trial.game.public.players[0];
+        assert_eq!(player.animal_count(animal), 1);
+        assert_eq!(
+            player.sheep_gained_excluding_breeding,
+            u32::from(animal == Animal::Sheep)
+        );
+        assert_eq!(
+            player.supply.food,
+            before.food + if replace { 3 + u32::from(with_b021) } else { 0 }
+        );
+        if with_b021 {
+            assert_eq!(
+                trial.game.public.card_accumulations[&0]["B021"][&Good::Food],
+                if replace { 3 } else { 4 },
+                "only the replacement's real grain receipt consumes one B021 token"
+            );
+        }
+        assert_eq!(player.supply.grain, before.grain + u32::from(replace));
+        assert_eq!(
+            trial
+                .game
+                .public
+                .animal_accumulations
+                .get(&market)
+                .copied()
+                .unwrap_or(0),
+            u32::from(replace)
+        );
+        assert!(trial.game.public.used_by_player[0].contains(&market));
+        let replay = Game::replay_with_setup_and_start_player(
+            trial.game.config.clone(),
+            cards.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &trial.game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, trial.game.public);
+        let saved = trial.export_save().unwrap();
+        trial.import_save(&saved).unwrap();
+        assert_eq!(replay.public, trial.game.public);
+    }
+
+    keep_market_unused(&mut game);
+    assert_eq!(game.public.animal_accumulations[&market], 2);
+    let before = game.save_json().unwrap();
+    assert!(game
+        .apply(Action {
+            space: market,
+            detail: Detail::LeaveSingleMarketAnimal(plan)
+        })
+        .is_err());
+    assert_eq!(game.save_json().unwrap(), before);
+}
+
+#[test]
+fn d138_extra_food_pays_for_an_explicit_a147_followup_without_draining_the_pile() {
+    for final_worker in [false, true] {
+        d138_a147_work_then_harvest_if_final(final_worker, None);
+    }
+}
+
+#[test]
+fn d138_a066_order_preserves_a147_and_final_harvest() {
+    for a147_first in [false, true] {
+        d138_a147_work_then_harvest_if_final(true, Some(a147_first));
+    }
+}
+
+fn d138_a147_work_then_harvest_if_final(final_worker: bool, a147_first: Option<bool>) {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::AnimalPlan;
+    use crate::model::{Animal, RoundCard};
+
+    let cards = card_set_for_game(3, true);
+    let with_a066 = a147_first.is_some();
+    let feature = if with_a066 {
+        vec!["D138", "A147", "A066"]
+    } else {
+        vec!["D138", "A147"]
+    };
+    let mut hands = vec![
+        feature.iter().map(|id| (*id).to_owned()).collect(),
+        vec![],
+        vec![],
+    ];
+    for kind in [CardKind::MinorImprovement, CardKind::Occupation] {
+        let mut defs = cards
+            .definitions
+            .iter()
+            .filter(|card| !feature.contains(&card.id.as_str()) && card.kind == kind);
+        for (seat, hand) in hands.iter_mut().enumerate() {
+            let kept = if seat != 0 {
+                0
+            } else if kind == CardKind::Occupation {
+                2
+            } else {
+                usize::from(with_a066)
+            };
+            hand.extend(defs.by_ref().take(7 - kept).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = (1..=128)
+        .find_map(|seed| {
+            let candidate = Game::with_cards_and_hands_with_start_player(
+                Config {
+                    players: 3,
+                    seed,
+                    additional_action_space_enabled: false,
+                },
+                cards.clone(),
+                hands.clone(),
+                0,
+            )
+            .unwrap();
+            (candidate
+                .hidden_round_deck
+                .iter()
+                .rev()
+                .nth(if final_worker { 2 } else { 1 })
+                == Some(&RoundCard::SheepMarket))
+            .then_some(candidate)
+        })
+        .expect("test round reveals Sheep Market");
+    let work = |game: &mut Game, seat, space, detail| {
+        assert_eq!(game.public.active_player, seat);
+        game.apply(Action { space, detail }).unwrap();
+    };
+    let occupation = |id: &str| Detail::PlayOccupation { card_id: id.into() };
+    for round in 1..=2 {
+        let (first, detail, second, second_detail) = if round == 1 {
+            let (second, second_detail) = if with_a066 {
+                (
+                    Space::MeetingPlace,
+                    Detail::PlayMinor {
+                        card_id: "A066".into(),
+                    },
+                )
+            } else {
+                (Space::Lessons, occupation("D138"))
+            };
+            (Space::Forest, Detail::None, second, second_detail)
+        } else {
+            (
+                Space::Lessons,
+                occupation("A147"),
+                Space::FarmExpansion,
+                Detail::Build {
+                    rooms: vec![],
+                    stables: vec![2],
+                },
+            )
+        };
+        work(&mut game, 0, first, detail);
+        work(&mut game, 1, Space::Fishing, Detail::None);
+        work(&mut game, 2, Space::ClayPit, Detail::None);
+        work(&mut game, 0, second, second_detail);
+        work(&mut game, 1, Space::DayLaborer, Detail::None);
+        work(&mut game, 2, Space::ReedBank, Detail::None);
+    }
+    assert_eq!(game.public.round, 3);
+    if final_worker {
+        for (seat, space) in [
+            Space::DayLaborer,
+            Space::MeetingPlace,
+            Space::ClayPit,
+            Space::Forest,
+            Space::Fishing,
+            Space::ReedBank,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if with_a066 && seat == 0 {
+                work(&mut game, 0, Space::Lessons, occupation("D138"));
+            } else {
+                work(&mut game, seat % 3, space, Detail::None);
+            }
+        }
+        assert_eq!(game.public.round, 4);
+        for (seat, space) in [
+            (1, Space::Forest),
+            (2, Space::ClayPit),
+            (0, Space::DayLaborer),
+            (1, Space::ReedBank),
+            (2, Space::Fishing),
+        ] {
+            work(&mut game, seat, space, Detail::None);
+        }
+    }
+    assert_eq!(game.public.active_player, 0);
+    assert_eq!(game.will_harvest_after_work(), final_worker);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let before = session.export_save().unwrap();
+    let food = session.game.public.players[0].supply.food;
+    let plan = AnimalPlan {
+        pet: true,
+        ..AnimalPlan::discard_all(Animal::Sheep, 0)
+    };
+    session
+        .play(&json!({
+            "space":Space::SheepMarket,"detail":Detail::LeaveSingleMarketAnimal(plan),
+        }))
+        .unwrap();
+    if let Some(a147_first) = a147_first {
+        let order = session.view()["decision"].clone();
+        assert_eq!(order["type"], "d138_trigger_order");
+        let cards = order["cards"].as_array().unwrap();
+        assert_eq!(cards.len(), 2);
+        let a147 = cards.iter().position(|id| id == "A147").unwrap();
+        let a066 = cards.iter().position(|id| id == "A066").unwrap();
+        let answer = if a147_first {
+            [a147, a066]
+        } else {
+            [a066, a147]
+        };
+        session
+            .resolve_decision(&json!({"decision_id":order["decision_id"],"order":answer}))
+            .unwrap();
+    }
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d138_a147_purchase");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let index = offer["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|option| option["plan"]["to_stables"] == json!([2]))
+        .expect("vacant stable allows the second sheep");
+    assert!(session
+        .resolve_decision(&json!({"decision_id":id,"option":999}))
+        .is_err());
+    assert_eq!(session.view()["decision"], offer);
+    let mut cancel = session.clone();
+    cancel
+        .resolve_decision(&json!({"decision_id":id,"cancel":true}))
+        .unwrap();
+    assert_eq!(cancel.export_save().unwrap(), before);
+    for take in [false, true] {
+        let mut trial = session.clone();
+        trial
+            .resolve_decision(&json!({"decision_id":id,"option":take.then_some(index)}))
+            .unwrap();
+        let check = |public: &PublicState| {
+            let owner = &public.players[0];
+            assert_eq!(owner.animal_count(Animal::Sheep), 1 + u32::from(take));
+            assert_eq!(owner.supply.food, food + 3 - u32::from(take));
+            assert_eq!(owner.supply.grain, 1 + u32::from(with_a066));
+            assert_eq!(public.animal_accumulations[&Space::SheepMarket], 1);
+        };
+        if final_worker {
+            let Some(PendingHarvest::Feeding(work)) = &trial.pending else {
+                panic!("D138 and A147 must return to ordinary manual feeding");
+            };
+            let quoted = work.preview(&trial.game, None).unwrap();
+            check(&quoted);
+            assert_eq!(trial.game.public.round, 4);
+            assert_eq!(trial.game.public.players[0].supply.food, food);
+            trial
+                .harvest(&json!({"feeding":FeedingPlan::default()}))
+                .unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &trial.pending else {
+                panic!("manual breeding follows feeding");
+            };
+            let fed = work.preview(&trial.game, Some(feeding)).unwrap();
+            trial
+                .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+                .unwrap();
+            assert_eq!(trial.game.public.round, 5);
+            assert_eq!(
+                trial.game.public.animal_accumulations[&Space::SheepMarket],
+                2
+            );
+        } else {
+            check(&trial.game.public);
+        }
+        let replay = Game::replay_with_setup_and_start_player(
+            trial.game.config.clone(),
+            cards.clone(),
+            Some(hands.clone()),
+            Some(0),
+            &trial.game.log.events,
+        )
+        .unwrap();
+        assert_eq!(replay.public, trial.game.public);
+        let restored = trial.export_save().unwrap();
+        trial.import_save(&restored).unwrap();
+        assert_eq!(replay.public, trial.game.public);
+    }
+}

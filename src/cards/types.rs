@@ -1356,6 +1356,8 @@ pub enum PassiveRule {
     /// C010: four physical rooms let the house fit five people. Derived from
     /// the played area at the housing check, rather than copied into Player.
     BunkBeds,
+    /// D138: choose the alternative receipt for a singleton animal market pile.
+    LeaveSingleMarketAnimal,
     /// A127 間借り人 (Lodger): the card itself houses 1 person until the
     /// returning-home phase of `until_round` (round 9). On play at or before
     /// that round, a `TemporaryHousingRule` is registered on the owner;

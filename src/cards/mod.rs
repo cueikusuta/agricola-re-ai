@@ -4204,6 +4204,7 @@ pub(crate) fn apply_on_play_with_receipts(
                 | PassiveRule::OtherFieldGain(_)
                 | PassiveRule::OwnFieldGain(_)
                 | PassiveRule::ActionTiming(_)
+                | PassiveRule::LeaveSingleMarketAnimal
                 | PassiveRule::BeforeOccupationCost(_)
                 | PassiveRule::BeforeOccupationCostCopyFoodCounter
                 | PassiveRule::BeforeImprovementCostGain { .. }

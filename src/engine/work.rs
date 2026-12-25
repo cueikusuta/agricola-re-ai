@@ -1660,6 +1660,14 @@ impl Game {
                 return Err("cost substitution is not supported for this action".into());
             }
         }
+        if matches!(detail, Detail::LeaveSingleMarketAnimal(_))
+            && !matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            )
+        {
+            return Err("Pet Lover needs an animal accumulation space".into());
+        }
         if space == Space::ForestClayGap
             && (!self.card_set.enabled()
                 || !(crate::card_action_space_ops::a162_gap_open(&self.public, id)
@@ -3227,7 +3235,8 @@ impl Game {
                 _ => return Err("renovation details required".into()),
             },
             Space::SheepMarket | Space::PigMarket | Space::CattleMarket | Space::AnimalMarket => {
-                if let Detail::Animals(plan) = detail {
+                if let Detail::Animals(plan) | Detail::LeaveSingleMarketAnimal(plan) = detail {
+                    let replace = matches!(detail, Detail::LeaveSingleMarketAnimal(_));
                     let species = match space {
                         Space::SheepMarket => Some(Animal::Sheep),
                         Space::PigMarket => Some(Animal::Boar),
@@ -3239,7 +3248,19 @@ impl Game {
                             return Err("wrong species".into());
                         }
                     }
-                    let quantity = if space == Space::AnimalMarket {
+                    let quantity = if replace {
+                        if self.config.players < 3
+                            || !p.played_cards.iter().any(|card| card == "D138")
+                            || self.public.animal_accumulations.get(&space).copied() != Some(1)
+                        {
+                            return Err("Pet Lover requires exactly one accumulated animal".into());
+                        }
+                        let food = p.supply.food.checked_add(3).ok_or("food overflow")?;
+                        let grain = p.supply.grain.checked_add(1).ok_or("grain overflow")?;
+                        p.supply.food = food;
+                        p.supply.grain = grain;
+                        1
+                    } else if space == Space::AnimalMarket {
                         if plan.animal == Animal::Cattle {
                             p.supply.pay(Good::Food, 1)?;
                         } else if plan.animal == Animal::Sheep {
@@ -3254,6 +3275,16 @@ impl Game {
                     // the spec trigger `after_animal_acquisition` evaluates
                     // after every acquisition route.
                     crate::card_events::award_animal_acquisition_bonuses(&self.card_set, p)?;
+                    if replace {
+                        crate::card_events::settle_grain_receipt(
+                            p,
+                            &mut self.public.card_accumulations,
+                            &mut self.public.card_uses_game,
+                            self.public.round,
+                            1,
+                            crate::trigger_phase::GainSource::CardEffect,
+                        )?;
+                    }
                 } else {
                     return Err("animal placement required".into());
                 }

@@ -413,41 +413,6 @@ pub fn verified_band_d_cards() -> Vec<CardDefinition> {
             effects: vec![CardEffect::AfterGrainUtilizationPlaceFoodForBonusPoint],
             post_play: super::PostPlayDestination::PlayedArea,
         },
-        // D138 動物好き (Pet Lover): Occupation, free, 0 VP, 3+ players.
-        // After using an animal accumulation space (Sheep/Pig/Cattle Market)
-        // that holds exactly 1 animal, the owner may leave that animal on the
-        // space and gain 3 food and 1 grain. The matching same-type animal
-        // gain from general supply (V03 `same_good_as_taken`) is not yet
-        // expressible with current engine vocabulary and remains tracked in
-        // data/bga-card-specs/D138.json `review.unresolved_fields`.
-        // Spec: data/bga-card-specs/D138.json (BGA wiki ?p=2783; Compendium
-        // v4.1 p.41; BGA #75103 optional choice). Spec eligibility is 2:no, so
-        // — like D141/D145/D147 — the TRAILING player-count prerequisite
-        // restricts the whole card instead of hiding the gain: a leading run
-        // over the effect would strip every effect at 2 players and make the
-        // base band-D pool unprojectable (`CardSet::projected_for_players`
-        // rejects a card left with no active effects), while the trailing
-        // whole-card requirement survives projection and lets
-        // `CardSet::validate` reject a raw 2-player set.
-        CardDefinition {
-            use_limit: None,
-            id: "D138".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::AfterWorkerAnimalSpaceLeaveOne {
-                    card_id: "D138".to_owned(),
-                    spaces: vec![Space::SheepMarket, Space::PigMarket, Space::CattleMarket],
-                    gain_food: 3,
-                    gain_grain: 1,
-                },
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-            ],
-            post_play: super::PostPlayDestination::PlayedArea,
-        },
         // D123 改築準備: the material of each new room determines the
         // reward, not a change in the material of the existing house.
         // See data/bga-card-specs/D123.json and BGA card wiki p=2798.
@@ -1873,6 +1838,24 @@ pub fn verified_band_d_three_plus_player_cards() -> Vec<CardDefinition> {
                 },
             ],
             post_play: super::PostPlayDestination::PlayedArea,
+        },
+        // D138 動物好き (Pet Lover): choose to leave one accumulated animal
+        // and instead gain one of the same species plus food and grain.
+        CardDefinition {
+            use_limit: None,
+            id: "D138".to_owned(),
+            kind: CardKind::Occupation,
+            cost: vec![],
+            points: 0,
+            effects: vec![
+                CardEffect::Prerequisite {
+                    rule: CardRequirement::MinimumPlayers(3),
+                },
+                CardEffect::Passive {
+                    rule: PassiveRule::LeaveSingleMarketAnimal,
+                },
+            ],
+            post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
         // D157 pays only for a new fifth person after the occupation is played.
         CardDefinition {
