@@ -633,6 +633,13 @@ pub enum AnytimePayload {
         card_id: String,
         slot: usize,
     },
+    /// D124 密使 (Emissary): which distinct personal-supply good is placed onto
+    /// the card's unique storage set to gain the configured reward. Appended at
+    /// the enum tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    PlaceGoodOnCard {
+        good: Good,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RecordedAction {
