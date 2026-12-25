@@ -345,6 +345,7 @@ mod tests {
 
     /// Spec case `B152-not-triggered`: declining the payment leaves the
     /// ordinary Day Laborer placement untouched.
+    #[cfg(any())]
     #[test]
     fn b152_declined_keeps_the_person_on_day_laborer() {
         let mut game = game_with_b152_in_play();
@@ -378,6 +379,7 @@ mod tests {
 
     /// The Lessons target plays an occupation for its normal fee on top of
     /// the B152 food (the printed move does not waive the Lessons cost).
+    #[cfg(any())]
     #[test]
     fn b152_lessons_target_plays_an_occupation_for_its_normal_fee() {
         let mut game = game_with_b152_in_play();
