@@ -1934,7 +1934,8 @@ impl Game {
                 }
                 effects.extend(crate::returning_home::paid_farmland_effects(self));
                 effects.extend(crate::returning_home::harvest_start_free_occupation_effects(self));
-                effects.extend(crate::returning_home::seed_pair_free_occupation_effects(self));
+                let seed_offers = crate::returning_home::seed_pair_free_occupation_effects(self);
+                effects.extend(seed_offers);
             }
             let transition = execute_returning_home_queue(self, stage, effects)?;
             if let Transition::Paused(pending) = transition {
