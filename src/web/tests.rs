@@ -6077,8 +6077,7 @@ fn d138_singleton_market_path(animal: Animal, market: Space) {
                 0,
             )
             .expect("ordinary deal");
-            let early_sheep =
-                candidate.hidden_round_deck.last() == Some(&RoundCard::SheepMarket);
+            let early_sheep = candidate.hidden_round_deck.last() == Some(&RoundCard::SheepMarket);
             (market != Space::SheepMarket || early_sheep).then_some(candidate)
         })
         .expect("Sheep Market is newly revealed in round two");
