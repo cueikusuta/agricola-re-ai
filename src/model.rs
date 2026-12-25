@@ -3047,11 +3047,15 @@ impl Game {
         // typed allocations. Never allow saved data to substitute its source
         // or continuation, regardless of whether minor ovens are registered.
         let bake_grant = |pending: &Option<crate::pending::PendingDecision>| {
-            pending.as_ref().is_some_and(|decision| matches!(&decision.kind,
-                crate::pending::PendingKind::GrantedAction {
-                    action: crate::turn_flow_ops::GrantedActionKind::BakeBread, ..
-                }
-            ))
+            pending.as_ref().is_some_and(|decision| {
+                matches!(
+                    &decision.kind,
+                    crate::pending::PendingKind::GrantedAction {
+                        action: crate::turn_flow_ops::GrantedActionKind::BakeBread,
+                        ..
+                    }
+                )
+            })
         };
         if (bake_grant(&result.pending) || bake_grant(&replayed.pending))
             && result.pending != replayed.pending
