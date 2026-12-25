@@ -96,9 +96,12 @@ mod tests {
         }
     }
 
-    /// Two-player game whose round 1 is already open. Seat 0 may hold the
-    /// card; each seat gets `family` members and, when `full_farmyard` is set,
-    /// a completely used farmyard.
+    /// Two-player game whose opening round has already run its round-start
+    /// trigger. `Game::with_cards` opens round 1 itself, so moving the card
+    /// into the played area and opening the next round is what puts E093 in
+    /// play *before* a round opens (the printed timing). Each seat gets
+    /// `family` members and, when `full_farmyard` is set, a completely used
+    /// farmyard.
     fn e093_game(seed: u64, family: u8, full_farmyard: bool, with_card: bool) -> Game {
         let mut set = verified_basic_card_set(2).expect("verified 2-player set");
         set.definitions.push(card_definition());
@@ -279,6 +282,7 @@ mod tests {
     #[test]
     fn e093_extra_person_acts_then_returns_to_the_supply() {
         let mut game = e093_game(3449, 2, true, true);
+        let opening_round = game.public.round;
         assert_eq!(game.public.work_quota, vec![3, 2]);
 
         work(&mut game, Space::Forest);
@@ -298,18 +302,23 @@ mod tests {
         );
 
         work(&mut game, Space::DayLaborer);
-        assert_eq!(game.public.round, 2, "the granted placement closes round 1");
+        assert_eq!(
+            game.public.round,
+            opening_round + 1,
+            "the granted placement closes the round"
+        );
         for player in &game.public.players {
             assert_eq!(player.family, 2, "the family never grows");
         }
         assert_eq!(
             game.public.work_quota,
             vec![3, 2],
-            "round 2 grants the person again while the farmyard stays full"
+            "the next round grants the person again while the farmyard stays full"
         );
         assert_eq!(game.public.workers_placed, vec![0, 0]);
         assert_eq!(granted_persons(&game, 0), 1);
-        game.validate().expect("round 2 is a valid state");
+        game.validate()
+            .expect("the round after the return is a valid state");
     }
 
     #[test]

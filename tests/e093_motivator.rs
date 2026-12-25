@@ -34,8 +34,11 @@ fn fill_farmyard(player: &mut Player) {
     }
 }
 
-/// Two-player game with round 1 open. Seat 0 holds E093 when `with_card` is
-/// set; with `full_farmyard` every space of both farms is used.
+/// Two-player game with a round-start trigger already run and seat 0 holding
+/// E093 (when `with_card` is set) in the played area; with `full_farmyard`
+/// every space of both farms is used. `Game::with_cards` opens round 1 itself,
+/// so the helper opens the next round after moving the card into play — that
+/// is what makes the printed "first turn of the round" see the card.
 fn e093_game(seed: u64, full_farmyard: bool, with_card: bool) -> Game {
     let mut set = verified_basic_card_set(2).expect("verified 2-player set");
     set.definitions.push(
@@ -73,6 +76,7 @@ fn e093_game(seed: u64, full_farmyard: bool, with_card: bool) -> Game {
 #[test]
 fn e093_extra_person_acts_this_round_then_returns_to_the_supply() {
     let mut game = e093_game(3445, true, true);
+    let opening_round = game.public.round;
     assert_eq!(game.public.work_quota, vec![3, 2]);
     assert_eq!(seat_temporary_workers_remaining(&game.public, 0), 1);
     game.validate().expect("granted person is a valid state");
@@ -92,14 +96,14 @@ fn e093_extra_person_acts_this_round_then_returns_to_the_supply() {
     );
 
     work(&mut game, Space::DayLaborer);
-    assert_eq!(game.public.round, 2);
+    assert_eq!(game.public.round, opening_round + 1);
     for player in &game.public.players {
         assert_eq!(player.family, 2, "the family never grows");
     }
     assert_eq!(
         game.public.work_quota,
         vec![3, 2],
-        "round 2 grants the person again"
+        "the next round grants the person again"
     );
     assert_eq!(game.public.workers_placed, vec![0, 0]);
     assert_eq!(seat_temporary_workers_remaining(&game.public, 0), 1);
@@ -111,6 +115,7 @@ fn e093_extra_person_acts_this_round_then_returns_to_the_supply() {
 #[test]
 fn e093_unused_farmyard_space_places_nothing() {
     let mut game = e093_game(3446, false, true);
+    let opening_round = game.public.round;
     assert_eq!(game.public.work_quota, vec![2, 2]);
     assert_eq!(seat_temporary_workers_remaining(&game.public, 0), 0);
 
@@ -119,8 +124,9 @@ fn e093_unused_farmyard_space_places_nothing() {
     work(&mut game, Space::ReedBank);
     work(&mut game, Space::Fishing);
     assert_eq!(
-        game.public.round, 2,
-        "four placements finish round 1: two per seat, no granted person"
+        game.public.round,
+        opening_round + 1,
+        "four placements finish the round: two per seat, no granted person"
     );
     assert_eq!(game.public.work_quota, vec![2, 2]);
     assert!(game.public.temporary_workers.is_empty());
