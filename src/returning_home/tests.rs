@@ -44,11 +44,10 @@ fn a151_start_choice_resumes_into_a029_during_returning_home() {
     let ale_benches = crate::cards::card_definition("A029").expect("registered A029");
     let mut definitions = crate::cards::verified_round_start_cards();
     definitions.push(ale_benches);
-    game.card_set = crate::cards::CardSet { definitions }.into();
+    game.replace_card_set(crate::cards::CardSet { definitions });
     game.public.players[0].played_cards.push("A029".into());
     game.public.players[0].supply.set(Good::Grain, 1);
-    let Some(Transition::Paused(copy)) = game.pause_at_live_returning_home_offer().unwrap()
-    else {
+    let Some(Transition::Paused(copy)) = game.pause_at_live_returning_home_offer().unwrap() else {
         panic!("A151 must offer at ReturningHomeStart");
     };
     assert!(is_copy_offer(&copy));
@@ -78,7 +77,6 @@ fn custom_resolution(res: ReturningHomeResolution) -> PendingResolution {
     }
 }
 
-
 #[test]
 fn a151_returning_home_copy_is_optional_and_workerless() {
     use crate::model::Improvement;
@@ -86,7 +84,8 @@ fn a151_returning_home_copy_is_optional_and_workerless() {
         let mut game = minstrel_game();
         let placed = game.public.workers_placed.clone();
         let used = game.public.used.clone();
-        let Some(Transition::Paused(pending)) = game.pause_at_live_returning_home_offer().unwrap() else {
+        let Some(Transition::Paused(pending)) = game.pause_at_live_returning_home_offer().unwrap()
+        else {
             panic!("expected a copy offer");
         };
         assert!(is_copy_offer(&pending));
@@ -109,12 +108,6 @@ fn a151_returning_home_copy_is_optional_and_workerless() {
         assert_eq!(owner.supply.get(Good::Clay), if accept { 0 } else { 2 });
         assert_eq!(game.public.workers_placed, placed);
         assert_eq!(game.public.used, used);
-    }
-}
-
-fn custom_resolution(res: ReturningHomeResolution) -> PendingResolution {
-    PendingResolution::Custom {
-        payload: serde_json::to_value(res).unwrap(),
     }
 }
 

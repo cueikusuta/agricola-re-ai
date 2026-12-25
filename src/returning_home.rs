@@ -869,12 +869,17 @@ pub(crate) fn has_ale_benches(game: &Game) -> bool {
     game.public.players.iter().any(|p| {
         p.played_cards.iter().any(|id| id == "A029")
             && game.card_set.definition("A029").is_some_and(|card| {
-                card.effects.iter().any(|effect| matches!(effect, CardEffect::ReturningHomeOptionalPayment { .. }))
+                card.effects
+                    .iter()
+                    .any(|effect| matches!(effect, CardEffect::ReturningHomeOptionalPayment { .. }))
             })
     })
 }
 
-fn scheduled_optional_payment_effects(game: &Game, stage: ReturningHomeStage) -> Vec<ScheduledHomeEffect> {
+fn scheduled_optional_payment_effects(
+    game: &Game,
+    stage: ReturningHomeStage,
+) -> Vec<ScheduledHomeEffect> {
     if !game.card_set.enabled() {
         return Vec::new();
     }

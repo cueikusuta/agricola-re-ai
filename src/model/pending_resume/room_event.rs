@@ -495,7 +495,13 @@ impl Game {
                         next.context["night_school_manual"] = serde_json::Value::Bool(true);
                         transition = Transition::Paused(Box::new(next.clone()));
                     }
-                    if (ale_benches || copy || night_school || farmland || d097_free || paper_maker || follow_up)
+                    if (ale_benches
+                        || copy
+                        || night_school
+                        || farmland
+                        || d097_free
+                        || paper_maker
+                        || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
                         if manual_harvest && HARVEST_ROUNDS.contains(&self.public.round) {

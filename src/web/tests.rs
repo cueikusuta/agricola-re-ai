@@ -498,9 +498,7 @@ fn a029_web_home_choice_feeds_the_other_seat_before_the_r4_harvest() {
             assert_eq!(session.game.pending(), Some(before.as_ref()));
             let Transition::Paused(home) = session
                 .game
-                .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange {
-                    take: false,
-                })
+                .resolve_pending_and_resume(PendingResolution::BeforeWorkerExchange { take: false })
                 .unwrap()
             else {
                 panic!("finishing the last actual worker must keep the A029 offer");
@@ -561,8 +559,7 @@ fn a029_web_home_choice_feeds_the_other_seat_before_the_r4_harvest() {
             resumed
                 .harvest(&json!({"feeding": FeedingPlan::default()}))
                 .unwrap();
-            let PendingHarvest::Breeding(work, feeding) = resumed.pending.as_ref().unwrap()
-            else {
+            let PendingHarvest::Breeding(work, feeding) = resumed.pending.as_ref().unwrap() else {
                 panic!("ordinary feeding proceeds to manual breeding");
             };
             let preview = work.preview(&resumed.game, Some(feeding)).unwrap();
@@ -586,7 +583,6 @@ fn a029_web_home_choice_feeds_the_other_seat_before_the_r4_harvest() {
         }
     }
 }
-
 
 #[test]
 fn e102_web_accepts_goods_or_decline_and_rejects_stale_answers() {

@@ -508,13 +508,13 @@ CARDS = {
                    optional=True, freq="once_per_round", dur="permanent",
                    decision="owner"),
         ],
-        "notes": "Returning home takes place before any harvest. The owner may pay 1 grain for 1 point; each other player receives 1 food.",
+        "notes": "Returning-home phase: pay exactly 1 grain for 1 point; each other player gets 1 food. Returning home takes place before any harvest.",
         "extra_references": [
             {
                 "url": "https://www.lookout-spiele.de/upload/en_agricolare.html_Rules_Agricola-RE_EN.pdf#page=6",
                 "language": "en",
                 "checked_on": "2026-12-23",
-                "note": "Publisher's Revised Edition rulebook, p. 6: returning-home phase precedes harvest.",
+                "note": "Publisher Revised Edition rulebook p.6: returning-home phase precedes harvest.",
             },
         ],
         "tests": [
