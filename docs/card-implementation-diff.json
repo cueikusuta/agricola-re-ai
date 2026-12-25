@@ -2,30 +2,30 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 695,
-    "default_registry_cards": 680,
-    "code_definitions": 697,
+    "code_cards": 698,
+    "default_registry_cards": 685,
+    "code_definitions": 700,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 664,
+    "cards_with_findings": 667,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 651,
+    "cards_with_informational_findings_only": 654,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 267,
+      "effect-hook-differs-from-spec": 270,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 14,
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 15,
+      "not-in-default-registry": 13,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 643,
+      "preliminary-says-unimplemented": 646,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -126,6 +126,7 @@
       "A096",
       "A099",
       "A101",
+      "A102",
       "A103",
       "A104",
       "A105",
@@ -424,6 +425,7 @@
       "C149",
       "C151",
       "C152",
+      "C153",
       "C156",
       "C158",
       "C160",
@@ -536,6 +538,7 @@
       "D114",
       "D116",
       "D117",
+      "D119",
       "D120",
       "D121",
       "D122",
@@ -551,6 +554,7 @@
       "D136",
       "D137",
       "D138",
+      "D139",
       "D140",
       "D141",
       "D143",
@@ -636,7 +640,6 @@
       "E091",
       "E092",
       "E094",
-      "E095",
       "E096",
       "E098",
       "E099",
@@ -696,8 +699,6 @@
       "C132",
       "D009",
       "D024",
-      "D056",
-      "D114",
       "E016",
       "E033",
       "E036",
@@ -6546,6 +6547,61 @@
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "A102",
+      "name_ja": "小売人",
+      "name_en": "Grocer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_play",
+        "passive"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_a102"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/a102.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
       }
@@ -25541,6 +25597,58 @@
       }
     },
     {
+      "card_id": "C153",
+      "name_ja": "原型製作者",
+      "name_en": "Pattern Maker",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_renovation"
+      ],
+      "players_code": null,
+      "players_spec": [
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_c_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_c153"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/c153.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "C156",
       "name_ja": "装蹄師",
       "name_en": "Hoof Caregiver",
@@ -29334,11 +29442,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
       "enclosing_functions": [
         "per_card_d056"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/d056.rs"
       ],
@@ -29347,14 +29457,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-wired-outside-definition"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-wired-outside-definition"
         ],
         "parser_gap": []
@@ -32116,11 +32224,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
       "enclosing_functions": [
         "per_card_d114"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/d114.rs"
       ],
@@ -32128,14 +32238,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
@@ -32299,6 +32407,60 @@
       "finding_class": {
         "hard": [],
         "informational": [
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D119",
+      "name_ja": "森の労役者",
+      "name_en": "Wood Barterer",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "passive"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "before_worker_space"
+      ],
+      "players_code": null,
+      "players_spec": [
+        2,
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d119"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/D119.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
           "effect-hook-differs-from-spec"
         ],
         "parser_gap": []
@@ -33124,6 +33286,59 @@
       "implemented": true,
       "files": [
         "src/cards/band_d.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
+      "card_id": "D139",
+      "name_ja": "議長",
+      "name_en": "Chairman",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_other_player_action"
+      ],
+      "players_code": null,
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d139"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d139.rs"
       ],
       "definitions": 1,
       "declared": "未実装または未照合",
@@ -38335,58 +38550,6 @@
       }
     },
     {
-      "card_id": "E095",
-      "name_ja": "製粉業者",
-      "name_en": "Miller",
-      "kind_code": "occupation",
-      "kind_ledger": "occupation",
-      "kind_spec": "occupation",
-      "cost_code": [],
-      "cost_spec": [],
-      "cost_spec_comparable": true,
-      "points_code": 0,
-      "points_spec": 0,
-      "hooks_code": [
-        "on_play",
-        "other"
-      ],
-      "effects_state": [
-        "resolved"
-      ],
-      "hooks_spec": [
-        "on_play",
-        "other_player_uses_grain_seeds"
-      ],
-      "players_code": null,
-      "players_spec": null,
-      "requirements": [],
-      "registered_pools": [
-        "verified_band_a_cards"
-      ],
-      "enclosing_functions": [
-        "per_card_e095"
-      ],
-      "implemented": true,
-      "files": [
-        "src/cards/per_card/e095.rs"
-      ],
-      "definitions": 1,
-      "declared": "未実装または未照合",
-      "review_status": "unverified",
-      "findings": [
-        "preliminary-says-unimplemented",
-        "effect-hook-differs-from-spec"
-      ],
-      "finding_class": {
-        "hard": [],
-        "informational": [
-          "preliminary-says-unimplemented",
-          "effect-hook-differs-from-spec"
-        ],
-        "parser_gap": []
-      }
-    },
-    {
       "card_id": "E096",
       "name_ja": "長老",
       "name_en": "Elder",
@@ -40901,6 +41064,7 @@
       "per_card_a082",
       "per_card_a091",
       "per_card_a099",
+      "per_card_a102",
       "per_card_a127",
       "per_card_a131",
       "per_card_b014",
@@ -40946,6 +41110,7 @@
       "per_card_c101",
       "per_card_c125",
       "per_card_c152",
+      "per_card_c153",
       "per_card_d009",
       "per_card_d010",
       "per_card_d013",
@@ -40978,9 +41143,11 @@
       "per_card_d108",
       "per_card_d113",
       "per_card_d114",
+      "per_card_d119",
       "per_card_d122",
       "per_card_d133",
       "per_card_d137",
+      "per_card_d139",
       "per_card_d147",
       "per_card_d155",
       "per_card_d156",
@@ -40990,7 +41157,6 @@
       "per_card_e085",
       "per_card_e091",
       "per_card_e092",
-      "per_card_e095",
       "per_card_e128",
       "per_card_e142",
       "per_card_e152",
