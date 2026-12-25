@@ -19,7 +19,9 @@ fn a035_game() -> Game {
     let mut occupations = set
         .definitions
         .iter()
-        .filter(|card| card.kind == CardKind::Occupation && !OCCUPATIONS.contains(&card.id.as_str()))
+        .filter(|card| {
+            card.kind == CardKind::Occupation && !OCCUPATIONS.contains(&card.id.as_str())
+        })
         .map(|card| card.id.clone());
     let mut minors = set
         .definitions
@@ -58,7 +60,10 @@ fn attributed_newborns(game: &Game, owner: usize, space: Space) -> usize {
 
 fn a035_game_before_growth_round() -> Game {
     let mut game = a035_game();
-    for (occupation, resource) in OCCUPATIONS.into_iter().zip([Space::Forest, Space::ReedBank]) {
+    for (occupation, resource) in OCCUPATIONS
+        .into_iter()
+        .zip([Space::Forest, Space::ReedBank])
+    {
         let before = game.save_json().expect("save before play");
         assert!(
             game.apply(play_a035()).is_err(),
@@ -93,14 +98,18 @@ fn a035_game_before_growth_round() -> Game {
     place(&mut game, OTHER, Space::ClayPit, Detail::None);
     let food = game.public.players[OWNER].supply.food;
     assert_eq!(game.public.active_player, OWNER);
-    game.apply(play_a035()).expect("two occupations and one food");
+    game.apply(play_a035())
+        .expect("two occupations and one food");
     assert_eq!(game.public.players[OWNER].supply.food, food - 1);
     assert!(game.public.players[OWNER]
         .played_cards
         .iter()
         .any(|id| id == A035));
     place(&mut game, OTHER, Space::GrainSeeds, Detail::None);
-    while !game.available_spaces().contains(&Space::FamilyGrowthWithRoom) {
+    while !game
+        .available_spaces()
+        .contains(&Space::FamilyGrowthWithRoom)
+    {
         assert!(game.public.round < 7, "the round card is in stage 2");
         fill(&mut game);
     }
