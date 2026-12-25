@@ -3674,6 +3674,20 @@ pub enum CardEffect {
     AfterAnyTakeAccumulationCountGain {
         tiers: Vec<(u32, Vec<(Good, u32)>)>,
     },
+    /// D093 羊調査員 (Sheep Inspector): once per work phase, after the owner
+    /// completed one of their own people's actions, the owner MAY pay
+    /// `sheep_cost` sheep (from the farm) and `food_cost` food to return one
+    /// other already placed person home (reuse allowed in the same work
+    /// phase; the Meeting Place is never offered). Resolved by the engine's
+    /// inline post-work offer in `engine/card_hooks.rs`; the generic
+    /// after-worker dispatch never fires it. Appended at the enum tail so
+    /// existing serde variants and saved-game bytes stay byte-identical.
+    AfterWorkerOptionalReturnPlacedPersonHome {
+        /// Sheep paid from the farm (printed: 1).
+        sheep_cost: u32,
+        /// Food paid from supply (printed: 2).
+        food_cost: u32,
+    },
     /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
     /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
     /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
@@ -3731,6 +3745,28 @@ pub enum CardEffect {
     /// unaffected cards.
     AfterWorkerSpaceExtraAccumulationPlacement {
         card_id: String,
+        spaces: Vec<Space>,
+    },
+    /// C021 石の心臓 (Heart of Stone): each preparation phase that reveals a
+    /// NEW stone accumulation space (Western/Eastern Quarry round card),
+    /// grows the owner's family by one member immediately without placing a
+    /// person, provided a room is free. The reveal check is the same reading
+    /// as `StartRoundGainIfStoneSpaceRevealed` (A096); the round-start
+    /// dispatch has no player-decision channel and the printed effect is
+    /// mandatory (`optional: false`), so the growth is applied
+    /// deterministically whenever a room is free and the family is below the
+    /// 5-member cap. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    StartRoundFamilyGrowthIfStoneSpaceRevealed,
+    /// E141 野菜販売人 (Vegetable Vendor): after the owner uses one of
+    /// `spaces` (printed: the Vegetable Seeds space), they may optionally
+    /// take one Major or Minor Improvement action at the normal cost. The
+    /// offer rides the shared `PendingKind::MajorOrMinorImprovementAction`
+    /// decision (A095) with `declinable: true`; when no candidate is payable
+    /// the optional offer resolves without pausing (A023/A095 precedent).
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    AfterWorkerSpaceOptionalImprovementAction {
         spaces: Vec<Space>,
     },
     /// E154 辺境伯 (Margrave), reaction half: while the owner lives in a stone
@@ -4344,9 +4380,10 @@ pub(crate) fn apply_on_play_with_receipts(
                 PassiveRule::BeforeWorkPhaseWorkerPlacement => {}
                 PassiveRule::Swagman
                 | PassiveRule::BassinetFirstOccupied
-                | PassiveRule::LargeScaleFarmer => {
+                | PassiveRule::LargeScaleFarmer
+                | PassiveRule::JobContract => {
                     // A025: ability is checked in legal_spaces; reset flag at round start
-                    // B150: the two-space move is read live by the engine commit path.
+                    // B150/C023: the two-space use is read live by the engine commit path.
                 }
                 PassiveRule::SleepingCornerWishForChildren => {
                     player.has_sleeping_corner = true;
@@ -4732,6 +4769,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D093 羊調査員: the optional 1 sheep + 2 food recall is offered
+            // after the owner's own worker placement
+            // (`engine/card_hooks.rs`), never while playing the card.
+            CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

@@ -1124,6 +1124,20 @@ impl PendingDecision {
         Some((cost, options))
     }
 
+    /// D093 羊調査員 (Sheep Inspector): true for the engine's optional
+    /// 「羊1と食料2で他の配置済み人物を家へ戻す」 offer (the D093 post-work hook
+    /// in `src/engine/card_hooks.rs`). The payload carries the owner's other
+    /// currently placed people as `candidates` plus the printed costs.
+    pub(crate) fn is_d093_return_placed_person_home_offer(&self) -> bool {
+        matches!(
+            &self.kind,
+            PendingKind::Custom { source_card, payload }
+                if source_card == "D093"
+                    && payload.get("type").and_then(serde_json::Value::as_str)
+                        == Some("d093_return_placed_person_home")
+        )
+    }
+
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
@@ -1277,6 +1291,16 @@ impl PendingDecision {
         if self.is_stock_protector_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // D093 羊調査員: the printed payment (1 sheep + 2 food for one extra
+        // placement) is optional, so the one-shot headless path DECLINES it
+        // (the A029 「never spend without a decision」 precedent). The decline
+        // travels as a real `pending_resolution` event, so replay stays exact;
+        // interactive callers still receive the accept/decline choice.
+        if self.is_d093_return_placed_person_home_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({ "space": null }),
             });
         }
         // B130 汎農: the printed 「〜できる」 move is DECLINED on the one-shot

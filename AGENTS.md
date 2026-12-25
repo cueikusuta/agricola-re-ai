@@ -14,7 +14,7 @@
 9. ライセンスファイルは作成しない。
 
 10. **M7以降の開発・AI評価・自己レビュー・GitHub Actions大量試合運用（旧第10〜13項）**：詳細は [`docs/agents/ai-experiments.md`](docs/agents/ai-experiments.md) を参照。
-14. **独立レビュー・指摘修正・レビュー終了条件（旧第14〜16項）**：詳細は [`docs/agents/reviewer.md`](docs/agents/reviewer.md) を参照。
+14. **独立レビュー・指摘修正・レビュー終了条件（旧第14〜16項）**：詳細は [`docs/agents/reviewer.md`](docs/agents/reviewer.md) を参照。判定は GitHub の PR レビュー（review object、作れない場合は PR コメント）へ同書の定型で残す。
 17. **自動実行時の確認省略範囲**：ユーザーが当該タスクで `auto` 等の自動実行を指示した場合、次の操作は対象タスク（1 Issue=1目的=1ブランチ=1PR）の範囲内で**チャットでの都度確認を省いて進めてよい**。ただし、この文書だけでアプリ・サンドボックス・GitHubの権限や承認が付与されるわけではない。
     - **シェルの初期カレントディレクトリはこのリポジトリ直下**（`PWD` = リポジトリ）。コマンドの頭に `cd <絶対パス> &&` を付けない（不要な上、コマンドごとの承認要求につながる）。そのまま実行し、別ディレクトリは `--manifest-path` など引数で指定する。
     - ローカル検証: Python スクリプト検査、`node --check`、feature ブランチでの `git add` / `git commit`。
