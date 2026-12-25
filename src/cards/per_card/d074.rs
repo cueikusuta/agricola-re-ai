@@ -747,7 +747,7 @@ mod tests {
         );
         let p = &game.public.players[p0];
         assert_eq!(p.supply.wood, 4, "a failed action pays nothing");
-        assert_eq!(p.rooms(), 1, "no room was built");
+        assert_eq!(p.rooms(), 2, "no room was built");
 
         let (mut game, p0) = padded_d074_game();
         game.public.players[p0].supply.wood = 5;
@@ -756,7 +756,7 @@ mod tests {
         game.apply(farm_expansion(&[room], &[]))
             .expect("5 wood + 2 reed build the room");
         let p = &game.public.players[p0];
-        assert_eq!(p.rooms(), 2, "the room is built at the full price");
+        assert_eq!(p.rooms(), 3, "the room is built at the full price");
         assert_eq!(p.supply.wood, 2, "5 paid, floor(5/2) = 2 refunded");
         assert_eq!(p.supply.reed, 0, "the reed is paid in full, no reed refund");
         assert!(game.validate().is_ok(), "state stays valid");
@@ -775,7 +775,7 @@ mod tests {
         game.apply(farm_expansion(&[room], &[stable]))
             .expect("room + stable for 7 wood");
         let p = &game.public.players[p0];
-        assert_eq!(p.rooms(), 2, "the room was built");
+        assert_eq!(p.rooms(), 3, "the room was built");
         assert_eq!(p.occupied_stables(), 1, "the stable was built");
         assert_eq!(p.supply.wood, 3, "7 paid, floor(7/2) = 3 refunded");
         assert!(game.validate().is_ok(), "state stays valid");

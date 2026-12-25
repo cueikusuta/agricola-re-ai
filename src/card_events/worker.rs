@@ -3919,7 +3919,8 @@ pub(super) fn handle_after_turn_wood_paid_refund(
                 && ctx.card_set.definition(id).is_some_and(|def| {
                     matches!(
                         def.kind,
-                        crate::cards::CardKind::MinorImprovement | crate::cards::CardKind::MultiType
+                        crate::cards::CardKind::MinorImprovement
+                            | crate::cards::CardKind::MultiType
                     )
                 })
         });
