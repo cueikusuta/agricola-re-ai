@@ -329,6 +329,17 @@ mod tests {
         detail: Detail,
     ) -> Transition {
         advance_to_owner_second(game, players);
+        let available = game.available_spaces();
+        assert!(
+            available.contains(&space),
+            "last setup space {space:?} unavailable: available={available:?}, used={:?}, active={}, owner={:?}, house={:?}, rooms={}, free_definition={:?}",
+            game.public.used,
+            game.public.active_player,
+            game.public.players[0].played_cards,
+            game.public.players[0].house,
+            game.public.players[0].rooms(),
+            game.card_set.definition(FREE_OCC),
+        );
         game.apply_with_decisions(Action { space, detail })
             .expect("last-person worker action")
     }
