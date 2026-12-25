@@ -677,6 +677,11 @@ impl Game {
                     .ok_or("C042 has no available accumulation space")?
             }
         };
+        // placement.newborn@1 funnel: this extra placement goes through
+        // record_work_phase_commit like every commit site, so the returning-
+        // home ledger sees its origin and any newborn delta. Snapshot the
+        // pre-effect player for the supply/newborn delta.
+        let before_player = self.public.players[owner].clone();
         let animal = match chosen {
             Space::SheepMarket => Some(Animal::Sheep),
             Space::PigMarket => Some(Animal::Boar),
@@ -703,6 +708,7 @@ impl Game {
             self.public.players[owner] = settled;
             self.public.animal_accumulations.remove(&chosen);
             self.commit_worker_placement(owner, chosen);
+            self.record_work_phase_commit(owner, chosen, &before_player);
             return Ok(());
         }
         let (good, _) = chosen
@@ -734,6 +740,7 @@ impl Game {
         self.public.accumulations.remove(&chosen);
         self.public.space_extra_goods.remove(&chosen);
         self.commit_worker_placement(owner, chosen);
+        self.record_work_phase_commit(owner, chosen, &before_player);
         for (gain_good, amount) in &totals {
             self.public.players[owner].supply.gain(*gain_good, *amount);
         }
