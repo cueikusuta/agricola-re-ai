@@ -547,9 +547,13 @@ fn check_incremental_impl(post: &Game, pre: &Game, expect: DeltaExpectation) -> 
             }
             continue;
         }
-        if crate::model::validate_player_state(
+        // E093 牽引役 (Motivator) adds one round-only person on top of the
+        // family, recorded in the temporary ledger; every other bound stays
+        // exact.
+        if crate::model::validate_player_state_with_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
+            post.public.granted_persons(i),
             i,
             player,
         )
@@ -968,9 +972,13 @@ pub fn check_free_action(post: &Game, pre: &Game, actor: usize) -> Verdict {
             continue;
         }
         // Actor: validate farm invariants (shared with full validator)
-        if crate::model::validate_player_state(
+        // E093 牽引役 (Motivator) adds one round-only person on top of the
+        // family, recorded in the temporary ledger; every other bound stays
+        // exact.
+        if crate::model::validate_player_state_with_granted_persons(
             &post.public.work_quota,
             &post.public.workers_placed,
+            post.public.granted_persons(i),
             i,
             player,
         )

@@ -293,6 +293,16 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E093": (
+        "Game::grant_e093_extra_person adds one round-only person to the "
+        "owner's work quota when the farmyard has no unused space and a person "
+        "remains in the supply, and records the ReturnToSupply grant in "
+        "PublicState::temporary_workers; Game::start_round rebuilds the quota "
+        "from Player::family and clears that ledger, which is the printed "
+        "return to the supply (src/engine/work.rs; src/model.rs start_round; "
+        "e093_extra_person_acts_then_returns_to_the_supply in "
+        "src/cards/per_card/e093.rs)"
+    ),
     "E133": (
         "run_harvest_from_stage applies each owner's BreedingPlan and then "
         "calls per_card_generated::e133::award_breeding_phase_bonus, which "
