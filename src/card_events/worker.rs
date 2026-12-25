@@ -3429,6 +3429,9 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     if card_id == "D028" {
         return handle_d028_writing_desk_after_worker(ctx, space);
     }
+    if card_id == "E131" {
+        return handle_e131_market_master_after_worker(ctx, space, trigger);
+    }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
     // playable at fee 0 (E115's `can_perform` gate, applied to the fee-0
@@ -3484,6 +3487,63 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         kind,
         String::new(),
         serde_json::json!({ "card": card_id, "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// E131 市場長 (Market Master): after the owner places their final person of
+// the round on the player-count-appropriate accumulation space, they may pay
+// 1 food IN ADDITION to the chosen occupation's own costs. The shared pending
+// shape is intentional: resolution dispatches on `source_card`, just as D028
+// does, while B028's wood-return/free-play branch remains unchanged.
+fn handle_e131_market_master_after_worker(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    if !trigger.worker_is_last
+        || !crate::space_use_extra_action_ops::is_e131_trigger_space(space, ctx.player_count)
+    {
+        return Ok(EffectResult::Resolved);
+    }
+
+    // Match the canonical payment context. The dispatch snapshot is global,
+    // so an offer can conservatively include a space used only by another
+    // seat; resolution re-checks the owner's own committed history and the
+    // snapshot rollback rejects an illegal choice without keeping payment.
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let player: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
+    let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play_in_context(
+                        card_set,
+                        card,
+                        player,
+                        play_context,
+                        crate::space_use_extra_action_ops::E131_OCCUPATION_FOOD_COST,
+                    )
+            })
+        })
+    });
+    if !can_play || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card: "E131".to_owned(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "E131", "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }
@@ -4784,6 +4844,7 @@ mod tests {
             sow_detail: None,
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
+            worker_is_last: false,
         };
         assert!(super::built_fences_in_action(&trigger, &player));
         assert!(!super::built_fences_in_action(&trigger, &prev_player));

@@ -490,6 +490,18 @@ pub enum AnytimeActionKind {
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+    /// D124 密使 (Emissary): anytime place 1 unit of a distinct personal-supply
+    /// good (`allowed_goods`) onto this card's unique set
+    /// (`public.card_storage`, irretrievable) to gain `gain` goods into the
+    /// owner's supply. Each good type may be placed at most once on this card
+    /// (e.g., printed `allowed_goods`: wood, clay, reed, stone, grain,
+    /// vegetable, food; `gain`: 1 stone). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// identical.
+    PlaceUniqueGoodOnCardForGain {
+        allowed_goods: Vec<Good>,
+        gain: Vec<(Good, u32)>,
+    },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -526,6 +538,14 @@ impl AnytimeActionKind {
         match self {
             Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
                 receive_animals == &[Animal::Cattle]
+            }
+            Self::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                !allowed_goods.is_empty()
+                    && !gain.is_empty()
+                    && gain.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }
@@ -1364,6 +1384,14 @@ pub enum PassiveRule {
     /// in the family-growth gate. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     MinorActionFamilyGrowthSubstitute,
+    /// B150 大規模農家 (Large-Scale Farmer): after using the Farm Expansion
+    /// or Major Improvement action space, if the other space is empty, pay
+    /// 1 food to move the same person onto it and use that space (at most
+    /// once per turn). A continuous rule read live by the engine's two-space
+    /// commit path (`engine::swagman::commit_work_action`, the A129 Swagman
+    /// precedent), so the passive handlers are no-ops. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    LargeScaleFarmer,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
