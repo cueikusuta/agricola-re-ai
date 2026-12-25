@@ -3646,6 +3646,17 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
+    /// Family Growth action (any FG space) with the 2nd person placed this
+    /// round, return the 1st person placed this round to home (reuse
+    /// allowed in the same round). Fires at most once per round per owner.
+    /// Resolved by the engine's after-work-phase block in
+    /// `engine/card_hooks.rs` (D165-style inline scan); the generic
+    /// after-worker dispatch never fires it. MeetingPlace recall is
+    /// forbidden (BGA bug #118212/#193508, fixed 2026-07-31). Appended at the
+    /// enum tail so existing serde variants and saved-game bytes stay
+    /// byte-identical.
+    ReturnFirstPersonOnSecondFamilyGrowth,
 }
 
 impl CardEffect {

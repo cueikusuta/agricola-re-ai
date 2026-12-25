@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 703,
-    "default_registry_cards": 691,
-    "code_definitions": 705,
+    "code_cards": 704,
+    "default_registry_cards": 692,
+    "code_definitions": 706,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 672,
+    "cards_with_findings": 673,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 659,
+    "cards_with_informational_findings_only": 660,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 271,
+      "effect-hook-differs-from-spec": 272,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 15,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 12,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 651,
+      "preliminary-says-unimplemented": 652,
       "spec-cost-not-comparable": 17,
       "spec-points-pending-official-source": 1
     },
@@ -566,6 +566,7 @@
       "D147",
       "D148",
       "D149",
+      "D150",
       "D152",
       "D153",
       "D154",
@@ -33963,6 +33964,63 @@
       }
     },
     {
+      "card_id": "D150",
+      "name_ja": "信仰深い配偶者",
+      "name_en": "Godly Spouse",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "on_action_use"
+      ],
+      "players_code": [
+        4
+      ],
+      "players_spec": [
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d150"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d150.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D152",
       "name_ja": "パトロン",
       "name_en": "Patron",
@@ -41431,6 +41489,7 @@
       "per_card_d137",
       "per_card_d139",
       "per_card_d147",
+      "per_card_d150",
       "per_card_d155",
       "per_card_d156",
       "per_card_d166",
