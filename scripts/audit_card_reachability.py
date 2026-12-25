@@ -47,7 +47,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+from scripts.analyze_card_unlocks import (  # noqa: E402
+    find_out_of_line_cfg_test_paths,
+    strip_cfg_test_and_comments,
+)
 from scripts.per_card_audit_sources import (  # noqa: E402
     PER_CARD_DEFINITION,
     is_per_card_source,
@@ -69,7 +72,11 @@ PRODUCTION_DRIVERS = ("Game::apply", "start_round", "Action {")
 
 
 def _production(files: dict[str, str]) -> dict[str, str]:
-    return {name: strip_cfg_test_and_comments(text) for name, text in files.items()}
+    test_only = find_out_of_line_cfg_test_paths(files)
+    return {
+        name: "" if name in test_only else strip_cfg_test_and_comments(text)
+        for name, text in files.items()
+    }
 
 
 def _rust_function_body(source: str, name: str) -> str | None:
