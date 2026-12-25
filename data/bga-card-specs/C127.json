@@ -108,7 +108,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-08",
-    "implementation_status": "not_started",
-    "notes": "Confirmed per Official Lookout 15th Anniversary Appendix, Hobby Japan Errata, and Compendium v4.1: remaining rounds = 14 - current_round (excludes current round); food payment is mandatory; grants standard Family Growth Even without Room action."
+    "implementation_status": "tested",
+    "notes": "Confirmed per Official Lookout 15th Anniversary Appendix, Hobby Japan Errata, and Compendium v4.1: remaining rounds = 14 - current_round (excludes current round); food payment is mandatory; grants standard Family Growth Even without Room action. Implementation (2026-12-23): the three contract cases are covered by src/cards/band_c_c127_tests.rs, together with rejecting the play when the owner cannot pay after the occupation fee or already has five people, and D160 reacting to the growth. The five-people rejection is inferred from the growth being mandatory; it is not quoted from a source."
   }
 }

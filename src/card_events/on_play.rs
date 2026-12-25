@@ -721,6 +721,25 @@ pub(super) fn handle_on_play_draw_play_or_pass_occupation(
     handle_moonshine(ctx, food_cost, num_players, MoonshineDecision::Auto)
 }
 
+// Auto plays the drawn occupation only when the owner can pay the fee and then
+// whatever the occupation itself demands (C127 愛人); otherwise it is passed.
+fn moonshine_play_affordable(
+    card: &crate::cards::CardDefinition,
+    payer: &Player,
+    food_cost: u32,
+    round: u8,
+) -> bool {
+    let Some(food) = payer.supply.food.checked_sub(food_cost) else {
+        return false;
+    };
+    crate::on_play_immediate_batch_ops::mandatory_on_play_executable(
+        card,
+        payer.family,
+        food,
+        round,
+    )
+}
+
 // Moonshine resolution shared by the dispatcher path (Auto) and the spec
 // test contract (explicit Pay/Pass).
 pub fn handle_moonshine(
@@ -766,7 +785,8 @@ pub fn handle_moonshine(
             }
             Err(error) => return Err(error.into()),
             Ok(payer)
-                if matches!(decision, MoonshineDecision::Auto) && payer.supply.food < food_cost =>
+                if matches!(decision, MoonshineDecision::Auto)
+                    && !moonshine_play_affordable(card, &payer, food_cost, ctx.round) =>
             {
                 None
             }
