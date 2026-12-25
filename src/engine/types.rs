@@ -365,6 +365,11 @@ pub enum Detail {
     CardActionSpaceChoice {
         option: usize,
     },
+    /// Explicit bake-only action using physical and/or registered minor oven
+    /// slots. Appended to preserve every old detail's encoding.
+    BakeWithSources {
+        baking: Vec<crate::baking_capability::BakingSourceAllocation>,
+    },
 }
 
 impl Detail {
