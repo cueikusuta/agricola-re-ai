@@ -1074,9 +1074,7 @@ impl Game {
         if card_id == "E125" {
             if let Some(card) = self.card_set.definition(card_id).cloned() {
                 if let Some(options) = card.effects.iter().find_map(|effect| match effect {
-                    crate::cards::CardEffect::OnPlayChoiceGain { options } => {
-                        Some(options.clone())
-                    }
+                    crate::cards::CardEffect::OnPlayChoiceGain { options } => Some(options.clone()),
                     _ => None,
                 }) {
                     crate::cards::apply_choice_gain(
