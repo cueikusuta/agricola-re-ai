@@ -13,6 +13,7 @@ on:
       - 'data/bga-card-base-ledger.csv'
       - 'data/bga-card-specs/**'
       - 'scripts/sync_card_ledger.py'
+      - 'scripts/per_card_audit_sources.py'
       - 'scripts/card_impl_diff.py'
       - 'scripts/analyze_card_unlocks.py'
       - 'scripts/check_bga_card_status_consistency.py'
@@ -35,10 +36,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: main
 
       - name: Sync ledger from code state
         id: sync
         run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+          python3 scripts/sync_card_ledger.py --self-test
           python3 scripts/sync_card_ledger.py | tee "$RUNNER_TEMP/ledger-sync-report.txt"
           if git diff --quiet -- data/bga-card-base-ledger.csv data/bga-card-specs; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -50,25 +56,174 @@ jobs:
         if: steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.sync.outputs.source_sha }}
         run: |
+          set -euo pipefail
           branch="ledger-sync/auto"
+          # A newer main push has its own serialized sync run. Never publish
+          # a stale calculation over a newer source snapshot.
+          live_main="$(git ls-remote --heads origin refs/heads/main | cut -f1)"
+          if [ -z "$live_main" ] || [ "$live_main" != "$SOURCE_SHA" ]; then
+            echo "main advanced; do not publish stale ledger calculation"
+            exit 0
+          fi
+          old_sha="$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)"
+          if [ -n "$old_sha" ]; then
+            git fetch --no-tags origin "refs/heads/$branch"
+            if [ "$(git rev-parse FETCH_HEAD)" != "$old_sha" ]; then
+              echo "::error::sync branch changed while reading; retry the normal workflow"
+              exit 1
+            fi
+            # Do not overwrite a human change or a non-generated branch.
+            # The supported sync branch is exactly one bot commit on main.
+            if [ "$(git show -s --format=%ae "$old_sha")" != "41898282+github-actions[bot]@users.noreply.github.com" ] ||
+               [ "$(git show -s --format=%s "$old_sha")" != "chore(ledger): 台帳の implementation_status をコード実態へ機械同期" ] ||
+               ! git merge-base --is-ancestor "$old_sha^" "$SOURCE_SHA" ||
+               [ -n "$(git diff --name-only "$old_sha^" "$old_sha" -- . ':(exclude)data/bga-card-base-ledger.csv' ':(exclude)data/bga-card-specs/**')" ]; then
+              echo "::error::sync branch has unexpected history; retain it for review"
+              exit 1
+            fi
+            # Allowed paths alone are insufficient: verify the single parent
+            # and the actual status-only transformation, including unchanged
+            # card text, review notes and all non-status CSV/JSON fields.
+            python3 scripts/sync_card_ledger.py --verify-generated-commit "$old_sha"
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add data/bga-card-base-ledger.csv data/bga-card-specs
           git commit -m "chore(ledger): 台帳の implementation_status をコード実態へ機械同期"
-          git push --force origin "$branch"
-          {
-            echo "台帳（data/bga-card-base-ledger.csv）の implementation_status を、main のコード実態（定義・登録・配線・シナリオテスト証拠）から機械同期したPRです。生成は scripts/sync_card_ledger.py、起動は .github/workflows/ledger-sync.yml です。"
-            echo ""
-            echo '```'
-            cat "$RUNNER_TEMP/ledger-sync-report.txt"
-            echo '```'
-          } > "$RUNNER_TEMP/ledger-sync-pr-body.md"
-          if [ "$(gh pr list --head "$branch" --state open --json number --jq 'length')" = "0" ]; then
+          # Capture the exact PR, not just a mutable branch name. Include
+          # every base so an unrelated PR using this branch is never modified.
+          pr_meta="$(gh pr list --head "$branch" --state open --limit 2 --json number,headRefOid,baseRefName,headRefName --jq '.[] | [.number,.headRefOid,.baseRefName,.headRefName] | @tsv')"
+          pr_number=""
+          if [ -n "$pr_meta" ]; then
+            if [[ "$pr_meta" == *$'\n'* ]]; then
+              echo "::error::multiple open sync PRs; retain branch for review"
+              exit 1
+            fi
+            read -r pr_number pr_head pr_base pr_branch <<< "$pr_meta"
+            if [[ ! "$pr_number" =~ ^[0-9]+$ ]] || [ "$pr_head" != "$old_sha" ] ||
+               [ "$pr_base" != "main" ] || [ "$pr_branch" != "$branch" ]; then
+              echo "::error::sync PR identity changed; retain branch for review"
+              exit 1
+            fi
+          fi
+          # GitHub's PR read model can briefly show the previous head after
+          # a successful ref push. Wait only for that known old -> new
+          # propagation, never for a different head, owner, base or state.
+          confirm_pr_identity() {
+            local expected="$1" previous="$2" actual actual_number actual_head actual_base actual_branch actual_state attempt
+            for attempt in {1..12}; do
+              if [ "$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)" != "$expected" ]; then
+                echo "::error::sync branch head moved; do not edit"
+                return 1
+              fi
+              actual="$(gh pr view "$pr_number" --json number,headRefOid,baseRefName,headRefName,state --jq '[.number,.headRefOid,.baseRefName,.headRefName,.state] | @tsv')"
+              read -r actual_number actual_head actual_base actual_branch actual_state <<< "$actual"
+              if [ "$actual_number" != "$pr_number" ] || [ "$actual_base" != "main" ] ||
+                 [ "$actual_branch" != "$branch" ] || [ "$actual_state" != "OPEN" ]; then
+                echo "::error::sync PR identity/state changed; do not edit"
+                return 1
+              fi
+              if [ "$actual_head" = "$expected" ]; then
+                return 0
+              fi
+              if [ -z "$previous" ] || [ "$actual_head" != "$previous" ]; then
+                echo "::error::unexpected sync PR head; do not edit"
+                return 1
+              fi
+              if [ "$attempt" -lt 12 ]; then
+                sleep 2
+              fi
+            done
+            echo "::error::sync PR head not yet propagated after bounded read retries; do not edit"
+            return 1
+          }
+
+          body_file="$RUNNER_TEMP/ledger-sync-pr-body.md"
+          write_pr_body() {
+            local actual_head="$1"
+            {
+              echo "台帳（data/bga-card-base-ledger.csv）の implementation_status を保守的な受入ポリシーで同期したPRです。生成は scripts/sync_card_ledger.py、起動は .github/workflows/ledger-sync.yml です。"
+              echo ""
+              echo "Source main: $SOURCE_SHA"
+              echo "Generated PR head: $actual_head"
+              echo "Static diagnosis only. New tested claims require an independently checked actual runtime/test result at its exact accepted source head."
+              echo ""
+              echo '~~~'
+              cat "$RUNNER_TEMP/ledger-sync-report.txt"
+              echo '~~~'
+            } > "$body_file"
+            python3 scripts/sync_card_ledger.py --sign-generated-pr-body "$body_file"
+          }
+
+          same_body() {
+            python3 -c 'import sys; from pathlib import Path; a,b=(Path(p).read_text(encoding="utf-8").rstrip("\n") for p in sys.argv[1:]); sys.exit(a != b)' "$1" "$2"
+          }
+
+          repair_pr_body() {
+            local expected="$1" previous="$2"
+            confirm_pr_identity "$expected" "$previous" || return 1
+            write_pr_body "$expected"
+            local before_body="$RUNNER_TEMP/ledger-sync-pr-current.md"
+            local checked_body="$RUNNER_TEMP/ledger-sync-pr-checked.md"
+            gh pr view "$pr_number" --json body --jq '.body' > "$before_body"
+            if same_body "$body_file" "$before_body" ||
+               { [ -z "$previous" ] &&
+                 python3 scripts/sync_card_ledger.py --generated-pr-body-head "$before_body" "$expected"; }; then
+              echo "generated PR body already current for this exact head"
+              return 0
+            fi
+            if ! python3 scripts/sync_card_ledger.py --verify-generated-pr-body "$before_body"; then
+              echo "::warning::PR body has non-generated content; preserve it for review"
+              return 0
+            fi
+            # Check both identity and body again before editing the number.
+            # A concurrent manual edit must not silently get overwritten.
+            confirm_pr_identity "$expected" "" || return 1
+            gh pr view "$pr_number" --json body --jq '.body' > "$checked_body"
+            if ! same_body "$before_body" "$checked_body"; then
+              echo "::error::PR body changed while reading; do not edit"
+              return 1
+            fi
+            confirm_pr_identity "$expected" "" || return 1
+            gh pr edit "$pr_number" --body-file "$body_file"
+          }
+
+          # Preserve an already reviewed head when the generated data tree
+          # is identical, even if unrelated source commits advanced main.
+          # If the last push succeeded but its body update was interrupted,
+          # retry only its verified machine-owned metadata on this same head.
+          if [ -n "$pr_number" ] && [ -n "$old_sha" ] && git diff --quiet "$old_sha" HEAD -- data/bga-card-base-ledger.csv data/bga-card-specs; then
+            echo "generated data unchanged; preserve existing PR head and checks"
+            if [ "$(git ls-remote --heads origin refs/heads/main | cut -f1)" != "$SOURCE_SHA" ]; then
+              echo "main advanced during generation; do not repair stale metadata"
+              exit 0
+            fi
+            repair_pr_body "$old_sha" ""
+            exit 0
+          fi
+          if [ "$(git ls-remote --heads origin refs/heads/main | cut -f1)" != "$SOURCE_SHA" ]; then
+            echo "main advanced during generation; do not publish stale ledger calculation"
+            exit 0
+          fi
+          new_sha="$(git rev-parse HEAD)"
+          git push --force-with-lease="refs/heads/$branch:$old_sha" origin "HEAD:refs/heads/$branch"
+          if [ -z "$pr_number" ]; then
+            # If a PR was opened during our write, do not edit it by name.
+            if [ -n "$(gh pr list --head "$branch" --state open --limit 1 --json number --jq '.[].number')" ]; then
+              echo "::error::sync PR appeared during publish; retain for review"
+              exit 1
+            fi
+            if [ "$(git ls-remote --heads origin "refs/heads/$branch" | cut -f1)" != "$new_sha" ]; then
+              echo "::error::sync branch head moved; do not create PR"
+              exit 1
+            fi
+            write_pr_body "$new_sha"
             gh pr create --head "$branch" --base main \
               --title "台帳機械同期: implementation_status をコード実態へ合わせる" \
-              --body-file "$RUNNER_TEMP/ledger-sync-pr-body.md"
+              --body-file "$body_file"
           else
-            gh pr edit "$branch" --body-file "$RUNNER_TEMP/ledger-sync-pr-body.md"
+            repair_pr_body "$new_sha" "$old_sha"
           fi

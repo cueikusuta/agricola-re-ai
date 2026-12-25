@@ -1817,18 +1817,6 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "E152".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![CardEffect::StartRoundPlaceFoodAndPlayMinor {
-                space: Space::TravelingPlayers,
-                food_amount: 1,
-            }],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
         // E112 穀物泥棒 (Grain Thief): occupation, no cost, 0 points, no
         // CardEffect. The printed rule (ledger card_text: 「小麦畑から収穫をし
         // ようとするたびに、小麦をその畑に残して共通のストックから小麦1を得る
@@ -1850,7 +1838,10 @@ pub fn verified_band_e_cards() -> Vec<CardDefinition> {
         // E078 手品 (Sleight of Hand): minor improvement, no cost, 0 points.
         // Prereq: at least 3 played occupations. On play, optionally exchange
         // up to 4 building resources 1:1 into other building resources.
-        // Implemented in `on_play_immediate_batch_ops::apply_e078_sleight_of_hand`.
+        // Exchange helper: `on_play_immediate_ops::apply_sleight_of_hand_exchange`
+        // (auto-mode `resolve_immediate_on_play` is a no-op; the sibling
+        // `on_play_immediate_batch_ops::apply_e078_sleight_of_hand` enforces
+        // the same 3-occupation activation gate).
         CardDefinition {
             use_limit: None,
             id: "E078".to_owned(),

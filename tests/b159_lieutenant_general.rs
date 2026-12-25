@@ -169,8 +169,8 @@ fn check_replay(g: &Game, label: &str) {
     assert_eq!(g.log.events, restored.log.events);
     for (p, r) in g.public.players.iter().zip(&restored.public.players) {
         assert_eq!(
-            score_with_cards(p, &g.card_set),
-            score_with_cards(r, &restored.card_set)
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(p, g.cards.hands[p.id].len()), &g.card_set),
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(r, restored.cards.hands[r.id].len()), &restored.card_set)
         );
     }
 }
@@ -554,10 +554,10 @@ fn ordinary_food_and_final_grain_match_preview_and_score() {
             (food(&alt, 1) + df, grain(&alt, 1) + dg)
         );
         assert_eq!(
-            score_with_cards(&g.public.players[1], &g.card_set),
-            score_with_cards(&projected.players[1], &g.card_set)
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(&g.public.players[1], g.cards.hands[1].len()), &g.card_set),
+            score_with_cards(agricola_re_ai::score::ScoringInput::new(&projected.players[1], g.cards.hands[1].len()), &g.card_set)
         );
-        let pts = |game: &Game| score_with_cards(&game.public.players[1], &game.card_set).total;
+        let pts = |game: &Game| score_with_cards(agricola_re_ai::score::ScoringInput::new(&game.public.players[1], game.cards.hands[1].len()), &game.card_set).total;
         assert_eq!(pts(&g) - pts(&alt), if r == 14 { 2 } else { 0 });
         check_replay(&g, &format!("r{r}"));
     }

@@ -59,7 +59,6 @@ impl Player {
             e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
-            hand_size: 0,
             prohibit_hand_discard: false,
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,
@@ -530,7 +529,7 @@ impl Player {
             });
     }
 
-    // A stable may be built by the placement itself or by an A015 answer
+    // A stable may be built by the placement itself or by an A015/D089 answer
     // inside its continuation. Both paths compare with the same pre-placement
     // ledger, so resuming a scan cannot grant a second copy for that move.
     pub(crate) fn award_stable_build_round_good(
@@ -538,9 +537,21 @@ impl Player {
         before: &Player,
         round: u8,
         card_id: &str,
-        payload: RoundSpacePayload,
-        rounds: u8,
+        effect: &crate::cards::CardEffect,
     ) {
+        use crate::cards::CardEffect;
+        let (good, amount, rounds) = match *effect {
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+                (Good::Food, amount, rounds)
+            }
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => (good, amount, rounds),
+            _ => return,
+        };
+        let payload = RoundSpacePayload::Good { good, amount };
         if !before.played_cards.iter().any(|id| id == card_id)
             || self.occupied_stables() <= before.occupied_stables()
         {
