@@ -551,6 +551,21 @@ mod tests {
         }
     }
 
+    /// Give seat 0 a baking improvement the legal way. A major improvement lives
+    /// in exactly one place - the market starts with all ten, and `Game::validate`
+    /// rejects a piece that sits in the market while also standing on a player's
+    /// table - so the oven is moved off the market instead of merely pushed onto
+    /// the player.
+    fn grant_baking_improvement(game: &mut Game, improvement: Improvement) {
+        let market = &mut game.public.improvement_market;
+        let position = market
+            .iter()
+            .position(|listed| *listed == improvement)
+            .expect("the improvement starts in the market");
+        market.remove(position);
+        game.public.players[0].improvements.push(improvement);
+    }
+
     #[test]
     fn e062_engine_play_is_gated_and_lands_in_the_played_area() {
         let mut game = live_game();
@@ -558,7 +573,11 @@ mod tests {
         put_three_occupations_in_play(&mut game);
         let food_before = game.public.players[0].supply.food;
         let grain_before = game.public.players[0].supply.grain;
-        assert_eq!(game.public.players[0].played_cards.len(), 3, "職業3 in play");
+        assert_eq!(
+            game.public.players[0].played_cards.len(),
+            3,
+            "the printed occupation minimum is now met"
+        );
 
         // Three occupations in play, no baking improvement: refused, untouched.
         // The message is pinned so the refusal cannot come from an unrelated rule
@@ -580,11 +599,20 @@ mod tests {
         assert_eq!(refused.card_points, 0, "a refused play scores nothing");
         assert_eq!(refused.supply.grain, grain_before, "no bake may happen on its own");
 
+        // The refused apply left the deal untouched, so the hand surgery above is
+        // still a legal state in its own right.
+        game.validate()
+            .expect("valid state before E062 is played");
+
         // The second printed half now holds too: the play goes through for free.
-        let actor = &mut game.public.players[0];
-        actor.improvements.push(Improvement::StoneOven);
+        grant_baking_improvement(&mut game, Improvement::StoneOven);
         game.apply(play_minor(&id)).expect("E062 play completes");
         let owner = &game.public.players[0];
+        assert!(
+            owner.improvements.contains(&Improvement::StoneOven)
+                && !game.public.improvement_market.contains(&Improvement::StoneOven),
+            "the oven must sit on exactly one table, which is what makes the state valid"
+        );
         assert!(
             owner.played_cards.contains(&id),
             "the card stays face up in the owner's played area"
