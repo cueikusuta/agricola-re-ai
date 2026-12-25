@@ -135,8 +135,8 @@ mod tests {
         AnytimeActionKind, AnytimeFrequency, AnytimeWindowKind, CardEffect, CardKind,
         CommitBoundary, PostPlayDestination,
     };
-    use crate::engine::{Action, AnytimePayload, Detail, FreeAction};
-    use crate::model::{Animal, Config, Game, Good, Pasture, Player, Space, Tile};
+    use crate::engine::{Action, ActionWindow, AnytimePayload, Detail, FreeAction};
+    use crate::model::{pasture_border, Animal, Config, Game, Good, Pasture, Player, Space, Tile};
     use crate::score::score;
 
     const ID: &str = "B083";
@@ -158,6 +158,12 @@ mod tests {
 
     /// 2-player game from the registered pool with B083 in seat 0's hand (the
     /// B014 hand shape: 7 minors and 7 occupations per seat).
+    ///
+    /// Seat 0's starting food is cleared: `from_card_state` deals 2 food to the
+    /// start player and 3 to the others (`src/model.rs`, `Player::new(id, if id
+    /// == start_player { 2 } else { 3 })`), and every test below counts food
+    /// arrivals, which must then come only from the pile. The same fixture
+    /// surgery A060 東洋かまど's fixture uses (`supply.food = 0`).
     fn game_with_b083_in_hand() -> Game {
         let set = card_set_for_game(2, true);
         assert!(
@@ -180,7 +186,7 @@ mod tests {
                 hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
             }
         }
-        Game::with_cards_and_hands_with_start_player(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 3315,
@@ -190,16 +196,22 @@ mod tests {
             hands,
             0,
         )
-        .expect("B083 scenario game must be constructible")
+        .expect("B083 scenario game must be constructible");
+        game.public.players[0].supply.food = 0;
+        game
     }
 
-    /// Give `player` an unfenced two-cell pasture (capacity 4). A fresh game has
+    /// Give `player` a fenced two-cell pasture (capacity 4). A fresh game has
     /// no pasture at all (`Player::new`), so without one the pet slot would be the
     /// only animal space and every goods case would read as a housing case.
     fn add_pasture(player: &mut Player, id: u8, cells: &[usize]) {
         for &cell in cells {
             player.farm[cell].tile = Tile::Pasture { id };
         }
+        // `validate` compares `player.fences` against the union of the pasture
+        // borders exactly (the b029/b035 fixture pattern), so the fence edges
+        // must be placed together with the tiles.
+        player.fences.extend(pasture_border(cells));
         player.pastures.push(Pasture {
             id,
             cells: cells.to_vec(),
@@ -222,13 +234,27 @@ mod tests {
         .expect("playing B083 with 2 clay must succeed");
     }
 
-    /// A played B083 whose pile is still full, `clay` in the owner's supply, and
-    /// one two-cell pasture for the stacked animals.
+    /// A played B083 whose pile is still full, `clay` in the owner's supply, one
+    /// two-cell pasture for the stacked animals, and seat 0's own turn open in the
+    /// after-work half.
     fn game_with_b083_played(clay: u32) -> Game {
         let mut game = game_with_b083_in_hand();
         play_b083(&mut game, clay + 2);
         game.public.players[0].supply.clay = clay;
         add_pasture(&mut game.public.players[0], 7, &[1, 2]);
+        // `Game::apply` places the work and then hands the turn to the next seat
+        // (`next_worker_or_round`, `src/engine/work.rs`), and
+        // `current_action_window` reports `Closed` for anyone who is not
+        // `active_player`, so the take would be unoffered and unexecutable. The
+        // turn is kept with its owner, in the after-work half that follows a work
+        // placement — the state `b032` and `d087` build the same way.
+        game.public.active_player = 0;
+        game.public.round_placement_history.retained_work_turn_for = Some(0);
+        assert_eq!(
+            game.current_action_window(0),
+            ActionWindow::OwnTurnAfterWork,
+            "the fixture must open one of B083's declared いつでも windows"
+        );
         game
     }
 
@@ -489,6 +515,9 @@ mod tests {
         {
             let player = &mut game.public.players[0];
             player.pastures.clear();
+            // The fixture fences its pasture; a farm with no pasture at all
+            // must also drop the fence edges or `validate` rejects the state.
+            player.fences.clear();
             player.farm[1].tile = Tile::Empty;
             player.farm[2].tile = Tile::Empty;
             player.pet = Some(Animal::Cattle);
