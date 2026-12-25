@@ -1669,6 +1669,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "stock_protector_fencing",
             &[WorkerPlaced],
         ),
+        CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_move_same_person_to_other_space",
+            &[WorkerPlaced],
+        ),
         CardEffect::WorkPhaseStartGain { .. } => row(
             TriggerPhase::After,
             "work_phase_start_gain",

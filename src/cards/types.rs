@@ -483,6 +483,18 @@ pub enum AnytimeActionKind {
     /// Appended at the enum tail so existing serde variants, saved-game bytes
     /// and `CardSet::content_hash` stay identical.
     GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+    /// D124 密使 (Emissary): anytime place 1 unit of a distinct personal-supply
+    /// good (`allowed_goods`) onto this card's unique set
+    /// (`public.card_storage`, irretrievable) to gain `gain` goods into the
+    /// owner's supply. Each good type may be placed at most once on this card
+    /// (e.g., printed `allowed_goods`: wood, clay, reed, stone, grain,
+    /// vegetable, food; `gain`: 1 stone). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// identical.
+    PlaceUniqueGoodOnCardForGain {
+        allowed_goods: Vec<Good>,
+        gain: Vec<(Good, u32)>,
+    },
 }
 
 /// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
@@ -519,6 +531,14 @@ impl AnytimeActionKind {
         match self {
             Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
                 receive_animals == &[Animal::Cattle]
+            }
+            Self::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                !allowed_goods.is_empty()
+                    && !gain.is_empty()
+                    && gain.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }

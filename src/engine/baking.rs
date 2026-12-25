@@ -71,6 +71,7 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
     let mut used = BTreeSet::new();
     let mut total = 0u32;
     let mut food = 0u32;
+    let mut cooking_grain = 0u32;
     for entry in allocation {
         if entry.grain == 0
             || !used.insert(entry.improvement)
@@ -87,6 +88,11 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         };
         if entry.grain > cap {
             return Err("oven baking cap exceeded".into());
+        }
+        if entry.improvement.is_cooking() {
+            cooking_grain = cooking_grain
+                .checked_add(entry.grain)
+                .ok_or("grain count overflow")?;
         }
         total = total
             .checked_add(entry.grain)
@@ -111,6 +117,13 @@ pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> R
         .ok_or("food count overflow")?;
     p.supply.grain = remaining_grain;
     p.supply.food = resulting_food;
+    // C053 三つ足やかん (Gypsy's Crock): grain baked on a cooking improvement
+    // (fireplace / cooking hearth, the pot-icon improvements) counts as goods
+    // converted to food, so one baking action's cooking-improvement grain
+    // forms one simultaneous batch. Grain baked on an oven (ClayOven /
+    // StoneOven, no pot icon) never counts: the printed card requires a
+    // cooking improvement.
+    crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, cooking_grain);
     // B029 料理教室: baking bread is the pot-improvement half of the printed
     // same-turn pair (the printed definition lists パンを焼く). This is the
     // single conversion choke point, so every bake route — sow/buy/renovate

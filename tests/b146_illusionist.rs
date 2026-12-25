@@ -290,6 +290,7 @@ fn b146_decision_is_replaceable() {
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let mut ctx = DispatchContext {
         card_set: &table.set,

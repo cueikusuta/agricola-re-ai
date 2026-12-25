@@ -597,6 +597,139 @@ impl Game {
         Ok(())
     }
 
+    /// B130 汎農 (Full Peasant), confirmed follow-up: pay the printed food,
+    /// execute the sibling space's core action with the same person, run its
+    /// post-work card effects, and rewrite the pending completion onto the
+    /// sibling space so `resume_post_work` commits the placement there
+    /// (the first space is vacated and never enters `used`). Runs inside
+    /// the caller's snapshot transaction, so any failure restores the
+    /// paused state unchanged. A decline changes nothing.
+    fn apply_b130_full_peasant(
+        &mut self,
+        player: usize,
+        completion: &mut crate::pending::WorkCompletion,
+        resolution: &PendingResolution,
+    ) -> Result<(), String> {
+        let PendingResolution::Custom { payload } = resolution else {
+            return Err("B130 requires a custom resolution".into());
+        };
+        let confirmed = payload
+            .get("confirmed")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or("B130 resolution missing confirmed flag")?;
+        if !confirmed {
+            return Ok(());
+        }
+        let first_space = completion.action.space;
+        let other_space = match first_space {
+            Space::Fencing => Space::GrainUtilization,
+            Space::GrainUtilization => Space::Fencing,
+            _ => return Err("B130 requires the Fencing/Grain Utilization pair".into()),
+        };
+        if self.public.used.contains(&other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
+        {
+            return Err("B130 sibling space is no longer empty".into());
+        }
+        let (cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
+                        cost_good,
+                        cost_amount,
+                        max_per_turn,
+                        ..
+                    } => Some((*cost_good, *cost_amount, *max_per_turn)),
+                    _ => None,
+                })
+            })
+            .ok_or("B130 is not in play for this player")?;
+        let ordinal = completion
+            .placement
+            .as_ref()
+            .map_or(self.public.workers_placed[player] + 1, |p| p.ordinal);
+        let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
+        let spent = self.public.card_uses.get(&key).copied().unwrap_or(0);
+        if spent >= max_per_turn {
+            return Err("B130 already used this turn".into());
+        }
+        if self.public.players[player].supply.get(cost_good) < cost_amount {
+            return Err("B130 requires the printed food payment".into());
+        }
+        let detail: crate::engine::Detail = match payload.get("detail") {
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|e| format!("B130 sibling detail is invalid: {e}"))?,
+            None => match other_space {
+                Space::Fencing => {
+                    let cell = crate::engine::single_cell_pasture(&self.public.players[player])
+                        .ok_or("B130 has no legal fencing detail")?;
+                    crate::engine::Detail::Fence {
+                        pastures: vec![vec![cell]],
+                    }
+                }
+                // Grain Utilization has no legal empty detail ("must sow
+                // or bake"), so the deterministic fallback bakes one grain
+                // when the owner can; otherwise confirmation needs an
+                // explicit detail from the caller.
+                Space::GrainUtilization => {
+                    if self.public.players[player].supply.grain == 0
+                        || !crate::engine::can_bake_bread(&self.public.players[player])
+                    {
+                        return Err("B130 requires an explicit Grain Utilization detail".into());
+                    }
+                    crate::engine::Detail::Sow {
+                        plantings: vec![],
+                        bake: 1,
+                    }
+                }
+                _ => return Err("B130 sibling space has no default detail".into()),
+            },
+        };
+        let detail_ok = match other_space {
+            Space::Fencing => matches!(
+                detail,
+                crate::engine::Detail::Fence { .. } | crate::engine::Detail::FenceDetailed { .. }
+            ),
+            _ => matches!(
+                detail,
+                crate::engine::Detail::Sow { .. }
+                    | crate::engine::Detail::SowDetailed { .. }
+                    | crate::engine::Detail::AgrarianFences { .. }
+            ),
+        };
+        if !detail_ok {
+            return Err("B130 detail does not match the sibling space".into());
+        }
+        self.public.players[player]
+            .supply
+            .pay(cost_good, cost_amount)?;
+        self.public.card_uses.insert(key, spent + 1);
+        let before = self.public.players[player].clone();
+        let second = crate::engine::Action {
+            space: other_space,
+            detail,
+        };
+        self.execute_worker_with_field_gains(&before, &second)?;
+        let goods = self.public.accumulations.clone();
+        let animals = self.public.animal_accumulations.clone();
+        let (transition, _) = self.apply_post_work_card_effects(
+            player,
+            &second,
+            &before,
+            crate::engine::PostWorkMode::Commit(false),
+            &goods,
+            &animals,
+        )?;
+        if !matches!(transition, crate::pending::Transition::Completed) {
+            return Err("unresolved B130 follow-up choice".into());
+        }
+        completion.action = second;
+        Ok(())
+    }
+
     /// A131 工芸指南 (Craft Teacher): build the NEXT free-occupation-play
     /// offer of one build's up-to-2 grant. The offer only re-opens while a
     /// hand occupation is actually playable at fee 0 (the same gate the
@@ -977,6 +1110,35 @@ impl Game {
                             .is_none()
                     {
                         return Err("invalid fencing follow-up".into());
+                    }
+                    return Ok(());
+                }
+                if pending.is_full_peasant_offer() {
+                    // B130 汎農: shape-check only here; the confirmed move
+                    // itself runs in `apply_b130_full_peasant` just before
+                    // `resume_post_work` rewrites the completion onto the
+                    // sibling space. A decline changes nothing.
+                    let crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        resume,
+                    } = &pending.continuation
+                    else {
+                        return Err("B130 requires a real work action".into());
+                    };
+                    if *player != pending.player
+                        || resume.space_applied
+                        || resume.step != crate::pending::ChainStep::FinishPlacement
+                        || !matches!(
+                            completion.action.space,
+                            Space::Fencing | Space::GrainUtilization
+                        )
+                        || payload
+                            .get("confirmed")
+                            .and_then(serde_json::Value::as_bool)
+                            .is_none()
+                    {
+                        return Err("invalid full peasant follow-up".into());
                     }
                     return Ok(());
                 }
@@ -2264,6 +2426,13 @@ impl Game {
                     crate::card_events::building_resources_converted_to_food_by_improvement(item),
                     None,
                 );
+                // E156 粘土坑所有者: a granted-action build is a 「建設」
+                // for other players' Claypit Owner (printed cost).
+                crate::card_events::trigger_claypit_owner_improvement(
+                    pending.player,
+                    &mut self.public.players,
+                    &item.cost(),
+                )?;
                 Ok(())
             }
             // D027 再教育: `None` declines the printed 「〜できる」; a chosen
@@ -2355,6 +2524,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: a granted-action build is a
+                        // 「建設」 for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            pending.player,
+                            &mut self.public.players,
+                            &item.cost(),
+                        )?;
                         Ok(())
                     }
                     crate::pending::MajorOrMinorOption::Minor { card_id, .. } => {
@@ -2965,6 +3141,86 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_free_stable(player, site, 0)
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "E131" => {
+                let Some(detail) = detail else {
+                    // E131 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("E131 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("E131 owner no longer holds the card".into());
+                }
+                if !crate::space_use_extra_action_ops::is_e131_trigger_space(
+                    *trigger_space,
+                    self.public.players.len(),
+                ) {
+                    return Err("E131 trigger is not its player-count space".into());
+                }
+                // The continuation freezes the actual placement ordinal. This
+                // remains valid whether the first resume segment has committed
+                // the worker already (`space_applied`) or will commit it next.
+                let is_last = match &pending.continuation {
+                    crate::pending::Continuation::PostWork {
+                        player, completion, ..
+                    } if *player == player_idx => {
+                        completion.action.space == *trigger_space
+                            && completion.placement.as_ref().is_some_and(|placement| {
+                                self.public
+                                    .work_quota
+                                    .get(player_idx)
+                                    .is_some_and(|quota| placement.ordinal == *quota)
+                            })
+                    }
+                    _ => false,
+                };
+                if !is_last {
+                    return Err("E131 trigger is not the owner's last placement".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("E131 resolution must be an occupation-play detail".into()),
+                };
+
+                // E131's food 1 is additive: the canonical helper pays the
+                // selected occupation's printed/special costs plus this fee.
+                // As with B028/D028/A131, a nested decision is refused and the
+                // complete snapshot is restored rather than half-applying it.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::E131_OCCUPATION_FOOD_COST,
+                        None,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the E131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                }
+                result
             }
             (
                 PendingKind::AfterWorkerPlaceWoodPlayOccupation {

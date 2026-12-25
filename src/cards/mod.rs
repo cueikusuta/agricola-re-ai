@@ -3687,6 +3687,26 @@ pub enum CardEffect {
         /// Food paid from supply (printed: 2).
         food_cost: u32,
     },
+    /// B130 汎農 (Full Peasant): each time the owner uses one of `spaces`
+    /// (printed: Grain Utilization / Build Fences), AFTER that use they may
+    /// pay `cost_amount` of `cost_good` (printed: 1 food) and move the SAME
+    /// person to the other space of the pair — only while that other space
+    /// is still unoccupied — to use it, at most `max_per_turn` times per
+    /// turn. The offer pauses at the FinishPlacement step of the post-work
+    /// chain (the B094 家畜警護 shape): on confirmation the food is paid,
+    /// the sibling space's core action executes with the confirmed detail,
+    /// and the placement commit lands on the sibling space instead of the
+    /// first one, so the first space is vacated; declining commits the
+    /// first space as usual. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    AfterWorkerMoveSamePersonToOtherSpace {
+        spaces: Vec<Space>,
+        cost_good: Good,
+        cost_amount: u32,
+        max_per_turn: u32,
+    },
 }
 
 impl CardEffect {
@@ -3970,7 +3990,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
-            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. } => {}
+            | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)

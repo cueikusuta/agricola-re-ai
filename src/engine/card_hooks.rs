@@ -998,6 +998,12 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Legacy card actions carry a placeholder, not a visited board space.
+        if matches!(action.detail, Detail::UseCardActionSpace { .. })
+            && !action.space.is_card_action_space()
+        {
+            return Ok((Transition::Completed, None));
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
@@ -1054,6 +1060,7 @@ impl Game {
             Some(previous_animal_accumulations),
             self.public.workers_placed[player] + 1,
             action_accommodated_all_accumulated_animals(action),
+            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
             self.public.revealed.clone(),
             // C081 資源拠点: the on-card multiset registry, so the
             // dedicated after-worker scan can move a marker from the
@@ -1236,6 +1243,19 @@ impl Game {
                     Some(crate::pending::ChainStep::FinishPlacement),
                 ));
             }
+            if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B094 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
         }
         // Other-player action-space reactions (Issue #553): after all card
         // effects for this worker placement have resolved, evaluate reactions
@@ -1408,6 +1428,66 @@ impl Game {
                 "effect_index": 0,
                 "type": "d093_return_placed_person_home",
             }),
+        ))
+    }
+
+    /// B130 汎農 (Full Peasant): after the owner used one space of the
+    /// printed pair, offer paying the printed food to move the SAME person
+    /// to the other space — only while that other space is still empty and
+    /// the once-per-turn cap for this placement has not been spent. The
+    /// offer pauses at FinishPlacement (the B094 shape); confirmation
+    /// rewrites the pending completion onto the sibling space in
+    /// `model::pending_resume`, so the first space is vacated.
+    pub(crate) fn full_peasant_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
+                        spaces,
+                        cost_good,
+                        cost_amount,
+                        max_per_turn,
+                    } => Some((spaces.clone(), *cost_good, *cost_amount, *max_per_turn)),
+                    _ => None,
+                })
+            })?;
+        if spaces.len() != 2 || !spaces.contains(&space) {
+            return None;
+        }
+        let other_space = *spaces.iter().find(|s| **s != space)?;
+        if self.public.used.contains(&other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
+            || self.public.players[player].supply.get(cost_good) < cost_amount
+        {
+            return None;
+        }
+        let ordinal = self.public.workers_placed[player] + 1;
+        let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
+        if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B130".into(),
+                payload: serde_json::json!({
+                    "type": "full_peasant_followup",
+                    "space": space,
+                    "other_space": other_space,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                }),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
         ))
     }
 }
