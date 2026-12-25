@@ -1152,50 +1152,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
             }],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        // A164 柴刈り (Wood Worker): no cost, 0 points. Each time the owner
-        // uses one of the wood accumulation spaces Forest / Copse / Grove,
-        // they may exchange 1 of the taken wood for 1 sheep; the exchanged
-        // wood stays on that accumulation space (BGA wiki A164 p=3261, the
-        // English list and the Unofficial Compendium v4.1 A164 entry; spec
-        // `return_to: accumulation_space`, data/bga-card-specs/A164.json).
-        // The 2016 Consul Dirigens eligibility rule makes A164 a 4-player
-        // card, so the effects are guarded by `MinimumPlayers(4)`, the same
-        // pattern A161 uses. One row per space fixes the trigger set, the
-        // same shape B017 森林鋤 uses for the same three spaces.
-        CardDefinition {
-            use_limit: None,
-            id: "A164".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Forest,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Copse,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-                CardEffect::AfterWorkerSpendAnimalExchange {
-                    space: Space::Grove,
-                    give: Good::Wood,
-                    give_amount: 1,
-                    animal: Animal::Sheep,
-                    animal_amount: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // A164 Wood Worker moved to src/cards/per_card/a164.rs (Issue #3580):
+        // a second id: "A164" literal here would be a duplicate definition
+        // site. The per-card file re-joins this list through the build.rs-
+        // collected per-card definitions appended at the end.
         // A019 手押し鋤 (Handplow): minor improvement costing 1 wood, 0 points,
         // no prerequisites. On play, place a field tile on the round space
         // five rounds ahead (current round + 5); when that round starts the
@@ -1937,6 +1897,10 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
     // 屋根点検者) the chain also drops D145 for the same reason: band D
     // chains that per-card file itself. Every other non-A
     // Since Issue #3551 (D015) the chain also drops D015 for the same reason.
+    // A122 (Issue #3223) joins through this chain like every other
+    // per-card file; verified_worker_bonus_cards reuses the same
+    // definition for the basic preset, and the registry merge folds the
+    // identical variants by player count.
     // Since Issue #3591 (D022) the chain also drops D022 for the same reason.
     // per-card file (B014 from Issue #2793, B044) still joins here, matching
     // the behaviour their own auto-registration tests pin. The registry
@@ -1956,6 +1920,7 @@ pub fn verified_band_a_cards() -> Vec<CardDefinition> {
                     && card.id != "D114"
                     && card.id != "D015"
                     && card.id != "D145"
+                    && card.id != "D125"
                     && card.id != "D022"
             }),
     )

@@ -148,6 +148,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundPlaceFoodAndPlayMinor { .. }
         | CardEffect::AfterWorkerSpaceReturnOrPlaceExchange { .. }
         | CardEffect::AfterWorkerSpacePlaceOnOtherAndExtraWorker { .. }
+        | CardEffect::AfterWorkerSpaceExtraAccumulationPlacement { .. }
         | CardEffect::AfterWorkerSpacePlaceAndBuildFences { .. }
         | CardEffect::AfterWorkerForestReturnToPlayFreeOcc { .. }
         | CardEffect::AfterWorkerAnySpaceTakeBuildingMaterial { .. }
@@ -263,6 +264,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterWorkerSpaceGrantSowOnSpace { .. }
         | CardEffect::AfterWorkerSpaceFamilyGrowth { .. }
         | CardEffect::AfterWorkerSpaceImprovementAction { .. }
+        | CardEffect::AfterWorkerSpaceOptionalImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceBakeBread { .. }
         | CardEffect::AfterWorkerAccumulationAtMostGrantImprovementAction { .. }
         | CardEffect::AfterWorkerSpaceSowOneField { .. }
@@ -286,6 +288,9 @@ pub(super) fn resolve_effect(
         // C081: resolved by the engine's dedicated after-worker scan, not by
         // `resolve_after_worker` (which only no-ops it below).
         | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        // D093 羊調査員: resolved by the engine's inline post-work offer in
+        // `apply_post_work_card_effects`; never by `resolve_after_worker`.
+        | CardEffect::AfterWorkerOptionalReturnPlacedPersonHome { .. }
         // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
         // in `apply_post_work_card_effects`; never by `resolve_after_worker`.
         | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
@@ -327,6 +332,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundBuyCropsIfHarvestRound { .. }
         | CardEffect::StartRoundGainIfStoneStock { .. }
         | CardEffect::StartRoundGainIfStoneSpaceRevealed { .. }
+        | CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }

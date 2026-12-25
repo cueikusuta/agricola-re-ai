@@ -1097,20 +1097,10 @@ pub fn dispatch_play_with_board_spaces<'a>(
             &mut players[player],
             new_card_id,
         );
-        // C140 包装の達人 (Packaging Artist): on play, register the persistent
-        // alternative-action rule letting the owner take a Bake Bread action
-        // instead of a Minor Improvement action (optional; may decline). The
-        // legacy `cards::play` projection registers the same idempotent rule
-        // via `cards::apply_on_play_effects_at_round`; this engine-path hook
-        // keeps every dispatch play route (Lessons, granted plays, ...) on par.
-        // The rule lives in the hash-invisible `alternative_action_rules`
-        // field, so the LOG_VERSION=5 state hash never moves.
-        if new_card_id == "C140" {
-            crate::alt_action_access::register_alternative_action_rule(
-                &mut players[player],
-                crate::alt_action_access::AlternativeActionRule::c140_packaging_artist(),
-            );
-        }
+        crate::alt_action_access::register_played_card_alternative(
+            &mut players[player],
+            new_card_id,
+        );
         let converted = building_resources_converted_to_food_by_card(card);
         if !converted.is_empty()
             && (converted.len() == 1 || !wares_salesman_direct_minor(played_on_space, new_card_id))
