@@ -1,6 +1,0 @@
-{
-  "kind": "structural_conflict",
-  "reason": "PR #3296 の D106 実装（src/cards/per_card/d106.rs, src/engine/anytime.rs, data/bga-card-specs/D106.json）は origin/main と完全同一（git diff origin/main HEAD -- <各ファイル> で IDENTICAL）。merge-base から HEAD までの独自変更は docs/card-implementation-diff のみ（15+15行）で、origin/main は docs/card-implementation-diff.json をさらに再生成済み（HEAD より 285 行多い）。よって本 PR の変更は origin/main に既に取り込まれ済み（superseded）であり、マージ不要。",
-  "action": "fresh_branch",
-  "summary": "origin/main に D106 ウイスキー蒸留者の実装が既存在するためマージを中止。updated main から fresh branch を切り直すよう請求。PR #3296 は閉じず、スーパーバイザー確認を待つ。"
-}
