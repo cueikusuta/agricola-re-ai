@@ -601,7 +601,10 @@ impl Game {
         };
         Ok(Some(Action {
             space,
-            detail: Detail::None,
+            detail: match &action.detail {
+                Detail::CardActionSpaceChoice { .. } => action.detail.clone(),
+                _ => Detail::None,
+            },
         }))
     }
 
@@ -623,9 +626,15 @@ impl Game {
             }
             return Ok(Some((space, card_id.clone())));
         }
+        if action.detail.card_space_choice().is_some() && !action.space.is_card_action_space() {
+            return Err("exchange requires a card space".into());
+        }
         if action.space.is_card_action_space() {
-            if !matches!(action.detail, Detail::None) {
-                return Err("card action spaces require Detail::None or UseCardActionSpace".into());
+            if !matches!(
+                action.detail,
+                Detail::None | Detail::CardActionSpaceChoice { .. }
+            ) {
+                return Err("invalid card space detail".into());
             }
             let card_id = action
                 .space
@@ -715,11 +724,21 @@ impl Game {
         player: usize,
         space: Space,
         card_id: &str,
+        choice: Option<usize>,
     ) -> Result<()> {
-        if !self.card_space_available_for(space, player) {
+        if !self.card_space_enterable_for_resume(space, player) {
             return Err(format!("card action space {card_id} is not available"));
         }
-        Ok(())
+        self.public
+            .card_action_spaces
+            .can_use_space_with_choice(
+                card_id,
+                player,
+                &self.public.players[player].supply,
+                &self.card_action_board(),
+                choice,
+            )
+            .map_err(|e| format!("{e:?}"))
     }
 
     /// Structurally available spaces: revealed, unused, and not blocked by the
@@ -2759,7 +2778,12 @@ impl Game {
         // Typed card spaces use the same access/toll gate as their enumeration;
         // legacy registry-only actions retain their original protocol.
         if let Some((space, card_id)) = typed_action {
-            self.validate_typed_card_space(player, space, &card_id)?;
+            self.validate_typed_card_space(
+                player,
+                space,
+                &card_id,
+                action.detail.card_space_choice(),
+            )?;
         } else if let Detail::UseCardActionSpace { card_id } = &action.detail {
             let actor_supply = &self.public.players[player].supply;
             self.public

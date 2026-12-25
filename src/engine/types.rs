@@ -361,6 +361,19 @@ pub enum Detail {
     /// token that the Meeting Place grants. Appended at the enum tail so
     /// existing serialized details stay unchanged.
     FamilyGrowthInsteadOfMinor,
+    /// Zero-based exchange selected by the acting player.
+    CardActionSpaceChoice {
+        option: usize,
+    },
+}
+
+impl Detail {
+    pub(super) fn card_space_choice(&self) -> Option<usize> {
+        match self {
+            Self::CardActionSpaceChoice { option } => Some(*option),
+            _ => None,
+        }
+    }
 }
 
 fn default_purchase_mode() -> PurchaseMode {
