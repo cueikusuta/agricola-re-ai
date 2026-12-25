@@ -7,7 +7,9 @@ name: Temporary D124 test diagnostics
 # API). Delete this file once the D124 diagnostic cycle is finished.
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - arena/de8697d3-agricola-re-ai
 
 permissions:
   contents: read
