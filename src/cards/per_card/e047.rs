@@ -138,13 +138,19 @@ mod tests {
         game
     }
 
-    /// Jump straight to `round` by moving the front of the hidden deck onto
-    /// the revealed pile (the same shape as
-    /// `rule_invariants::advance_setup_to_round_4`): `Game::validate`
-    /// requires `revealed.len() == round`.
+    /// Jump straight to `round` by moving cards from the hidden deck onto
+    /// the revealed pile. `Game::start_round` reveals with
+    /// `hidden_round_deck.pop()` (back of the deck), so this helper pops
+    /// from the back too — removing from the front would reveal the wrong
+    /// (late-stage) round cards and leave `revealed` inconsistent with the
+    /// round, which makes a later `start_round` dispatch fail.
+    /// `Game::validate` requires `revealed.len() == round`.
     fn advance_to_round(game: &mut Game, round: u8) {
         while (game.public.revealed.len() as u8) < round {
-            let next = game.hidden_round_deck.remove(0);
+            let next = game
+                .hidden_round_deck
+                .pop()
+                .expect("enough round cards to reach the target round");
             game.public.revealed.push(next);
         }
         game.public.round = round;
