@@ -1206,6 +1206,13 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "on_play_choose_animal_double_if_round_at_most",
             &[CardPlayed],
         ),
+        // E097: the offer is created by `dispatch_play`'s dedicated E097
+        // branch after the Before phase; the generic Before scan no-ops it.
+        CardEffect::OnPlayBeneficiaryPlay => row(
+            TriggerPhase::Before,
+            "on_play_beneficiary_play",
+            &[CardPlayed],
+        ),
         CardEffect::OnPlayDiscardGrainFieldForWood { .. } => row(
             TriggerPhase::Before,
             "on_play_discard_grain_field_for_wood",

@@ -659,6 +659,100 @@ pub fn dispatch_play_with_board_spaces<'a>(
         }
     }
 
+    // E097 受益者 (Beneficiary): the Before-phase scan no-ops this effect
+    // (the play executor cannot pause inside Before — Issue #268 R2-P0-2).
+    // Here, after the Before phase and after the caller's hand→played zone
+    // move, E097 itself counts toward the occupation total: exactly 3
+    // occupations in front means the printed follow-up offer opens. The two
+    // halves are independent and optional — play another occupation for an
+    // occupation cost of 1 food (PLUS the selected card's printed individual
+    // cost, which a card effect cannot remove), and/or play a minor at its
+    // normal cost. The offer only opens when at least one follow-up is legal.
+    // The one-shot headless path auto-declines through
+    // `PendingDecision::default_resolution` (the B028/E115 precedent); the
+    // apply flow pauses the decision with the normal PostWork continuation
+    // (`space_applied: false`), so the Lessons worker is committed only after
+    // the follow-up plays resolve. Resolution runs the chosen plays through
+    // the canonical helpers in `model::pending_resume` with snapshot rollback
+    // on any nested decision or error.
+    if new_card_id == "E097" {
+        let occupation_count = ctx
+            .player
+            .played_cards
+            .iter()
+            .filter(|id| {
+                ctx.card_set
+                    .definition(id)
+                    .is_some_and(|c| c.kind == crate::cards::CardKind::Occupation)
+            })
+            .count();
+        if occupation_count == 3 {
+            let play_context =
+                crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+                    .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+            let player_ref: &crate::model::Player = ctx.player;
+            let card_set: &crate::cards::CardSet = ctx.card_set;
+            let hand = ctx.cards.hands.get(ctx.card_owner);
+            // Occupation candidates: playable with the extra 1 food
+            // occupation cost on top of the printed individual cost.
+            let occupation_candidates: Vec<String> = hand
+                .map(|hand| {
+                    hand.iter()
+                        .filter(|held| {
+                            card_set.definition(held).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::Occupation
+                                    && crate::cards::can_play_in_context(
+                                        card_set,
+                                        card,
+                                        player_ref,
+                                        play_context.clone(),
+                                        1,
+                                    )
+                            })
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            // Minor candidates: playable at the normal printed cost.
+            let minor_candidates: Vec<String> = hand
+                .map(|hand| {
+                    hand.iter()
+                        .filter(|held| {
+                            card_set.definition(held).is_some_and(|card| {
+                                card.kind == crate::cards::CardKind::MinorImprovement
+                                    && crate::cards::can_play_in_context(
+                                        card_set,
+                                        card,
+                                        player_ref,
+                                        play_context.clone(),
+                                        0,
+                                    )
+                            })
+                        })
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !occupation_candidates.is_empty() || !minor_candidates.is_empty() {
+                *ctx.pending = Some(PendingDecision::new(
+                    0,
+                    player,
+                    crate::pending::PendingKind::Custom {
+                        source_card: "E097".to_owned(),
+                        payload: serde_json::json!({ "type": "e097_beneficiary_play" }),
+                    },
+                    String::new(),
+                    serde_json::json!({
+                        "type": "e097_beneficiary_play",
+                        "occupation_candidates": occupation_candidates,
+                        "minor_candidates": minor_candidates,
+                    }),
+                ));
+            }
+        }
+    }
+
     // Phase 3: Core action (card is moved to played zone — handled by caller via move_card)
 
     // Phase 4: After — card-play dependent triggers owned by EARLIER played

@@ -217,7 +217,8 @@ pub(super) fn resolve_effect(
         | CardEffect::OnPlayGainByMajorImprovementsThresholds { .. }
         | CardEffect::OnPlayGainBySpace { .. }
         | CardEffect::OnPlayGainIfOnlyOwnerWithRooms { .. }
-        | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. } => resolve_on_play(
+        | CardEffect::OnPlayChooseAnimalDoubleIfRoundAtMost { .. }
+        | CardEffect::OnPlayBeneficiaryPlay => resolve_on_play(
             ctx,
             player,
             card_id,

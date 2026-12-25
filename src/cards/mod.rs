@@ -3769,6 +3769,27 @@ pub enum CardEffect {
     AfterWorkerSpaceOptionalImprovementAction {
         spaces: Vec<Space>,
     },
+    /// E097 受益者 (Beneficiary): when played as the owner's 3rd occupation
+    /// (counted after this card's own hand→played zone move), the owner may
+    /// immediately play one more occupation from hand for an occupation cost
+    /// of 1 food — PLUS the selected occupation's printed/individual cost,
+    /// which a card effect cannot remove (2016 Lookout appendix "Playing an
+    /// Occupation": the food stated on the card effect is the occupation
+    /// cost; the card's own printed cost is the separate individual cost) —
+    /// and/or play one minor improvement from hand by paying its normal
+    /// cost. The two halves are independent and each may be declined; playing
+    /// the extra occupation does not cancel the minor option. The offer is
+    /// created by `dispatch_play`'s dedicated E097 branch after the Before
+    /// phase (the play executor cannot pause inside Before, Issue #268
+    /// R2-P0-2), and the apply flow pauses it with the normal PostWork
+    /// continuation. Resolution runs the chosen plays through the canonical
+    /// helpers (`play_occupation_with_fee(..., 1, ...)` for the occupation —
+    /// additive occupation cost plus the card's individual cost — and the
+    /// ordinary minor-play path for the minor), with snapshot rollback on
+    /// any nested decision or error. The one-shot headless path declines.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical.
+    OnPlayBeneficiaryPlay,
 }
 
 impl CardEffect {
@@ -4042,7 +4063,8 @@ pub(crate) fn apply_on_play_with_receipts(
             | CardEffect::AfterWorkerPairTakeOther { .. }
             | CardEffect::AfterWorkerAnimalSpaceLeaveOne { .. }
             | CardEffect::AfterWorkerPairMoveFoodGainCattle { .. }
-            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => {}
+            | CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. }
+            | CardEffect::OnPlayBeneficiaryPlay => {}
             CardEffect::OnPlayGainPerImprovementPlayed { good, amount } => {
                 let bonus = improvement_count_in_front(set, player)
                     .checked_mul(*amount)
