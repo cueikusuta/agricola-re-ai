@@ -63,6 +63,13 @@ pub enum SpendResourceTrigger {
     HarvestFieldPhase,
     /// During each harvest's feeding phase, before feeding (e.g. D108).
     HarvestFeeding,
+    /// After each harvest's feeding phase completes, before breeding — the
+    /// printed 「収穫の食料供給フェイズの後に」 window (e.g. C041). Runs
+    /// plan-driven through `FeedingPlan::spend_choices` at the same point as
+    /// the D076 post-feeding relief, so the exchange only sees food left over
+    /// after the meal payment. Appended at the enum tail for serde
+    /// compatibility.
+    HarvestAfterFeeding,
 }
 
 /// One declarative spend-resource option on [`CardEffect::SpendResource`].
@@ -73,6 +80,15 @@ pub struct SpendResourceOption {
     pub gain_goods: Vec<(Good, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_animal: Option<(Animal, u32)>,
+    /// Several livestock species granted by the same option, in offer order
+    /// (D137 交易教師). `gain_animal` stays the single-species form (it is
+    /// the one `match_market_animal` rewrites at trigger time); a card that
+    /// buys two DIFFERENT animals in one decision (e.g. 1 sheep + 1 wild
+    /// boar) needs this list. Both fields are applied, `gain_animal` first,
+    /// and an empty list leaves every pre-existing card's serialized bytes
+    /// (and `CardSet::content_hash`) unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_animals: Vec<(Animal, ResourceAmount)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
 }
@@ -86,6 +102,12 @@ pub struct ResolvedSpendOption {
     pub gain_goods: Vec<(Good, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain_animal: Option<(Animal, u32)>,
+    /// Concrete multi-species livestock gain (D137 交易教師), evaluated from
+    /// [`SpendResourceOption::gain_animals`]. Applied after `gain_animal`,
+    /// each species through the ordinary placement path, exactly like the
+    /// single-species form.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_animals: Vec<(Animal, u32)>,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub gain_points: i32,
 }
@@ -107,10 +129,17 @@ impl SpendResourceOption {
         let gain_animal = self
             .gain_animal
             .map(|(default_animal, count)| (market_animal.unwrap_or(default_animal), count));
+        let gain_animals = self
+            .gain_animals
+            .iter()
+            .map(|(animal, amt)| (*animal, amt.evaluate(player)))
+            .filter(|(_, amt)| *amt > 0)
+            .collect();
         ResolvedSpendOption {
             costs,
             gain_goods,
             gain_animal,
+            gain_animals,
             gain_points: self.gain_points,
         }
     }
@@ -434,6 +463,55 @@ pub enum AnytimeActionKind {
     /// existing serde variants, saved-game bytes and `CardSet::content_hash`
     /// stay identical.
     DiscardTopFieldVegetable { min_stack: u8, food_gain: u32 },
+    /// D114 種商人 (Seed Trader): anytime purchase of one good stored on this
+    /// card's own counter: pay each `cost` good from the owner's supply and
+    /// move exactly 1 unit of the rate's single `gain` good from this card's
+    /// counter (`public.card_accumulations`) to the owner's supply. The stock
+    /// placed on the card at play (printed: 2 grain + 2 vegetables from the
+    /// general supply) bounds the purchases — an exhausted counter leaves
+    /// nothing to buy. Each rate buys one unit per use (`RateMix` payload
+    /// with a single `(rate_index, 1)` entry); the unlimited frequency covers
+    /// repeated purchases. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
+    BuyFromCardCounter { rates: Vec<AnytimeExchangeRate> },
+    /// B083 泥溜り (Muddy Puddles): anytime pay `cost` from the owner's supply to
+    /// take the single top item of this card's own ordered stack
+    /// (`public.card_stacks`, loaded on play by `CardEffect::CardStackLoad`).
+    /// A good moves to the owner's supply; an animal is placed on the owner's
+    /// farm, so the action is offered only while `auto_animal_plan` can house it
+    /// without discarding. Taking the last item consumes the stack. Unlike
+    /// `BuyFromCardCounter` the owner chooses nothing: the stack order fixes the
+    /// item, so the payload is `AnytimePayload::Simple`. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    TakeTopFromCardStack { cost: Vec<(Good, u32)> },
+    /// Grant a Build Room action without placing a person, paying normal cost
+    /// for the current house material, when `condition` is satisfied (e.g., E014).
+    /// Appended at the enum tail so existing serde variants, saved-game bytes
+    /// and `CardSet::content_hash` stay identical.
+    GrantBuildRoomWithoutPerson { condition: GrantBuildRoomCondition },
+    /// D124 密使 (Emissary): anytime place 1 unit of a distinct personal-supply
+    /// good (`allowed_goods`) onto this card's unique set
+    /// (`public.card_storage`, irretrievable) to gain `gain` goods into the
+    /// owner's supply. Each good type may be placed at most once on this card
+    /// (e.g., printed `allowed_goods`: wood, clay, reed, stone, grain,
+    /// vegetable, food; `gain`: 1 stone). Appended at the enum tail so existing
+    /// serde variants, saved-game bytes and `CardSet::content_hash` stay
+    /// identical.
+    PlaceUniqueGoodOnCardForGain {
+        allowed_goods: Vec<Good>,
+        gain: Vec<(Good, u32)>,
+    },
+}
+
+/// Condition gating a [`AnytimeActionKind::GrantBuildRoomWithoutPerson`].
+/// Appended after `AnytimeActionKind` so existing serde variants,
+/// saved-game bytes and `CardSet::content_hash` stay identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GrantBuildRoomCondition {
+    /// All other players have strictly more family members than the owner (E014).
+    AllOtherPlayersMoreFamily,
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
@@ -460,6 +538,14 @@ impl AnytimeActionKind {
         match self {
             Self::FarmExchange(AnytimeExchange::StableYard { receive_animals }) => {
                 receive_animals == &[Animal::Cattle]
+            }
+            Self::PlaceUniqueGoodOnCardForGain {
+                allowed_goods,
+                gain,
+            } => {
+                !allowed_goods.is_empty()
+                    && !gain.is_empty()
+                    && gain.iter().all(|&(_, amount)| amount > 0)
             }
             _ => true,
         }
@@ -506,6 +592,9 @@ pub enum PlowFieldTrigger {
         spaces: Vec<Space>,
         required_space: Space,
     },
+    /// After the owner builds any major improvement (`trigger: after_improvement`,
+    /// `predicate: improvement_matches(kind=major)`; e.g., E128 Saddler).
+    AfterMajorImprovement,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -632,6 +721,9 @@ pub enum RoundSpaceTargets {
     Absolute(Vec<u8>),
     /// The current round plus the owner's wood, clay, reed and stone in stock.
     ConstructionMaterialsInStock,
+    /// A022 電報: the current round plus the owner's fences remaining in
+    /// supply (`15 - player.fences.len()`).
+    FencesInSupply,
     /// The player may choose a subset of these positive offsets.
     ChooseOffsets {
         offsets: Vec<u8>,
@@ -721,6 +813,19 @@ impl RoundSpaceTargets {
                 } else {
                     None
                 }]
+            }
+            Self::FencesInSupply => {
+                let fences_in_supply = 15usize.saturating_sub(player.fences.len());
+                if fences_in_supply == 0 {
+                    vec![None]
+                } else {
+                    let target = u64::from(current) + fences_in_supply as u64;
+                    vec![if target <= 14 {
+                        Some(target as u8)
+                    } else {
+                        None
+                    }]
+                }
             }
             Self::NextOdd { count } => ((u16::from(current) + 1)..=14)
                 .filter(|round| round % 2 == 1)
@@ -1267,6 +1372,26 @@ pub enum PassiveRule {
     /// C129; nothing is stored on the player. Appended at the enum tail
     /// so existing serde variants and saved-game bytes are unchanged.
     ForbidActionSpacesRevealedInRounds(RoundFilter),
+    /// D021 男児希望 (Recruitment): the printed permission 「家に空き部屋があるなら、
+    /// 「小さい進歩」アクションを得るたび、代わりに「家族を増やす」アクションを
+    /// 行える」. While the owner has an empty room, the Meeting Place (the
+    /// board's Minor Improvement action) also accepts
+    /// [`crate::engine::Detail::FamilyGrowthInsteadOfMinor`] in place of an
+    /// improvement. Like `AllowMajorViaMinor`, the permission is derived live
+    /// from the owner's played card definitions
+    /// (`minor_action_family_growth_substitute`) and stores nothing on
+    /// `Player`, so save/replay re-derives it. The empty-room test itself stays
+    /// in the family-growth gate. Appended at the enum tail so existing serde
+    /// variants and saved-game bytes are unchanged.
+    MinorActionFamilyGrowthSubstitute,
+    /// B150 大規模農家 (Large-Scale Farmer): after using the Farm Expansion
+    /// or Major Improvement action space, if the other space is empty, pay
+    /// 1 food to move the same person onto it and use that space (at most
+    /// once per turn). A continuous rule read live by the engine's two-space
+    /// commit path (`engine::swagman::commit_work_action`, the A129 Swagman
+    /// precedent), so the passive handlers are no-ops. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    LargeScaleFarmer,
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
@@ -1386,6 +1511,36 @@ pub fn major_via_minor_allowed(
     improvement: Improvement,
 ) -> bool {
     major_via_minor_allowed_for_defs(&card_set.definitions, played_cards, improvement)
+}
+
+/// D021 男児希望 (Recruitment): whether `played_cards` already carries the
+/// printed 「小さい進歩」アクション→「家族を増やす」アクション substitution
+/// (`PassiveRule::MinorActionFamilyGrowthSubstitute`). Derived live from the
+/// card definitions so the permission never becomes `Player` state, the same
+/// treatment `AllowMajorViaMinor` gets. A card that is only in hand never
+/// qualifies.
+pub fn minor_action_family_growth_substitute_for_defs(
+    defs: &[CardDefinition],
+    played_cards: &[String],
+) -> bool {
+    played_cards.iter().any(|card_id| {
+        defs.iter().any(|card| {
+            card.id == *card_id
+                && card.effects.iter().any(|effect| {
+                    matches!(
+                        effect,
+                        CardEffect::Passive {
+                            rule: PassiveRule::MinorActionFamilyGrowthSubstitute
+                        }
+                    )
+                })
+        })
+    })
+}
+
+/// Convenience wrapper for `CardSet` callers.
+pub fn minor_action_family_growth_substitute(card_set: &CardSet, played_cards: &[String]) -> bool {
+    minor_action_family_growth_substitute_for_defs(&card_set.definitions, played_cards)
 }
 
 /// Resolved cost override entry: `(cost_pairs, mode)`.
@@ -1696,6 +1851,15 @@ pub enum CardRequirement {
     HasImprovementAnyOf {
         improvements: Vec<Improvement>,
     },
+    /// D021 男児希望 (Recruitment): the ledger `prerequisite` column
+    /// 「家に人物がいない」 — a room without a person, i.e. the owner's built
+    /// rooms strictly exceed the family size at play time (the same empty-room
+    /// reading the effect's 「家に空き部屋があるなら」 clause uses, and the
+    /// English card's "provided you have room in your house"). Judged before
+    /// the printed cost is paid, in both the boardless play validator and the
+    /// dispatcher's Replace-phase `handle_prerequisite`. Appended at the enum
+    /// tail so existing serde variants and saved-game bytes are unchanged.
+    HasEmptyRoom,
 }
 
 /// How a card-triggered `operation: renovate` pays for the renovation.
@@ -1937,6 +2101,12 @@ pub enum ScoreBonusRule {
     /// owner has no cattle. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     NoCattle,
+    /// C100 使用人頭 (Butler): +4 bonus points at final scoring when this
+    /// card was played in round 11 or earlier and physical house rooms
+    /// strictly exceed the owner's family members. The play round is read
+    /// from [`crate::model::Player::played_card_rounds`]. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are unchanged.
+    RoomsExceedPeoplePlayedByRound11,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

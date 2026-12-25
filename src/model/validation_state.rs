@@ -71,6 +71,7 @@ pub fn validate_search_public(
         }
     }
     available.extend(public.revealed.iter().copied().map(Space::from));
+    available.extend(public.card_action_spaces.registered_spaces());
     if additional {
         available.extend(Space::extra_for(players));
     }
@@ -78,6 +79,14 @@ pub fn validate_search_public(
     // or Clay Pit, and after play advances to a different seat.
     if cards_enabled && crate::card_action_space_ops::a162_is_in_play(public) {
         available.insert(Space::ForestClayGap);
+    }
+    if cards_enabled
+        && crate::d023_pioneering_spirit_ops::structural_space_available(
+            &public.players,
+            public.round,
+        )
+    {
+        available.insert(Space::PioneeringSpirit);
     }
     if !public.used.is_subset(&available) {
         return Err("a non-revealed action space was used".into());
@@ -111,7 +120,14 @@ pub fn validate_search_public(
 
     // Player farm invariants (shared with full validate)
     for (i, player) in public.players.iter().enumerate() {
-        validate_player_state(&public.work_quota, &public.workers_placed, i, player)?;
+        let granted = public.granted_persons(i);
+        validate_player_state_with_granted_persons(
+            &public.work_quota,
+            &public.workers_placed,
+            granted,
+            i,
+            player,
+        )?;
     }
 
     // Finished game checks
@@ -161,9 +177,34 @@ pub fn round_for_space(s: Space) -> RoundCard {
 /// Per-player farm/animal/fence invariants shared by `Game::validate` and the
 /// validation layers (`crate::validation`). Keeping one implementation
 /// prevents the full and incremental validators from drifting apart.
+///
+/// Callers that cannot see round-only granted persons (every caller before
+/// E093, and the standalone fixtures that build a quota by hand) keep the
+/// strict `work_quota <= family` form through this wrapper; production
+/// validation uses [`validate_player_state_with_granted_persons`].
 pub fn validate_player_state(
     work_quota: &[u8],
     workers_placed: &[u8],
+    index: usize,
+    player: &Player,
+) -> Result<(), String> {
+    validate_player_state_with_granted_persons(work_quota, workers_placed, 0, index, player)
+}
+
+/// Same invariants as [`validate_player_state`], with the number of
+/// round-only granted persons (`PublicState::temporary_workers` for that
+/// seat) allowed on top of the family count.
+///
+/// E093 牽引役 (Motivator) adds one placeable person to a round without
+/// growing the family (`docs/rule-decisions.md` 2026-12-24: the person acts
+/// for that round only and returns to the supply in the returning-home
+/// phase). The engine expresses that as `work_quota = family + granted`, so
+/// the quota bound is the only invariant that has to know about the grant;
+/// `workers_placed <= work_quota` and every other farm invariant stay exact.
+pub fn validate_player_state_with_granted_persons(
+    work_quota: &[u8],
+    workers_placed: &[u8],
+    granted_persons: u8,
     index: usize,
     player: &Player,
 ) -> Result<(), String> {
@@ -217,7 +258,9 @@ pub fn validate_player_state(
         }
     }
     crate::card_field::validate_card_fields(player)?;
-    if work_quota[index] > player.family || workers_placed[index] > work_quota[index] {
+    if work_quota[index] > player.family.saturating_add(granted_persons)
+        || workers_placed[index] > work_quota[index]
+    {
         return Err("invalid worker count".into());
     }
     let mut covered = BTreeSet::new();

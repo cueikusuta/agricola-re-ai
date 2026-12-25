@@ -197,6 +197,9 @@ mod tests {
             .get_by_external(CARD)
             .is_some());
         assert!(registry_card_definition(CARD).is_some());
+        // D027 joins the standard deal pools now that the post-renovation-turn
+        // swap is wired (tests/unified_deal_pool.rs
+        // `d027_is_catalogued_with_its_prerequisite_and_dealt_once_the_exchange_is_wired`).
         for players in 2..=4usize {
             let set = card_set_for_game(players, true);
             let card = set
@@ -216,6 +219,9 @@ mod tests {
     /// pattern). Every behaviour test below plays through the production
     /// dispatcher, pause and resume path.
     fn d027_game() -> Game {
+        // D027 is dealt into the standard 2p deal set (the pool admission is
+        // the surviving intent of the superseded PR), so the fixture uses the
+        // dealt set directly.
         let cards = card_set_for_game(2, true);
         assert!(cards.definition(CARD).is_some());
         let mut occupations: Vec<String> = cards

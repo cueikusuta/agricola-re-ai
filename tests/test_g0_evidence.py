@@ -124,6 +124,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertIn("  workflow_dispatch:", content)
         self.assertNotIn("  pull_request:", content)
         self.assertIn("'!src/web.rs'", content)
+        self.assertIn("'!src/web/**'", content)
         self.assertIn("'!src/draft*.rs'", content)
         self.assertIn("'src/bin/dataset_split.rs'", content)
         self.assertIn("'scripts/g0_evidence.py'", content)
@@ -167,6 +168,7 @@ class AutoGateWorkflowContractTests(unittest.TestCase):
         self.assertNotIn("  pull_request:", content)
         self.assertIn("'src/bin/mode_verify.rs'", content)
         self.assertIn("'!src/web.rs'", content)
+        self.assertIn("'!src/web/**'", content)
         for env_name, input_name, default_value in (
             ("SEEDS", "seeds", "1000"),
             ("SEED_START", "seed_start", "700000"),

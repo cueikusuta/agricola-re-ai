@@ -19,7 +19,8 @@
 // Occupation, no play cost, no prerequisite, 0 printed points.
 // Spec: data/bga-card-specs/A091.json; contract cases:
 // data/bga-card-tests/A091.json. Behavioural coverage (normal paid plow,
-// 2-food boundary, decline, no legal site, non-trigger spaces) stays in
+// 2-food boundary, decline, no legal site, non-trigger spaces, and the
+// Copse/Grove dispatch offers pinned for Issue #3545) stays in
 // src/cards/band_a_tests.rs (`a091_*`), which reaches this definition
 // through verified_band_a_cards(); this file pins the definition, the
 // spec contract and the automatic per-card registration. The ledger and

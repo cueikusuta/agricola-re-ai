@@ -47,7 +47,6 @@
     "sheep_converted_to_food",
     "must_have_empty_stable_pasture",
     "must_have_empty_pasture",
-    "hand_size",
     "prohibit_hand_discard",
     "orthogonal_adjacent_wood",
     "field_goods_before_final_harvest",
