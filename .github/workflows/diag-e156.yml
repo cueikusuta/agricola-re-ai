@@ -1,0 +1,62 @@
+name: Diag E156 build failure
+
+on:
+  push:
+    branches: [arena/084c7ba2-agricola-re-ai]
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    name: cargo check diagnostics
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: cargo check with annotation capture
+        continue-on-error: true
+        shell: bash
+        run: |
+          cargo check --locked --all-targets --all-features > /tmp/check.log 2>&1
+          exit_code=$?
+          echo "cargo check exit code: $exit_code"
+          echo "----- first 120 lines of cargo output -----"
+          head -n 120 /tmp/check.log
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          def enc(s: str) -> str:
+              return s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+          text = Path('/tmp/check.log').read_text(encoding='utf-8', errors='replace')
+          # Emit every rustc error block as an annotation so it is visible
+          # through the check-runs annotations API without log egress.
+          blocks = re.split(r'\n(?=error(?:\[|:))', text)
+          emitted = 0
+          for block in blocks:
+              if not (block.startswith('error[') or block.startswith('error:')):
+                  continue
+              # Keep the block compact: drop cargo's help/note spam, keep context lines.
+              keep = []
+              for line in block.splitlines():
+                  if line.startswith(('error', '  -->', '   -->')) or '--> ' in line[:6]:
+                      keep.append(line)
+                  elif re.match(r'^\s*\d+\s*\|', line):
+                      keep.append(line[:180])
+                  elif line.strip().startswith('= note'):
+                      continue
+                  else:
+                      keep.append(line[:180])
+                  if len(keep) >= 14:
+                      break
+              message = enc('\n'.join(keep))[:6000]
+              print(f'::error title=cargo check::{message}')
+              emitted += 1
+              if emitted >= 40:
+                  break
+          if emitted == 0:
+              tail = enc(text[-4000:])
+              print(f'::error title=cargo check tail (exit code {0})::{tail}')
+          PYEOF
+          exit "$exit_code"
