@@ -16,6 +16,7 @@ jobs:
       - name: Run cargo check and capture everything
         shell: bash
         run: |
+          set +e
           {
             echo "=== toolchain ==="
             cargo --version
