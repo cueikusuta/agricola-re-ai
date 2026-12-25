@@ -336,6 +336,7 @@ pub(super) fn resolve_effect(
         | CardEffect::StartRoundGainIfReedBedReceivedReed { .. }
         | CardEffect::StartRoundBuildStableIfStoneHouse { .. }
         | CardEffect::StartRoundChooseExchange { .. }
+        | CardEffect::StartRoundChooseGainIfStoneHouse { .. }
         | CardEffect::StartRoundBuyGoodForFamilyFood { .. }
         | CardEffect::StartRoundGainFromCard { .. }
         | CardEffect::StartRoundCardChoice { .. } => resolve_start_round(

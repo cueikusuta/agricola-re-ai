@@ -1563,6 +1563,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "start_round_choose_exchange",
             &[RoundStart],
         ),
+        CardEffect::StartRoundChooseGainIfStoneHouse { .. } => row(
+            TriggerPhase::After,
+            "start_round_choose_gain_if_stone_house",
+            &[RoundStart],
+        ),
         CardEffect::StartRoundCollectOwnRoundSpace => row(
             TriggerPhase::After,
             "start_round_collect_own_round_space",

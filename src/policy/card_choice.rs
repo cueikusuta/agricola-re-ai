@@ -503,6 +503,15 @@ fn card_priority(
                     .max()
                     .unwrap_or(0)
                     / 2,
+                // E126 収税官: one printed choice per round while living in
+                // a stone house; value the best printed option, like the
+                // C103 exchange arm above.
+                CardEffect::StartRoundChooseGainIfStoneHouse { options } => options
+                    .iter()
+                    .map(|(good, amount)| card_good_value(*good) * i64::from(*amount))
+                    .max()
+                    .unwrap_or(0)
+                    / 2,
                 CardEffect::StartRoundBuyGoodForFamilyFood { .. } => {
                     card_good_value(Good::Wood) * horizon / 2
                 }

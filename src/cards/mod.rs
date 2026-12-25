@@ -3792,6 +3792,20 @@ pub enum CardEffect {
         first: Space,
         second: Space,
     },
+    /// E126 収税官 (Tax Collector): once the owner lives in a stone house,
+    /// at the start of each round the owner chooses exactly one of
+    /// `options` (printed, in order: 2 wood, 2 clay, 1 reed, 1 stone) and
+    /// gains it. The round-start dispatch has no player-decision channel
+    /// (`pause_permitted: false` in `dispatch_start_round`), so — like
+    /// `StartRoundChooseExchange` (C103) and `OnPlayGainChoice` — the
+    /// engine deterministically grants the first printed option; the full
+    /// printed option list stays in the definition for catalog fidelity.
+    /// Appended at the enum tail so existing serde variants, saved-game
+    /// bytes and `CardSet::content_hash` stay byte-identical for
+    /// unaffected cards.
+    StartRoundChooseGainIfStoneHouse {
+        options: Vec<(Good, u32)>,
+    },
 }
 
 impl CardEffect {
@@ -4771,6 +4785,12 @@ pub(crate) fn apply_on_play_with_receipts(
             // the on-play projection. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
             CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. } => {}
+            // E126 収税官: the stone-house round-start choice belongs to
+            // the round-start dispatch
+            // (`handle_start_round_choose_gain_if_stone_house`), never to
+            // the on-play projection. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::StartRoundChooseGainIfStoneHouse { .. } => {}
             // D097 無心する学生: the per-harvest free occupation play is
             // offered by the AfterReturningHome machinery
             // (`returning_home::harvest_start_free_occupation_effects`),

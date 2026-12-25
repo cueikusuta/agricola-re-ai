@@ -101,7 +101,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-14",
-    "implementation_status": "not_started",
-    "notes": "Occupation has no play prerequisite (can be played before renovating to stone). Once living in a stone house, at the start of each round choose exactly 1 of: 2 wood, 2 clay, 1 reed, or 1 stone. Verified against Compendium v4.1."
+    "implementation_status": "tested",
+    "notes": "Occupation has no play prerequisite (can be played before renovating to stone). Once living in a stone house, at the start of each round choose exactly 1 of: 2 wood, 2 clay, 1 reed, or 1 stone. Verified against Compendium v4.1. Implementation: dedicated tail variant StartRoundChooseGainIfStoneHouse resolved by the round-start dispatch (stone-house gate judged at round opening); the round-start channel cannot pause for the owner's choice, so the engine deterministically grants the first printed option (2 wood, the E126-normal contract choice) following the C103/OnPlayGainChoice precedent, while all four printed options stay in the definition and are pinned via stone_house_and_alt_ops."
   }
 }

@@ -782,6 +782,11 @@
       "tag": "after_worker_space_improvement_action"
     },
     {
+      "variant": "AfterWorkerSpaceOptionalImprovementAction",
+      "phase": "after",
+      "tag": "after_worker_space_optional_improvement_action"
+    },
+    {
       "variant": "AfterWorkerSpaceOptionalPlow",
       "phase": "after",
       "tag": "after_worker_space_optional_plow"
@@ -1667,6 +1672,11 @@
       "tag": "returning_home_discard_all_clay_choice"
     },
     {
+      "variant": "ReturningHomeFreeOccupationIfBothSpacesOccupied",
+      "phase": "after",
+      "tag": "returning_home_free_occupation_if_both_spaces_occupied"
+    },
+    {
       "variant": "ReturningHomeGainIf",
       "phase": "after",
       "tag": "returning_home_gain_if"
@@ -1757,6 +1767,11 @@
       "tag": "start_round_choose_exchange"
     },
     {
+      "variant": "StartRoundChooseGainIfStoneHouse",
+      "phase": "after",
+      "tag": "start_round_choose_gain_if_stone_house"
+    },
+    {
       "variant": "StartRoundCollectOwnRoundSpace",
       "phase": "after",
       "tag": "start_round_collect_own_round_space"
@@ -1770,6 +1785,11 @@
       "variant": "StartRoundExchangeForFoodAndPoints",
       "phase": "after",
       "tag": "start_round_exchange_for_food_and_points"
+    },
+    {
+      "variant": "StartRoundFamilyGrowthIfStoneSpaceRevealed",
+      "phase": "after",
+      "tag": "start_round_family_growth_if_stone_space_revealed"
     },
     {
       "variant": "StartRoundGain",
