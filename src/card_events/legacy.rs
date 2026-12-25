@@ -26,6 +26,13 @@ pub fn apply_on_play_effects_legacy(
                     .ok_or("card resource overflow")?;
                 player.supply.set(*good, next);
             }
+            // D097 無心する学生: the begging marker is not a `Good`; the
+            // legacy projection mirrors the live on-play projection
+            // (`apply_on_play_with_receipts`) so AI card preference sees the
+            // -3-point marker exactly once.
+            CardEffect::OnPlayGainBegging { amount } => {
+                player.begging = player.begging.saturating_add(*amount);
+            }
             CardEffect::OnPlayGainPerStored {
                 stored,
                 divisor,
@@ -171,7 +178,8 @@ pub fn apply_on_play_effects_legacy(
                         player.feeding_discount_per_person.saturating_add(*n)
                 }
                 crate::cards::PassiveRule::Swagman
-                | crate::cards::PassiveRule::BassinetFirstOccupied => {}
+                | crate::cards::PassiveRule::BassinetFirstOccupied
+                | crate::cards::PassiveRule::LargeScaleFarmer => {}
                 // B151 小百姓: continuous rule, read live by the engine's
                 // availability gates; nothing to accumulate on play.
                 crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace => {}
@@ -232,6 +240,9 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::CarpentersHammer
                 | crate::cards::PassiveRule::SpecialFoodFirstAccumulationLivestock => {}
                 crate::cards::PassiveRule::HardworkingManPersonalSpace => {}
+                // D021 男児希望: read live from the played card definitions by
+                // the Meeting Place arm; the legacy projection writes nothing.
+                crate::cards::PassiveRule::MinorActionFamilyGrowthSubstitute => {}
                 crate::cards::PassiveRule::StoneRoomDiscount(n) => {
                     player.stone_room_cost_discount += n;
                 }
@@ -293,6 +304,10 @@ pub fn apply_on_play_effects_legacy(
                 crate::cards::PassiveRule::CardHousingLatch => {
                     player.grant_card_housing(id);
                 }
+                // A127 間借り人: the temporary housing rule and its round-9
+                // returning-home expiry are round-aware and registered by the
+                // live `card_events::passive_handlers::handle_passive` route.
+                crate::cards::PassiveRule::TemporaryHousing { .. } => {}
                 crate::cards::PassiveRule::StrawThatchedRoof => {
                     crate::persistent_effects::register_cost_waiver(
                         player,
@@ -325,6 +340,7 @@ pub fn apply_on_play_effects_legacy(
                 | crate::cards::PassiveRule::ClayPlasterer
                 | crate::cards::PassiveRule::ClaySupportsClayRoomCostOverride
                 | crate::cards::PassiveRule::BunkBeds
+                | crate::cards::PassiveRule::ForbidActionSpacesRevealedInRounds(_)
                 | crate::cards::PassiveRule::ChimneySweep => {}
             },
             CardEffect::AnimalHolding { .. } | CardEffect::OnPlayGainAnimal { .. } => {}
@@ -341,6 +357,12 @@ pub fn apply_on_play_effects_legacy(
             // legacy `cards::play` helper never re-scans after-worker
             // effects).
             CardEffect::AfterWorkerSpaceBuildFencesReplacement { .. } => {}
+            // B027 工具箱: the post-turn workshop build offer is an
+            // after-worker decision
+            // (`PendingKind::AfterTurnBuildWorkshop`), so the legacy play
+            // projection intentionally does nothing here (the legacy
+            // `cards::play` helper never re-scans after-worker effects).
+            CardEffect::AfterTurnBuildWorkshopGrant => {}
             // B081 手引き車: the work-phase-start accumulation take is
             // resolved by the dedicated pass in
             // `dispatch_work_phase_start_with_accumulations`, not on play.
@@ -351,6 +373,12 @@ pub fn apply_on_play_effects_legacy(
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterImprovementGainPrintedCost => {}
             CardEffect::SpendResource { .. } => {}
+            // D153 裕福な男: the harvest-start bonus point is resolved by the
+            // generic Harvest dispatcher scan
+            // (`handle_harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index`
+            // in src/card_events/harvest.rs), never as an on-play effect; the
+            // legacy play projection intentionally does nothing.
+            CardEffect::HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex => {}
             // C072 収穫祭計画: legacy parity with `cards::apply_on_play_effects`
             // — field-phase rewards and yields only (no market/hand here, so
             // the granted improvement action belongs to the production
@@ -375,6 +403,11 @@ pub fn apply_on_play_effects_legacy(
             // projection intentionally does nothing. Listed explicitly so
             // the legacy coverage guard sees the variant's disposition.
             CardEffect::AfterWorkerSpaceAddCropToSingleCropTypeFields { .. } => {}
+            // A113 異端教師: the under-crop placement belongs to the
+            // after-worker dispatch on Lesson use; playing the card never
+            // places anything. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterWorkerSpaceAddUnderCrop => {}
             // A070: this lift belongs to RoundEnd; playing the card never
             // moves anything. Listed explicitly so the legacy coverage
             // guard sees the variant's disposition.
@@ -397,6 +430,42 @@ pub fn apply_on_play_effects_legacy(
             // bakes. Listed explicitly so the legacy coverage guard sees the
             // variant's disposition.
             CardEffect::AfterOccupationBakeBread => {}
+            // B076 天井: the cancellation belongs to the after-renovation
+            // dispatch; playing the card never removes anything. Listed
+            // explicitly so the legacy coverage guard sees the variant's
+            // disposition.
+            CardEffect::AfterRenovationCancelOwnRoundSpaceDeliveries => {}
+            // Registration belongs to the live engine post-play hook; the
+            // legacy on-play projection has no public occupancy state to update.
+            CardEffect::CardActionSpace { .. } => {}
+            // D097 無心する学生: the per-harvest free occupation play is
+            // offered and answered through the returning-home machinery
+            // (`returning_home::harvest_start_free_occupation_effects`),
+            // never while playing the card. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::HarvestStartFreeOccupation => {}
+            // D076 生活保護 (Social Benefits): this post-feeding relief gain
+            // fires immediately after each harvest's feeding phase when the
+            // owner has no food (`src/harvest.rs`), never while playing the
+            // card. Listed explicitly so the legacy coverage guard sees the
+            // variant's disposition.
+            CardEffect::HarvestFeedingEndGainIfNoFood { .. } => {}
+            // A131 工芸指南: the up-to-2 free occupation plays belong to the
+            // major-improvement purchase dispatch
+            // (`PendingKind::AfterCraftImprovementPlayOccupation`); playing
+            // the card never grants them. Listed explicitly so the legacy
+            // coverage guard sees the variant's disposition.
+            CardEffect::AfterCraftMajorImprovementPlayOccupations { .. } => {}
+            // A048 削り馬 (Shaving Horse): fires after a wood deposit on the
+            // owner's work turn via the after-worker snapshot diff, never
+            // while playing the card. Listed explicitly so the legacy coverage
+            // guard sees the variant's disposition.
+            CardEffect::AfterWoodDepositThresholdExchange => {}
+            // B168 牧畜の達人: the animal grant belongs to the
+            // after-renovation dispatch (resolve_build_and_card_hooks);
+            // playing the card never gains an animal. Listed explicitly so
+            // the legacy coverage guard sees the variant's disposition.
+            CardEffect::AfterRenovationGainPerStabledPasture { .. } => {}
             _ => {}
         }
     }

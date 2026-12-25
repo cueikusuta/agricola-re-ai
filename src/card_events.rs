@@ -29,6 +29,7 @@ mod on_play;
 pub use on_play::handle_moonshine;
 use on_play::*;
 mod worker;
+pub use worker::apply_after_worker_optional_decision_with_board;
 pub(crate) use worker::fixed_animal_purchase_options;
 use worker::*;
 pub use worker::{
@@ -85,8 +86,15 @@ pub use dispatch::{
     trigger_wares_salesman_for_building_resources,
 };
 pub(crate) use dispatch::{
-    dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
-    dispatch_room_build_rewards, dispatch_room_construction_reactions, wares_salesman_work_offer,
+    cord_maker_offer, dispatch_other_player_renovation, dispatch_other_player_room_build_gains,
+    dispatch_room_build_rewards, dispatch_room_construction_reactions,
+    dispatch_stable_build_rewards, trigger_claypit_owner_for_new_improvements,
+    trigger_claypit_owner_improvement, wares_salesman_work_offer,
+};
+pub use dispatch::{
+    dispatch_after_worker_with_board_spaces_and_accumulations,
+    dispatch_harvest_field_with_board_spaces, dispatch_play_with_board_spaces,
+    dispatch_work_phase_start_with_board_spaces,
 };
 use passive_handlers::*;
 
@@ -187,6 +195,10 @@ pub struct DispatchContext<'a> {
     // count). `None` on every other dispatch path, and a missing entry or
     // zero count grants nothing. Runtime-only borrow, never serialized.
     pub animal_accumulations: Option<&'a std::collections::BTreeMap<Space, u32>>,
+    pub animal_accumulations_mut: Option<&'a mut std::collections::BTreeMap<Space, u32>>,
+    pub space_extra_goods:
+        Option<&'a mut std::collections::BTreeMap<Space, std::collections::BTreeMap<Good, u32>>>,
+    pub player_count: usize,
     pub event_budget: &'a mut u32,
     pub card_uses: &'a mut BTreeMap<String, u32>,
     // Per-game card use counts for "once_per_game" effects.
@@ -375,6 +387,58 @@ pub(crate) fn settle_family_growth(
     Ok(())
 }
 
+pub(crate) fn e095_miller_offer(
+    card_set: &CardSet,
+    actor: usize,
+    space: Space,
+    players: &[Player],
+    event_budget: &mut u32,
+    card_uses: &mut BTreeMap<String, u32>,
+    card_use_limits: &BTreeMap<String, u32>,
+) -> Result<Option<PendingDecision>, String> {
+    use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
+    if space != Space::GrainSeeds {
+        return Ok(None);
+    }
+    for card_owner in (1..players.len()).map(|offset| (actor + offset) % players.len()) {
+        let owner = &players[card_owner];
+        let Some(card_id) = owner.played_cards.iter().find(|id| {
+            card_set.definition(id).is_some_and(|card| {
+                card.effects
+                    .contains(&CardEffect::OtherPlayerInterruptCard {
+                        kind: OtherPlayerInterruptCardKind::E095Miller,
+                    })
+            })
+        }) else {
+            continue;
+        };
+        if !crate::engine::can_bake_bread(owner) {
+            continue;
+        }
+        consume_budget(event_budget)?;
+        let limit = card_use_limits.get(card_id).copied().unwrap_or(u32::MAX);
+        check_card_use(card_uses, card_id, EventKind::WorkerPlaced, limit)?;
+        return Ok(Some(PendingDecision::new(
+            0,
+            card_owner,
+            PendingKind::BakeBread {
+                source_card: card_id.clone(),
+                trigger_space: Space::GrainSeeds,
+            },
+            String::new(),
+            serde_json::json!({
+                "card": card_id,
+                "actor": actor,
+                "space": Space::GrainSeeds,
+                "card_index": players[actor].played_cards.len(),
+                "effect_index": 0,
+                "phase": "Interrupt",
+            }),
+        )));
+    }
+    Ok(None)
+}
+
 // Consume one unit of event budget. Returns Err if exhausted.
 pub(super) fn consume_budget(budget: &mut u32) -> Result<(), String> {
     if *budget == 0 {
@@ -409,20 +473,20 @@ pub(super) fn check_card_use(
 /// - A126 熟練職人 (Master Workman): 1 wood/clay/reed/stone before using the
 ///   round card revealed in rounds 1/2/3/4 (the gain may pay for the action
 ///   itself, so it must land before `execute_work` charges the cost).
+/// - D139 議長 (Chairman): before a Meeting Place use resolves, the acting
+///   player gains 1 food (the `placement_income` preview row below) and
+///   every non-acting Chairman owner gains 1 food in the same commit; the
+///   acting owner is not granted twice.
 pub(crate) fn grant_placement_income(
     set: &CardSet,
     public: &mut crate::model::PublicState,
     actor: usize,
-    space: Space,
+    space: Option<Space>,
     budget: &mut u32,
     limits: &BTreeMap<String, u32>,
 ) -> Result<(), String> {
-    let gains = crate::engine::placement_income(
-        &set.definitions,
-        &public.players[actor],
-        public,
-        Some(space),
-    );
+    let gains =
+        crate::engine::placement_income(&set.definitions, &public.players[actor], public, space);
     for (id, good, amount) in gains {
         if amount == 0 {
             continue;
@@ -440,6 +504,23 @@ pub(crate) fn grant_placement_income(
             limits.get(id).copied().unwrap_or(u32::MAX),
         )?;
         public.players[actor].supply.set(good, total);
+        if id == "D139" {
+            // The Chairman owner's gain rides the same pre-action commit as
+            // the acting player's previewed gain. The owner scan is the
+            // engine's `d139_owner_seats`, so commit and preview agree; a
+            // single physical D139 means at most one non-acting owner.
+            for owner_seat in crate::engine::d139_owner_seats(&set.definitions, public) {
+                if owner_seat == actor {
+                    continue;
+                }
+                let owner_total = public.players[owner_seat]
+                    .supply
+                    .get(good)
+                    .checked_add(amount)
+                    .ok_or("resource overflow")?;
+                public.players[owner_seat].supply.set(good, owner_total);
+            }
+        }
     }
     Ok(())
 }
@@ -690,6 +771,7 @@ fn resolve_phase_scan(
             sow_detail: trigger_data.sow_detail.clone(),
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
+            worker_is_last: trigger_data.worker_is_last,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -714,6 +796,9 @@ fn resolve_phase_scan(
                 accumulations: ctx.accumulations.as_deref_mut(),
                 well_food_schedule: ctx.well_food_schedule.as_deref_mut(),
                 animal_accumulations: ctx.animal_accumulations,
+                animal_accumulations_mut: ctx.animal_accumulations_mut.as_deref_mut(),
+                space_extra_goods: ctx.space_extra_goods.as_deref_mut(),
+                player_count: ctx.player_count,
                 event_budget: ctx.event_budget,
                 card_uses: ctx.card_uses,
                 card_uses_game: ctx.card_uses_game,
@@ -986,6 +1071,11 @@ pub struct PhaseTriggerData {
     /// accommodated all of them on the farm without cooking or discarding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_accumulated_animals_accommodated: bool,
+    /// Whether this is the owner's final person placement of the round.
+    /// Only the after-worker dispatcher sets this; other trigger paths fail
+    /// closed for effects that require the last-person predicate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub worker_is_last: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1010,6 +1100,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: Option<Good>,
             #[serde(default)]
             all_accumulated_animals_accommodated: bool,
+            #[serde(default)]
+            worker_is_last: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1031,6 +1123,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             sow_detail: h.sow_detail,
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
+            worker_is_last: h.worker_is_last,
         })
     }
 }
@@ -1337,6 +1430,19 @@ mod a158_culinary_artist_scenario_tests;
 #[cfg(test)]
 mod a156_buyer_scenario_tests;
 
+// C167 家畜買い取り人 / D128 建設の獅子 / D149 臨時労働者 / D161 キャベツ買い:
+// PR1670 Batch B tier-3 vocabulary scenario tests. (E167 酪農家 is implemented
+// on main via src/cards/per_card/e167.rs, Issue #2321, and keeps its own test
+// module below; this batch no longer carries E167.)
+#[cfg(test)]
+mod c167_cattle_buyer_scenario_tests;
+#[cfg(test)]
+mod d128_building_tycoon_scenario_tests;
+#[cfg(test)]
+mod d149_casual_worker_scenario_tests;
+#[cfg(test)]
+mod d161_cabbage_buyer_scenario_tests;
+
 // B082 printed prices, owner choice and ordinary harvest replay.
 #[cfg(test)]
 pub(crate) mod b082_asset_value_scenario_tests;
@@ -1346,6 +1452,13 @@ pub(crate) mod b082_asset_value_scenario_tests;
 // partial selections, and tamper refusal.
 #[cfg(test)]
 pub(crate) mod d132_unused_space_exemption_scenario_tests;
+
+// E167 酪農家 (Dairy Crier) scenario tests (Issue #2321): every player
+// independently chooses 2 sheep or 2 food in affected-player turn order
+// through per-player decisions, and the owner gains the printed extra
+// cattle only after the queue empties.
+#[cfg(test)]
+mod e167_dairy_crier_scenario_tests;
 
 // B003 密造酒 (Moonshine) scenario tests: the registered definition against the
 // printed text, the Pay / Pass / Auto branches (including a voluntary pass
@@ -1386,6 +1499,12 @@ pub(crate) mod a168_animal_teacher_scenario_tests;
 // timing (no instant grant, once-only collection, owner-only scope).
 #[cfg(test)]
 mod b041_hauberg_scenario_tests;
+// C064 穀物蒸留酒製造所 (Corn Schnapps Distillery) scenario tests: the
+// round-start plan channel driving the optional grain payment (pay -> 1 food
+// on each of the next 4 round spaces, collected at those rounds' starts), the
+// no-plan / explicit-Skip dormancy and the atomic no-grain rejection.
+#[cfg(test)]
+mod c064_distillery_scenario_tests;
 // Issue #2165 vocabulary scenarios: other-player renovation-to-house and
 // per-room build rewards (`AfterOtherPlayerRenovationToHouseGain` /
 // `AfterOtherPlayerRoomBuildGain`) through the clay-construction scan, the
@@ -1394,6 +1513,10 @@ mod b041_hauberg_scenario_tests;
 #[cfg(test)]
 mod other_player_stone_construction_tests;
 
+// E149 真夜中の柵作り: harvest-start effect taking unbuilt fences from
+// other players and building them for free, allowing over 15 fences.
+#[cfg(test)]
+mod e149_midnight_fence_tests;
 /// What a taken E146 offer carries: the source card id plus the confirmed
 /// printed-cost components granted from the general supply.
 pub(crate) type PrintedCostOffer = (String, Vec<(Good, u32)>);

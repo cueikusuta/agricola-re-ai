@@ -59,7 +59,6 @@ impl Player {
             e085_food_on_card: 0,
             must_have_empty_stable_pasture: false,
             must_have_empty_pasture: 0,
-            hand_size: 0,
             prohibit_hand_discard: false,
             orthogonal_adjacent_wood: false,
             field_goods_before_final_harvest: None,
@@ -74,6 +73,7 @@ impl Player {
             unfenced_stable_bonus: 0,
             pasture_with_stable_bonus: 0,
             extra_sow_crop_per_field: 0,
+            granted_sow_actions: 0,
             sheep_breeding_requirement: None,
             cost_substitutions: Vec::new(),
             granted_actions: Vec::new(),
@@ -105,9 +105,11 @@ impl Player {
             cost_waivers: Vec::new(),
             future_delivery_windows: crate::future_delivery_ops::FutureDeliveryWindowState::default(
             ),
+            round_start_plans: crate::future_delivery_ops::RoundStartPlanState::default(),
             action_timing_rules: Vec::new(),
             played_card_rounds: BTreeMap::new(),
             field_sow_special: crate::field_sow_special_ops::FieldSowSpecialState::default(),
+            under_crop_overlay: Default::default(),
             e148_reserved_spaces: BTreeSet::new(),
             frame_builder_substitution: false,
         }
@@ -527,7 +529,7 @@ impl Player {
             });
     }
 
-    // A stable may be built by the placement itself or by an A015 answer
+    // A stable may be built by the placement itself or by an A015/D089 answer
     // inside its continuation. Both paths compare with the same pre-placement
     // ledger, so resuming a scan cannot grant a second copy for that move.
     pub(crate) fn award_stable_build_round_good(
@@ -535,9 +537,21 @@ impl Player {
         before: &Player,
         round: u8,
         card_id: &str,
-        payload: RoundSpacePayload,
-        rounds: u8,
+        effect: &crate::cards::CardEffect,
     ) {
+        use crate::cards::CardEffect;
+        let (good, amount, rounds) = match *effect {
+            CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, rounds } => {
+                (Good::Food, amount, rounds)
+            }
+            CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces {
+                good,
+                amount,
+                rounds,
+            } => (good, amount, rounds),
+            _ => return,
+        };
+        let payload = RoundSpacePayload::Good { good, amount };
         if !before.played_cards.iter().any(|id| id == card_id)
             || self.occupied_stables() <= before.occupied_stables()
         {
@@ -562,6 +576,44 @@ impl Player {
                 self.schedule_round_space_delivery(target, card_id, payload);
             }
         }
+    }
+
+    /// Record the owner's pre-round choice for an optional round-start card
+    /// effect (A090/B097/B135/C064; see
+    /// `future_delivery_ops::RoundStartPlanChoice`). The round-start
+    /// dispatcher cannot pause for a decision (PR #385 finding (c)), so the
+    /// choice is set before the round opens and consumed by the card's
+    /// round-start handler. Recording again for the same card and round
+    /// overwrites the previous choice.
+    pub fn record_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+        choice: crate::future_delivery_ops::RoundStartPlanChoice,
+    ) {
+        self.round_start_plans
+            .plans_by_card_and_round
+            .entry(card_id.to_owned())
+            .or_default()
+            .insert(round, choice);
+    }
+
+    /// Take (consume) the recorded choice for `card_id` at `round`, if any.
+    /// The consumed entry is removed so a stale plan can never repeat in a
+    /// later round; plans for other rounds and cards stay untouched.
+    pub fn take_round_start_plan(
+        &mut self,
+        card_id: &str,
+        round: u8,
+    ) -> Option<crate::future_delivery_ops::RoundStartPlanChoice> {
+        let by_card = &mut self.round_start_plans.plans_by_card_and_round;
+        let choice = by_card
+            .get_mut(card_id)
+            .and_then(|rounds| rounds.remove(&round));
+        if by_card.get(card_id).is_some_and(|rounds| rounds.is_empty()) {
+            by_card.remove(card_id);
+        }
+        choice
     }
 
     /// Reserve material belonging to the player. Unlike ordinary scheduled

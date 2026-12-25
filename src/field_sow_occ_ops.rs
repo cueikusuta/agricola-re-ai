@@ -286,7 +286,7 @@ pub fn plan_occupation_payment(
     }
 }
 
-fn spend_board_space_food(
+pub(crate) fn spend_board_space_food(
     rules: &[BoardSpaceOccupationPaymentRule],
     avail_accum: &mut BTreeMap<Space, u32>,
     remaining_fee: &mut u32,
@@ -463,6 +463,10 @@ pub fn pay_animal_play_cost(
         // D056 屠畜場 (Fatstock Stretcher): paying an animal play cost by
         // cooking (e.g. D082 狩りの記念品) is a cooking conversion too.
         crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(player, cost.animal, cost.count);
+        // C053 三つ足やかん (Gypsy's Crock): the animals cooked to pay this
+        // cost in one use form one simultaneous batch (1 additional food per
+        // pair).
+        crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(player, cost.count);
         // B029 料理教室: cooking an animal to pay a card's animal play cost is
         // the pot-improvement half of the printed same-turn pair (this runs
         // inside the owner's own work turn).
@@ -977,7 +981,7 @@ pub enum FieldGainSource {
     PlowAction,
     /// Card-triggered on-play or immediate plow (`A002`, `A020`, `B068`, `C017`).
     CardPlow,
-    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`).
+    /// Round-start plow action (`RoundSpaceAction::Plow`, e.g. `A019`, `B020`).
     RoundSpacePlow,
     /// Action-less round-space field tile delivery (`RoundSpacePayload::FieldTile`,
     /// `is_plow = false`).

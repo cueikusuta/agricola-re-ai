@@ -135,6 +135,14 @@ pub enum AlternativeActionOutcome {
     },
 }
 
+/// Normal play, projected play and an occupation paid for through B003
+/// all install the same persistent rule. Passing a card never reaches here.
+pub(crate) fn register_played_card_alternative(player: &mut Player, card_id: &str) {
+    if card_id == "C140" {
+        register_alternative_action_rule(player, AlternativeActionRule::c140_packaging_artist());
+    }
+}
+
 /// Register an [`AlternativeActionRule`] on `player`, deduplicating identical entries.
 pub fn register_alternative_action_rule(player: &mut Player, rule: AlternativeActionRule) {
     if !player.alternative_action_rules.contains(&rule) {
@@ -278,6 +286,13 @@ impl MajorBoardRow {
             | Improvement::Joinery
             | Improvement::Pottery
             | Improvement::Basketry => Self::Lower,
+            // D060 大製陶所 (Large Pottery) is a card-based improvement, not a
+            // supply-board major improvement: it is absent from
+            // `UPPER_IMPROVEMENTS`/`LOWER_IMPROVEMENTS` (the partition test
+            // compares those two arrays to `Improvement::ALL`, which still has
+            // 10 entries) and never flows through board-row access in the base
+            // game. This arm exists only for match exhaustiveness.
+            Improvement::LargePottery => Self::Lower,
         }
     }
 
