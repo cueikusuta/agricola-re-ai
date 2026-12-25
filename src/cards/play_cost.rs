@@ -625,6 +625,16 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
+    // harvest comes on top of the normal occupation cost (Compendium v4.1,
+    // BGA bug #200695). Gate play legality and payment here so the card cannot
+    // be played for free when the owner lacks the food.
+    if card.id == "C165" {
+        let required = crate::on_play_immediate_batch_ops::remaining_harvests(context.round());
+        if supply.get(Good::Food) < required {
+            return Err("cannot pay C165 remaining-harvest food".into());
+        }
+    }
     Ok(supply)
 }
 
@@ -1340,6 +1350,19 @@ fn prerequisites_met_in_context(
     // D048 has a minimum-room prerequisite; ExactRoomCount would reject 4+ rooms.
     if card.id == "D048" && !crate::d_round_and_cooking_ops::civic_facade_can_play(player) {
         return false;
+    }
+    // E030 子供のおもちゃ: the printed prerequisite 「ちょうど大人2人」 counts
+    // ADULTS only — newborns do not (docs/rule-decisions.md 2026-12-14
+    // Lane-C Batch C4-3; spec predicate `family_exactly count:2
+    // adults_only:true`). No CardRequirement vocabulary expresses an
+    // adults-only exact family count, so the check rides the same
+    // card-specific gate shape as D048 through the E030 ops helper, which
+    // keeps payment, hints and legal actions on one reading.
+    if card.id == "E030" {
+        let adults = u32::from(player.family.saturating_sub(player.newborns));
+        if !crate::housing_family_exceptions_ops::e030_adult_prerequisite_met(adults) {
+            return false;
+        }
     }
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {

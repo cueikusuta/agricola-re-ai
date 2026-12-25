@@ -998,6 +998,12 @@ impl Game {
                 Some(crate::pending::ChainStep::AfterClayConstruction),
             ));
         }
+        // Legacy card actions carry a placeholder, not a visited board space.
+        if matches!(action.detail, Detail::UseCardActionSpace { .. })
+            && !action.space.is_card_action_space()
+        {
+            return Ok((Transition::Completed, None));
+        }
         // Worker trigger: AfterWorkerGain and AfterWorkerGainIfUsed, in the
         // active player's played_cards order.
         let worker_detail = if matches!(
@@ -1054,6 +1060,7 @@ impl Game {
             Some(previous_animal_accumulations),
             self.public.workers_placed[player] + 1,
             action_accommodated_all_accumulated_animals(action),
+            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
             self.public.revealed.clone(),
             // C081 資源拠点: the on-card multiset registry, so the
             // dedicated after-worker scan can move a marker from the
@@ -1142,6 +1149,57 @@ impl Game {
                 }
             }
         }
+        // D150 信仰深い配偶者 (Godly Spouse): each time the owner's 2nd
+        // worker placed this round performs a Family Growth action, return
+        // the 1st worker placed this round to home (VacateSpace: the space
+        // empties once it is no longer occupied by anyone else and can be
+        // re-used the same round). Recall from MeetingPlace is forbidden
+        // (BGA bug #118212/#193508, fixed 2026-07-31). The effect fires at
+        // most once per round per owner; the cap lives in
+        // `public.card_uses` (cleared at round start).
+        if let PostWorkMode::Commit(_) = mode {
+            // The two printed Wish-for-Children spaces only; the
+            // engine-specific ModestFamilyGrowth (a 2-player extra action)
+            // is intentionally excluded, matching A026 Sleeping Corner.
+            let is_family_growth = matches!(
+                action.space,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom
+            );
+            let worker_ordinal = self.public.workers_placed[player] + 1;
+            let owns_d150 = self.public.players[player]
+                .played_cards
+                .iter()
+                .any(|id| id == "D150");
+            let cap_key = format!("D150:once_per_round:{player}");
+            if is_family_growth
+                && worker_ordinal == 2
+                && owns_d150
+                && !self.public.card_uses.contains_key(&cap_key)
+            {
+                let first_space = self
+                    .public
+                    .round_placement_history
+                    .player_nth_placement(player, 1)
+                    .and_then(|record| record.occupied_spaces().first().copied());
+                if let Some(first_space) = first_space {
+                    if crate::worker_relocation::can_retrieve_worker_from(
+                        &self.public,
+                        player,
+                        first_space,
+                        false,
+                    ) && crate::worker_relocation::retrieve_worker_mid_round(
+                        &mut self.public,
+                        player,
+                        first_space,
+                        crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+                    )
+                    .is_ok()
+                    {
+                        self.public.card_uses.insert(cap_key, 1);
+                    }
+                }
+            }
+        }
         if let PostWorkMode::Commit(order_is_interactive) = mode {
             if let Some(mut offer) = crate::card_events::wares_salesman_work_offer(
                 &self.card_set,
@@ -1163,6 +1221,19 @@ impl Game {
                 if !order_is_interactive {
                     // This offer follows the entire After phase. Preserve the
                     // mode of that phase even when none of its effects paused.
+                    offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
+                        serde_json::Value::Bool(true);
+                }
+                return Ok((
+                    Transition::Paused(Box::new(offer)),
+                    Some(crate::pending::ChainStep::FinishPlacement),
+                ));
+            }
+            if let Some(mut offer) = self.full_peasant_offer(player, action.space) {
+                if !order_is_interactive {
+                    // Same FinishPlacement contract as the B094 offer above:
+                    // preserve the After phase's bypass mode so the one-shot
+                    // path records the decline default faithfully.
                     offer.context[crate::card_events::BYPASSED_TRIGGER_ORDER] =
                         serde_json::Value::Bool(true);
                 }
@@ -1253,6 +1324,66 @@ impl Game {
             crate::pending::PendingKind::Custom {
                 source_card: "B094".into(),
                 payload: serde_json::json!({"type":"b094_followup"}),
+            },
+            String::new(),
+            serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
+        ))
+    }
+
+    /// B130 汎農 (Full Peasant): after the owner used one space of the
+    /// printed pair, offer paying the printed food to move the SAME person
+    /// to the other space — only while that other space is still empty and
+    /// the once-per-turn cap for this placement has not been spent. The
+    /// offer pauses at FinishPlacement (the B094 shape); confirmation
+    /// rewrites the pending completion onto the sibling space in
+    /// `model::pending_resume`, so the first space is vacated.
+    pub(crate) fn full_peasant_offer(
+        &self,
+        player: usize,
+        space: Space,
+    ) -> Option<crate::pending::PendingDecision> {
+        let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
+                        spaces,
+                        cost_good,
+                        cost_amount,
+                        max_per_turn,
+                    } => Some((spaces.clone(), *cost_good, *cost_amount, *max_per_turn)),
+                    _ => None,
+                })
+            })?;
+        if spaces.len() != 2 || !spaces.contains(&space) {
+            return None;
+        }
+        let other_space = *spaces.iter().find(|s| **s != space)?;
+        if self.public.used.contains(&other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
+            || self.public.players[player].supply.get(cost_good) < cost_amount
+        {
+            return None;
+        }
+        let ordinal = self.public.workers_placed[player] + 1;
+        let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
+        if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
+            return None;
+        }
+        Some(crate::pending::PendingDecision::new(
+            0,
+            player,
+            crate::pending::PendingKind::Custom {
+                source_card: "B130".into(),
+                payload: serde_json::json!({
+                    "type": "full_peasant_followup",
+                    "space": space,
+                    "other_space": other_space,
+                    "cost_good": cost_good,
+                    "cost_amount": cost_amount,
+                }),
             },
             String::new(),
             serde_json::json!({"phase":"After","card_index":0,"effect_index":0}),
