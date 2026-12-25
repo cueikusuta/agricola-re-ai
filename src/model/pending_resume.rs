@@ -1163,6 +1163,7 @@ impl Game {
                 if pending.a159_joiner_offer().is_some() =>
             {
                 self.apply_a159_joiner_offer(pending, payload)
+            }
             (PendingKind::Custom { .. }, PendingResolution::Custom { payload }) => {
                 if pending.is_e167_dairy_offer() {
                     return self.apply_e167_dairy_choice(pending, payload);
