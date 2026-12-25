@@ -83,11 +83,16 @@
       "A095-normal",
       "A095-not-triggered",
       "A095-boundary",
-      "A095-before-after-snapshot"
+      "A095-before-after-snapshot",
+      "A095-zero-food",
+      "A095-one-food",
+      "A095-owner-only",
+      "A095-no-legal-candidate",
+      "A095-cost-minor-payment"
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "If the Fishing pile held at most 2 food before use, grant a major-or-minor improvement afterwards, not after recomputing from the now-empty space."
   }
 }

@@ -719,10 +719,11 @@ fn a025_bassinet_engine_accumulating_space_never_target() {
         .is_err());
 }
 
-/// P2-6 / P3-7 (engine path): A026 Sleeping Corner covers the Wish for
-/// Children space (FamilyGrowthWithRoom — "Basic Wish for Children", room
-/// required) only. ModestFamilyGrowth is a different action space and is
-/// intentionally NOT covered.
+/// P2-6 / P3-7 (engine path): A026 Sleeping Corner covers both Wish for
+/// Children spaces — FamilyGrowthWithRoom ("Basic Wish for Children", room
+/// required) and FamilyGrowthNoRoom ("Urgent Wish for Children"). The
+/// engine-specific extra space ModestFamilyGrowth is a different action
+/// space and is intentionally NOT covered.
 #[test]
 fn a026_sleeping_corner_engine_wish_for_children_only() {
     let set = verified_basic_card_set(2).unwrap();
@@ -1022,6 +1023,373 @@ fn a026_sleeping_corner_engine_occupied_farmland_stays_closed() {
 
     // A026 does not extend to Farmland, so the owner cannot share it.
     game.public.active_player = 0;
+    assert!(!game.legal_spaces().contains(&Space::Farmland));
+    assert!(game
+        .apply(Action {
+            space: Space::Farmland,
+            detail: Detail::Plow { cell: 6 },
+        })
+        .is_err());
+}
+
+/// Reveal `card` as the round-`round` round card while keeping
+/// `revealed.len() == round` and the 14-card deck invariant, whatever the
+/// seeded first reveal drew. Already-revealed cards stay revealed and `card`
+/// ends up last, so it is the current round's card.
+fn reveal_round_card_at(game: &mut Game, card: RoundCard, round: u8) {
+    assert!((1..=14).contains(&round));
+    game.public.revealed.retain(|&c| c != card);
+    game.hidden_round_deck.retain(|&c| c != card);
+    // The card existed exactly once, so the deck now holds 13 cards.
+    assert_eq!(
+        game.public.revealed.len() + game.hidden_round_deck.len(),
+        13
+    );
+    let fill_to = round as usize - 1;
+    let have = game.public.revealed.len();
+    if have > fill_to {
+        // Too many cards already revealed for this target round: return the
+        // excess cards to the hidden deck.
+        let excess = have - fill_to;
+        let returned: Vec<RoundCard> = game.public.revealed.drain(..excess).collect();
+        game.hidden_round_deck.extend(returned);
+    } else {
+        for _ in 0..(fill_to - have) {
+            let filler = game
+                .hidden_round_deck
+                .pop()
+                .expect("round deck holds enough filler cards");
+            game.public.revealed.push(filler);
+        }
+    }
+    game.public.revealed.push(card);
+    game.public.round = round;
+    assert_eq!(game.public.revealed.len(), round as usize);
+    assert_eq!(
+        game.public.revealed.len() + game.hidden_round_deck.len(),
+        14
+    );
+}
+
+/// Put `card_id` into `seat`'s hand exactly once, removing it from every
+/// other hand and from the undealt pool (mirrors the other A026 tests).
+fn force_card_to_hand(game: &mut Game, seat: usize, card_id: &str) {
+    if !game.cards.hands[seat].iter().any(|id| id == card_id) {
+        game.cards.hands[seat].push(card_id.to_string());
+    }
+    game.cards.undealt.retain(|id| id != card_id);
+    for (i, hand) in game.cards.hands.iter_mut().enumerate() {
+        if i != seat {
+            hand.retain(|id| id != card_id);
+        }
+    }
+}
+
+/// A026 scenario (cost payment + not-triggered): the printed cost is exactly
+/// 1 wood and the prerequisite is 2 grain fields — both gates fail closed
+/// through the engine play path, and a successful play charges precisely the
+/// printed cost.
+#[test]
+fn a026_scenario_cost_payment_and_prerequisite_gate() {
+    let set = verified_basic_card_set(2).unwrap();
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 47,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    reveal_round_card_at(&mut game, RoundCard::MajorImprovement, 1);
+    force_card_to_hand(&mut game, 1, "A026");
+
+    // Not-triggered: only ONE grain field, but the wood to pay — the play is
+    // refused before anything is charged.
+    game.public.players[1].supply.wood = 1;
+    game.public.players[1].farm[0].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 2,
+    };
+    game.public.active_player = 1;
+    assert!(game
+        .apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A026".to_string(),
+            },
+        })
+        .is_err());
+    assert_eq!(game.public.players[1].supply.wood, 1);
+    assert!(game.cards.hands[1].iter().any(|id| id == "A026"));
+    assert!(!game.public.players[1].has_sleeping_corner);
+
+    // Cost gate: player 0 has BOTH grain fields (and the usual rooms at
+    // cells 1-3) but 0 wood.
+    force_card_to_hand(&mut game, 0, "A026");
+    game.public.players[0].farm[0].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 2,
+    };
+    game.public.players[0].farm[5].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+    game.public.players[0].farm[1].tile = Tile::Room;
+    game.public.players[0].farm[2].tile = Tile::Room;
+    game.public.players[0].farm[3].tile = Tile::Room;
+    game.public.players[0].supply.wood = 0;
+    game.public.active_player = 0;
+    assert!(game
+        .apply(Action {
+            space: Space::MajorImprovement,
+            detail: Detail::PlayMinor {
+                card_id: "A026".to_string(),
+            },
+        })
+        .is_err());
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    assert!(game.cards.hands[0].iter().any(|id| id == "A026"));
+    assert!(!game.public.players[0].has_sleeping_corner);
+
+    // Payment: with 1 wood available the play succeeds and consumes exactly
+    // that wood.
+    game.public.players[0].supply.wood = 1;
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::PlayMinor {
+            card_id: "A026".to_string(),
+        },
+    })
+    .unwrap_or_else(|e| panic!("A026 play should succeed: {e}"));
+    assert_eq!(game.public.players[0].supply.wood, 0);
+    assert!(game.public.players[0].has_sleeping_corner);
+    assert!(game.public.players[0]
+        .played_cards
+        .contains(&"A026".to_string()));
+    assert!(!game.cards.hands[0].iter().any(|id| id == "A026"));
+}
+
+/// A026 scenario (timing): the occupied Basic Wish for Children space stays
+/// closed while the card is unplayed, and playing A026 mid-work-phase opens
+/// it even though the opponent occupied it BEFORE the card hit the table
+/// (the effect reads live state, so occupation/play order does not matter).
+#[test]
+fn a026_scenario_opens_after_play_for_earlier_occupation() {
+    let set = verified_basic_card_set(2).unwrap();
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 53,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    reveal_round_card_at(&mut game, RoundCard::FamilyGrowthWithRoom, 2);
+    reveal_round_card_at(&mut game, RoundCard::MajorImprovement, 2);
+
+    // Player 1 will hold A026: two grain fields for the prerequisite, one
+    // wood for the cost, and spare rooms so the later growth is legal.
+    force_card_to_hand(&mut game, 1, "A026");
+    game.public.players[1].supply.wood = 1;
+    game.public.players[1].farm[0].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 2,
+    };
+    game.public.players[1].farm[5].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+    for cell in [1, 2, 3] {
+        game.public.players[1].farm[cell].tile = Tile::Room;
+    }
+    // Player 0 needs a free room to take the Basic Wish space first.
+    for cell in [1, 2, 3] {
+        game.public.players[0].farm[cell].tile = Tile::Room;
+    }
+
+    // The opponent occupies the Wish-for-Children space first.
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::None,
+    })
+    .unwrap_or_else(|e| panic!("P0 should occupy FamilyGrowthWithRoom: {e}"));
+    assert_eq!(
+        game.public
+            .space_occupants
+            .get(&Space::FamilyGrowthWithRoom)
+            .copied(),
+        Some(1)
+    );
+
+    // BEFORE the card is played the space stays closed for the cardless P1.
+    game.public.active_player = 1;
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+    assert!(game
+        .apply(Action {
+            space: Space::FamilyGrowthWithRoom,
+            detail: Detail::None,
+        })
+        .is_err());
+    assert_eq!(game.public.players[1].family, 2);
+
+    // Playing A026 mid-phase flips exactly that gate.
+    game.public.active_player = 1;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::PlayMinor {
+            card_id: "A026".to_string(),
+        },
+    })
+    .unwrap_or_else(|e| panic!("A026 play should succeed: {e}"));
+    assert!(game.public.players[1].has_sleeping_corner);
+    assert_eq!(game.public.players[1].supply.wood, 0);
+    game.public.active_player = 1;
+    assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+
+    // AFTER the play the same occupation no longer blocks P1.
+    game.apply(Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::None,
+    })
+    .unwrap_or_else(|e| panic!("A026 should allow sharing FamilyGrowthWithRoom: {e}"));
+    assert_eq!(game.public.players[1].family, 3);
+    assert_eq!(
+        game.public
+            .space_occupants
+            .get(&Space::FamilyGrowthWithRoom)
+            .copied(),
+        Some(2)
+    );
+}
+
+/// A026 scenario (scope + boundary): the printed 「子供がほしい」のアクション
+/// スペースはすべて covers BOTH wish spaces — the Basic one and the Urgent
+/// one (FamilyGrowthNoRoom, rounds 12-13) — while non-wish spaces stay
+/// outside the card's scope. The Urgent Wish share also proves the no-room
+/// growth that space is printed for: the holder's housing is completely
+/// full when the share happens.
+#[test]
+fn a026_scenario_urgent_wish_covered_and_scope_boundaries() {
+    let set = verified_basic_card_set(2).unwrap();
+    let mut game = Game::with_cards(
+        Config {
+            players: 2,
+            seed: 61,
+            additional_action_space_enabled: false,
+        },
+        set,
+    )
+    .unwrap();
+    reveal_round_card_at(&mut game, RoundCard::MajorImprovement, 12);
+    reveal_round_card_at(&mut game, RoundCard::FamilyGrowthWithRoom, 12);
+    reveal_round_card_at(&mut game, RoundCard::FamilyGrowthNoRoom, 12);
+    // P1 keeps one spare worker (family 3 / quota 3) so round 12's work
+    // phase is still open after the four placements below — otherwise the
+    // final placement would end the round and clear the occupancy ledger
+    // before the crowded-state assertions can observe it.
+    game.public.players[1].family = 3;
+    game.public.work_quota = vec![2, 3];
+
+    // Player 0 plays A026 for real (2 grain fields + 1 wood). The housing
+    // stays exactly full — the two starting rooms for a family of two — so
+    // the Basic Wish space can never open for the holder in this game.
+    force_card_to_hand(&mut game, 0, "A026");
+    game.public.players[0].farm[1].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 2,
+    };
+    game.public.players[0].farm[2].tile = Tile::Field {
+        crop: Some(Crop::Grain),
+        remaining: 1,
+    };
+    game.public.players[0].supply.wood = 1;
+    game.public.active_player = 0;
+    game.apply(Action {
+        space: Space::MajorImprovement,
+        detail: Detail::PlayMinor {
+            card_id: "A026".to_string(),
+        },
+    })
+    .unwrap_or_else(|e| panic!("A026 play should succeed: {e}"));
+    assert!(game.public.players[0].has_sleeping_corner);
+    assert_eq!(game.public.players[0].supply.wood, 0);
+
+    // The opponent occupies a non-wish space (Farmland) and the Urgent Wish
+    // space, one worker each.
+    game.public.active_player = 1;
+    game.apply(Action {
+        space: Space::Farmland,
+        detail: Detail::Plow { cell: 4 },
+    })
+    .unwrap_or_else(|e| panic!("P1 should plow Farmland: {e}"));
+    assert_eq!(
+        game.public.space_occupants.get(&Space::Farmland).copied(),
+        Some(1)
+    );
+    game.public.active_player = 1;
+    game.apply(Action {
+        space: Space::FamilyGrowthNoRoom,
+        detail: Detail::None,
+    })
+    .unwrap_or_else(|e| panic!("P1 should take FamilyGrowthNoRoom: {e}"));
+    assert_eq!(
+        game.public
+            .space_occupants
+            .get(&Space::FamilyGrowthNoRoom)
+            .copied(),
+        Some(1)
+    );
+    // The owner cannot re-enter their own occupied space (base double-use
+    // rule — the occupied_by_others condition rejects a self-share here too).
+    game.public.active_player = 1;
+    assert!(game
+        .apply(Action {
+            space: Space::FamilyGrowthNoRoom,
+            detail: Detail::None,
+        })
+        .is_err());
+
+    // Housing is full (2 rooms / family 2): the Basic Wish space stays
+    // closed even though it is revealed and unoccupied, while the Urgent
+    // Wish share with one other occupant grows WITHOUT a free room.
+    game.public.active_player = 0;
+    assert_eq!(game.public.players[0].rooms(), 2);
+    assert_eq!(game.public.players[0].family, 2);
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+    assert!(game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
+    game.apply(Action {
+        space: Space::FamilyGrowthNoRoom,
+        detail: Detail::None,
+    })
+    .unwrap_or_else(|e| panic!("A026 should allow sharing FamilyGrowthNoRoom: {e}"));
+    assert_eq!(game.public.players[0].family, 3);
+    assert_eq!(game.public.players[0].rooms(), 2);
+
+    // With TWO occupants the Urgent Wish closes again (the printed effect
+    // names one other player's family piece, not a crowd), and the apply
+    // gate refuses the crowded share too.
+    game.public.active_player = 0;
+    assert_eq!(
+        game.public
+            .space_occupants
+            .get(&Space::FamilyGrowthNoRoom)
+            .copied(),
+        Some(2)
+    );
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthNoRoom));
+    assert!(game
+        .apply(Action {
+            space: Space::FamilyGrowthNoRoom,
+            detail: Detail::None,
+        })
+        .is_err());
+
+    // Boundary: the occupied non-wish Farmland stays closed for the A026
+    // holder even with the flag active and exactly one other occupant.
     assert!(!game.legal_spaces().contains(&Space::Farmland));
     assert!(game
         .apply(Action {
@@ -1529,4 +1897,437 @@ fn b036_counts_the_newborn_before_checking_and_charging_its_price() {
     assert_eq!((owner.supply.clay, owner.supply.food), (0, 0));
     assert!(owner.played_cards.contains(&"B036".into()));
     assert_eq!(game.card_set.definition("B036").unwrap().points, 4);
+}
+
+// --- A085 家政婦 (Homekeeper) scenario tests ---
+// Printed rule summary: the Homekeeper is a 0-cost occupation (0 points). While
+// its owner lives in a clay or stone house, exactly one extra housing space is
+// added if at least one room is orthogonally adjacent to BOTH a field and a
+// pasture. Two qualifying rooms never add more than one space together.
+// Note on model approximation: room material is `player.house`, applied to all
+// room tiles rather than tracked per individual room cell.
+
+fn a085_homekeeper_game() -> Game {
+    Game::with_cards(
+        Config {
+            players: 2,
+            seed: 29,
+            additional_action_space_enabled: false,
+        },
+        verified_basic_card_set(2).unwrap(),
+    )
+    .unwrap()
+}
+
+fn a085_put_in_hand(game: &mut Game, seat: usize, card_id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != card_id);
+    }
+    game.cards.undealt.retain(|id| id != card_id);
+    game.cards.hands[seat].push(card_id.to_string());
+}
+
+fn a085_seed_played_occupation(game: &mut Game, seat: usize, card_id: &str) {
+    for hand in &mut game.cards.hands {
+        hand.retain(|id| id != card_id);
+    }
+    game.cards.undealt.retain(|id| id != card_id);
+    let points = game.card_set.definition(card_id).unwrap().points;
+    let player = &mut game.public.players[seat];
+    player.played_cards.push(card_id.to_string());
+    player.card_points += points;
+}
+
+fn a085_set_empty_field(p: &mut Player, cell: usize) {
+    p.farm[cell].tile = Tile::Field {
+        crop: None,
+        remaining: 0,
+    };
+}
+
+fn a085_set_one_cell_pasture(p: &mut Player, cell: usize, pasture_id: u8) {
+    p.farm[cell].tile = Tile::Pasture { id: pasture_id };
+    p.pastures.push(crate::model::Pasture {
+        id: pasture_id,
+        cells: vec![cell],
+        animal: None,
+        quantity: 0,
+    });
+    p.fences.extend(crate::model::pasture_border(&[cell]));
+}
+
+// Keep round 1 (revealed.len() == 1, revealed + hidden == 14 and distinct)
+// while swapping round-1 card FGWR onto the revealed board so FGWR is an
+// available action space in round 1.
+fn a085_reveal_fgwr_in_round_one(game: &mut Game) {
+    assert_eq!(game.public.round, 1);
+    game.hidden_round_deck
+        .retain(|c| *c != RoundCard::FamilyGrowthWithRoom);
+    let replacement = vec![RoundCard::FamilyGrowthWithRoom];
+    let previous = std::mem::replace(&mut game.public.revealed, replacement);
+    for card in previous {
+        if card != RoundCard::FamilyGrowthWithRoom {
+            game.hidden_round_deck.push(card);
+        }
+    }
+}
+
+fn a085_homekeeper_lessons_action() -> Action {
+    Action {
+        space: Space::Lessons,
+        detail: Detail::PlayOccupation {
+            card_id: "A085".to_string(),
+        },
+    }
+}
+
+fn a085_fgwr_room_action() -> Action {
+    Action {
+        space: Space::FamilyGrowthWithRoom,
+        detail: Detail::None,
+    }
+}
+
+// (1) 発動条件を満たす場合: clay or stone house, room 5 (neighbors {0, 6, 10})
+// orthogonally touching a field at 6 and an empty pasture at 10, plus a room
+// tile count that stays 2 while housing capacity rises 2 -> 3 via real play.
+#[test]
+fn a085_homekeeper_scenario_triggers_on_clay_and_stone() {
+    for house in [House::Clay, House::Stone] {
+        let mut game = a085_homekeeper_game();
+        let me = game.public.active_player;
+        let other = 1 - me;
+        {
+            let p = &mut game.public.players[me];
+            p.house = house;
+            a085_set_empty_field(p, 6);
+            a085_set_one_cell_pasture(p, 10, 1);
+            assert_eq!(p.rooms(), 2);
+            assert_eq!(p.housing_capacity(), 2); // card still unplayed
+        }
+        let other_capacity_before = game.public.players[other].housing_capacity();
+        a085_put_in_hand(&mut game, me, "A085");
+        game.validate().unwrap();
+
+        game.apply(a085_homekeeper_lessons_action()).unwrap();
+
+        let p = &game.public.players[me];
+        assert!(p.has_homekeeper);
+        assert!(p.played_cards.contains(&"A085".to_string()));
+        assert!(!game.cards.hands[me].contains(&"A085".to_string()));
+        assert_eq!(p.rooms(), 2); // no physical room tile added
+        assert_eq!(p.homekeeper_extra_capacity(), 1);
+        assert_eq!(p.housing_capacity(), 3);
+        assert!(p.housing_capacity() > usize::from(p.family)); // 3 > 2 family
+        let other_capacity_after = game.public.players[other].housing_capacity();
+        assert_eq!(other_capacity_after, other_capacity_before);
+        assert!(game.validate().is_ok());
+    }
+}
+
+// (2) 満たさない場合: wood house despite adjacent field+pasture; clay house
+// with only a field; clay house with only a pasture; field touching a room but
+// pasture nowhere near any room; or conditions met on board without Homekeeper.
+// Wood house and field-only cases also go through real FGWR apply and fail.
+#[test]
+fn a085_homekeeper_scenario_inactive_without_required_conditions() {
+    // Pure condition matrix on initial rooms {0, 5} (base housing capacity 2).
+    let wood_with_both = {
+        let mut p = Player::new(0, 0);
+        a085_set_empty_field(&mut p, 6);
+        a085_set_one_cell_pasture(&mut p, 10, 1);
+        p.has_homekeeper = true; // house stays House::Wood by default
+        p.homekeeper_extra_capacity()
+    };
+    assert_eq!(wood_with_both, 0);
+
+    let field_only = {
+        let mut p = Player::new(0, 0);
+        p.house = House::Clay;
+        a085_set_empty_field(&mut p, 6);
+        p.has_homekeeper = true;
+        p.homekeeper_extra_capacity()
+    };
+    assert_eq!(field_only, 0);
+
+    let pasture_only = {
+        let mut p = Player::new(0, 0);
+        p.house = House::Clay;
+        a085_set_one_cell_pasture(&mut p, 10, 1);
+        p.has_homekeeper = true;
+        p.homekeeper_extra_capacity()
+    };
+    assert_eq!(pasture_only, 0);
+
+    // Field at 6 touches room 5, but the pasture at 3 (neighbors {2, 4, 8})
+    // touches neither room 0 (neighbors {1, 5}) nor room 5 (neighbors {0, 6, 10}).
+    let separated_pasture = {
+        let mut p = Player::new(0, 0);
+        p.house = House::Stone;
+        a085_set_empty_field(&mut p, 6);
+        a085_set_one_cell_pasture(&mut p, 3, 1);
+        p.has_homekeeper = true;
+        assert_eq!(p.rooms(), 2);
+        p.homekeeper_extra_capacity()
+    };
+    assert_eq!(separated_pasture, 0);
+
+    let unplayed_card_no_bonus = {
+        let mut p = Player::new(0, 0);
+        p.house = House::Stone;
+        a085_set_empty_field(&mut p, 6);
+        a085_set_one_cell_pasture(&mut p, 10, 1);
+        assert!(!p.has_homekeeper);
+        assert_eq!(p.housing_capacity(), 2);
+        p.homekeeper_extra_capacity()
+    };
+    assert_eq!(unplayed_card_no_bonus, 0);
+
+    // Engine path: even with has_homekeeper set, FGWR cannot use the bonus
+    // that these boards do not grant (rooms 0 and 5 give capacity 2 = family 2).
+    for case_wood in [true, false] {
+        let mut game = a085_homekeeper_game();
+        a085_reveal_fgwr_in_round_one(&mut game);
+        let me = game.public.active_player;
+        {
+            let p = &mut game.public.players[me];
+            if case_wood {
+                p.house = House::Wood;
+                a085_set_empty_field(p, 6);
+                a085_set_one_cell_pasture(p, 10, 1);
+            } else {
+                p.house = House::Clay;
+                a085_set_empty_field(p, 6); // field only, cell 10 still Empty
+            }
+            p.has_homekeeper = true;
+            assert_eq!(p.homekeeper_extra_capacity(), 0);
+            assert_eq!(p.housing_capacity(), 2);
+        }
+        game.validate().unwrap();
+        let spaces = game.available_spaces();
+        assert!(spaces.contains(&Space::FamilyGrowthWithRoom));
+        assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+        let before = game.state_hash();
+        assert!(game.apply(a085_fgwr_room_action()).is_err());
+        assert_eq!(game.state_hash(), before);
+        assert_eq!(game.public.players[me].family, 2);
+    }
+}
+
+// (3) 対象範囲の境界: diagonal pasture at 11 touches field 6 but is not in
+// room 5's neighbors {0, 6, 10} (nor room 0's {1, 5}) -> +0; moving only that
+// pasture to orthogonal cell 10 flips it to +1. Also two qualifying rooms
+// (1 and 5) together still grant only +1 total capacity above rooms().
+#[test]
+fn a085_homekeeper_scenario_boundary_diagonal_and_single_bonus() {
+    // Diagonal boundary through the engine, then orthogonal control.
+    for pasture_cell in [11usize, 10usize] {
+        let mut game = a085_homekeeper_game();
+        a085_reveal_fgwr_in_round_one(&mut game);
+        let me = game.public.active_player;
+        {
+            let p = &mut game.public.players[me];
+            p.house = House::Clay;
+            a085_set_empty_field(p, 6);
+            a085_set_one_cell_pasture(p, pasture_cell, 1);
+            p.has_homekeeper = true;
+            assert_eq!(p.rooms(), 2);
+            if pasture_cell == 11 {
+                assert_eq!(p.homekeeper_extra_capacity(), 0);
+                assert_eq!(p.housing_capacity(), 2);
+            } else {
+                assert_eq!(p.homekeeper_extra_capacity(), 1);
+                assert_eq!(p.housing_capacity(), 3);
+            }
+        }
+        game.validate().unwrap();
+        if pasture_cell == 11 {
+            let before = game.state_hash();
+            assert!(game.apply(a085_fgwr_room_action()).is_err());
+            assert_eq!(game.state_hash(), before);
+            assert_eq!(game.public.players[me].family, 2);
+        } else {
+            game.apply(a085_fgwr_room_action()).unwrap();
+            assert_eq!(game.public.players[me].family, 3);
+            assert_eq!(game.public.players[me].newborns, 1);
+            assert!(game.validate().is_ok());
+        }
+    }
+
+    // Two rooms both qualify simultaneously:
+    // Rooms {0, 1, 5} form one connected L-shape (0 touches both 1 and 5).
+    // Room 1 neighbors {0 (Room), 2 (Pasture id 1), 6 (Field)}.
+    // Room 5 neighbors {0 (Room), 6 (Field), 10 (Pasture id 2)}.
+    // Both rooms touch a field and a pasture, yet total bonus is capped at +1.
+    let mut game = a085_homekeeper_game();
+    let me = game.public.active_player;
+    let other = 1 - me;
+    {
+        let p = &mut game.public.players[me];
+        p.farm[1].tile = Tile::Room;
+        p.house = House::Clay;
+        a085_set_empty_field(p, 6);
+        a085_set_one_cell_pasture(p, 2, 1);
+        a085_set_one_cell_pasture(p, 10, 2);
+        p.has_homekeeper = true;
+        assert_eq!(p.rooms(), 3);
+        assert_eq!(p.homekeeper_extra_capacity(), 1);
+        assert_eq!(p.housing_capacity(), 4);
+        assert_eq!(p.housing_capacity() - p.rooms(), 1);
+    }
+    assert_eq!(
+        crate::persistent_effects::effective_housing_capacity(
+            &game.public.players[me],
+            game.public.round,
+        ),
+        4
+    );
+    assert_eq!(game.public.players[other].housing_capacity(), 2);
+    game.validate().unwrap();
+}
+
+// (4) コストの支払い: A085's printed cost is empty (0) and points 0; the food
+// paid on Lessons is the space's occupation fee (0 food for the first played
+// occupation, 1 food once 1+ occupation is already played). Insufficient food
+// rejects the play transactionally with no state mutation.
+#[test]
+fn a085_homekeeper_scenario_cost_payment_on_lessons() {
+    {
+        let game = a085_homekeeper_game();
+        let card = game.card_set.definition("A085").unwrap();
+        assert_eq!(card.kind, CardKind::Occupation);
+        assert!(card.cost.is_empty());
+        assert_eq!(card.points, 0);
+        assert!(card.post_play == crate::cards::PostPlayDestination::PlayedArea);
+    }
+
+    // First occupation played -> Lessons food fee is 0 (play with 0 food).
+    let mut first = a085_homekeeper_game();
+    let me = first.public.active_player;
+    let other = 1 - me;
+    assert!(first.public.players[me].played_cards.is_empty());
+    a085_put_in_hand(&mut first, me, "A085");
+    first.public.players[me].supply.food = 0;
+    first.validate().unwrap();
+
+    first.apply(a085_homekeeper_lessons_action()).unwrap();
+    assert_eq!(first.public.players[me].supply.food, 0); // paid 0 food
+    assert!(first.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
+    assert!(!first.cards.hands[me].contains(&"A085".to_string()));
+    assert!(first.public.players[me].has_homekeeper);
+    assert!(!first.public.players[other].has_homekeeper); // not passed left
+    assert!(first.validate().is_ok());
+
+    // One prior occupation already played -> Lessons food fee is 1 food.
+    let mut paid = a085_homekeeper_game();
+    let me = paid.public.active_player;
+    let other = 1 - me;
+    a085_seed_played_occupation(&mut paid, me, "A110"); // cost 0, 0 points
+    a085_put_in_hand(&mut paid, me, "A085");
+    paid.public.players[me].supply.food = 2;
+    let other_food_before = paid.public.players[other].supply.food;
+    paid.validate().unwrap();
+
+    paid.apply(a085_homekeeper_lessons_action()).unwrap();
+    assert_eq!(paid.public.players[me].supply.food, 1); // paid exactly 1 food
+    assert_eq!(paid.public.players[other].supply.food, other_food_before);
+    assert!(paid.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
+    assert!(paid.public.players[me]
+        .played_cards
+        .contains(&"A110".to_string()));
+    assert!(!paid.cards.hands[me].contains(&"A085".to_string()));
+    assert!(paid.validate().is_ok());
+
+    // Same 1 prior occupation (fee 1 food) but food = 0 -> Err, state unchanged.
+    let mut poor = a085_homekeeper_game();
+    let me = poor.public.active_player;
+    a085_seed_played_occupation(&mut poor, me, "A110");
+    a085_put_in_hand(&mut poor, me, "A085");
+    poor.public.players[me].supply.food = 0;
+    poor.validate().unwrap();
+    let hand_before = poor.cards.hands[me].clone();
+    let before = poor.state_hash();
+
+    assert!(poor.apply(a085_homekeeper_lessons_action()).is_err());
+
+    assert_eq!(poor.state_hash(), before);
+    assert_eq!(poor.public.players[me].supply.food, 0);
+    assert_eq!(poor.cards.hands[me], hand_before); // stays in hand
+    assert!(!poor.public.players[me]
+        .played_cards
+        .contains(&"A085".to_string()));
+    assert!(!poor.public.players[me].has_homekeeper);
+    assert!(!poor.public.used.contains(&Space::Lessons));
+}
+
+// (5) タイミングの前後: while A085 is only in hand (housing capacity 2 = family
+// 2), FGWR is structurally on the board yet rejected by the room gate. Playing
+// A085 via Lessons raises capacity to 3, and once it is again `me`'s turn FGWR
+// succeeds (family 2 -> 3, newborns 0 -> 1). Losing the adjacent field later
+// drops derived capacity back to 2 without shrinking the grown family.
+#[test]
+fn a085_homekeeper_scenario_timing_before_and_after_play() {
+    let mut game = a085_homekeeper_game();
+    a085_reveal_fgwr_in_round_one(&mut game);
+    let me = game.public.active_player;
+    let other = 1 - me;
+    {
+        let p = &mut game.public.players[me];
+        p.house = House::Clay;
+        a085_set_empty_field(p, 6);
+        a085_set_one_cell_pasture(p, 10, 1);
+        assert_eq!(p.rooms(), 2);
+        assert_eq!(p.family, 2);
+    }
+    a085_put_in_hand(&mut game, me, "A085");
+    game.validate().unwrap();
+
+    // Before: FGWR space is revealed/unused, but Homekeeper is not played yet.
+    let spaces = game.available_spaces();
+    assert!(spaces.contains(&Space::FamilyGrowthWithRoom));
+    assert!(!game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+    assert_eq!(game.public.players[me].housing_capacity(), 2);
+    let before_failed_fgwr = game.state_hash();
+    assert!(game.apply(a085_fgwr_room_action()).is_err());
+    assert_eq!(game.state_hash(), before_failed_fgwr);
+    assert_eq!(game.public.players[me].family, 2);
+
+    // Play A085 on Lessons (0 occupations played so far -> 0 food fee).
+    assert_eq!(game.public.active_player, me);
+    game.apply(a085_homekeeper_lessons_action()).unwrap();
+    assert!(game.public.players[me].has_homekeeper);
+    assert_eq!(game.public.players[me].housing_capacity(), 3);
+    assert_eq!(game.public.players[me].family, 2); // play itself does not grow
+    assert_eq!(game.public.players[me].rooms(), 2); // still 2 room tiles
+    assert_eq!(game.public.active_player, other);
+
+    // Let the other seat place on Forest (Detail::None) so turn order legally
+    // returns to `me` without editing active_player, workers or used spaces.
+    let other_forest = Action {
+        space: Space::Forest,
+        detail: Detail::None,
+    };
+    game.apply(other_forest).unwrap();
+    assert_eq!(game.public.active_player, me);
+    assert_eq!(game.public.round, 1);
+    assert!(game.legal_spaces().contains(&Space::FamilyGrowthWithRoom));
+
+    // After A085: FGWR now succeeds via the derived +1 capacity.
+    game.apply(a085_fgwr_room_action()).unwrap();
+    assert_eq!(game.public.players[me].family, 3);
+    assert_eq!(game.public.players[me].newborns, 1);
+    assert_eq!(game.public.players[me].housing_capacity(), 3);
+    assert_eq!(game.public.players[me].rooms(), 2);
+    assert!(game.validate().is_ok());
+
+    // Live re-check: removing the field (cell 6) drops the bonus immediately.
+    game.public.players[me].farm[6].tile = Tile::Empty;
+    assert!(game.public.players[me].has_homekeeper);
+    assert_eq!(game.public.players[me].homekeeper_extra_capacity(), 0);
+    assert_eq!(game.public.players[me].housing_capacity(), 2);
+    assert_eq!(game.public.players[me].family, 3);
 }

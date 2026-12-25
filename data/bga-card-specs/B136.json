@@ -74,13 +74,13 @@
    "conditions": [],
    "steps": [
     {
-     "operation": "other",
+     "operation": "gain_points",
      "target": "other",
      "params": {
-      "kind": "award_most_rooms_bonus",
       "points": 3,
-      "tied_share": true,
-      "scope": "all_players_with_most_rooms"
+      "condition": "most_rooms",
+      "applies_to": "all_players",
+      "tie_policy": "all_tied_winners"
      }
     }
    ],
@@ -96,18 +96,19 @@
   "destination": "played_area"
  },
  "review": {
-  "status": "needs_resolution",
-  "unresolved_fields": [
-   "effects.1.award: the rule 'each player with the most rooms gets 3 bonus points' is a global scoring bonus to all tied players; no established gain_points target or predicate expresses 'all players tied for most rooms' (target enum only owner/left/right/all_other/selected/card/board/other)"
-  ],
+  "status": "bga_checked",
+  "unresolved_fields": [],
   "test_case_ids": [
    "B136-9-rounds-left",
    "B136-6-rounds-left",
-   "B136-scoring-pending"
+   "B136-3-rounds-left",
+   "B136-1-round-left",
+   "B136-scoring-most-rooms",
+   "B136-scoring-tie"
   ],
   "checked_by": "BGA wiki cross-check (JA and EN pages)",
-  "checked_on": "2026-11-14",
-  "implementation_status": "not_started",
-  "notes": "Part 1 (wood) uses A135/A136 exact table. Part 2 'most rooms' shared award has no established encoding → needs_resolution. Third-party BGA wiki check only; not official Lookout verification."
+  "checked_on": "2026-12-23",
+  "implementation_status": "tested",
+  "notes": "Part 1 (wood) uses the A135 exact-table encoding (OnPlayGainIfRemainingRounds; remaining rounds count the play round, 15 - current_round, per the merged A135 engine convention). Part 2 uses the established all-player most-comparison encoding (gain_points, target other, applies_to all_players, tie_policy all_tied_winners, metric most_rooms), implemented as AllPlayerEndGameBonus MostRooms(3); the all-tied tie policy follows the bureaucrat family decision (docs/rule-decisions.md, Official Rules p.11, BGA #111957). Third-party BGA wiki check only; not official Lookout verification."
  }
 }

@@ -24,6 +24,7 @@ fn all_registry_cards_driven_through_production_paths() {
     let two_player_card_set = CardSet {
         definitions: two_player_definitions,
     };
+    let base_game = Game::with_cards(Config::default(), two_player_card_set.clone());
     let mut cards_tested = 0;
     let mut skipped_count = 0;
 
@@ -46,9 +47,10 @@ fn all_registry_cards_driven_through_production_paths() {
                                     continue;
                                 }
 
-        // Create a game with the 2-player eligible card set (passes validation)
-        let mut game = match Game::with_cards(Config::default(), two_player_card_set.clone()) {
-            Ok(g) => g,
+        // Clone the pre-validated 2-player template game (avoids re-projecting
+        // and re-validating the entire card set on every card iteration).
+        let mut game = match &base_game {
+            Ok(g) => g.clone(),
             Err(e) => {
                 println!("Card {card_id} game creation failed: {e}");
                 skipped_count += 1;
@@ -735,6 +737,13 @@ fn m6_passive_branches_produce_observable_effects_via_production_path() {
                     card_id: card_id.to_string(),
                 },
             },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: card_id.to_string(),
+                },
+            },
         };
         game.apply_with_plans(action, None, None, &SimpleHarvestDetails)
             .expect("passive card must be playable through the production path");
@@ -864,6 +873,13 @@ fn m2_on_play_handlers_produce_observable_gains_via_production_path() {
                 },
             },
             crate::cards::CardKind::MinorImprovement => Action {
+                space: Space::MeetingPlace,
+                detail: Detail::PlayMinor {
+                    card_id: case.card.to_string(),
+                },
+            },
+            // MultiType rides the minor-improvement channel (D025 gate).
+            crate::cards::CardKind::MultiType => Action {
                 space: Space::MeetingPlace,
                 detail: Detail::PlayMinor {
                     card_id: case.card.to_string(),

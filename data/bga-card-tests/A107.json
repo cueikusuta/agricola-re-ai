@@ -18,7 +18,8 @@
         }
       },
       "expected": {
-        "owner_food_delta": 1
+        "owner_food_delta": 1,
+        "space_holds_after_use": 0
       }
     },
     {
@@ -37,7 +38,8 @@
         }
       },
       "expected": {
-        "owner_food_delta": 0
+        "owner_food_delta": 0,
+        "space_holds_after_use": 0
       },
       "notes": "The 2nd-person tier needs the space at exactly 4."
     },
@@ -57,7 +59,8 @@
         }
       },
       "expected": {
-        "owner_food_delta": 0
+        "owner_food_delta": 0,
+        "space_holds_after_use": 0
       },
       "notes": "The 3rd-person tier needs the space at exactly 3."
     },
@@ -97,9 +100,118 @@
         }
       },
       "expected": {
-        "owner_food_delta": 1
+        "owner_food_delta": 1,
+        "space_holds_after_use": 0
       },
       "notes": "Second worker at a 4-resource pile qualifies; pile is empty after the normal action."
+    },
+    {
+      "id": "A107-third-worker-correct",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 3,
+        "own_people_used_this_round": 2,
+        "space_holds_before_use": 3,
+        "space_holds_after_use": 0,
+        "family_size": 3
+      },
+      "action": {
+        "use_space": {
+          "space": "forest",
+          "own_position": 3
+        }
+      },
+      "expected": {
+        "owner_food_delta": 1,
+        "space_holds_after_use": 0
+      },
+      "notes": "Third worker qualifies at exactly 3 goods in the pre-use pile."
+    },
+    {
+      "id": "A107-third-worker-boundary",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 3,
+        "own_people_used_this_round": 2,
+        "space_holds_before_use": 4,
+        "space_holds_after_use": 0,
+        "family_size": 3
+      },
+      "action": {
+        "use_space": {
+          "space": "forest",
+          "own_position": 3
+        }
+      },
+      "expected": {
+        "owner_food_delta": 0,
+        "space_holds_after_use": 0
+      },
+      "notes": "The third-worker tier is exact: 4 goods does not qualify."
+    },
+    {
+      "id": "A107-grove-material-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 3,
+        "own_people_used_this_round": 0,
+        "space_holds_before_use": 5,
+        "space_holds_after_use": 0
+      },
+      "action": {
+        "use_space": {
+          "space": "grove",
+          "own_position": 1
+        }
+      },
+      "expected": {
+        "owner_food_delta": 1,
+        "space_holds_after_use": 0
+      },
+      "notes": "Grove accumulates wood and is within the printed building-material accumulation scope."
+    },
+    {
+      "id": "A107-hollow-material-space",
+      "scope": "effect_only",
+      "setup": {
+        "card_played": true,
+        "players": 3,
+        "own_people_used_this_round": 0,
+        "space_holds_before_use": 5,
+        "space_holds_after_use": 0
+      },
+      "action": {
+        "use_space": {
+          "space": "hollow",
+          "own_position": 1
+        }
+      },
+      "expected": {
+        "owner_food_delta": 1,
+        "space_holds_after_use": 0
+      },
+      "notes": "Hollow accumulates clay and is within the printed building-material accumulation scope."
+    },
+    {
+      "id": "A107-no-card-specific-cost",
+      "scope": "legal_play",
+      "setup": {
+        "owner_food": 4,
+        "card_in_hand": "A107",
+        "played_occupations": 0,
+        "card_cost": []
+      },
+      "action": {
+        "play_occupation": "A107"
+      },
+      "expected": {
+        "owner_food_delta": 0,
+        "card_played": true
+      },
+      "notes": "A107 has no printed card-specific play cost; the first occupation is played without a food payment."
     }
   ]
 }

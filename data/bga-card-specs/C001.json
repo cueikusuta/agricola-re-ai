@@ -84,7 +84,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-09",
-    "implementation_status": "not_started",
+    "implementation_status": "tested",
     "notes": "Raze all fences, add up to 3 fences from supply and rebuild; animals are kept; pass left."
   }
 }

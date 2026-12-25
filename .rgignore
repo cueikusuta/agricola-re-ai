@@ -1,0 +1,22 @@
+# Exclude build artifacts, worktrees, and archives from default search
+.worktrees/
+.task-worktrees/
+.work/
+target/
+target-verify*/
+node_modules/
+artifacts/
+*.zip
+*.gz
+*.patch
+kanban.db
+
+# Exclude high-volume card spec/test data and large generated/historical docs from default search
+# (still accessible via explicit path arguments)
+data/bga-card-specs/
+data/bga-card-tests/
+docs/m13-runs/
+docs/perf/
+docs/archive/
+docs/card-catalog-ae-preliminary.csv
+docs/card-catalog-ae-audit.csv

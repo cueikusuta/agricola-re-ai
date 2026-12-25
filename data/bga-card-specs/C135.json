@@ -121,7 +121,7 @@
     ],
     "checked_by": "Unofficial Compendium v4.1 cross-check",
     "checked_on": "2026-12-06",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "Confirmed via Compendium v4.1: 1/3/6/9 complete rounds left -> 1/2/3/4 wood; at scoring each player with zero negative points (post-B133, including begging, excluding E159 family-rate override) receives 3 bonus points."
   }
 }

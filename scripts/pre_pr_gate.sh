@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 || -z "$1" ]]; then
-  echo "Usage: $0 <test_target_or_lib_filter>" >&2
+  echo "Usage: $0 <card_or_module>" >&2
   exit 2
 fi
 

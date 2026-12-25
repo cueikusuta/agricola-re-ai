@@ -1,4 +1,4 @@
-//! Tests for ch06 第1章 round-start gain cards (A090/A151/A152/B097/B106/B135/C064).
+//! Tests for ch06 第1章 round-start gain cards and A152 (A090/A151/A152/B097/B106/B135/C064).
 //!
 //! These tests verify:
 //! - Registry/construction path reachability (Step 1)
@@ -16,7 +16,7 @@ use agricola_re_ai::cards::{
 use agricola_re_ai::model::{Config, Game, Good, House, Space};
 use agricola_re_ai::registry::{build_default_registry, card_set_from_pool, CardPool};
 
-/// Build a CardSet containing exactly the 7 ch06 round-start cards for targeted testing.
+/// Build a CardSet containing exactly the 7 ch06 cards for targeted testing.
 fn ch06_round_start_card_set() -> Vec<CardDefinition> {
     verified_round_start_cards()
 }
@@ -39,7 +39,7 @@ fn card_eligible_for_players(card: &CardDefinition, players: usize) -> bool {
 #[test]
 fn round_start_cards_construct_and_are_eligible() {
     let cards = ch06_round_start_card_set();
-    assert_eq!(cards.len(), 7, "Expected exactly 7 round-start cards");
+    assert_eq!(cards.len(), 7, "Expected exactly 7 ch06 cards");
 
     // Verify all cards have the expected IDs
     let ids: Vec<&str> = cards.iter().map(|c| c.id.as_str()).collect();
@@ -89,21 +89,40 @@ fn round_start_cards_in_default_registry() {
 }
 
 #[test]
-fn round_start_cards_use_start_round_gain_vocabulary() {
+fn chapter_cards_use_their_actual_phase_vocabulary() {
     let cards = ch06_round_start_card_set();
 
     for card in &cards {
         for effect in &card.effects {
+            if card.id == "A152" {
+                assert!(matches!(
+                    effect,
+                    CardEffect::Prerequisite { .. }
+                        | CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { .. }
+                ));
+                continue;
+            }
+            if card.id == "A151" {
+                // A151 combines the round-start copy of the unused round
+                // space with the returning-home phase copy vocabulary.
+                assert!(matches!(
+                    effect,
+                    CardEffect::Prerequisite { .. }
+                        | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
+                        | CardEffect::ReturningHomeCopyEffect { .. }
+                ));
+                continue;
+            }
             // Each card should have at least one StartRound* effect variant
             let is_start_round = matches!(
                 effect,
                 CardEffect::StartRoundPlowFieldIfHouse { .. }
                     | CardEffect::StartRoundCopyUnusedRoundSpace { .. }
-                    | CardEffect::StartRoundPlayOccupationIfLessonsUnderused { .. }
                     | CardEffect::StartRoundPlayCardIfStoneHouse { .. }
                     | CardEffect::StartRoundGainIfGoodsOnRoundSpaces { .. }
                     | CardEffect::StartRoundExchangeForFoodAndPoints { .. }
                     | CardEffect::StartRoundPlaceFoodOnNextRoundSpaces { .. }
+                    | CardEffect::StartRoundCollectOwnRoundSpace
             );
             assert!(
                 is_start_round || matches!(effect, CardEffect::Prerequisite { .. }),
@@ -138,7 +157,7 @@ fn a151_minstrel_handler_integration() {
     let cards = ch06_round_start_card_set();
     let a151 = cards.iter().find(|c| c.id == "A151").unwrap();
 
-    assert_eq!(a151.effects.len(), 2); // Prerequisite + StartRoundCopyUnusedRoundSpace
+    assert_eq!(a151.effects.len(), 3); // Prerequisite + StartRoundCopyUnusedRoundSpace + ReturningHomeCopyEffect
     assert!(matches!(
         &a151.effects[0],
         CardEffect::Prerequisite {
@@ -149,15 +168,19 @@ fn a151_minstrel_handler_integration() {
         &a151.effects[1],
         CardEffect::StartRoundCopyUnusedRoundSpace { max_round: 4 }
     ));
+    assert!(matches!(
+        &a151.effects[2],
+        CardEffect::ReturningHomeCopyEffect { max_round: 4 }
+    ));
 }
 
 #[test]
 fn a152_night_school_student_handler_integration() {
-    // Test A152: If Lessons underused, optional pay 1 food to play occupation (4 players only)
+    // A152: when neither Lessons space was used, optional occupation for 1 food at return.
     let cards = ch06_round_start_card_set();
     let a152 = cards.iter().find(|c| c.id == "A152").unwrap();
 
-    assert_eq!(a152.effects.len(), 2); // Prerequisite + StartRoundPlayOccupationIfLessonsUnderused
+    assert_eq!(a152.effects.len(), 2); // Prerequisite + Returning Home offer
     assert!(matches!(
         &a152.effects[0],
         CardEffect::Prerequisite {
@@ -166,7 +189,7 @@ fn a152_night_school_student_handler_integration() {
     ));
     assert!(matches!(
         &a152.effects[1],
-        CardEffect::StartRoundPlayOccupationIfLessonsUnderused { food_cost: 1 }
+        CardEffect::ReturningHomePlayOccupationIfLessonsEmpty { food_cost: 1 }
     ));
 }
 
@@ -254,7 +277,8 @@ fn round_start_live_pool_keeps_b106_and_excludes_dormant_cards() {
         let pool = CardPool::new(&registry, players);
         let cards = card_set_from_pool(&registry, &pool);
         assert!(cards.definition("B106").is_some());
-        for id in ["A090", "A151", "A152", "B097", "B135", "C064"] {
+        assert_eq!(cards.definition("A152").is_some(), players == 4);
+        for id in ["A090", "A151", "B097", "B135", "C064"] {
             assert!(registry.get_by_external(id).is_some());
             assert!(cards.definition(id).is_none());
         }
@@ -277,11 +301,11 @@ fn round_start_trigger_data_structure() {
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // These fields are used by the handlers:
     // - revealed_round_cards: used by A151 (Minstrel)
-    // - used_spaces: used by A152 (Night-School Student)
     // - accumulations: used by B106 (Moral Crusader) - passed separately in dispatch_start_round
     assert!(trigger_data.revealed_round_cards.is_empty());
     assert!(trigger_data.used_spaces.is_empty());
@@ -342,9 +366,9 @@ fn b106_applies_food_gain_from_round_space_goods_only() {
     assert!(game.pending.is_none(), "B106 applies inline, no pause");
 }
 
-/// The optional round-start cards (A090/A152/B097/B135/C064) each need a
+/// The remaining dormant optional round-start cards (A090/B097/B135) each need a
 /// player-decision channel (which field to plow, which hand card to play,
-/// which animal to give, whether to spend grain) that the round-start
+/// which animal to give) that the round-start
 /// dispatcher cannot represent: `GameState::start_round` discards the
 /// dispatch Transition, so a pause created there has no resolution window
 /// and the next round boundary would hard-error on a carried pending (the
@@ -356,12 +380,13 @@ fn optional_round_start_effects_stay_dormant_no_pending_brick() {
     // The dormant handlers are tested with explicit definitions, not a live
     // deal or a weakened eligibility rule.
     let defs = verified_round_start_cards();
-    let set = std::sync::Arc::make_mut(&mut game.card_set);
+    let mut set = game.card_set.card_set().clone();
     set.definitions.extend(
         defs.into_iter()
-            .filter(|card| matches!(card.id.as_str(), "A090" | "B097" | "C064")),
+            .filter(|card| matches!(card.id.as_str(), "A090" | "B097")),
     );
-    for id in ["A090", "B097", "C064"] {
+    game.replace_card_set(set);
+    for id in ["A090", "B097"] {
         game.public.players[0].played_cards.push(id.to_string());
     }
     // Afford every condition so only the (missing) decision channel stands

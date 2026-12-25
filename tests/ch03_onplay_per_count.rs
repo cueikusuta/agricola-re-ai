@@ -1157,8 +1157,13 @@ fn b004_present_in_verified_cards_after_pass_left_implementation() {
         .join("B004.json");
     let text = std::fs::read_to_string(&path).unwrap();
     let spec: serde_json::Value = serde_json::from_str(&text).unwrap();
-    // Effects are now defined (spec resolved), but implementation is blocked on
-    // DispatchContext exposing person_on_accumulation_space counts (Issue #347).
+    // Effects are now defined (spec resolved), but the printed wording stays
+    // held open on DispatchContext exposing person_on_accumulation_space
+    // counts (Issue #347), so review.status remains needs_resolution.
+    // implementation_status is mechanical (scripts/sync_card_ledger.py):
+    // definition + registry + wiring + owning tests (this file) => tested.
+    // Spec resolution and implementation state are separate axes, as with
+    // other tested cards whose review.status is needs_resolution.
     assert!(
         spec["effects"].is_array(),
         "B004 spec effects should be an array"
@@ -1169,6 +1174,6 @@ fn b004_present_in_verified_cards_after_pass_left_implementation() {
     );
     assert_eq!(
         spec["review"]["implementation_status"].as_str().unwrap(),
-        "not_started"
+        "tested"
     );
 }
