@@ -1046,11 +1046,11 @@ pub fn verified_band_b_cards() -> Vec<CardDefinition> {
         },
         // B019 突き鋤 (Plow Sharpener): minor improvement, cost 2 wood, 0 points,
         // prerequisite 1 occupation. On play, place 2 field tiles on this card.
-        // Each time the owner uses the Farmland action space, may plow 1 extra
-        // field from the field tiles on this card (optional, every use, only
-        // consumes on successful placement). Spec: data/bga-card-specs/B019.json.
+        // Up to 2 times during the game, when using the Farmland action space,
+        // may plow 1 extra field from the field tiles on this card (optional,
+        // every use, only consumes on successful placement). Spec: data/bga-card-specs/B019.json.
         CardDefinition {
-            use_limit: None,
+            use_limit: Some(2),
             id: "B019".to_owned(),
             kind: CardKind::MinorImprovement,
             cost: vec![(Good::Wood, 2)],
