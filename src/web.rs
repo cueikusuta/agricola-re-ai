@@ -695,6 +695,8 @@ impl HarvestWork {
                     || crate::paper_knife::worker_play_space(Some(action.space))
                     || projected.pending().is_some_and(|p| {
                         crate::paper_knife::web_sequence_offer(&projected, p).is_some()
+                            || crate::baking_capability::typed_bake_grant_is_genuine(&projected, p)
+                            || crate::baking_capability::oven_cottar_pending(p)
                     }))
                 {
                     return Err("収穫前の追加効果を再現できません。".into());
@@ -1078,6 +1080,12 @@ fn preview_resume_post_work_sequence(
     }) {
         return game.preview_resume_paper_knife(choice, space);
     }
+    if game.pending().is_some_and(|pending| {
+        crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
+            || crate::baking_capability::oven_cottar_pending(pending)
+    }) {
+        return game.preview_resume_typed_bake_grant(choice, space);
+    }
     if space == Space::Farmland {
         return game.preview_resume_farmland_plows(choice);
     }
@@ -1098,11 +1106,18 @@ fn cpu_paper_knife_work_default(
     }
 }
 
+fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
+    (pending.player != 0 && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
+        || crate::baking_capability::oven_cottar_pending(pending)))
+        .then(|| pending.headless_default_resolution()).flatten()
+}
+
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
     post_work_sequence_offer(game, 0).is_some()
         || game.pending().is_some_and(|pending| {
             crate::paper_knife::fishing_sibling_default(pending).as_ref() == Some(answer)
                 || cpu_paper_knife_work_default(game, pending).as_ref() == Some(answer)
+                || cpu_typed_bake_default(game, pending).as_ref() == Some(answer)
         })
 }
 
@@ -1151,8 +1166,36 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
     None
 }
 
+fn registered_bake_sequence_offer(game: &Game, decision: &PendingDecision, id: u64) -> Option<Value> {
+    if decision.player != 0 {
+        return None;
+    }
+    if crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
+        let PendingKind::GrantedAction { source_card, .. } = &decision.kind else { return None; };
+        let owner = &game.public.players[0];
+        let sources = crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
+        return Some(json!({
+            "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
+            "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
+            "sources": sources.into_iter().filter_map(|source| source.profile().map(|profile| json!({
+                "source":source,"max_grain":profile.max_grain,"food_per_grain":profile.food_per_grain,
+            }))).collect::<Vec<_>>(),
+        }));
+    }
+    if crate::baking_capability::oven_cottar_pending(decision) {
+        if let PendingKind::ChooseGain { options, .. } = &decision.kind {
+            return Some(json!({"type":"oven_cottar","source_card":"E122","player":0,
+                "decision_id":id,"options":options}));
+        }
+    }
+    None
+}
+
 fn post_work_sequence_offer(game: &Game, id: u64) -> Option<Value> {
     let decision = game.pending().filter(|decision| decision.player == 0)?;
+    if let Some(offer) = registered_bake_sequence_offer(game, decision, id) {
+        return Some(offer);
+    }
     if let Some(offer) = shelter_offer(game, decision, id) {
         return Some(offer);
     }
@@ -1321,7 +1364,28 @@ impl Session {
                     .clone();
                 PendingResolution::ChooseGain { chosen }
             }
-            Some("a003_gain") => {
+            Some("registered_bake_grant") => {
+                if !input.as_object().is_some_and(|obj| obj.len() == 2) {
+                    return Err("invalid baking grant answer".into());
+                }
+                let value = input.get("baking_sources").ok_or("bake or decline")?;
+                let detail = if value.is_null() {
+                    None
+                } else {
+                    if offer["can_accept"] != true {
+                        return Err("unsupported baking combination".into());
+                    }
+                    let baking = serde_json::from_value::<Vec<crate::baking_capability::BakingSourceAllocation>>(
+                        value.clone(),
+                    ).map_err(|_| "invalid baking allocation")?;
+                    if baking.is_empty() {
+                        return Err("choose grain to bake or decline".into());
+                    }
+                    Some(Detail::BakeWithSources { baking })
+                };
+                PendingResolution::GrantedAction { detail }
+            }
+            Some("a003_gain" | "oven_cottar") => {
                 let PendingKind::ChooseGain { options, .. } =
                     &game.pending().ok_or("追加選択がありません。")?.kind
                 else {
@@ -1834,6 +1898,29 @@ impl Session {
                 }
             }
             let worker = self.game.public.active_player;
+            if worker != 0 && (crate::baking_capability::oven_purchase_card(&action).is_some()
+                || (action.space == Space::GrainSeeds
+                    && self.game.public.players[worker].played_cards.iter().any(|id| id == "E115")))
+            {
+                let (mut step, mut projected) = self.game.probe_action(&action)?;
+                if matches!(&step, Transition::Paused(offer)
+                    if cpu_typed_bake_default(&projected, offer).is_some())
+                {
+                    let mut answers = Vec::new();
+                    for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
+                        let Transition::Paused(offer) = &step else {
+                            return self.queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                        };
+                        let answer = cpu_typed_bake_default(&projected, offer)
+                            .ok_or("CPU baking grant continuation needs a choice")?;
+                        step = preview_resume_post_work_sequence(
+                            &mut projected, action.space, answer.clone(),
+                        )?;
+                        answers.push(answer);
+                    }
+                    return Err("CPU baking choices before harvest did not converge".into());
+                }
+            }
             if worker != 0 && self.game.cards.hands[worker].iter().any(|id| id == "A003") {
                 // The ordinary final-work preview dispatches older optional
                 // effects without a pause. A real Paper Knife purchase needs
@@ -2752,6 +2839,20 @@ impl Session {
                     .unwrap_or(Value::Null),
             }
         );
+        if human_turn {
+            let sources = crate::baking_capability::owned_baking_sources(
+                &self.game.card_set.definitions, &self.game.public.players[0],
+            );
+            if sources.iter().any(|source| matches!(source, crate::baking_capability::BakingSource::Minor(_))) {
+                view["baking_source_hints"] = json!(sources.into_iter().filter_map(|source| {
+                    source.profile().map(|profile| json!({
+                        "source": source,
+                        "max_grain": profile.max_grain,
+                        "food_per_grain": profile.food_per_grain,
+                    }))
+                }).collect::<Vec<_>>());
+            }
+        }
         // An unlimited match shows no clock, so its view keeps its shape.
         if !matches!(self.clock.mode, crate::game_clock::ClockMode::Unlimited) {
             view["clock"] = self.clock_view();
@@ -3771,6 +3872,18 @@ impl Session {
             } else {
                 self.game.apply_with_decisions(action)?;
             }
+            return Ok(());
+        }
+        if projection.pending().is_some_and(|pending| {
+            registered_bake_sequence_offer(&projection, pending, 0).is_some()
+        }) {
+            let mut staged = self.game.clone();
+            let Transition::Paused(_) = staged.apply_with_decisions(action.clone())? else {
+                return Err("baking grant could not be reproduced".into());
+            };
+            self.pending = Some(PendingHarvest::PostWorkSequence {
+                game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+            });
             return Ok(());
         }
         if let Some(stage) = MushroomSequence::stage(&self.game, &action, &probe)? {
