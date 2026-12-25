@@ -4826,7 +4826,7 @@ impl Game {
                         };
                         if !owner_spaces.contains(trigger_space) {
                             return Err(
-                                "E131 resume claims a worker missing from owner history".into(),
+                                "E131 resume claims a worker missing from owner history".into()
                             );
                         }
                         (is_last, proposed_in_flight, Some(owner_spaces))
