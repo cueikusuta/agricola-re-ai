@@ -640,13 +640,13 @@ impl Game {
             .and_then(serde_json::Value::as_u64)
             .and_then(|v| u32::try_from(v).ok())
             .ok_or("D103 decision lacks its food cost")?;
-        let gains: Vec<(Good, u32)> = match payload.get("reward").and_then(serde_json::Value::as_str)
-        {
-            Some("stone_3") => vec![(Good::Stone, 3)],
-            Some("grain_1_vegetable_1") => vec![(Good::Grain, 1), (Good::Vegetable, 1)],
-            Some(other) => return Err(format!("invalid D103 reward: {other}")),
-            None => return Err("D103 requires a reward choice".into()),
-        };
+        let gains: Vec<(Good, u32)> =
+            match payload.get("reward").and_then(serde_json::Value::as_str) {
+                Some("stone_3") => vec![(Good::Stone, 3)],
+                Some("grain_1_vegetable_1") => vec![(Good::Grain, 1), (Good::Vegetable, 1)],
+                Some(other) => return Err(format!("invalid D103 reward: {other}")),
+                None => return Err("D103 requires a reward choice".into()),
+            };
         // The triggering placement may still be uncommitted at this pause
         // and then consumes one quota slot before this person is placed
         // (the C042 reservation rule).

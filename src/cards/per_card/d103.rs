@@ -177,7 +177,11 @@ mod tests {
         assert_eq!(p.supply.grain, 0);
         assert_eq!(p.supply.vegetable, 0);
         assert_eq!(hosted_count(&game), 1, "one person placed on the card");
-        assert_eq!(game.public.workers_placed[p0], before_placed + 1);
+        assert_eq!(
+            game.public.workers_placed[p0],
+            before_placed + 2,
+            "the Fishing use itself plus the card-hosted person"
+        );
         assert!(game.validate().is_ok(), "state stays valid");
     }
 
