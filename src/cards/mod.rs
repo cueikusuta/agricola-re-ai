@@ -2132,7 +2132,7 @@ pub enum CardEffect {
         rule: crate::field_sow_occ_ops::BoardSpaceOccupationPaymentRule,
     },
     /// C156 装蹄師: on play, add `add_amount` of `animal` to `space` then gain `gain_grain`
-    /// grain + `gain_food_per_animal` food per animal on `space`.
+    /// grain and `gain_food_per_animal` food per animal on `space`.
     OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
         space: Space,
         animal: Animal,
@@ -3646,6 +3646,17 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
+    /// Family Growth action (any FG space) with the 2nd person placed this
+    /// round, return the 1st person placed this round to home (reuse
+    /// allowed in the same round). Fires at most once per round per owner.
+    /// Resolved by the engine's after-work-phase block in
+    /// `engine/card_hooks.rs` (D165-style inline scan); the generic
+    /// after-worker dispatch never fires it. MeetingPlace recall is
+    /// forbidden (BGA bug #118212/#193508, fixed 2026-07-31). Appended at the
+    /// enum tail so existing serde variants and saved-game bytes stay
+    /// byte-identical.
+    ReturnFirstPersonOnSecondFamilyGrowth,
     /// E108 ブラックベリー農家 (Blackberry Farmer): whenever the owner builds
     /// one or more fences in a worker action (`EventKind::WorkerPlaced`,
     /// measured against `previous_player.fences`), place `amount` food on
@@ -5296,10 +5307,12 @@ pub fn after_clay_construction(
 /// Includes ONLY cards whose effects are actually implemented. The official
 /// 7+7 hands require 14 cards of each kind at two players.
 /// The 14 cards of the tile-token / fence-edge-geometry / history-tracking
-/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C016, C035,
+/// batch (board card t_5d2f85c5): A040, B030, B038, B100, B149, C035,
 /// C117, C132, E016, E033, E036, E096 — plus D036 品種登録, which moved to
 /// src/cards/per_card/D036.rs (Issue #2799) and reaches the default registry
-/// through the build.rs-collected per-card chain in verified_band_a_cards.
+/// through the build.rs-collected per-card chain in verified_band_a_cards,
+/// and C016 畑の柵, which moved to src/cards/per_card/c016.rs (Issue #3329)
+/// and reaches the default registry through the verified_band_c_cards chain.
 /// Costs and printed points come from each card's spec JSON; eligibility is
 /// honoured so 2-player-only pools never see a 3/4-player card.
 /// Generalized player-count eligibility table (`D-9` in
@@ -5360,12 +5373,8 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             }],
         ),
         ("B149", vec![CardEffect::OpenAirFarmer]),
-        (
-            "C016",
-            vec![CardEffect::Passive {
-                rule: PassiveRule::FreeFieldFencesOnce,
-            }],
-        ),
+        // C016 畑の柵 used to be defined here; it lives in
+        // src/cards/per_card/c016.rs since Issue #3329.
         (
             "C035",
             vec![CardEffect::EndGameBonus {
@@ -5422,7 +5431,7 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
     .map(|(id, effects)| {
         let kind = if matches!(
             id,
-            "A040" | "B030" | "B038" | "C016" | "C035" | "C117" | "E016" | "E033" | "E036"
+            "A040" | "B030" | "B038" | "C035" | "C117" | "E016" | "E033" | "E036"
         ) {
             CardKind::MinorImprovement
         } else {
@@ -5432,7 +5441,6 @@ pub fn new_mechanism_card_definitions(players: usize) -> Vec<CardDefinition> {
             "A040" => (vec![(Good::Wood, 1), (Good::Reed, 1)], 0),
             "B030" => (vec![(Good::Food, 1)], 0),
             "B038" => (vec![], 3),
-            "C016" => (vec![(Good::Food, 2)], 0),
             "C035" => (vec![(Good::Wood, 1)], 7),
             "C117" => (vec![], 0),
             "E033" => (vec![], 1),

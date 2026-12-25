@@ -286,6 +286,12 @@ ENGINE_WIRED_EFFECTS = {
         "once-per-game use in card_uses_game (src/engine.rs; "
         "e092_surround_growth_and_replay in src/cards/per_card/e092.rs)"
     ),
+    "E133": (
+        "run_harvest_from_stage applies each owner's BreedingPlan and then "
+        "calls per_card_generated::e133::award_breeding_phase_bonus, which "
+        "adds the printed tier to Player::bonus_points (src/harvest.rs; "
+        "e133_* tests in src/cards/per_card/E133.rs)"
+    ),
 }
 # Cards whose spec deliberately leaves printed points unrecorded because the
 # official printed source is still unconfirmed; the pending question is

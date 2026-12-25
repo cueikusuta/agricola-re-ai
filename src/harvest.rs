@@ -1917,11 +1917,23 @@ impl Game {
             // so the breeding-phase-start grant is not judged for them.
             .filter(|(index, _, _)| !self.public.players[*index].c108_next_harvest_skip.armed)
             .collect::<Vec<_>>();
+            // E133 チャンピオンブリーダー (Champion Breeder): the printed
+            // bonus is paid on the newborns this breeding phase keeps on the
+            // farm (2 newborns -> 1 point, 3 or more -> 2 points), so it is
+            // judged right after the owner's plan applies. The definition
+            // carries no CardEffect (src/cards/per_card/E133.rs); the card
+            // set decides whether the card can be in play at all.
+            let e133_in_play = self.card_set.definition("E133").is_some();
             for (player, plan) in self.public.players.iter_mut().zip(breeding) {
                 if player.c108_next_harvest_skip.armed {
                     continue;
                 }
                 plan.apply(player)?;
+                if e133_in_play {
+                    crate::cards::per_card_generated::e133::award_breeding_phase_bonus(
+                        player, plan,
+                    );
+                }
             }
             // E083 牧人の笛: place the granted animals after births, following
             // normal animal-acquisition priority. Done before
