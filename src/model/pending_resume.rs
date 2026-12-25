@@ -1378,6 +1378,14 @@ impl Game {
             {
                 crate::paper_knife::answer(self, pending, payload)
             }
+            (
+                PendingKind::Custom {
+                    payload: offers, ..
+                },
+                PendingResolution::Custom { payload },
+            ) if pending.is_d093_return_placed_person_home_offer() => {
+                self.apply_d093_return_placed_person_home(pending, offers, payload)
+            }
             // A159 海の指物師: the owner's accept/decline answer to another
             // player's Fishing / Reed Bank use. `{"accept": false}` is the
             // printed "may" declined and changes nothing.
@@ -4302,6 +4310,106 @@ impl Game {
             before: pending.state_hash_before.clone(),
             after: self.state_hash(),
         });
+        Ok(())
+    }
+
+    /// D093 羊調査員 (Sheep Inspector): answers the optional
+    /// 「羊1と食料2を払ってすでに配置している他の人物を家に戻す」 offer opened by
+    /// `Game::d093_return_placed_person_home_offer`. `payload.space` names one
+    /// of the offered candidates, or is `null` to decline the printed 「〜できる」.
+    ///
+    /// Accepting pays the printed cost (1 sheep from the farm, 2 food from the
+    /// supply) and returns the chosen person home through the shared mid-round
+    /// retrieval primitive with `ReturnHomeSpacePolicy::VacateSpace`: the
+    /// official Lookout "15 Years of Agricola" appendix says an action space
+    /// whose last person leaves during the work phase counts as unoccupied and
+    /// may be used again. `public.workers_placed` drops by one, so the returned
+    /// person is placeable again in the same work phase. The once-per-work-phase
+    /// cap is recorded here (on acceptance only) as
+    /// `card_uses["<card>:once_per_work_phase:<player>"]`. Every check runs
+    /// before any mutation, so a stale or tampered answer leaves the game
+    /// untouched and returns an error.
+    fn apply_d093_return_placed_person_home(
+        &mut self,
+        pending: &crate::pending::PendingDecision,
+        offers: &serde_json::Value,
+        payload: &serde_json::Value,
+    ) -> Result<(), String> {
+        let player = pending.player;
+        let card_id = match &pending.kind {
+            crate::pending::PendingKind::Custom { source_card, .. } => source_card.clone(),
+            _ => return Err("D093 requires its custom decision".into()),
+        };
+        let Some(choice) = payload.get("space") else {
+            return Err("D093 resolution requires a `space` field (null declines)".into());
+        };
+        if choice.is_null() {
+            return Ok(());
+        }
+        let space: Space = serde_json::from_value(choice.clone())
+            .map_err(|error| format!("invalid D093 space: {error}"))?;
+        let candidates: Vec<Space> = match offers.get("candidates") {
+            Some(serde_json::Value::Array(items)) => {
+                let mut parsed = Vec::with_capacity(items.len());
+                for item in items {
+                    let candidate = serde_json::from_value(item.clone())
+                        .map_err(|error| format!("invalid D093 candidate: {error}"))?;
+                    parsed.push(candidate);
+                }
+                parsed
+            }
+            _ => return Err("D093 decision is missing its candidate list".into()),
+        };
+        let sheep_cost = offers
+            .get("sheep_cost")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("D093 decision is missing sheep_cost")?;
+        let food_cost = offers
+            .get("food_cost")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or("D093 decision is missing food_cost")?;
+        if !candidates.contains(&space) {
+            return Err(format!("D093 cannot return {space:?}: it was not offered"));
+        }
+        if !self
+            .public
+            .round_placement_history
+            .has_active_worker_on(player, space)
+        {
+            return Err(format!("D093 cannot return {space:?}: no active placement"));
+        }
+        let owner = self
+            .public
+            .players
+            .get(player)
+            .ok_or("D093 names no player")?;
+        if owner.animal_count(crate::model::Animal::Sheep) < sheep_cost {
+            return Err(format!("D093 needs {sheep_cost} sheep on the farm"));
+        }
+        if owner.supply.food < food_cost {
+            return Err(format!("D093 needs {food_cost} food in supply"));
+        }
+        // Pay first, then release the person: both steps are re-checked above,
+        // so the payment can never be stranded.
+        crate::field_sow_occ_ops::remove_animals_from_any_location(
+            &mut self.public.players[player],
+            crate::model::Animal::Sheep,
+            sheep_cost,
+        )?;
+        self.public.players[player]
+            .supply
+            .pay(crate::model::Good::Food, food_cost)?;
+        crate::worker_relocation::retrieve_worker_mid_round(
+            &mut self.public,
+            player,
+            space,
+            crate::worker_relocation::ReturnHomeSpacePolicy::VacateSpace,
+        )
+        .map_err(|error| format!("D093 could not return the person home: {error}"))?;
+        let key = format!("{card_id}:once_per_work_phase:{player}");
+        *self.public.card_uses.entry(key).or_insert(0) += 1;
         Ok(())
     }
 }

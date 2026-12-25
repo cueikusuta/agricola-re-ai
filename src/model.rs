@@ -2860,8 +2860,30 @@ impl Game {
         // re-projecting, re-validating, and re-dealing the full card set.
         let mut replayed = initial;
         let expect_pause_at_end = result.pending.is_some();
+        // Before #3628 a paid B003 play of C140 omitted the stored rule.
+        // Reproduce that representation before later events freeze a Player
+        // in WorkCompletion. Never edit the save or relax pending equality.
+        let mut legacy_owner = result.public.players.iter().position(|p| {
+            p.alternative_action_rules.is_empty() && p.played_cards.iter().any(|id| id == "C140")
+        });
         for index in 0..result.log.events.len() {
+            let moonshine = legacy_owner.filter(|&seat| {
+                replayed.cards.hands.get(seat).is_some_and(|hand| {
+                    hand.iter().any(|id| id == "B003") && hand.iter().any(|id| id == "C140")
+                })
+            });
             replayed.apply_recorded_at(&result.log.events, index, expect_pause_at_end)?;
+            if let Some(seat) = moonshine {
+                let owner = &mut replayed.public.players[seat];
+                if !replayed.cards.hands[seat].iter().any(|id| id == "B003")
+                    && owner.played_cards.iter().any(|id| id == "C140")
+                {
+                    owner
+                        .alternative_action_rules
+                        .retain(|r| r.card_id != "C140");
+                    legacy_owner = None;
+                }
+            }
         }
         let result_state_hash = result.state_hash();
         if replayed.state_hash() != result_state_hash {
@@ -3820,6 +3842,23 @@ impl Game {
         // it passes. Saves written before the occupancy map existed carry
         // none, so the strict count stands for them.
         let placed: usize = p.workers_placed.iter().map(|&n| usize::from(n)).sum();
+        // C023 雇用契約: one placed person dual-occupies Day Laborer and
+        // Lessons (`PlacementStatus::DualOccupied`), so each dual record
+        // contributes one extra occupant (and one extra used space) beyond
+        // `workers_placed`. Count those secondaries on top of the placed
+        // total instead of rejecting the state as a placement mismatch.
+        let dual_secondaries = p
+            .round_placement_history
+            .records
+            .iter()
+            .filter(|record| {
+                matches!(
+                    record.status,
+                    crate::worker_relocation::PlacementStatus::DualOccupied { .. }
+                )
+            })
+            .count();
+        let placed = placed + dual_secondaries;
         let occupants: usize = p.space_occupants.values().map(|&n| usize::from(n)).sum();
         // C022 Basket Chair (and the card-hosted foundation): a worker
         // moved onto a played card counts in `workers_placed` but holds

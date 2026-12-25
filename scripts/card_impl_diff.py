@@ -109,6 +109,7 @@ VARIANT_FAMILIES = (
     ("BeforeWorkerGainIfAccumulatedWood", "before_worker_space"),
     ("BeforeWorkerGainIfRevealedInRounds", "before_worker_space"),
     ("AfterWorkerSpace", "after_worker_space"),
+    ("AfterWorkerOptionalBuyBuildingResource", "after_worker_space"),
     ("AfterWorker", "after_worker_space"),
     ("AfterAnyWorker", "after_worker_space"),
     ("StartRound", "round_start"),
