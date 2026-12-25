@@ -75,7 +75,7 @@ mod tests {
         assert_eq!(spec["play"]["printed_points"], 1);
         assert_eq!(spec["post_play"]["destination"], "played_area");
         // Trigger and condition are engine-level vocabulary (see spec unresolved_fields).
-        assert_eq!(spec["review"]["implementation_status"], "needs_resolution");
+        assert_eq!(spec["review"]["implementation_status"], "not_started");
 
         let tests: serde_json::Value = serde_json::from_str(TESTS).expect("C053 contract");
         let contract: Vec<&str> = tests["cases"]
