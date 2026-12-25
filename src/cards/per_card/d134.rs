@@ -403,7 +403,8 @@ mod tests {
             Space::ReedBank,
         ];
         for space in filler_spaces {
-            place(&mut game, game.public.active_player, space);
+            let active = game.public.active_player;
+            place(&mut game, active, space);
         }
         assert_eq!(game.public.round, 2, "round 1 ends and round 2 opens");
 
@@ -415,7 +416,8 @@ mod tests {
         let mut filler = round2_fillers.iter();
         while game.public.active_player != 0 {
             let space = *filler.next().expect("a filler space per placement");
-            place(&mut game, game.public.active_player, space);
+            let active = game.public.active_player;
+            place(&mut game, active, space);
         }
         place(&mut game, 0, Space::Fishing);
         assert_eq!(
