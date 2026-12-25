@@ -1392,6 +1392,9 @@ pub enum PassiveRule {
     /// precedent), so the passive handlers are no-ops. Appended at the enum
     /// tail so existing serde variants and saved-game bytes are unchanged.
     LargeScaleFarmer,
+    /// An immutable minor-card oven capability, read from the actual played
+    /// card definition; never converted into a physical market piece.
+    MinorBakingSlot(crate::baking_capability::MinorBakingSlot),
 }
 
 /// Single shared constant for the major improvements on the bottom row of the
