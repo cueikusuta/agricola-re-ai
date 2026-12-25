@@ -169,6 +169,42 @@ impl SearchCardTemplate {
     }
 }
 
+/// Count only the two dealable kinds. Public play of a MultiType card
+/// does not establish which private slot it would have occupied.
+pub(crate) fn played_kind_counts(set: &CardSet, played: &[String]) -> [usize; 2] {
+    let mut counts = [0; 2];
+    for id in played {
+        if let Some(card) = set.definition(id) {
+            match card.kind {
+                CardKind::Occupation => counts[0] += 1,
+                CardKind::MinorImprovement => counts[1] += 1,
+                CardKind::MultiType => {}
+            }
+        }
+    }
+    counts
+}
+
+/// Mirror CardState::deal after sampling the two private pools. MultiType has
+/// no private role, so only public play can remove it from the undealt tail.
+/// Keep definition order without consuming RNG. A private copy (including in
+/// a supplied ISMCTS belief) then fails the one-zone check as a duplicate.
+pub(crate) fn finish_sampled_cards(
+    cards: &mut CardState,
+    set: &CardSet,
+    obs: &Observation,
+) -> Result<(), String> {
+    let players = &obs.public.players;
+    for card in &set.definitions {
+        if card.kind == CardKind::MultiType
+            && !players.iter().any(|p| p.played_cards.contains(&card.id))
+        {
+            cards.undealt.push(card.id.clone());
+        }
+    }
+    cards.validate_in_game(set, players)
+}
+
 fn sample_private_cards_with_set(
     obs: &Observation,
     rng: &mut ChaCha8Rng,
@@ -233,20 +269,12 @@ fn sample_private_cards_with_set(
     // preserving the standard 7+7 deal as the baseline.
 
     // First, compute played cards per kind for each player.
-    let mut played_per_kind = vec![[0usize; 2]; players]; // [Occupation, MinorImprovement]
-    for (i, player) in obs.public.players.iter().enumerate() {
-        for id in &player.played_cards {
-            if let Some(def) = set.definition(id) {
-                match def.kind {
-                    CardKind::Occupation => played_per_kind[i][0] += 1,
-                    CardKind::MinorImprovement => played_per_kind[i][1] += 1,
-                    // MultiType (D025) stays outside the two-kind private-card
-                    // model until the multi-role foundation lands (fail-closed).
-                    CardKind::MultiType => {}
-                }
-            }
-        }
-    }
+    let played_per_kind: Vec<_> = obs
+        .public
+        .players
+        .iter()
+        .map(|p| played_kind_counts(set, &p.played_cards))
+        .collect();
 
     // For the observer, compute actual hand composition from obs.hand.
     let mut observer_hand_per_kind = [0usize; 2];
@@ -255,7 +283,7 @@ fn sample_private_cards_with_set(
             match def.kind {
                 CardKind::Occupation => observer_hand_per_kind[0] += 1,
                 CardKind::MinorImprovement => observer_hand_per_kind[1] += 1,
-                CardKind::MultiType => {}
+                CardKind::MultiType => return None,
             }
         }
     }
@@ -333,13 +361,12 @@ fn sample_private_cards_with_set(
         }
     }
 
-    let cards = CardState {
+    let mut cards = CardState {
         hands,
         undealt,
         discarded,
     };
-    // Use validate_in_game for in-game states (location partition + card score only)
-    cards.validate_in_game(set, &obs.public.players).ok()?;
+    finish_sampled_cards(&mut cards, set, obs).ok()?;
     Some(cards)
 }
 
@@ -1300,6 +1327,37 @@ mod tests {
             !rollout(&mut sampled, &mut rng, Some(Instant::now())).unwrap(),
             "an elapsed deadline must abort the playout, not finish it"
         );
+    }
+
+    #[test]
+    fn sample_game_keeps_multitype_undealt_unless_publicly_played() {
+        use crate::cards::{card_definition, verified_basic_card_set};
+
+        let mut set = verified_basic_card_set(2).unwrap();
+        set.definitions.push(card_definition("D025").unwrap());
+        let game = Game::with_cards(Config::default(), set).unwrap();
+        let mut obs = game.observation(0).unwrap();
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        let sampled = sample_game(&obs, &mut rng).unwrap();
+        assert_eq!(sampled.cards.undealt.last().unwrap(), "D025");
+
+        // D025 is worth zero points and consumes neither kind of hand slot.
+        obs.public.players[1].played_cards.push("D025".into());
+        let played = sample_game(&obs, &mut rng).unwrap();
+        assert!(!played.cards.undealt.iter().any(|id| id == "D025"));
+        assert_eq!(played.observation(0).unwrap(), obs);
+
+        obs.public.players[1].played_cards.clear();
+
+        let mut hand_obs = obs.clone();
+        hand_obs.hand[0] = "D025".into();
+        assert!(sample_game(&hand_obs, &mut rng).is_none());
+
+        let mut discarded_obs = obs;
+        discarded_obs.own_discarded = vec!["D025".into()];
+        discarded_obs.discard_counts = vec![1, 0];
+        discarded_obs.public.players[0].has_discarded_from_hand = true;
+        assert!(sample_game(&discarded_obs, &mut rng).is_none());
     }
 
     /// Property test: current `sample_game` output distribution is fixed for a
