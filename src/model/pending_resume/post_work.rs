@@ -668,6 +668,40 @@ impl Game {
                             &completion,
                         );
                     }
+                    // The After phase's context is dead by now, so its borrow of
+                    // `players` has ended and in-scan builds were reported to
+                    // E156 exactly once. Re-create the context for the Interrupt
+                    // phase instead of reusing the After one (the two borrows of
+                    // `players` must not overlap).
+                    let mut ctx = crate::card_events::DispatchContext {
+                        card_set: &card_set,
+                        player: &mut players[player],
+                        card_accumulations: &mut next.public.card_accumulations,
+                        cards: &mut cards,
+                        improvement_market: &mut improvement_market,
+                        delayed_well: &mut delayed_well,
+                        well_food_schedule: Some(&mut well_food_schedule),
+                        round,
+                        start_player: next.public.start_player,
+                        accumulations: None,
+                        animal_accumulations: None,
+                        used_spaces: &used_spaces,
+                        event_budget: &mut event_budget,
+                        card_uses: &mut card_uses,
+                        card_uses_game: &mut card_uses_game,
+                        card_use_limits: &card_use_limits,
+                        pending: &mut pending,
+                        actor: player,
+                        card_owner: player,
+                        beneficiary: player,
+                        pause_permitted: true,
+                        previous_accumulations: None,
+                        previous_animal_accumulations: None,
+                        worker_ordinal: 0,
+                        animal_accumulations_mut: None,
+                        space_extra_goods: None,
+                        player_count: next.public.players.len(),
+                    };
                     // Interrupt phase (resume only for an Interrupt-phase pause).
                     let transition = if let Some(after) = after {
                         if resume.phase == crate::card_events::TriggerPhase::Interrupt {
