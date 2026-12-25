@@ -1081,6 +1081,15 @@ impl OwnerPlowSource {
     }
 }
 
+/// B130 汎農 (Full Peasant) once-per-turn ledger key in
+/// `PublicState::card_uses` (cleared every round). One Agricola turn is one
+/// worker placement, identified by its 1-indexed ordinal within the round,
+/// so the key scopes the printed 「各手番1回まで」 cap to that placement and
+/// also guards the sibling-space follow-up use from re-offering.
+pub(crate) fn full_peasant_turn_key(player: usize, round: u8, ordinal: u8) -> String {
+    format!("B130:once_per_turn:{player}:{round}:{ordinal}")
+}
+
 impl PendingDecision {
     /// A B109 occupation hook produces its offer while executing the action,
     /// before the engine has a completed action and state hash to stamp it.
@@ -1118,6 +1127,11 @@ impl PendingDecision {
     pub(crate) fn is_stock_protector_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::Custom { source_card, payload }
             if source_card == "B094" && payload["type"] == "b094_followup")
+    }
+
+    pub(crate) fn is_full_peasant_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
@@ -1245,6 +1259,16 @@ impl PendingDecision {
             }
         }
         if self.is_stock_protector_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // B130 汎農: the printed 「〜できる」 move is DECLINED on the one-shot
+        // headless path (the B094 precedent), so simulations never spend the
+        // food or vacate the first space without a decision. Interactive
+        // callers still receive the offer and may confirm with a detail for
+        // the sibling space.
+        if self.is_full_peasant_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
             });
@@ -1633,6 +1657,20 @@ impl PendingKind {
             {
                 Some(PendingResolution::Custom {
                     payload: serde_json::json!({ "confirmed": true }),
+                })
+            }
+            // B130 汎農: the printed 「〜できる」 same-person move is DECLINED
+            // on the one-shot headless path (the B094/B017 precedent), so
+            // simulations never spend the food without a decision.
+            Self::Custom {
+                source_card,
+                payload,
+            } if source_card == "B130"
+                && payload.get("type").and_then(serde_json::Value::as_str)
+                    == Some("full_peasant_followup") =>
+            {
+                Some(PendingResolution::Custom {
+                    payload: serde_json::json!({ "confirmed": false }),
                 })
             }
             // D125 リソース購入 (optional building-resource buy): the printed
