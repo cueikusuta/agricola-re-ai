@@ -102,7 +102,7 @@ impl AlternativeActionRule {
 /// One candidate substitute action surfaced during legal action resolution.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlternativeActionOption {
-    /// Index of the rule in `player.alternative_action_rules`.
+    /// Index in the effective rules, including any derived rule at the end.
     pub rule_index: usize,
     /// Source card ID granting the option.
     pub card_id: String,
@@ -135,12 +135,22 @@ pub enum AlternativeActionOutcome {
     },
 }
 
-/// Normal play, projected play and an occupation paid for through B003
-/// all install the same persistent rule. Passing a card never reaches here.
+/// Keep the stored rule for normal, projected and B003 plays.
 pub(crate) fn register_played_card_alternative(player: &mut Player, card_id: &str) {
     if card_id == "C140" {
         register_alternative_action_rule(player, AlternativeActionRule::c140_packaging_artist());
     }
+}
+
+// B003 plays did not store a rule in v5. Derive it from the played zone
+// without changing the Player snapshots in saved work continuations.
+fn effective_rules(player: &Player) -> impl Iterator<Item = &AlternativeActionRule> {
+    static C140: std::sync::OnceLock<AlternativeActionRule> = std::sync::OnceLock::new();
+    let stored = &player.alternative_action_rules;
+    let missing = player.played_cards.iter().any(|id| id == "C140")
+        && !stored.iter().any(|rule| rule.card_id == "C140");
+    let derived = missing.then(|| C140.get_or_init(AlternativeActionRule::c140_packaging_artist));
+    stored.iter().chain(derived)
 }
 
 /// Register an [`AlternativeActionRule`] on `player`, deduplicating identical entries.
@@ -164,9 +174,7 @@ pub fn matching_alternative_actions(
     player: &Player,
     trigger: ActionSourceKind,
 ) -> Vec<AlternativeActionOption> {
-    player
-        .alternative_action_rules
-        .iter()
+    effective_rules(player)
         .enumerate()
         .filter(|(_, rule)| rule.trigger == trigger)
         .map(|(rule_index, rule)| AlternativeActionOption {
@@ -212,9 +220,8 @@ pub fn execute_alternative_action(
         return Ok(AlternativeActionOutcome::Declined);
     };
 
-    let rule = player
-        .alternative_action_rules
-        .get(idx)
+    let rule = effective_rules(player)
+        .nth(idx)
         .ok_or_else(|| format!("alternative action rule index {idx} out of bounds"))?;
     if rule.trigger != trigger {
         return Err(format!(
