@@ -191,7 +191,29 @@ jobs:
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run full Rust test suite inline (congested fallback)
         if: ${{ needs.changes.outputs.rust == 'true' }}
-        run: cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval
+        # TEMPORARY DIAGNOSTIC (revert after reading): tee so the failure step
+        # can extract the failing test names; logs are unreadable from CI.
+        run: |
+          set -o pipefail
+          cargo nextest run --cargo-profile ci-test --locked --lib --tests --bin agricola-re-ai --bin ai_diagnostics --bin eval_harness --bin paired_eval 2>&1 | tee /tmp/nextest.log
+      - name: Report failing nextest names via annotations (temporary diagnostic)
+        if: failure()
+        run: |
+          {
+            sed -n '/Failures:/,/test result:/p' /tmp/nextest.log
+            grep -E '^[[:space:]]*FAIL\b' /tmp/nextest.log || true
+          } | head -c 7200 > /tmp/faildump.txt
+          python3 - <<'EOF'
+          import urllib.parse
+
+          data = open("/tmp/faildump.txt", "rb").read().decode("utf-8", "replace")
+          encoded = urllib.parse.quote(data, safe="")
+          chunks = [encoded[i : i + 800] for i in range(0, len(encoded), 800)][:9]
+          if not chunks:
+              print("::error title=nextest-failures::empty dump (log missing?)")
+          for n, chunk in enumerate(chunks, 1):
+              print(f"::error title=nextest-failures {n}/{len(chunks)}::{chunk}")
+          EOF
       # When only data/bga-card-specs/** changed (no Rust code touched), run only
       # the integration tests that read data/bga-card-specs/*.json directly.
       - name: Run data-spec Rust integration tests
