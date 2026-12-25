@@ -203,7 +203,7 @@
     ],
     "checked_by": "Japanese third-party BGA-card-wiki transcription; Lookout 2016 Rules p. 8; Compendium v4.1 secondary cross-check",
     "checked_on": "2026-12-19",
-    "implementation_status": "implemented",
+    "implementation_status": "tested",
     "notes": "The card-page transcription and Revised Edition Compendium v4.1 describe an immediate play-time effect: with 3/6/9 complete rounds remaining, grant 2/3/4 wood and a Build Fences action; only the highest eligible tier applies. Lookout's 2016 Revised Edition Rules p. 8 states that each fence in a Build Fences action costs 1 wood and that one action may build as many pastures as affordable, so this is not B002's free pasture. The existing on-play resolver routes the action through normal fence payment and deterministically chooses its first legal single-cell plan rather than pausing for a player choice (same resolver used by E094). At scoring, every player tied for the global maximum pasture count receives 2 points, including non-owners; encoded as all_tied_most(metric=pastures) and implemented by AllPlayerEndGameBonus(MostPastures(2)). Card-page and Compendium transcriptions are secondary sources; the Lookout rulebook is the primary source for normal fence cost. Round calculations reuse src/bureaucrat_scoring_ops.rs."
   }
 }

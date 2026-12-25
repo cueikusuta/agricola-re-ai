@@ -105,7 +105,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-15",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "When another player uses a food accumulation space, the owner may give that player 1 grain from supply for 1 bonus point."
   }
 }

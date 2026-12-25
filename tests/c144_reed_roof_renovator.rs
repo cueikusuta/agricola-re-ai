@@ -34,6 +34,9 @@ fn start(players: usize, owner: usize) -> Game {
                         0
                     }
                 }
+                // Hand seeding only iterates the two deck kinds; MultiType
+                // cards never sit in a starting hand.
+                CardKind::MultiType => 0,
             };
             hand.extend(deck.by_ref().take(7 - fixed).map(|c| c.id.clone()));
         }

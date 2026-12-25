@@ -6,7 +6,7 @@
 //! 2. **Persistent Action Prohibitions** (`ActionProhibition`, e.g. A010 Wooden Shed:
 //!    owner may no longer renovate).
 //! 3. **Conditional & Temporary Housing Capacity + Returning-Home Expiry**
-//!    (`ConditionalHousingRule`, e.g. C010 Bunk Beds: +1 capacity with 4 rooms;
+//!    (`ConditionalHousingRule`, e.g. C010 Bunk Beds: +1 capacity with exactly 4 rooms;
 //!    `TemporaryHousingRule`, e.g. A127 Lodger: +1 capacity until round 9 and
 //!    remove excess family member at the round-9 returning-home phase if no other
 //!    housing exists).
@@ -169,9 +169,11 @@ fn house_tier(house: House) -> u8 {
 pub enum HousingCondition {
     /// Always active once registered.
     Always,
-    /// Active when `player.rooms() >= min_rooms` (e.g. C010 Bunk Beds: 4 rooms -> 5 people).
+    /// Active when `player.rooms() >= min_rooms`.
     MinRooms(usize),
-    /// Active only when `player.rooms() == exact_rooms`.
+    /// Active only when `player.rooms() == exact_rooms`
+    /// (e.g. C010 Bunk Beds: exactly 4 rooms -> the house holds 5 people;
+    /// a fifth room already houses five, so no sixth place is granted).
     ExactRooms(usize),
     /// Active only when `player.house == house`.
     HouseType(House),
@@ -214,9 +216,14 @@ impl ConditionalHousingRule {
     }
 
     /// Preset constructor for C010 二段ベッド (Bunk Beds):
-    /// with at least 4 rooms, the house holds 1 additional person (5 total with 4 rooms).
+    /// with exactly 4 rooms, the house holds 5 people. The ledger text states
+    /// the resulting capacity ("…あなたの家は5人まで住むことができる"), not an
+    /// unbounded +1: at five rooms the house already fits five people, so the
+    /// bonus lapses instead of creating a sixth place. This mirrors the live
+    /// rule in `Player::housing_capacity` and the spec predicate
+    /// `room_count {n: 4}` (exact count; `>=` is spelled `{min}` elsewhere).
     pub fn c010_bunk_beds() -> Self {
-        Self::new("C010", HousingCondition::MinRooms(4), 1)
+        Self::new("C010", HousingCondition::ExactRooms(4), 1)
     }
 }
 
@@ -316,10 +323,7 @@ pub fn temporary_housing_bonus(player: &Player, round: u8) -> usize {
 /// - active [`ConditionalHousingRule`] bonuses
 /// - active [`TemporaryHousingRule`] bonuses for `round`
 pub fn effective_housing_capacity(player: &Player, round: u8) -> usize {
-    player.rooms()
-        + usize::from(player.extra_housing)
-        + usize::from(player.homekeeper_extra_capacity())
-        + player.card_housing_latches.len()
+    player.housing_capacity()
         + conditional_housing_bonus(player)
         + temporary_housing_bonus(player, round)
 }
@@ -623,6 +627,16 @@ mod tests {
         assert!(HousingCondition::MinHouseTier(House::Wood).is_satisfied(&player));
         assert!(!HousingCondition::MinHouseTier(House::Clay).is_satisfied(&player));
         assert!(HousingCondition::Always.is_satisfied(&player));
+
+        // 5 rooms -> the C010 bonus lapses: five rooms already house five
+        // people, and the card does not grant a sixth place (ledger text
+        // states the capacity 5, not rooms+1). This is the room-5 boundary
+        // of the C010 contract (Issue #2014, U-1 decided as exactly-4).
+        player.farm[3].tile = Tile::Room;
+        assert_eq!(player.rooms(), 5);
+        assert_eq!(conditional_housing_bonus(&player), 0);
+        assert_eq!(effective_housing_capacity(&player, 5), 5);
+        assert!(!HousingCondition::ExactRooms(4).is_satisfied(&player));
     }
 
     #[test]

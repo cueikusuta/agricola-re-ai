@@ -8,7 +8,7 @@ now both read `card_effect_meta::meta`, and this script keeps that table honest:
 * every `CardEffect` variant declared in `src/cards/mod.rs` has exactly one arm
   in `src/card_effect_meta.rs` (no missing variant, no duplicate arm);
 * no arm is for a variant that does not exist (renames cannot leave dead rows);
-* the tag is the snake_case form of the variant name (one documented exception);
+* the tag is the snake_case form of the variant name (except for documented UI keys);
 * the phase is a `TriggerPhase` variant;
 * the table matches the frozen `data/card-effect-meta.json`, so changing a row
   is an explicit, reviewable diff instead of a silent behaviour change.
@@ -33,13 +33,17 @@ TABLE_FILE = "src/card_effect_meta.rs"
 FROZEN_JSON = "data/card-effect-meta.json"
 
 # Variants whose phase depends on their payload; they are classified by
-# `passive_phase` / `plow_phase` and therefore carry no constant phase row.
+# `passive_trigger` / `plow_trigger` and therefore carry no constant phase row.
 PAYLOAD_DEPENDENT = {"Passive", "PlowField"}
 
-# Pre-existing tag that does not follow the snake_case(variant) convention.
-# Kept as-is because tags are serialized UI keys; the exception is explicit so a
+# Pre-existing tags that do not follow the snake_case(variant) convention.
+# Kept as-is because tags are serialized UI keys; exceptions are explicit so a
 # new deviation cannot slip in unnoticed.
-TAG_EXCEPTIONS = {"HarvestFieldGainPointsIfFarmyardFull": "harvest_field_points_if_farmyard_full"}
+TAG_EXCEPTIONS = {
+    "AfterSowGain": "before_sow_gain",  # A065 resolves before sowing.
+    "HarvestFieldGainPointsIfFarmyardFull": "harvest_field_points_if_farmyard_full",
+    "WorkPhaseEndOfferSow": "work_phase_end_offer",  # E026 retains its original tag.
+}
 
 
 def snake_case(name: str) -> str:
@@ -268,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
         (root / FROZEN_JSON).write_text(
             json.dumps(report["frozen"], indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         print(f"wrote {FROZEN_JSON} ({report['rows']} rows)")
         return 0

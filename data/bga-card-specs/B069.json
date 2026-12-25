@@ -124,10 +124,8 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects.0.trigger (V10): rule semantics are resolved (cost 2 wood, 1 VP, played_area, repeatable anytime 3 clay + 2 food -> 1 vegetable on each of the next 2 remaining round spaces clamped at round 14), but the V10 anytime free-action window contract (allowed_windows, repeatable execution, undo boundary, deterministic replay) is not finalized in vocabulary/engine."
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "B069-normal",
       "B069-not-activated",
@@ -135,8 +133,8 @@
       "B069-repeatable"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-12-14",
-    "implementation_status": "not_started",
-    "notes": "Rule semantics confirmed by Compendium v4.1, BGA wiki (?p=3188), and Official Rules PDF p.9-10: cost 2 wood, 1 VP, stays in played_area; at any time (repeatable) pay 3 clay and 2 food to place 1 vegetable on each of the next 2 existing round spaces (up to round 14) and gain them at those round starts. Held at needs_resolution solely for V10 anytime free-action window and deterministic replay contract."
+    "checked_on": "2026-12-24",
+    "implementation_status": "tested",
+    "notes": "Rule semantics confirmed by Compendium v4.1, BGA wiki (?p=3188), and Official Rules PDF p.9-10: cost 2 wood, 1 VP, stays in played_area; at any time (repeatable) pay 3 clay and 2 food to place 1 vegetable on each of the next 2 remaining round spaces, capped at round 14, and gain them at those round starts. The previously unresolved V10 anytime window contract is settled by the landed engine vocabulary: the effect is the canonical CardAnytime with AnytimeSpec window/frequency/commit metadata, using AnytimeActionKind::PlaceOnFutureRoundSpaces (Unlimited frequency, HardCommitImmediate per src/cards/types.rs) plus CardEffect::StartRoundCollectOwnRoundSpace for the round-start gain - the D046 shape with a different cost, payload and target count. The engine opens the two own-turn windows until the harvest sub-window wiring lands (Issue #2636), matching the D046/B032/D162 declaration shape. Implemented 2026-12 in src/cards/per_card/B069.rs with unit tests covering the four contract cases; implementation_status stays in lockstep with the base ledger row."
   }
 }
