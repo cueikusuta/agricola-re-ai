@@ -120,7 +120,7 @@ pub fn card_definition() -> CardDefinition {
 
 #[cfg(test)]
 mod tests {
-    use super::{card_definition, pile_bottom_to_top};
+    use super::{card_definition, pile_bottom_to_top, CardStackToken};
     use crate::card_stack::{get_stack, CardStack, CardStackKey, CardStackMode};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_band_a_cards,

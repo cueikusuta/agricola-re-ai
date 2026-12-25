@@ -630,17 +630,13 @@ impl Game {
                             player,
                             card_id: card_id.clone(),
                         };
-                        let has_top_good = self
-                            .public
-                            .card_stacks
-                            .get(&key)
-                            .is_some_and(|stack| {
-                                stack.mode() == crate::card_stack::CardStackMode::Stack
-                                    && matches!(
-                                        stack.peek(),
-                                        Ok(crate::card_stack::CardStackToken::Good(_))
-                                    )
-                            });
+                        let has_top_good = self.public.card_stacks.get(&key).is_some_and(|stack| {
+                            stack.mode() == crate::card_stack::CardStackMode::Stack
+                                && matches!(
+                                    stack.peek(),
+                                    Ok(crate::card_stack::CardStackToken::Good(_))
+                                )
+                        });
                         if has_top_good
                             && cost
                                 .iter()
