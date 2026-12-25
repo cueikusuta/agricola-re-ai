@@ -61,6 +61,7 @@ pub fn card_definition() -> CardDefinition {
                     costs: vec![(Good::Food, ResourceAmount::Fixed(1))],
                     gain_goods: vec![],
                     gain_animal: None,
+                    gain_animals: Vec::new(),
                     gain_points: 1,
                 }],
                 optional: true,
