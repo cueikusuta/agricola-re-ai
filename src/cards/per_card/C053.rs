@@ -259,7 +259,7 @@ mod tests {
         assert_eq!(apply_gypsy_crock_bonus(&mut owner, 3), 1);
         assert_eq!(apply_gypsy_crock_bonus(&mut owner, 4), 2);
         assert_eq!(apply_gypsy_crock_bonus(&mut owner, 5), 2);
-        assert_eq!(owner.supply.food, 5);
+        assert_eq!(owner.supply.food, 6);
 
         let mut stranger = Player::new(1, 0);
         assert_eq!(

@@ -2470,13 +2470,7 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     let sheep_at_feed_start = p.animal_count(Animal::Sheep);
     let boar_at_feed_start = p.animal_count(Animal::Boar);
     let cattle_at_feed_start = p.animal_count(Animal::Cattle);
-    let fireplace_vegetable_rate = p
-        .improvements
-        .iter()
-        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
-        || p.improvements
-            .iter()
-            .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3));
+
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -2546,18 +2540,21 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
             }
         }
     }
-    // C053 三つ足やかん (Gypsy's Crock): 1 additional food per pair of goods
-    // converted through the cooking improvement during this feeding joins
-    // the feeding yield, so it can also cover a remaining meal (the D056
-    // feeding pattern). Raw conversions and workshop processing never
-    // counted toward the batch.
-    let mut cooked_goods = (sheep_at_feed_start - p.animal_count(Animal::Sheep))
-        + (boar_at_feed_start - p.animal_count(Animal::Boar))
-        + (cattle_at_feed_start - p.animal_count(Animal::Cattle));
-    if fireplace_vegetable_rate {
-        cooked_goods += vegetables_at_feed_start - p.supply.vegetable;
+    // C053 三つ足やかん: 1 additional food per pair of goods converted
+    // through the cooking improvement during this feeding joins the feeding
+    // yield, so it can also cover a remaining meal (the D056 feeding
+    // pattern). Raw conversions and workshop processing never counted
+    // toward the batch.
+    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_feeding_bonus(
+        p,
+        vegetables_at_feed_start,
+        sheep_at_feed_start,
+        boar_at_feed_start,
+        cattle_at_feed_start,
+    );
+    if crock_bonus > 0 {
+        use_food(p, &mut owed, crock_bonus);
     }
-    let _crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, cooked_goods);
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.
     // The feeding phase is complete for this player: cards whose capacity
