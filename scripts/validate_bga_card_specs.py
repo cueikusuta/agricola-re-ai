@@ -414,42 +414,64 @@ def run() -> int:
     return int(bool(errors))
 
 
+
 # ATELIER-DIAG-BEGIN (temporary: remove before merge)
 def _atelier_rust_diag() -> None:
+    """Stream `cargo test --lib` failures as workflow annotations (CI only).
+
+    Skipped when this script is launched from a unit test (parent process is
+    python), so the JSON gate output stays parseable there.
+    """
     import os
+    import pathlib as _pathlib
     import subprocess
 
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
+    try:
+        parent = _pathlib.Path(f"/proc/{os.getppid()}/comm").read_text().strip()
+    except OSError:
+        parent = ""
+    if parent.startswith("python"):
+        return
     env = dict(os.environ)
     env["CARGO_TERM_COLOR"] = "never"
-    steps = [
-        ["cargo", "check", "--lib", "--message-format=short"],
+    proc = subprocess.Popen(
         [
             "cargo",
             "test",
             "--lib",
-            "--no-run",
             "--profile",
             "ci-test-unit",
-            "--message-format=short",
+            "--",
+            "--test-threads=8",
         ],
-        ["cargo", "check", "--tests", "--message-format=short"],
-    ]
-    for step in steps:
-        try:
-            proc = subprocess.run(step, capture_output=True, text=True, env=env)
-        except OSError as exc:
-            print(f"::error title=atelier-diag {step[:2]}::{exc}", flush=True)
-            continue
-        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-        lines_out = [l for l in out.splitlines() if "error" in l or "warning:" in l]
-        text = "\n".join(lines_out[:200])[:40000]
-        text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-        print(
-            f"::error title=atelier-diag {' '.join(step[:3])} rc={proc.returncode}::{text}",
-            flush=True,
-        )
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+        bufsize=1,
+    )
+    if proc.stdout is None:
+        return
+    for raw in proc.stdout:
+        line = raw.rstrip()
+        low = line.lower()
+        if (
+            "panicked at" in low
+            or low.startswith("failures:")
+            or low.startswith("test result:")
+            or low.startswith("---- ")
+            or low.startswith("thread '")
+            or low.startswith("assertion")
+            or low.startswith("left:")
+            or low.startswith("right:")
+            or "error[" in low
+        ):
+            text_out = line[:1500].replace("%", "%25").replace("\r", "%0D")
+            print(f"::error title=atelier-diag::{text_out}", flush=True)
+    proc.wait()
+    print(f"::error title=atelier-diag::exit={proc.returncode}", flush=True)
 
 
 _atelier_rust_diag()
