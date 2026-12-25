@@ -1885,10 +1885,13 @@ impl CardChoiceDetails {
                     false,
                     shared_card_set,
                 )?;
-                return Some(Action {
-                    space,
-                    detail: card_play_detail(obs, space, card_id, true, fee)?,
-                });
+                // A preferred occupation whose automatic detail cannot be
+                // generated (e.g. round-space targets with no valid round)
+                // must not decline the whole space: fall through to the
+                // simple generator, which tries the first playable card.
+                if let Some(detail) = card_play_detail(obs, space, card_id, true, fee) {
+                    return Some(Action { space, detail });
+                }
             }
             Space::MeetingPlace => {
                 // D026 / E024 passive: a played AllowMajorViaMinor card lets the
@@ -1906,10 +1909,12 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        // As in the Lessons arm above, an ungeneratable
+                        // automatic detail falls through to the simple
+                        // generator instead of declining the space.
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }
@@ -1923,10 +1928,9 @@ impl CardChoiceDetails {
                     shared_card_set,
                 ) {
                     if priority >= 12 {
-                        return Some(Action {
-                            space,
-                            detail: card_play_detail(obs, space, card_id, false, 0)?,
-                        });
+                        if let Some(detail) = card_play_detail(obs, space, card_id, false, 0) {
+                            return Some(Action { space, detail });
+                        }
                     }
                 }
             }
