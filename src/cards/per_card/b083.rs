@@ -180,7 +180,7 @@ mod tests {
                 hand.extend(deck.by_ref().take(count).map(|card| card.id.clone()));
             }
         }
-        Game::with_cards_and_hands_with_start_player(
+        let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed: 3315,
@@ -190,7 +190,12 @@ mod tests {
             hands,
             0,
         )
-        .expect("B083 scenario game must be constructible")
+        .expect("B083 scenario game must be constructible");
+        // The engine seeds the start player with 2 food (`Player::new` in
+        // `from_card_state`); every B083 fixture starts from an empty stock so
+        // a later food total can only come from the pile (the A060 pattern).
+        game.public.players[0].supply.food = 0;
+        game
     }
 
     /// Give `player` an unfenced two-cell pasture (capacity 4). A fresh game has
@@ -228,6 +233,14 @@ mod tests {
         let mut game = game_with_b083_in_hand();
         play_b083(&mut game, clay + 2);
         game.public.players[0].supply.clay = clay;
+        // The play above is a work placement, so `next_worker_or_round` hands
+        // the turn to seat 1 and seat 0's anytime window would read Closed
+        // (probe empty, `apply_free` refused). Model the retained own turn the
+        // engine itself keeps after a placement (B094; the b032, a071 and d013
+        // fixtures do the same), which opens OwnTurnAfterWork — one of B083's
+        // two printed windows.
+        game.public.active_player = 0;
+        game.public.round_placement_history.retained_work_turn_for = Some(0);
         add_pasture(&mut game.public.players[0], 7, &[1, 2]);
         game
     }

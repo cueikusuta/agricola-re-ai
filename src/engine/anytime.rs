@@ -672,9 +672,7 @@ impl Game {
             player,
             card_id: card_id.to_string(),
         };
-        let Some(stack) = stacks.get(&key) else {
-            return None;
-        };
+        let stack = stacks.get(&key)?;
         if stack.mode() != crate::card_stack::CardStackMode::Stack {
             return None;
         }
