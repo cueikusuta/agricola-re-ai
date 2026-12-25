@@ -1306,6 +1306,7 @@ pub(crate) fn execute_ordered_effects<'a>(
 /// Execute a saved chosen-order group with its runtime player snapshot.
 /// Only E131 consumes that snapshot for owner-scoped worker history; all other
 /// effects retain the legacy empty chosen-order snapshot.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_ordered_effects_with_players<'a>(
     ctx: &mut DispatchContext<'_>,
     player: usize,
@@ -1342,6 +1343,7 @@ fn card_play_position_gain(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_ordered_effects_with_card_play<'a>(
     ctx: &mut DispatchContext<'_>,
     player: usize,
