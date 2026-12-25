@@ -625,6 +625,16 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
+    // harvest comes on top of the normal occupation cost (Compendium v4.1,
+    // BGA bug #200695). Gate play legality and payment here so the card cannot
+    // be played for free when the owner lacks the food.
+    if card.id == "C165" {
+        let required = crate::on_play_immediate_batch_ops::remaining_harvests(context.round());
+        if supply.get(Good::Food) < required {
+            return Err("cannot pay C165 remaining-harvest food".into());
+        }
+    }
     Ok(supply)
 }
 

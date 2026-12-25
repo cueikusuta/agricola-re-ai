@@ -3646,6 +3646,33 @@ pub enum CardEffect {
     /// main-side tail variants so existing variants' serialized
     /// representation is unaffected.
     HarvestStartFreeOccupation,
+    /// D150 信仰深い配偶者 (Godly Spouse): each time the owner performs a
+    /// Family Growth action (any FG space) with the 2nd person placed this
+    /// round, return the 1st person placed this round to home (reuse
+    /// allowed in the same round). Fires at most once per round per owner.
+    /// Resolved by the engine's after-work-phase block in
+    /// `engine/card_hooks.rs` (D165-style inline scan); the generic
+    /// after-worker dispatch never fires it. MeetingPlace recall is
+    /// forbidden (BGA bug #118212/#193508, fixed 2026-07-31). Appended at the
+    /// enum tail so existing serde variants and saved-game bytes stay
+    /// byte-identical.
+    ReturnFirstPersonOnSecondFamilyGrowth,
+    /// C163 素材運び (Material Deliveryman): whenever ANY player (the owner
+    /// included) takes 5/6/7/8 or more goods from an accumulation space, the
+    /// owner gains 1 wood/clay/reed/stone respectively from the general supply.
+    /// Uses the pre-event snapshot (`previous_accumulations` for goods,
+    /// `previous_animal_accumulations` for animal markets) because an
+    /// accumulation space pays out its whole pile; 'goods' includes building
+    /// resources, food and animals (`docs/bga-card-effect-vocabulary.md`
+    /// `after_take_from_accumulation`). `tiers` are descending `(minimum,
+    /// gains)` rows with `AtLeast` semantics, so only the single highest
+    /// matching row pays. Resolved by the dedicated after-worker scan
+    /// `dispatch_after_any_take_accumulation_count_gain`; the generic phase
+    /// scan no-ops it. Appended at the enum tail so existing serde variants,
+    /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
+    AfterAnyTakeAccumulationCountGain {
+        tiers: Vec<(u32, Vec<(Good, u32)>)>,
+    },
 }
 
 impl CardEffect {
@@ -4518,7 +4545,10 @@ pub(crate) fn apply_on_play_with_receipts(
             // `AfterAnyTakeGainFromCardStack` resolves from the dedicated
             // after-worker scan, never from this on-play projection.
             CardEffect::CardStackLoadMultiset { .. }
-            | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {}
+            | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+            // C163 素材運び: likewise resolved only by the dedicated
+            // after-worker scan, never at play time.
+            | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => {}
             // E140 荷馬車の運転手 (Carter): no food moves at play time — the
             // window opens in the round AFTER the play and the food is paid by
             // the after-worker dispatcher

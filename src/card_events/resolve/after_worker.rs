@@ -529,8 +529,12 @@ pub(super) fn resolve_after_worker(
         // C081 資源拠点: resolved by the engine's dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`); the generic after-worker
         // resolver only no-ops it.
+        // D150 信仰深い配偶者: resolved by the engine's inline post-work hook
+        // in `apply_post_work_card_effects`, so the generic resolver no-ops it.
         CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
-        | CardEffect::AfterAnyTakeGainFromCardStack { .. } => EffectResult::Resolved,
+        | CardEffect::AfterAnyTakeGainFromCardStack { .. }
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => EffectResult::Resolved,
         // D164 ペット育成人: market use with an empty home afterwards.
         CardEffect::AfterWorkerGainAnimalIfHomeEmpty {
             space,
