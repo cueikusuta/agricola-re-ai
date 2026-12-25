@@ -368,7 +368,8 @@ mod tests {
         // Contract B150-normal: Farm Expansion first, Major Improvement
         // empty afterwards, pay 1 food and use it with the same person.
         let mut game = b150_game(true, 1501);
-        fund_seat0(&mut game, 3, 2, 2);
+        // Stable (2 wood) + Well (1 wood + 3 stone) + B150 move fee (1 food).
+        fund_seat0(&mut game, 3, 3, 3);
         let action = combined(Space::FarmExpansion, build_one_stable(), buy_well());
         game.apply(action).expect("combined B150 turn applies");
 
@@ -407,7 +408,7 @@ mod tests {
     #[test]
     fn b150_major_improvement_then_farm_expansion_moves_same_worker() {
         let mut game = b150_game(true, 1502);
-        fund_seat0(&mut game, 3, 2, 2);
+        fund_seat0(&mut game, 3, 3, 3);
         let second = Action {
             space: Space::FarmExpansion,
             detail: build_one_stable(),
@@ -564,7 +565,7 @@ mod tests {
     #[test]
     fn b150_game_save_and_reload_round_trips_after_move() {
         let mut game = b150_game(true, 1509);
-        fund_seat0(&mut game, 3, 2, 2);
+        fund_seat0(&mut game, 3, 3, 3);
         game.apply(combined(
             Space::FarmExpansion,
             build_one_stable(),
