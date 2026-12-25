@@ -184,12 +184,14 @@ pub(crate) fn apply_policy_action(
 ) -> Result<(), String> {
     use crate::pending::{PendingKind, PendingResolution, Transition};
     let actor = game.public.active_player;
-    if action.space != Space::DayLaborer
-        || !game.public.players[actor]
+    let c126 = action.space == Space::DayLaborer
+        && game.public.players[actor]
             .played_cards
             .iter()
-            .any(|id| id == "C126")
-    {
+            .any(|id| id == "C126");
+    let original_error = if c126 {
+        "policy action needs a player decision".to_owned()
+    } else {
         if !game.public.players[actor]
             .played_cards
             .iter()
@@ -207,44 +209,13 @@ pub(crate) fn apply_policy_action(
         };
         // The strict path can commit one of its existing defaults and still
         // fail at a later pause. Retry from the original, not the trial.
-        // Harvest resume uses the built-in details. Do not substitute these
-        // for the caller's own feeding and breeding policy.
-        if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
-            return Err(original_error);
-        }
-        let mut next = game.clone();
-        let answer = match next.apply_with_plans(action, None, None, harvest_policy) {
-            Ok(Transition::Paused(decision)) if decision.player == actor => {
-                let PendingKind::ChooseGain {
-                    source_card,
-                    options,
-                } = &decision.kind
-                else {
-                    return Err(original_error);
-                };
-                if source_card != "E122" {
-                    return Err(original_error);
-                }
-                let supply = &next.public.players[actor].supply;
-                options
-                    .iter()
-                    .filter(|choice| matches!(choice.good, Good::Wood | Good::Clay))
-                    .min_by_key(|choice| (supply.get(choice.good), choice.good != Good::Wood))
-                    .cloned()
-            }
-            _ => return Err(original_error),
-        };
-        let Some(chosen) = answer else {
-            return Err(original_error);
-        };
-        return match next.resolve_pending_and_resume(PendingResolution::ChooseGain { chosen }) {
-            Ok(Transition::Completed) => {
-                *game = next;
-                Ok(())
-            }
-            Ok(Transition::Paused(_)) => Err(original_error),
-            Err(error) => Err(error),
-        };
+        original_error
+    };
+
+    // Harvest resume uses the built-in details. Do not substitute these
+    // for the caller's own feeding and breeding policy.
+    if game.will_harvest_after_work() && !harvest_policy.permits_default_resume_harvest() {
+        return Err(original_error);
     }
 
     // Commit only if the entire action can be resolved without another
@@ -257,6 +228,19 @@ pub(crate) fn apply_policy_action(
             return Ok(());
         };
         let answer = match &decision.kind {
+            PendingKind::ChooseGain {
+                source_card,
+                options,
+            } if decision.player == actor && source_card == "E122" => {
+                let supply = &next.public.players[actor].supply;
+                let chosen = options
+                    .iter()
+                    .filter(|c| matches!(c.good, Good::Wood | Good::Clay))
+                    .min_by_key(|c| (supply.get(c.good), c.good != Good::Wood))
+                    .cloned()
+                    .ok_or_else(|| original_error.clone())?;
+                PendingResolution::ChooseGain { chosen }
+            }
             PendingKind::ChooseTriggerOrder { triggers, .. }
                 if decision.player == actor && triggers.iter().any(|(id, _, _)| id == "C126") =>
             {
@@ -278,9 +262,13 @@ pub(crate) fn apply_policy_action(
             }
             _ => decision
                 .headless_default_resolution()
-                .ok_or("policy action needs a player decision")?,
+                .ok_or_else(|| original_error.clone())?,
         };
         step = next.resolve_pending_and_resume(answer)?;
+    }
+    if matches!(step, Transition::Completed) {
+        *game = next;
+        return Ok(());
     }
     Err("policy action did not converge".into())
 }

@@ -1801,3 +1801,81 @@ fn work_phase_end_optional_action_roundtrip() {
         .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
         .is_err());
 }
+
+#[test]
+fn optional_protocol_defaults_and_c126_opt_out() {
+    use serde_json::json;
+    for (card, protocol) in [
+        ("Z999", "after_worker_optional"),
+        ("D125", "buy_building_resource"),
+        ("A168", "optional_buy_animal"),
+        ("A147", "optional_buy_animal"),
+        ("Z999", "optional_buy_animal"),
+    ] {
+        let decision = PendingDecision::new(
+            1,
+            0,
+            PendingKind::Custom {
+                source_card: card.into(),
+                payload: json!({"type": protocol}),
+            },
+            "hash".into(),
+            json!({}),
+        );
+        let answer = decision.kind.default_resolution().unwrap();
+        assert_eq!(
+            answer,
+            PendingResolution::Custom {
+                payload: json!({"confirmed": false})
+            }
+        );
+        decision.validate_resolution(&answer).unwrap();
+    }
+    assert!(PendingKind::Custom {
+        source_card: "C126".into(),
+        payload: json!({"type":"after_worker_optional"})
+    }
+    .default_resolution()
+    .is_none());
+}
+
+#[test]
+fn work_phase_end_defaults_to_decline() {
+    let decision = PendingDecision::new(
+        1,
+        0,
+        PendingKind::WorkPhaseEndOptionalAction {
+            source_card: "Z999".into(),
+            action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction::PlowField,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    let answer = decision.kind.default_resolution().unwrap();
+    assert_eq!(
+        answer,
+        PendingResolution::WorkPhaseEndOptionalAction { accepted: false }
+    );
+    decision.validate_resolution(&answer).unwrap();
+}
+
+#[test]
+fn bundle_gain_decline_uses_context_for_any_card() {
+    use serde_json::json;
+    let decision = PendingDecision::new(
+        1,
+        0,
+        PendingKind::Custom {
+            source_card: "Z999".into(),
+            payload: json!({}),
+        },
+        "hash".into(),
+        json!({"type":"after_worker_optional_bundle_gain"}),
+    );
+    assert_eq!(
+        decision.headless_default_resolution(),
+        Some(PendingResolution::Custom {
+            payload: json!({"confirmed":false})
+        })
+    );
+}
