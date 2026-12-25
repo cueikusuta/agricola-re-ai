@@ -2,20 +2,20 @@
   "schema_version": 1,
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
-    "code_cards": 690,
-    "default_registry_cards": 674,
-    "code_definitions": 692,
+    "code_cards": 691,
+    "default_registry_cards": 675,
+    "code_definitions": 693,
     "ledger_rows": 840,
     "preliminary_rows": 840,
     "declared_implemented_by_preliminary": 52,
-    "cards_with_findings": 659,
+    "cards_with_findings": 660,
     "cards_with_hard_findings": 12,
-    "cards_with_informational_findings_only": 646,
+    "cards_with_informational_findings_only": 647,
     "cards_with_parser_gap_only": 1,
     "finding_counts": {
       "cost-differs-from-spec": 7,
       "cost-modelled-as-requirement": 2,
-      "effect-hook-differs-from-spec": 262,
+      "effect-hook-differs-from-spec": 263,
       "effect-hook-not-modelled-in-parser": 1,
       "effect-hook-unresolved-in-code": 2,
       "effect-wired-outside-definition": 13,
@@ -25,7 +25,7 @@
       "not-in-default-registry": 16,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
-      "preliminary-says-unimplemented": 638,
+      "preliminary-says-unimplemented": 639,
       "spec-cost-not-comparable": 16,
       "spec-points-pending-official-source": 1
     },
@@ -548,6 +548,7 @@
       "D133",
       "D135",
       "D136",
+      "D137",
       "D138",
       "D140",
       "D141",
@@ -32949,6 +32950,65 @@
       }
     },
     {
+      "card_id": "D137",
+      "name_ja": "交易教師",
+      "name_en": "Trade Teacher",
+      "kind_code": "occupation",
+      "kind_ledger": "occupation",
+      "kind_spec": "occupation",
+      "cost_code": [],
+      "cost_spec": [],
+      "cost_spec_comparable": true,
+      "points_code": 0,
+      "points_spec": 0,
+      "hooks_code": [
+        "other",
+        "prerequisite"
+      ],
+      "effects_state": [
+        "resolved"
+      ],
+      "hooks_spec": [
+        "after_worker_space"
+      ],
+      "players_code": [
+        3,
+        4
+      ],
+      "players_spec": [
+        3,
+        4
+      ],
+      "requirements": [
+        "MinimumPlayers"
+      ],
+      "registered_pools": [
+        "verified_band_a_cards"
+      ],
+      "enclosing_functions": [
+        "per_card_d137"
+      ],
+      "implemented": true,
+      "files": [
+        "src/cards/per_card/d137.rs"
+      ],
+      "definitions": 1,
+      "declared": "未実装または未照合",
+      "review_status": "unverified",
+      "findings": [
+        "preliminary-says-unimplemented",
+        "effect-hook-differs-from-spec"
+      ],
+      "finding_class": {
+        "hard": [],
+        "informational": [
+          "preliminary-says-unimplemented",
+          "effect-hook-differs-from-spec"
+        ],
+        "parser_gap": []
+      }
+    },
+    {
       "card_id": "D138",
       "name_ja": "動物好き",
       "name_en": "Pet Lover",
@@ -40637,6 +40697,7 @@
       "per_card_b101",
       "per_card_b119",
       "per_card_b120",
+      "per_card_b138",
       "per_card_b157",
       "per_card_b166",
       "per_card_b168",
@@ -40684,6 +40745,7 @@
       "per_card_d114",
       "per_card_d122",
       "per_card_d133",
+      "per_card_d137",
       "per_card_d147",
       "per_card_d155",
       "per_card_d156",

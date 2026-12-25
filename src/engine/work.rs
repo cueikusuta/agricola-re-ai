@@ -1564,11 +1564,21 @@ impl Game {
             | Space::Hollow
             | Space::TravelingPlayers => {
                 require_none(detail)?;
+                // B138 森の守護者 (Forest Guardian): before another player takes
+                // 5 or more wood from a wood accumulation space (Forest / Copse /
+                // Grove), they must pay 1 food to each other player who owns B138.
+                crate::cards::per_card_generated::b138::collect_tax_before_taking(
+                    &self.card_set,
+                    &mut self.public,
+                    self.config.players,
+                    id,
+                    space,
+                )?;
                 let n = self.public.accumulations.remove(&space).unwrap_or(0);
                 let (kind, _) = space
                     .accumulation_for(self.config.players)
                     .ok_or("not an accumulation space")?;
-                p.supply.gain(kind, n);
+                self.public.players[id].supply.gain(kind, n);
             }
             Space::MeetingPlace => {
                 // Handle card play first (before borrowing p for the rest).
