@@ -414,54 +414,5 @@ def run() -> int:
     return int(bool(errors))
 
 
-
-# ATELIER-DIAG-BEGIN (temporary: remove before merge)
-def _atelier_rust_diag() -> None:
-    """Run the D137 unit tests and surface their output as one annotation."""
-    import os
-    import pathlib as _pathlib
-    import subprocess
-
-    if os.environ.get("GITHUB_ACTIONS") != "true":
-        return
-    try:
-        parent = _pathlib.Path(f"/proc/{os.getppid()}/comm").read_text().strip()
-    except OSError:
-        parent = ""
-    if parent.startswith("python"):
-        return
-    env = dict(os.environ)
-    env["CARGO_TERM_COLOR"] = "never"
-    proc = subprocess.run(
-        [
-            "cargo",
-            "test",
-            "--lib",
-            "--profile",
-            "ci-test-unit",
-            "d137",
-            "--",
-            "--test-threads=1",
-            "--nocapture",
-        ],
-        capture_output=True,
-        text=True,
-        env=env,
-    )
-    out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).splitlines()
-    keep = [
-        line
-        for line in out
-        if line.strip()
-        and not line.startswith(("test ", "running ", "   Compiling", "    Finished"))
-    ]
-    text_out = "\n".join(keep[:400])[:50000]
-    text_out = text_out.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::error title=atelier-diag rc={proc.returncode}::{text_out}", flush=True)
-
-
-_atelier_rust_diag()
-# ATELIER-DIAG-END
-
 if __name__ == "__main__":
     sys.exit(run())
