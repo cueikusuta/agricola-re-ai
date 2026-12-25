@@ -2305,6 +2305,14 @@ impl Game {
                 if card.kind != crate::cards::CardKind::MinorImprovement {
                     return Err("granted play requires a minor improvement".into());
                 }
+                // Same channel limit as the offer filter above: a minor whose
+                // on-play effect asks for a choice has no option index in this
+                // Detail, so reject it instead of silently skipping its gain.
+                if card.effects.iter().any(|effect| {
+                    matches!(effect, crate::cards::CardEffect::OnPlayChoiceGain { .. })
+                }) {
+                    return Err("granted play cannot resolve a choice minor".into());
+                }
                 if !self.cards.hands[player].iter().any(|id| id == card_id) {
                     return Err("minor improvement is not in hand".into());
                 }
