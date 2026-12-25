@@ -1107,9 +1107,11 @@ fn cpu_paper_knife_work_default(
 }
 
 fn cpu_typed_bake_default(game: &Game, pending: &PendingDecision) -> Option<PendingResolution> {
-    (pending.player != 0 && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
-        || crate::baking_capability::oven_cottar_pending(pending)))
-        .then(|| pending.headless_default_resolution()).flatten()
+    (pending.player != 0
+        && (crate::baking_capability::typed_bake_grant_is_genuine(game, pending)
+            || crate::baking_capability::oven_cottar_pending(pending)))
+    .then(|| pending.headless_default_resolution())
+    .flatten()
 }
 
 fn post_work_sequence_accepts_answer(game: &Game, answer: &PendingResolution) -> bool {
@@ -1166,14 +1168,21 @@ fn shelter_offer(game: &Game, pending: &PendingDecision, id: u64) -> Option<Valu
     None
 }
 
-fn registered_bake_sequence_offer(game: &Game, decision: &PendingDecision, id: u64) -> Option<Value> {
+fn registered_bake_sequence_offer(
+    game: &Game,
+    decision: &PendingDecision,
+    id: u64,
+) -> Option<Value> {
     if decision.player != 0 {
         return None;
     }
     if crate::baking_capability::typed_bake_grant_is_genuine(game, decision) {
-        let PendingKind::GrantedAction { source_card, .. } = &decision.kind else { return None; };
+        let PendingKind::GrantedAction { source_card, .. } = &decision.kind else {
+            return None;
+        };
         let owner = &game.public.players[0];
-        let sources = crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
+        let sources =
+            crate::baking_capability::owned_baking_sources(&game.card_set.definitions, owner);
         return Some(json!({
             "type":"registered_bake_grant", "player":0, "source_card":source_card, "decision_id":id,
             "can_accept":crate::baking_capability::can_open_typed_bake_grant(game.card_set.card_set(), owner),
@@ -1375,9 +1384,10 @@ impl Session {
                     if offer["can_accept"] != true {
                         return Err("unsupported baking combination".into());
                     }
-                    let baking = serde_json::from_value::<Vec<crate::baking_capability::BakingSourceAllocation>>(
-                        value.clone(),
-                    ).map_err(|_| "invalid baking allocation")?;
+                    let baking = serde_json::from_value::<
+                        Vec<crate::baking_capability::BakingSourceAllocation>,
+                    >(value.clone())
+                    .map_err(|_| "invalid baking allocation")?;
                     if baking.is_empty() {
                         return Err("choose grain to bake or decline".into());
                     }
@@ -1898,9 +1908,13 @@ impl Session {
                 }
             }
             let worker = self.game.public.active_player;
-            if worker != 0 && (crate::baking_capability::oven_purchase_card(&action).is_some()
-                || (action.space == Space::GrainSeeds
-                    && self.game.public.players[worker].played_cards.iter().any(|id| id == "E115")))
+            if worker != 0
+                && (crate::baking_capability::oven_purchase_card(&action).is_some()
+                    || (action.space == Space::GrainSeeds
+                        && self.game.public.players[worker]
+                            .played_cards
+                            .iter()
+                            .any(|id| id == "E115")))
             {
                 let (mut step, mut projected) = self.game.probe_action(&action)?;
                 if matches!(&step, Transition::Paused(offer)
@@ -1909,12 +1923,15 @@ impl Session {
                     let mut answers = Vec::new();
                     for _ in 0..crate::model::DEFAULT_EVENT_BUDGET {
                         let Transition::Paused(offer) = &step else {
-                            return self.queue_harvest(HarvestWork::PostWorkSequence { action, answers });
+                            return self
+                                .queue_harvest(HarvestWork::PostWorkSequence { action, answers });
                         };
                         let answer = cpu_typed_bake_default(&projected, offer)
                             .ok_or("CPU baking grant continuation needs a choice")?;
                         step = preview_resume_post_work_sequence(
-                            &mut projected, action.space, answer.clone(),
+                            &mut projected,
+                            action.space,
+                            answer.clone(),
                         )?;
                         answers.push(answer);
                     }
@@ -2841,16 +2858,25 @@ impl Session {
         );
         if human_turn {
             let sources = crate::baking_capability::owned_baking_sources(
-                &self.game.card_set.definitions, &self.game.public.players[0],
+                &self.game.card_set.definitions,
+                &self.game.public.players[0],
             );
-            if sources.iter().any(|source| matches!(source, crate::baking_capability::BakingSource::Minor(_))) {
-                view["baking_source_hints"] = json!(sources.into_iter().filter_map(|source| {
-                    source.profile().map(|profile| json!({
-                        "source": source,
-                        "max_grain": profile.max_grain,
-                        "food_per_grain": profile.food_per_grain,
-                    }))
-                }).collect::<Vec<_>>());
+            if sources
+                .iter()
+                .any(|source| matches!(source, crate::baking_capability::BakingSource::Minor(_)))
+            {
+                view["baking_source_hints"] = json!(sources
+                    .into_iter()
+                    .filter_map(|source| {
+                        source.profile().map(|profile| {
+                            json!({
+                                "source": source,
+                                "max_grain": profile.max_grain,
+                                "food_per_grain": profile.food_per_grain,
+                            })
+                        })
+                    })
+                    .collect::<Vec<_>>());
             }
         }
         // An unlimited match shows no clock, so its view keeps its shape.
@@ -3882,7 +3908,10 @@ impl Session {
                 return Err("baking grant could not be reproduced".into());
             };
             self.pending = Some(PendingHarvest::PostWorkSequence {
-                game: Box::new(staged), action, answers: Vec::new(), offer_id: None,
+                game: Box::new(staged),
+                action,
+                answers: Vec::new(),
+                offer_id: None,
             });
             return Ok(());
         }
