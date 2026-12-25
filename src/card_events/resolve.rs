@@ -540,6 +540,7 @@ pub(super) fn resolve_effect(
         | CardEffect::AfterTurnBuildWorkshopGrant
         | CardEffect::AfterTurnRetrainingSwapOffer
         | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. }
         | CardEffect::CardActionSpace { .. }
         | CardEffect::HardCluster2Card { .. }
         | CardEffect::OtherPlayerReactionCard { .. }
@@ -587,3 +588,4 @@ pub(super) fn resolve_effect(
     }
     Ok(result)
 }
+

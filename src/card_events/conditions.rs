@@ -739,7 +739,8 @@ pub(super) fn effect_condition_holds(
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         | CardEffect::AfterTurnRetrainingSwapOffer
-        | CardEffect::AfterWoodDepositThresholdExchange => {
+        | CardEffect::AfterWoodDepositThresholdExchange
+        | CardEffect::AfterTurnWoodPaidRefund { .. } => {
             farm_and_other_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::HarvestFieldOptionalAddCrop { .. }
@@ -1997,6 +1998,34 @@ fn farm_and_other_condition_holds(
                     prev.played_cards.iter().any(|id| id == card_id)
                         && player.supply.wood > prev.supply.wood
                         && player.supply.wood >= 5
+                })
+        }
+        // D074 王家の木材: the owner's OWN work turn that used one of the
+        // printed spaces (農場拡充) or built an improvement — a major enters
+        // `improvements`, a minor enters `played_cards` (pass-left minors
+        // leave the played area before this dispatch; the play turn of D074
+        // itself does not qualify because the pre-action snapshot does not
+        // yet carry the card, the D027 convention).
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            trigger.site == EventKind::WorkerPlaced
+                && ctx.actor == ctx.card_owner
+                && trigger.previous_player.as_ref().is_some_and(|prev| {
+                    prev.played_cards.iter().any(|id| id == card_id)
+                        && (trigger.space.is_some_and(|s| spaces.contains(&s))
+                            || player
+                                .improvements
+                                .iter()
+                                .any(|item| !prev.improvements.contains(item))
+                            || player.played_cards.iter().any(|id| {
+                                !prev.played_cards.contains(id)
+                                    && ctx.card_set.definition(id).is_some_and(|def| {
+                                        matches!(
+                                            def.kind,
+                                            crate::cards::CardKind::MinorImprovement
+                                                | crate::cards::CardKind::MultiType
+                                        )
+                                    })
+                            }))
                 })
         }
         CardEffect::AfterTurnMultipleStablesGainAnimal {

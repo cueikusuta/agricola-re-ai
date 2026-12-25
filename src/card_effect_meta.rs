@@ -1847,6 +1847,12 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
             "harvest_feeding_end_gain_if_no_food",
             &[],
         ),
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { .. } => row(
+            TriggerPhase::After,
+            "after_turn_wood_paid_refund",
+            &[WorkerPlaced],
+        ),
         // A048 削り馬 (Shaving Horse): post-deposit wood threshold exchange
         CardEffect::AfterWoodDepositThresholdExchange => row(
             TriggerPhase::After,

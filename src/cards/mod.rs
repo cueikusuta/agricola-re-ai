@@ -3713,6 +3713,21 @@ pub enum CardEffect {
         cost_amount: u32,
         max_per_turn: u32,
     },
+    /// D074 王家の木材 (Royal Wood): at the end of the owner's own work turn
+    /// that used one of `spaces` (農場拡充) or built an improvement, gain
+    /// `refund` wood per `per` wood paid on those actions (one combined
+    /// floored total per turn — the printed 2→1 ratio). Rides the
+    /// after-worker snapshot dispatch like D027/A048; the payment side is
+    /// reconstructed from the pre/post snapshot (rooms, stables, improvement
+    /// builds and newly played improvements) by
+    /// `per_card_generated::d074::qualifying_wood_paid`. Kept after the
+    /// main-side tail variants so existing variants' serialized
+    /// representation is unaffected.
+    AfterTurnWoodPaidRefund {
+        spaces: Vec<Space>,
+        per: u32,
+        refund: u32,
+    },
 }
 
 impl CardEffect {
@@ -4707,6 +4722,9 @@ pub(crate) fn apply_on_play_with_receipts(
             // A048 削り馬: fires after a wood deposit on the owner's work turn
             // via the after-worker snapshot diff, never on play.
             CardEffect::AfterWoodDepositThresholdExchange => {}
+            // D074 王家の木材: the end-of-turn wood rebate rides the
+            // after-worker snapshot diff (like D027/A048), never on play.
+            CardEffect::AfterTurnWoodPaidRefund { .. } => {}
             // A058 アスパラガスナイフ: not an on-play effect. The printed
             // exchange is dispatched by the non-harvest round-end dispatcher
             // (`card_events` resolve path), so both on-play projections

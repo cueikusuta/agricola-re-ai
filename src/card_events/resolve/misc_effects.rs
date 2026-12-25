@@ -276,6 +276,10 @@ pub(super) fn resolve_misc_effects(
         CardEffect::AfterWoodDepositThresholdExchange => {
             handle_after_wood_deposit_threshold_exchange(ctx, card_id, trigger_data)?
         }
+        // D074 Royal Wood: end-of-turn wood rebate (after-worker snapshot).
+        CardEffect::AfterTurnWoodPaidRefund { spaces, .. } => {
+            handle_after_turn_wood_paid_refund(ctx, card_id, trigger_data, spaces)?
+        }
         CardEffect::AfterStableBuiltGainFood {
             amount,
             last_stable_amount,

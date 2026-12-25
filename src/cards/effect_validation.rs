@@ -633,6 +633,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterTurnRetrainingSwapOffer => 1,
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
+                        | CardEffect::AfterTurnWoodPaidRefund { .. } => 1,
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
                         // B028: the printed return is exactly 2 wood.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,

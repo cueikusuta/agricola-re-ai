@@ -1032,6 +1032,11 @@
       "tag": "harvest_feeding_end_gain_if_no_food"
     },
     {
+      "variant": "AfterTurnWoodPaidRefund",
+      "phase": "after",
+      "tag": "after_turn_wood_paid_refund"
+    },
+    {
       "variant": "HarvestFeedingExchange",
       "phase": "after",
       "tag": "harvest_feeding_exchange"
