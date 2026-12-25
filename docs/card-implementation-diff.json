@@ -3,7 +3,7 @@
   "note": "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。",
   "counts": {
     "code_cards": 698,
-    "default_registry_cards": 683,
+    "default_registry_cards": 685,
     "code_definitions": 700,
     "ledger_rows": 840,
     "preliminary_rows": 840,
@@ -22,7 +22,7 @@
       "kind-differs-from-audit-ledger": 1,
       "kind-differs-from-preliminary-ledger": 1,
       "kind-differs-from-spec": 1,
-      "not-in-default-registry": 15,
+      "not-in-default-registry": 13,
       "player-count-variants": 1,
       "points-differ-from-spec": 4,
       "preliminary-says-unimplemented": 646,
@@ -699,8 +699,6 @@
       "C132",
       "D009",
       "D024",
-      "D056",
-      "D114",
       "E016",
       "E033",
       "E036",
@@ -29444,11 +29442,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
       "enclosing_functions": [
         "per_card_d056"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/d056.rs"
       ],
@@ -29457,14 +29457,12 @@
       "review_status": "unverified",
       "findings": [
         "preliminary-says-unimplemented",
-        "not-in-default-registry",
         "effect-wired-outside-definition"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
           "preliminary-says-unimplemented",
-          "not-in-default-registry",
           "effect-wired-outside-definition"
         ],
         "parser_gap": []
@@ -32226,11 +32224,13 @@
         4
       ],
       "requirements": [],
-      "registered_pools": [],
+      "registered_pools": [
+        "verified_band_d_cards"
+      ],
       "enclosing_functions": [
         "per_card_d114"
       ],
-      "implemented": false,
+      "implemented": true,
       "files": [
         "src/cards/per_card/d114.rs"
       ],
@@ -32238,14 +32238,12 @@
       "declared": "未実装または未照合",
       "review_status": "unverified",
       "findings": [
-        "preliminary-says-unimplemented",
-        "not-in-default-registry"
+        "preliminary-says-unimplemented"
       ],
       "finding_class": {
         "hard": [],
         "informational": [
-          "preliminary-says-unimplemented",
-          "not-in-default-registry"
+          "preliminary-says-unimplemented"
         ],
         "parser_gap": []
       }
