@@ -212,7 +212,7 @@ mod tests {
     fn game_with_e133() -> Game {
         let defs = vec![card_definition()];
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(CardSet { definitions: defs });
+        game.card_set = std::sync::Arc::new((CardSet { definitions: defs }).into());
         game
     }
 
