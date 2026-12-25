@@ -1809,7 +1809,11 @@ impl PendingDecision {
             &self.kind,
             PendingKind::Custom { source_card, payload }
                 if source_card == "A092" && payload["type"] == "adopt_newborn"
-        ) && self.context.get("a092").and_then(serde_json::Value::as_bool) == Some(true)
+        ) && self
+            .context
+            .get("a092")
+            .and_then(serde_json::Value::as_bool)
+            == Some(true)
     }
 
     /// Validate that the provided resolution matches this decision's kind.

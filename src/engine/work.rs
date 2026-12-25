@@ -486,7 +486,10 @@ impl Game {
         if let Some(extra_player) = self.immediate_extra_worker_player.take() {
             if extra_player < n
                 && self.public.workers_placed[extra_player] < self.public.work_quota[extra_player]
-                && self.public.players[extra_player].special_ops.a092_next_worker_adopted == 0
+                && self.public.players[extra_player]
+                    .special_ops
+                    .a092_next_worker_adopted
+                    == 0
             {
                 self.public.active_player = extra_player;
                 return Ok(());
