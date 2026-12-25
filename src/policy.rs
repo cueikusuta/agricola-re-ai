@@ -802,12 +802,19 @@ impl SimpleDetails {
                 // Held minor ovens use the same public typed source profiles.
                 // Keep ordinary sowing precedence and legacy major-only policy.
                 if plant.is_empty() && p.supply.grain > 0 {
-                    use crate::baking_capability::{owned_baking_sources, BakingSource, BakingSourceAllocation};
+                    use crate::baking_capability::{
+                        owned_baking_sources, BakingSource, BakingSourceAllocation,
+                    };
                     let mut sources = owned_baking_sources(&obs.card_definitions, p);
-                    if sources.iter().any(|source| matches!(source, BakingSource::Minor(_))) {
-                        sources.sort_by_key(|source| std::cmp::Reverse(
-                            source.profile().map_or(0, |profile| profile.food_per_grain)
-                        ));
+                    if sources
+                        .iter()
+                        .any(|source| matches!(source, BakingSource::Minor(_)))
+                    {
+                        sources.sort_by_key(|source| {
+                            std::cmp::Reverse(
+                                source.profile().map_or(0, |profile| profile.food_per_grain),
+                            )
+                        });
                         let mut left = p.supply.grain;
                         let mut baking = Vec::new();
                         for source in sources {
@@ -818,7 +825,10 @@ impl SimpleDetails {
                             }
                         }
                         if !baking.is_empty() {
-                            return Some(Action { space, detail: Detail::BakeWithSources { baking } });
+                            return Some(Action {
+                                space,
+                                detail: Detail::BakeWithSources { baking },
+                            });
                         }
                     }
                 }
