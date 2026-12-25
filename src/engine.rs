@@ -107,15 +107,17 @@ pub(crate) fn is_bake_bread_detail(detail: &Detail) -> bool {
     }
 }
 
-fn source_baking_detail(detail: &Detail) -> Option<&[crate::baking_capability::BakingSourceAllocation]> {
+fn source_baking_detail(
+    detail: &Detail,
+) -> Option<&[crate::baking_capability::BakingSourceAllocation]> {
     match detail {
         Detail::BakeWithSources { baking } => Some(baking),
         Detail::WithConstructionPayment {
             detail,
             payment: ConstructionPayment::B150MoveToOther { second },
         } => source_baking_detail(detail).or_else(|| source_baking_detail(&second.detail)),
-        Detail::WithCostSubstitution { detail, .. } | Detail::WithConstructionPayment { detail, .. } =>
-            source_baking_detail(detail),
+        Detail::WithCostSubstitution { detail, .. }
+        | Detail::WithConstructionPayment { detail, .. } => source_baking_detail(detail),
         _ => None,
     }
 }
@@ -183,10 +185,7 @@ pub(crate) fn can_bake_bread(p: &Player) -> bool {
     can_bake(p)
 }
 
-pub(crate) fn can_bake_registered(
-    set: &crate::cards::CardSet,
-    p: &Player,
-) -> bool {
+pub(crate) fn can_bake_registered(set: &crate::cards::CardSet, p: &Player) -> bool {
     baking::can_bake_registered(set, p)
 }
 
@@ -2344,12 +2343,14 @@ impl Game {
                 // optional hooks fail-closed until this parent continuation can
                 // represent their choices (decline of the grant remains legal).
                 for id in &self.public.players[player].played_cards {
-                    if self.card_set.definition(id).is_some_and(|card| card.effects.iter().any(|effect| {
+                    if self.card_set.definition(id).is_some_and(|card| {
+                        card.effects.iter().any(|effect| {
                         matches!(effect,
                             crate::cards::CardEffect::BeforeBakeOptionalExchange { .. }
                             | crate::cards::CardEffect::BeforeBakeBreadOptionalExchange { .. }
                             | crate::cards::CardEffect::AfterBakeBreadOptionalExchange { .. })
-                    })) {
+                    })
+                    }) {
                         return Err("granted typed bake requires unsupported optional hook".into());
                     }
                 }
@@ -2357,7 +2358,9 @@ impl Game {
                 let family = next.public.players[player].family;
                 next.apply_before_bake_gains_for(player)?;
                 baking::bake_registered_sources(
-                    next.card_set.card_set(), &mut next.public.players[player], baking,
+                    next.card_set.card_set(),
+                    &mut next.public.players[player],
+                    baking,
                 )?;
                 crate::card_events::settle_family_growth(&mut next, player, family)?;
                 next.dispatch_granted_post_harvest_bake(player)?;
