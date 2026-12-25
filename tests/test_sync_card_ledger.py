@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.card_impl_diff import collect_per_card_sources, index_cards  # noqa: E402
 from scripts.sync_card_ledger import derive_status, is_unwired, parse_unwired_rule  # noqa: E402
 
 REGISTRY_SNIPPET = """
@@ -113,6 +114,19 @@ class DeriveStatusTest(unittest.TestCase):
     def test_unregistered_is_in_progress(self):
         d = definition(in_default_registry=False)
         self.assertEqual(derive_status("A001", [d], self.rule, {"A001"}), "in_progress")
+
+    def test_band_d_disjunction_preserves_tested_d056(self):
+        sources = collect_per_card_sources(ROOT / "src/cards/per_card")
+        sources["src/cards/band_d.rs"] = """\
+pub fn verified_band_d_cards() -> Vec<CardDefinition> {
+    vec![].into_iter().chain(crate::cards::all_per_card_definitions()
+        .into_iter().filter(|card| card.id == "D056" || card.id == "D114"),
+    ).collect()
+}
+"""
+        definitions, _ = index_cards(sources)
+        rows = [row for row in definitions if row["card_id"] == "D056"]
+        self.assertEqual(derive_status("D056", rows, self.rule, {"D056"}), "tested")
 
     def test_unwired_is_in_progress_even_with_owning_test(self):
         d = definition(variants=["OtherPlayerInterruptCard"])

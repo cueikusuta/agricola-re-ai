@@ -1102,6 +1102,11 @@
       "tag": "harvest_start_gain_animal_by_fenced_stables"
     },
     {
+      "variant": "HarvestStartGainBonusPointIfGrainFieldsAtLeastHarvestIndex",
+      "phase": "after",
+      "tag": "harvest_start_gain_bonus_point_if_grain_fields_at_least_harvest_index"
+    },
+    {
       "variant": "HarvestStartGainIfFields",
       "phase": "after",
       "tag": "harvest_start_gain_if_fields"

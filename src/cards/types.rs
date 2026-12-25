@@ -550,6 +550,9 @@ pub enum PlowFieldTrigger {
         spaces: Vec<Space>,
         required_space: Space,
     },
+    /// After the owner builds any major improvement (`trigger: after_improvement`,
+    /// `predicate: improvement_matches(kind=major)`; e.g., E128 Saddler).
+    AfterMajorImprovement,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current
@@ -2048,6 +2051,12 @@ pub enum ScoreBonusRule {
     /// owner has no cattle. Appended at the enum tail so existing serde
     /// variants and saved-game bytes are unchanged.
     NoCattle,
+    /// C100 使用人頭 (Butler): +4 bonus points at final scoring when this
+    /// card was played in round 11 or earlier and physical house rooms
+    /// strictly exceed the owner's family members. The play round is read
+    /// from [`crate::model::Player::played_card_rounds`]. Appended at the
+    /// enum tail so existing serde variants and saved-game bytes are unchanged.
+    RoomsExceedPeoplePlayedByRound11,
 }
 
 /// Where a card goes after being played. Defaults to the owner's played area;

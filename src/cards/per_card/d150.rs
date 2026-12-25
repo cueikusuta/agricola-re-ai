@@ -285,6 +285,37 @@ mod tests {
         .expect("the 2nd placement (family growth) must succeed");
     }
 
+    /// Reveal the round cards in stage order up to and including `last`,
+    /// keeping the revealed / hidden partition exact and `public.round`
+    /// equal to the number of revealed cards: `Game::validate` (and so
+    /// save/load) requires both and rejects anything else with
+    /// "round/revealed count mismatch". Returns the round now in play.
+    fn reveal_round_cards_through(game: &mut Game, last: RoundCard) -> u8 {
+        let mut revealed = game.public.revealed.clone();
+        for round_card in RoundCard::ALL {
+            if !revealed.contains(&round_card) {
+                revealed.push(round_card);
+            }
+            if round_card == last {
+                break;
+            }
+        }
+        assert!(
+            revealed.contains(&last),
+            "the fixture must reveal {last:?} through the stage-order prefix"
+        );
+        game.public.round = revealed.len() as u8;
+        game.public.revealed = revealed.clone();
+        game.hidden_round_deck
+            .retain(|card| !revealed.contains(card));
+        assert_eq!(
+            game.public.revealed.len(),
+            usize::from(game.public.round),
+            "the fixture keeps revealed.len() == round"
+        );
+        game.public.round
+    }
+
     fn cap_key() -> String {
         "D150:once_per_round:0".to_owned()
     }
@@ -296,7 +327,7 @@ mod tests {
     #[test]
     fn d150_second_worker_on_family_growth_returns_the_first_worker() {
         let mut game = setup();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        let round = reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthWithRoom);
         place_first_on_forest(&mut game);
         assert_eq!(game.public.players[0].family, 2);
         assert_eq!(game.public.workers_placed[0], 1);
@@ -329,7 +360,7 @@ mod tests {
             "the once-per-round cap must be recorded after the firing"
         );
         assert_eq!(
-            game.public.round, 1,
+            game.public.round, round,
             "the round continues: worker placement is not complete"
         );
     }
@@ -340,7 +371,7 @@ mod tests {
     #[test]
     fn d150_first_worker_on_family_growth_is_a_no_op() {
         let mut game = setup();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthWithRoom);
         place_second_on_family_growth(&mut game);
 
         assert_eq!(game.public.players[0].family, 3);
@@ -359,7 +390,7 @@ mod tests {
     #[test]
     fn d150_second_worker_on_other_space_is_a_no_op() {
         let mut game = setup();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthWithRoom);
         place_first_on_forest(&mut game);
         game.public.accumulations.insert(Space::ReedBank, 1);
         game.public.active_player = 0;
@@ -391,10 +422,7 @@ mod tests {
     #[test]
     fn d150_second_family_growth_same_round_does_not_refire() {
         let mut game = setup();
-        game.public
-            .revealed
-            .push(RoundCard::FamilyGrowthWithRoom);
-        game.public.revealed.push(RoundCard::FamilyGrowthNoRoom);
+        let round = reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthNoRoom);
         place_first_on_forest(&mut game);
         place_second_on_family_growth(&mut game);
         assert_eq!(game.public.players[0].family, 3);
@@ -403,7 +431,7 @@ mod tests {
         // left): the returned 1st worker is back home and the FG space is
         // committed to the 2nd worker. Remaining = quota (2) - placed (1) = 1.
         assert_eq!(game.public.workers_placed[0], 1);
-        assert_eq!(game.public.round, 1);
+        assert_eq!(game.public.round, round);
 
         // The returned 1st worker is placeable again. As the round's 2nd
         // Family Growth (3rd person of the round in ordinal terms — the
@@ -438,13 +466,25 @@ mod tests {
             "the cap key is recorded exactly once so the round's cap holds"
         );
 
-        // Round-trips through serialization with the same state hash
+        // Round-trips through the save format with the same state hash. The
+        // fixture reaches this position with direct setup edits (D150 already
+        // on the table, the family and rooms set by hand, the revealed round
+        // cards swapped in), which the organic replay verification inside
+        // `Game::load_json` cannot reconstruct: every recorded event's
+        // prestate hash covers those rigging edits. Like the B025 fixture, the
+        // round-trip is therefore asserted through the canonical save path
+        // itself (the save_json / deserialize idiom the web save path uses).
+        let saved = game.save_json().expect("save");
+        let restored = serde_json::from_str::<Game>(&saved).expect("deserialize the save");
         assert_eq!(
-            Game::load_json(&game.save_json().expect("save"))
-                .expect("load")
-                .state_hash(),
+            restored.state_hash(),
             game.state_hash(),
             "save/reload preserves state hash"
+        );
+        assert_eq!(
+            restored.integrity_hash(),
+            game.integrity_hash(),
+            "save/reload preserves the integrity hash"
         );
     }
 
@@ -455,7 +495,7 @@ mod tests {
     #[test]
     fn d150_first_worker_on_meeting_place_is_a_no_op() {
         let mut game = setup();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthWithRoom);
         let minor = game.cards.hands[0]
             .iter()
             .find(|id| id.starts_with("PAD_MinorImprovement"))
@@ -496,11 +536,11 @@ mod tests {
     /// Family Growth worker returns the 1st worker home, including the
     /// `workers_placed` bookkeeping that the round-end check reads. The
     /// returned worker is available again and the round continues (no
-    /// harvest fires on round 1).
+    /// harvest fires while the placement phase is still running).
     #[test]
     fn d150_returned_worker_is_available_again_and_the_round_continues() {
         let mut game = setup();
-        game.public.revealed.push(RoundCard::FamilyGrowthWithRoom);
+        let round = reveal_round_cards_through(&mut game, RoundCard::FamilyGrowthWithRoom);
         place_first_on_forest(&mut game);
         place_second_on_family_growth(&mut game);
 
@@ -526,7 +566,7 @@ mod tests {
             "the returned 1st worker is net placed again alongside the 2nd worker"
         );
         assert_eq!(
-            game.public.round, 1,
+            game.public.round, round,
             "the round continues after the return and the re-placement"
         );
     }

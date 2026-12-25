@@ -286,9 +286,7 @@ fn round_space_sow_fires_sow_effect_but_not_worker_effect() {
             },
         ],
     };
-    game.card_set = std::sync::Arc::new(CardSet {
-        definitions: vec![effect_card],
-    });
+    game.replace_card_set(CardSet::new(vec![effect_card]));
     game.public.players[p]
         .played_cards
         .push("sow-fixture".into());
