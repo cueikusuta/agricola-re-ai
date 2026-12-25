@@ -430,6 +430,7 @@ pub fn dispatch_after_sow_with_payload(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let result = resolve_phase(
         &mut ctx,
@@ -623,6 +624,7 @@ pub fn dispatch_work_phase_start_with_board_spaces(
             sow_detail: None,
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
+            worker_is_last: false,
         };
         let transition = resolve_phase(
             &mut ctx,
@@ -715,6 +717,7 @@ pub fn dispatch_work_phase_end_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     // The context borrows several `players` fields at once (`player` plus the
     // `all_players` snapshot below), so an indexed loop is the only shape the
@@ -1276,6 +1279,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // Phase 1: Replace (prerequisites) - ONLY for the new card
@@ -2848,6 +2852,7 @@ pub fn dispatch_after_worker_with_board_context_and_accumulations(
         previous_animal_accumulations,
         worker_ordinal,
         all_accumulated_animals_accommodated,
+        false,
         revealed_round_cards,
         card_stacks,
     )
@@ -2885,6 +2890,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
     previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
     worker_ordinal: u8,
     all_accumulated_animals_accommodated: bool,
+    worker_is_last: bool,
     revealed_round_cards: Vec<crate::model::RoundCard>,
     // C081 資源拠点: the on-card multiset registry, threaded read-write so
     // the dedicated after-worker scan can move a marker from the played card
@@ -2912,6 +2918,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail: sow_detail.clone(),
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last: worker_is_last,
     };
 
     if matches!(
@@ -3064,6 +3071,7 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         sow_detail,
         worker_gain,
         all_accumulated_animals_accommodated,
+        worker_is_last: worker_is_last,
     };
     // Interrupts pause the chain after the passive phase has resolved
     // (2016 Lookout p.8: the active player resolves their effects in the
@@ -3265,6 +3273,7 @@ pub fn dispatch_start_round_with_accumulations(
             sow_detail: None,
             worker_gain: None,
             all_accumulated_animals_accommodated: false,
+            worker_is_last: false,
         };
 
         resolve_phase(
@@ -3458,6 +3467,7 @@ pub(crate) fn dispatch_stable_build_rewards(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     for card_id in &previous.played_cards {
         let Some(card) = card_set.definition(card_id) else {
@@ -3957,6 +3967,7 @@ pub(crate) fn dispatch_clay_construction_phases(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -4150,6 +4161,7 @@ pub fn dispatch_harvest_field_with_board_spaces(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     resolve_phase(
@@ -4285,6 +4297,7 @@ pub fn dispatch_after_harvest_complete_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     resolve_phase(
@@ -4410,6 +4423,7 @@ pub fn dispatch_after_harvest_bake_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
 
     // After phase first: a ChooseTriggerOrder pause (Issue #270) must reach
@@ -4506,6 +4520,7 @@ pub fn dispatch_before_bake_bread(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let before = resolve_phase(
         &mut ctx,
@@ -4592,6 +4607,7 @@ pub fn dispatch_after_bake_bread(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     let after = resolve_phase(
         &mut ctx,
@@ -4687,6 +4703,7 @@ pub fn dispatch_round_end_with_accumulations(
         sow_detail: None,
         worker_gain: None,
         all_accumulated_animals_accommodated: false,
+        worker_is_last: false,
     };
     #[allow(clippy::needless_range_loop)]
     for player in 0..players.len() {

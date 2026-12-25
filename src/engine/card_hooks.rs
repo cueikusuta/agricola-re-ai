@@ -1054,6 +1054,7 @@ impl Game {
             Some(previous_animal_accumulations),
             self.public.workers_placed[player] + 1,
             action_accommodated_all_accumulated_animals(action),
+            self.public.workers_placed[player] + 1 == self.public.work_quota[player],
             self.public.revealed.clone(),
             // C081 資源拠点: the on-card multiset registry, so the
             // dedicated after-worker scan can move a marker from the

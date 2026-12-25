@@ -701,6 +701,7 @@ fn resolve_phase_scan(
             sow_detail: trigger_data.sow_detail.clone(),
             worker_gain: trigger_data.worker_gain,
             all_accumulated_animals_accommodated: trigger_data.all_accumulated_animals_accommodated,
+            worker_is_last: trigger_data.worker_is_last,
         };
 
         // Execute in chosen order (play order), ONE effect at a time: an
@@ -1000,6 +1001,11 @@ pub struct PhaseTriggerData {
     /// accommodated all of them on the farm without cooking or discarding.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_accumulated_animals_accommodated: bool,
+    /// Whether this is the owner's final person placement of the round.
+    /// Only the after-worker dispatcher sets this; other trigger paths fail
+    /// closed for effects that require the last-person predicate.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub worker_is_last: bool,
 }
 
 impl<'de> Deserialize<'de> for PhaseTriggerData {
@@ -1024,6 +1030,8 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             worker_gain: Option<Good>,
             #[serde(default)]
             all_accumulated_animals_accommodated: bool,
+            #[serde(default)]
+            worker_is_last: bool,
         }
 
         let h = Helper::deserialize(deserializer)?;
@@ -1045,6 +1053,7 @@ impl<'de> Deserialize<'de> for PhaseTriggerData {
             sow_detail: h.sow_detail,
             worker_gain: h.worker_gain,
             all_accumulated_animals_accommodated: h.all_accumulated_animals_accommodated,
+            worker_is_last: h.worker_is_last,
         })
     }
 }

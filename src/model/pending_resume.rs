@@ -1205,6 +1205,7 @@ impl Game {
                             sow_detail: None,
                             worker_gain: None,
                             all_accumulated_animals_accommodated: false,
+                            worker_is_last: false,
                         };
                         // After phase. If THIS is the paused step and the pause
                         // was in the After phase (a resolved ChooseTriggerOrder,
@@ -1370,6 +1371,8 @@ impl Game {
                         sow_detail: None,
                         worker_gain: None,
                         all_accumulated_animals_accommodated: false,
+                        worker_is_last: placement
+                            .is_some_and(|p| p.ordinal == next.public.work_quota[player]),
                     };
                     // After phase. If THIS is the paused step and the pause was
                     // in the After phase (resolved ChooseTriggerOrder, Issue
@@ -4576,6 +4579,87 @@ impl Game {
                 let player = &mut self.public.players[pending.player];
                 crate::engine::build_free_stable(player, site, 0)
                     .map_err(|e| format!("E148 triggered stable build failed: {e}"))
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "E131" => {
+                let Some(detail) = detail else {
+                    // E131 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("E131 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("E131 owner no longer holds the card".into());
+                }
+                if !crate::space_use_extra_action_ops::is_e131_trigger_space(
+                    *trigger_space,
+                    self.public.players.len(),
+                ) {
+                    return Err("E131 trigger is not its player-count space".into());
+                }
+                // The continuation freezes the actual placement ordinal. This
+                // remains valid whether the first resume segment has committed
+                // the worker already (`space_applied`) or will commit it next.
+                let is_last = match &pending.continuation {
+                    crate::pending::Continuation::PostWork {
+                        player,
+                        completion,
+                        ..
+                    } if *player == player_idx => {
+                        completion.action.space == *trigger_space
+                            && completion.placement.as_ref().is_some_and(|placement| {
+                                self.public.work_quota.get(player_idx).is_some_and(|quota| {
+                                    placement.ordinal == *quota
+                                })
+                            })
+                    }
+                    _ => false,
+                };
+                if !is_last {
+                    return Err("E131 trigger is not the owner's last placement".into());
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("E131 resolution must be an occupation-play detail".into()),
+                };
+
+                // E131's food 1 is additive: the canonical helper pays the
+                // selected occupation's printed/special costs plus this fee.
+                // As with B028/D028/A131, a nested decision is refused and the
+                // complete snapshot is restored rather than half-applying it.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::E131_OCCUPATION_FOOD_COST,
+                        None,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the E131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                }
+                result
             }
             (
                 PendingKind::AfterWorkerPlaceWoodPlayOccupation {
