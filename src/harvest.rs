@@ -2461,11 +2461,22 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     );
     let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
-    // C053 三つ足やかん (Gypsy's Crock): goods converted through the cooking
-    // improvement during this feeding (fireplace-rate vegetables and
-    // slaughtered animals) accumulate into one simultaneous batch, settled
-    // after the priority passes below.
-    let mut cooked_goods = 0u32;
+    // C053 三つ足やかん (Gypsy's Crock): snapshot the convertible stocks so
+    // the goods converted through the cooking improvement during this
+    // feeding (fireplace-rate vegetables and slaughtered animals) can be
+    // settled as one simultaneous batch after the priority passes below.
+    // (Vegetables and animals only ever decrease inside `feed`.)
+    let vegetables_at_feed_start = p.supply.vegetable;
+    let sheep_at_feed_start = p.animal_count(Animal::Sheep);
+    let boar_at_feed_start = p.animal_count(Animal::Boar);
+    let cattle_at_feed_start = p.animal_count(Animal::Cattle);
+    let fireplace_vegetable_rate = p
+        .improvements
+        .iter()
+        .any(|i| matches!(i, Improvement::Hearth4 | Improvement::Hearth5))
+        || p.improvements
+            .iter()
+            .any(|i| matches!(i, Improvement::Fireplace2 | Improvement::Fireplace3));
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -2504,15 +2515,9 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 } else {
                     1
                 };
-                let vegetables_before = p.supply.vegetable;
                 while owed > 0 && p.supply.vegetable > 0 {
                     p.supply.vegetable -= 1;
                     use_food(p, &mut owed, value);
-                }
-                if value > 1 {
-                    // C053: vegetables converted through the fireplace/hearth
-                    // (rate above the raw 1:1) join the feeding batch.
-                    cooked_goods += vegetables_before - p.supply.vegetable;
                 }
             }
             FeedSource::Grain => {
@@ -2522,19 +2527,11 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 }
             }
             FeedSource::Sheep => {
-                let before = p.animal_count(Animal::Sheep);
-                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first);
-                cooked_goods += before - p.animal_count(Animal::Sheep);
+                feed_animals(p, &mut owed, Animal::Sheep, plan.preserve_pairs_first)
             }
-            FeedSource::Boar => {
-                let before = p.animal_count(Animal::Boar);
-                feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first);
-                cooked_goods += before - p.animal_count(Animal::Boar);
-            }
+            FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, plan.preserve_pairs_first),
             FeedSource::Cattle => {
-                let before = p.animal_count(Animal::Cattle);
-                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first);
-                cooked_goods += before - p.animal_count(Animal::Cattle);
+                feed_animals(p, &mut owed, Animal::Cattle, plan.preserve_pairs_first)
             }
         }
     }
@@ -2542,21 +2539,9 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
         // Do not take begging markers while edible livestock still exists.
         for source in &plan.priorities {
             match source {
-                FeedSource::Sheep => {
-                    let before = p.animal_count(Animal::Sheep);
-                    feed_animals(p, &mut owed, Animal::Sheep, false);
-                    cooked_goods += before - p.animal_count(Animal::Sheep);
-                }
-                FeedSource::Boar => {
-                    let before = p.animal_count(Animal::Boar);
-                    feed_animals(p, &mut owed, Animal::Boar, false);
-                    cooked_goods += before - p.animal_count(Animal::Boar);
-                }
-                FeedSource::Cattle => {
-                    let before = p.animal_count(Animal::Cattle);
-                    feed_animals(p, &mut owed, Animal::Cattle, false);
-                    cooked_goods += before - p.animal_count(Animal::Cattle);
-                }
+                FeedSource::Sheep => feed_animals(p, &mut owed, Animal::Sheep, false),
+                FeedSource::Boar => feed_animals(p, &mut owed, Animal::Boar, false),
+                FeedSource::Cattle => feed_animals(p, &mut owed, Animal::Cattle, false),
                 _ => (),
             }
         }
@@ -2565,7 +2550,13 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // converted through the cooking improvement during this feeding joins
     // the feeding yield, so it can also cover a remaining meal (the D056
     // feeding pattern). Raw conversions and workshop processing never
-    // counted toward the batch above.
+    // counted toward the batch.
+    let mut cooked_goods = (sheep_at_feed_start - p.animal_count(Animal::Sheep))
+        + (boar_at_feed_start - p.animal_count(Animal::Boar))
+        + (cattle_at_feed_start - p.animal_count(Animal::Cattle));
+    if fireplace_vegetable_rate {
+        cooked_goods += vegetables_at_feed_start - p.supply.vegetable;
+    }
     let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_bonus_food(p, cooked_goods);
     if crock_bonus > 0 {
         use_food(p, &mut owed, crock_bonus);
