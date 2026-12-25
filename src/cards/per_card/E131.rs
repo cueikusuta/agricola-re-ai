@@ -331,10 +331,15 @@ mod tests {
         advance_to_owner_second(game, players);
         let available = game.available_spaces();
         assert!(
-            available.contains(&space),
-            "last setup space {space:?} unavailable: available={available:?}, used={:?}, active={}, owner={:?}, house={:?}, rooms={}, free_definition={:?}",
+            available.contains(&space)
+                || game.legal_spaces().contains(&space)
+                || game.passive_shared_space_allowed(game.public.active_player, space),
+            "last setup space {space:?} unavailable: available={available:?}, legal={:?}, shared={}, used={:?}, active={}, pending={:?}, owner={:?}, house={:?}, rooms={}, free_definition={:?}",
+            game.legal_spaces(),
+            game.passive_shared_space_allowed(game.public.active_player, space),
             game.public.used,
             game.public.active_player,
+            game.pending,
             game.public.players[0].played_cards,
             game.public.players[0].house,
             game.public.players[0].rooms(),

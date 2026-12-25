@@ -26,7 +26,7 @@ jobs:
       rust: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.rust == 'true' || steps.special.outputs.embedded == 'true') && 'true' || 'false' }}
       data_specs: ${{ steps.special.outputs.data_specs == 'true' && 'true' || 'false' }}
       runtime: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group' || steps.filter.outputs.runtime == 'true') && 'true' || 'false' }}
-      build_mode: ${{ steps.build_plan.outputs.build_mode || 'single' }}
+      build_mode: 'split'
       integration_shards: ${{ steps.build_plan.outputs.integration_shards || '[1]' }}
       integration_shard_total: ${{ steps.build_plan.outputs.integration_shard_total || '1' }}
     steps:
