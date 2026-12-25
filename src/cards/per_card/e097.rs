@@ -126,7 +126,7 @@ mod tests {
     /// slots are filled with occupations and minors from the pool so the
     /// follow-up candidates are deterministic.
     fn e097_game(seed: u64, already_played: usize) -> Game {
-        let mut set = card_set_for_game(2, true);
+        let set = card_set_for_game(2, true);
         assert!(
             set.definition(CARD).is_some(),
             "E097 joins the pool through the per-card collection"

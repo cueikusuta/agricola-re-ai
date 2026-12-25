@@ -705,7 +705,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                                         card_set,
                                         card,
                                         player_ref,
-                                        play_context.clone(),
+                                        play_context,
                                         1,
                                     )
                             })
@@ -725,7 +725,7 @@ pub fn dispatch_play_with_board_spaces<'a>(
                                         card_set,
                                         card,
                                         player_ref,
-                                        play_context.clone(),
+                                        play_context,
                                         0,
                                     )
                             })
