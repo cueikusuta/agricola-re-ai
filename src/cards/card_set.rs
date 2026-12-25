@@ -242,7 +242,9 @@ impl CardSet {
                         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                         | CardEffect::AfterWorkerOptionalFamilyGrowthForPenalty { .. }
-                        | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed => 1,
+                        | CardEffect::OnAnyPlayerBuildingResourceConverterPlayed
+                        // C163 素材運び: one tier row pays per take action.
+                        | CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 1,
                         // C081: the dedicated after-worker scan grants at most
                         // one token per good per action, so the per-kind
                         // threshold list bounds the ceiling.

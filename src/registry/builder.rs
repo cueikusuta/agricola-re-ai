@@ -110,7 +110,8 @@ impl CardRegistryBuilder {
                 | crate::cards::CardEffect::AfterWorkerGainPerMarketAnimal { .. }
                 | crate::cards::CardEffect::AfterWorkerGainPerBakingImprovement { .. }
                 // C081 資源拠点: an after-worker take trigger (engine scan).
-                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
+                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. }
+                | crate::cards::CardEffect::AfterAnyTakeAccumulationCountGain { .. } => {
                     EventKind::WorkerPlaced
                 }
                 // t_45273004 action-space trigger chapter 2: the after-worker
@@ -1036,7 +1037,8 @@ impl CardRegistryBuilder {
                                                 // C081 資源拠点: one marker per qualifying
                                                 // take; the on-play load carries the
                                                 // printed 2 markers per kind.
-                                                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. } => 1,
+                                                | crate::cards::CardEffect::AfterAnyTakeGainFromCardStack { .. }
+                                                | crate::cards::CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 1,
                                                 // t_45273004: fixed-amount before/after rows carry their
                                                 // printed amount; choice rows are bounded option
                                                 // lists reported as one unit.

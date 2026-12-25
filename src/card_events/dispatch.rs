@@ -2516,6 +2516,65 @@ fn dispatch_after_any_take_card_stacks(
     Ok(())
 }
 
+/// C163 素材運び (Material Deliveryman): resolve
+/// `AfterAnyTakeAccumulationCountGain` for ALL owners in the same after-worker
+/// slot as the C081 scan (before the Interrupt phase). Whenever ANY player
+/// (the owner included) takes at least the threshold number of goods from an
+/// accumulation space, the card owner gains the matching tier's goods from the
+/// general supply. Only the single highest matching row pays.
+///
+/// 'Goods' includes building resources, food and animals
+/// (`docs/bga-card-effect-vocabulary.md` `after_take_from_accumulation`,
+/// `snapshot=before_event`). The taken amount is the used accumulation space's
+/// PRE-placement pile: an accumulation space pays out everything, so the
+/// pre-count equals the amount taken. Animal markets read
+/// `previous_animal_accumulations`; goods spaces read `previous_accumulations`.
+/// A dispatch path without the matching snapshot fails closed.
+fn dispatch_after_any_take_accumulation_count_gain(
+    card_set: &CardSet,
+    space: Space,
+    previous_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    previous_animal_accumulations: Option<&std::collections::BTreeMap<Space, u32>>,
+    players: &mut [Player],
+    event_budget: &mut u32,
+) -> Result<(), String> {
+    let Some(kind) = crate::space_accum::space_accum_kind(space) else {
+        return Ok(());
+    };
+    let pre_count = match kind {
+        crate::space_accum::SpaceAccumKind::Animal(_) => {
+            previous_animal_accumulations.and_then(|before| before.get(&space).copied())
+        }
+        crate::space_accum::SpaceAccumKind::Good(_) => {
+            previous_accumulations.and_then(|before| before.get(&space).copied())
+        }
+    };
+    let Some(pre_count) = pre_count else {
+        return Ok(());
+    };
+    for player in players.iter_mut() {
+        let played_cards = player.played_cards.clone();
+        for card_id in played_cards {
+            let Some(card) = card_set.definition(&card_id) else {
+                continue;
+            };
+            for effect in &card.effects {
+                let CardEffect::AfterAnyTakeAccumulationCountGain { tiers } = effect else {
+                    continue;
+                };
+                let Some((_, gains)) = tiers.iter().find(|(min, _)| pre_count >= *min) else {
+                    continue;
+                };
+                for (good, amount) in gains {
+                    player.supply.gain(*good, *amount);
+                }
+                consume_budget(event_budget)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Dispatch AfterWorker phase for a completed worker action.
 /// If `allow_choose_trigger_order_pause` is true, enables ChooseTriggerOrder pause
 /// for post-work chain integration (Issue #270).
@@ -3028,6 +3087,16 @@ pub fn dispatch_after_worker_with_board_spaces_and_accumulations(
         previous_accumulations,
         players,
         card_stacks,
+        event_budget,
+    )?;
+
+    // C163 素材運び: any-player accumulation take threshold tiers.
+    dispatch_after_any_take_accumulation_count_gain(
+        card_set,
+        space,
+        previous_accumulations,
+        previous_animal_accumulations,
+        players,
         event_budget,
     )?;
 

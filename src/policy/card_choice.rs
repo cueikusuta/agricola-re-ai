@@ -1419,6 +1419,9 @@ fn card_priority(
                                 // sibling LIFO load keeps its harvest estimate.
                                 CardEffect::CardStackLoadMultiset { .. } => 0,
                                 CardEffect::AfterAnyTakeGainFromCardStack { .. } => 0,
+                                // C163 素材運び: likewise opponent-driven and
+                                // rare on the base board; stay neutral.
+                                CardEffect::AfterAnyTakeAccumulationCountGain { .. } => 0,
                                 // D126 畑の耕作者: seven goods trickle in one per
                                 // field harvest. The heuristic cannot count
                                 // harvests, so value one building-resource good
