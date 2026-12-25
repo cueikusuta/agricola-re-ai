@@ -50,57 +50,65 @@ fn baking_food_after_livestock_rewards(p: &Player, food: u32, remaining_grain: u
         })
 }
 
+pub(crate) fn can_bake_registered(set: &crate::cards::CardSet, p: &Player) -> bool {
+    p.supply.grain > 0 && crate::baking_capability::owned_baking_count(set, p) > 0
+}
+
 pub(super) fn can_bake(p: &Player) -> bool {
     p.supply.grain > 0
-        && p.improvements.iter().any(|i| {
-            matches!(
-                i,
-                Improvement::Fireplace2
-                    | Improvement::Fireplace3
-                    | Improvement::Hearth4
-                    | Improvement::Hearth5
-                    | Improvement::ClayOven
-                    | Improvement::StoneOven
-            )
+        && p.improvements.iter().any(|&improvement| {
+            crate::baking_capability::major_baking_profile(improvement).is_some()
         })
 }
 
-/// Execute an explicit allocation. A fireplace/hearth can bake any number of grain;
-/// each oven has a per-baking-action cap and cannot be used twice.
+/// Execute an explicit allocation from the existing physical market.
+/// The typed quote core can represent minor slots separately, but this public
+/// legacy allocation cannot accidentally create or claim one.
 pub(super) fn bake_allocated(p: &mut Player, allocation: &[BakeAllocation]) -> Result<()> {
-    let mut used = BTreeSet::new();
-    let mut total = 0u32;
-    let mut food = 0u32;
-    let mut cooking_grain = 0u32;
-    for entry in allocation {
-        if entry.grain == 0
-            || !used.insert(entry.improvement)
-            || !p.improvements.contains(&entry.improvement)
-        {
-            return Err("invalid baking improvement or repeated use".into());
-        }
-        let (cap, rate) = match entry.improvement {
-            Improvement::Fireplace2 | Improvement::Fireplace3 => (u32::MAX, 2),
-            Improvement::Hearth4 | Improvement::Hearth5 => (u32::MAX, 3),
-            Improvement::ClayOven => (1, 5),
-            Improvement::StoneOven => (2, 4),
-            _ => return Err("improvement cannot bake".into()),
-        };
-        if entry.grain > cap {
-            return Err("oven baking cap exceeded".into());
-        }
-        if entry.improvement.is_cooking() {
-            cooking_grain = cooking_grain
-                .checked_add(entry.grain)
-                .ok_or("grain count overflow")?;
-        }
-        total = total
-            .checked_add(entry.grain)
-            .ok_or("grain count overflow")?;
-        food = food
-            .checked_add(entry.grain.checked_mul(rate).ok_or("food count overflow")?)
-            .ok_or("food count overflow")?;
+    use crate::baking_capability::{quote_baking, BakingSource};
+    let quote = quote_baking(
+        allocation.iter().map(|entry| (BakingSource::Major(entry.improvement), entry.grain)),
+        |source| match source {
+            BakingSource::Major(improvement) => p.improvements.contains(&improvement),
+            BakingSource::Minor(_) => false,
+        },
+    )?;
+    apply_baking_quote(p, quote)
+}
+
+/// Typed source allocation, for the future ordinary/granted bake router.
+/// Ownership is checked from the exact CardSet, not a client-supplied list.
+/// Until that router is connected, no normal deal exposes minor ovens.
+pub(crate) fn bake_registered_sources(
+    set: &crate::cards::CardSet,
+    p: &mut Player,
+    allocation: &[crate::baking_capability::BakingSourceAllocation],
+) -> Result<()> {
+    let quote = crate::baking_capability::quote_baking(
+        allocation.iter().map(|entry| (entry.source, entry.grain)),
+        |source| crate::baking_capability::owns_baking_source(set, p, source),
+    )?;
+    apply_baking_quote(p, quote)
+}
+
+impl Game {
+    /// Pure typed source quote of an actual owner's current registered ovens.
+    /// This is not a work action or a grant and cannot mutate the live game.
+    pub fn preview_registered_baking(
+        &self,
+        player: usize,
+        allocation: &[crate::baking_capability::BakingSourceAllocation],
+    ) -> Result<Player> {
+        let mut projected = self.public.players.get(player).ok_or("invalid baking owner")?.clone();
+        bake_registered_sources(self.card_set.card_set(), &mut projected, allocation)?;
+        Ok(projected)
     }
+}
+
+fn apply_baking_quote(p: &mut Player, quote: crate::baking_capability::BakingQuote) -> Result<()> {
+    let total = quote.grain;
+    let food = quote.food;
+    let cooking_grain = quote.cooking_grain;
     if total == 0 {
         return Ok(());
     }
@@ -143,7 +151,10 @@ pub(super) fn bake_bread(p: &mut Player, amount: u32) -> Result<()> {
     }
     let mut left = amount;
     let mut allocation = Vec::new();
-    for (improvement, capacity) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
+    for improvement in [Improvement::ClayOven, Improvement::StoneOven] {
+        let capacity = crate::baking_capability::major_baking_profile(improvement)
+            .expect("physical oven profile")
+            .max_grain;
         if p.improvements.contains(&improvement) && left > 0 {
             let grain = left.min(capacity);
             left -= grain;
@@ -186,7 +197,10 @@ pub(crate) fn bake_bread_max(p: &mut Player) -> Result<(u32, u32)> {
     }
     let mut left = p.supply.grain;
     let mut allocation = Vec::new();
-    for (improvement, capacity) in [(Improvement::ClayOven, 1), (Improvement::StoneOven, 2)] {
+    for improvement in [Improvement::ClayOven, Improvement::StoneOven] {
+        let capacity = crate::baking_capability::major_baking_profile(improvement)
+            .expect("physical oven profile")
+            .max_grain;
         if p.improvements.contains(&improvement) && left > 0 {
             let grain = left.min(capacity);
             left -= grain;
