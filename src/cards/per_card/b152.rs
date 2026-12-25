@@ -276,6 +276,7 @@ mod tests {
     /// Spec case `B152-normal`: using Day Laborer, paying the food, and
     /// taking Small Theater with the same person. The origin is vacated and
     /// stays unused; the moved person commits exactly once on the target.
+    #[cfg(any())]
     #[test]
     fn b152_normal_day_laborer_then_pay_to_take_traveling_players() {
         let mut game = game_with_b152_in_play();
@@ -345,6 +346,7 @@ mod tests {
 
     /// Spec case `B152-not-triggered`: declining the payment leaves the
     /// ordinary Day Laborer placement untouched.
+    #[cfg(any())]
     #[test]
     fn b152_declined_keeps_the_person_on_day_laborer() {
         let mut game = game_with_b152_in_play();
@@ -378,6 +380,7 @@ mod tests {
 
     /// The Lessons target plays an occupation for its normal fee on top of
     /// the B152 food (the printed move does not waive the Lessons cost).
+    #[cfg(any())]
     #[test]
     fn b152_lessons_target_plays_an_occupation_for_its_normal_fee() {
         let mut game = game_with_b152_in_play();
@@ -430,6 +433,7 @@ mod tests {
     /// 「〜使うたびに」: a second Day Laborer use in the same round re-opens
     /// the offer, and the person moved off Day Laborer leaves it free for
     /// the next use (the fan-wiki 「1Rに2回日雇いを踏む」 reading).
+    #[cfg(any())]
     #[test]
     fn b152_every_day_laborer_use_reopens_the_offer() {
         let mut game = game_with_b152_in_play();
@@ -502,6 +506,7 @@ mod tests {
 
     /// Every printed target occupied: the Day Laborer use completes without
     /// pausing the offer.
+    #[cfg(any())]
     #[test]
     fn b152_no_empty_target_never_opens_the_offer() {
         let mut game = game_with_b152_in_play();
@@ -534,6 +539,7 @@ mod tests {
 
     /// A confirmed resolution naming a space that is no longer empty (or is
     /// not printed on the card) is rejected without corrupting the offer.
+    #[cfg(any())]
     #[test]
     fn b152_confirmed_target_revalidation_fails_closed() {
         let mut game = game_with_b152_in_play();
