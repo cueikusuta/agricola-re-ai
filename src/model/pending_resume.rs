@@ -627,30 +627,26 @@ impl Game {
             _ => return Err("B130 requires the Fencing/Grain Utilization pair".into()),
         };
         if self.public.used.contains(&other_space)
-            || self
-                .public
-                .space_occupancy_ledger
-                .is_occupied(other_space)
+            || self.public.space_occupancy_ledger.is_occupied(other_space)
         {
             return Err("B130 sibling space is no longer empty".into());
         }
-        let (cost_good, cost_amount, max_per_turn) =
-            self.public.players[player]
-                .played_cards
-                .iter()
-                .find_map(|id| {
-                    let card = self.card_set.definition(id)?;
-                    card.effects.iter().find_map(|effect| match effect {
-                        crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
-                            cost_good,
-                            cost_amount,
-                            max_per_turn,
-                            ..
-                        } => Some((*cost_good, *cost_amount, *max_per_turn)),
-                        _ => None,
-                    })
+        let (cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
+                let card = self.card_set.definition(id)?;
+                card.effects.iter().find_map(|effect| match effect {
+                    crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
+                        cost_good,
+                        cost_amount,
+                        max_per_turn,
+                        ..
+                    } => Some((*cost_good, *cost_amount, *max_per_turn)),
+                    _ => None,
                 })
-                .ok_or("B130 is not in play for this player")?;
+            })
+            .ok_or("B130 is not in play for this player")?;
         let ordinal = completion
             .placement
             .as_ref()
@@ -668,10 +664,8 @@ impl Game {
                 .map_err(|e| format!("B130 sibling detail is invalid: {e}"))?,
             None => match other_space {
                 Space::Fencing => {
-                    let cell = crate::engine::single_cell_pasture(
-                        &self.public.players[player],
-                    )
-                    .ok_or("B130 has no legal fencing detail")?;
+                    let cell = crate::engine::single_cell_pasture(&self.public.players[player])
+                        .ok_or("B130 has no legal fencing detail")?;
                     crate::engine::Detail::Fence {
                         pastures: vec![vec![cell]],
                     }

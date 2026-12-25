@@ -1335,8 +1335,10 @@ impl Game {
         player: usize,
         space: Space,
     ) -> Option<crate::pending::PendingDecision> {
-        let (spaces, cost_good, cost_amount, max_per_turn) =
-            self.public.players[player].played_cards.iter().find_map(|id| {
+        let (spaces, cost_good, cost_amount, max_per_turn) = self.public.players[player]
+            .played_cards
+            .iter()
+            .find_map(|id| {
                 let card = self.card_set.definition(id)?;
                 card.effects.iter().find_map(|effect| match effect {
                     crate::cards::CardEffect::AfterWorkerMoveSamePersonToOtherSpace {
@@ -1359,8 +1361,7 @@ impl Game {
             return None;
         }
         let ordinal = self.public.workers_placed[player] + 1;
-        let key =
-            crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
+        let key = crate::pending::full_peasant_turn_key(player, self.public.round, ordinal);
         if self.public.card_uses.get(&key).copied().unwrap_or(0) >= max_per_turn {
             return None;
         }
