@@ -467,6 +467,12 @@ mod tests {
         let mut game = at_first_harvest_offer();
         game.resolve_pending_and_resume(accept())
             .expect("accept the round-4 offer");
+        // The round-4 accept filled the fixture's only extra room (family 3
+        // = rooms 3), and the returning-home executor skips the offer while
+        // the house is full. Build one more room during the closed rounds so
+        // the round-7 offer has an empty room to grow into.
+        game.public.players[0].farm[6].tile = Tile::Room;
+        assert_eq!(game.public.players[0].rooms(), 4);
         // Rounds 5 and 6 are not harvest rounds: the offer must stay closed.
         assert!(
             !fill_until(&mut game, 6, false),
