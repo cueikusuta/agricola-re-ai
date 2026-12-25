@@ -705,6 +705,35 @@ pub enum PendingKind {
         source_card: String,
         action: crate::work_phase_end_triggers::FreeWorkPhaseEndAction,
     },
+    /// E130 やり手 (Overachiever): the optional additional "Major or Minor
+    /// Improvement" action granted immediately before the owner resolves a
+    /// 「子供がほしい」 action space (BGA bug #188362 publisher ruling: the
+    /// offer opens on placement, before the space's own family growth and
+    /// before Basic Wish for Children's minor improvement).
+    ///
+    /// `options` are the same candidate shape A095 offers
+    /// ([`MajorOrMinorOption`]), but each entry's `cost` already carries the
+    /// printed "one lower in the chosen material" reduction: one entry per
+    /// (improvement, material) pair, so the owner's material choice is part of
+    /// the answer instead of being defaulted by the engine. The chosen
+    /// position answers with `PendingResolution::MajorOrMinorImprovementAction`
+    /// (`None` declines the printed 「〜できる」).
+    ///
+    /// Appended at the enum tail so pre-E130 saves keep loading.
+    DiscountedImprovementAction {
+        /// Source card ID (always `"E130"`).
+        source_card: String,
+        /// Offered candidates in offer order, each with its discounted cost.
+        options: Vec<MajorOrMinorOption>,
+        /// The space whose use opened the offer.
+        trigger_space: crate::model::Space,
+        /// The printed per-material reduction (always `1`).
+        discount: u32,
+        /// Whether an empty answer (decline) is accepted. E130 prints
+        /// 「〜できる」, so this is `true`; the field exists so a future
+        /// mandatory sibling can reuse the kind without guessing.
+        declinable: bool,
+    },
 }
 
 /// A single gain option.
@@ -1867,6 +1896,24 @@ impl PendingKind {
             Self::C152PuppeteerInterrupt { .. } => {
                 Some(PendingResolution::C152PuppeteerInterrupt { detail: None })
             }
+            // E130 やり手: the printed 「〜できる」 additional improvement is
+            // DECLINED on the one-shot headless path (E115/B016/E015
+            // precedent), so simulations never spend on an improvement without
+            // a decision. The decline travels as a real `pending_resolution`
+            // event, so replay and the re-run hash stay exact. A mandatory
+            // future sibling (`declinable: false`) takes the first legal
+            // offer instead.
+            Self::DiscountedImprovementAction {
+                options,
+                declinable,
+                ..
+            } => Some(PendingResolution::MajorOrMinorImprovementAction {
+                option: if *declinable || options.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                },
+            }),
             _ => None,
         }
     }
@@ -2030,6 +2077,27 @@ impl PendingDecision {
                     None => Err("this improvement action must be taken, not declined".into()),
                     Some(i) if *i < options.len() => Ok(()),
                     Some(_) => Err("invalid major-or-minor improvement index".into()),
+                }
+            }
+            (
+                PendingKind::DiscountedImprovementAction {
+                    options,
+                    declinable,
+                    ..
+                },
+                PendingResolution::MajorOrMinorImprovementAction { option },
+            ) => {
+                // E130 やり手: the chosen candidate must be one this decision
+                // offered. Each offered entry already names its improvement by
+                // stable ID / hand card ID and carries the material-discounted
+                // cost, so a stale position can never buy a different
+                // improvement at a different price. Declining is legal because
+                // the printed action is 「〜できる」 (`declinable`).
+                match option {
+                    None if *declinable => Ok(()),
+                    None => Err("this improvement action must be taken, not declined".into()),
+                    Some(i) if *i < options.len() => Ok(()),
+                    Some(_) => Err("invalid discounted improvement index".into()),
                 }
             }
             (
