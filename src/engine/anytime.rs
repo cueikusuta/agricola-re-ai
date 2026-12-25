@@ -973,14 +973,6 @@ impl Game {
                 if *good == Good::Vegetable && food_per_good > 1 && own_work_turn_window {
                     crate::special_rule_cards_ops::cookery_lesson_note_pot_improvement_use(p);
                 }
-                // C053 三つ足やかん (Gypsy's Crock): converting 2+ vegetables
-                // through the fireplace/hearth in this one use gains 1
-                // additional food per pair converted at the same time (raw
-                // 1:1 conversions never count, because no cooking
-                // improvement was used).
-                if *good == Good::Vegetable && food_per_good > 1 {
-                    let _ = crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
-                }
             }
             FreeAction::DiscardGood { good, quantity } => {
                 if *quantity == 0 {
@@ -1017,10 +1009,6 @@ impl Game {
                 // D056 屠畜場 (Fatstock Stretcher): each cooking conversion of
                 // a sheep or wild boar gains 1 additional food.
                 crate::d_round_and_cooking_ops::apply_slaughterhouse_bonus(p, *animal, *quantity);
-                // C053 三つ足やかん (Gypsy's Crock): the animals cooked in
-                // this one use of the cooking improvement form one
-                // simultaneous batch (1 additional food per pair).
-                let _ = crate::d_round_and_cooking_ops::apply_gypsy_crock_bonus(p, *quantity);
                 // E085 皮なめし職人 (Master Tanner): each cooked boar/cattle
                 // lets the owner place 1 of that food on the card (best-effort
                 // from the yield that just landed in the supply).
