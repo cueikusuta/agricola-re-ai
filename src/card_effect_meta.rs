@@ -111,7 +111,8 @@ fn spend_resource_events(trigger: &SpendResourceTrigger) -> &'static [EventKind]
         SpendResourceTrigger::AfterBakeBread => &[EventKind::AfterBakeBread],
         SpendResourceTrigger::HarvestStart
         | SpendResourceTrigger::HarvestFieldPhase
-        | SpendResourceTrigger::HarvestFeeding => &[],
+        | SpendResourceTrigger::HarvestFeeding
+        | SpendResourceTrigger::HarvestAfterFeeding => &[],
     }
 }
 
@@ -151,6 +152,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyWorkerGain { .. } => row(
             TriggerPhase::After,
             "after_any_worker_gain",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyWorkerBonusPoints { .. } => row(
+            TriggerPhase::After,
+            "after_any_worker_bonus_points",
             &[WorkerPlaced],
         ),
         CardEffect::AfterAnyWorkerGainByCountIfNotActor { .. } => row(

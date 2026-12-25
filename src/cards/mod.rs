@@ -2736,8 +2736,9 @@ pub enum CardEffect {
     /// - Work-phase triggers (`AfterWorkerSpaces`, `AfterBakeBread`) pause with
     ///   [`crate::pending::PendingKind::SpendResource`] when at least one option
     ///   is affordable.
-    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`, `HarvestFeeding`)
-    ///   are executed plan-driven via `FeedingPlan::spend_choices`.
+    /// - Harvest triggers (`HarvestStart`, `HarvestFieldPhase`,
+    ///   `HarvestFeeding`, `HarvestAfterFeeding`) are executed plan-driven
+    ///   via `FeedingPlan::spend_choices`.
     ///
     /// Appended at the enum tail so existing serde variants and content hashes
     /// remain byte-identical.
@@ -3672,6 +3673,26 @@ pub enum CardEffect {
     /// saved-game bytes and `CardSet::content_hash` stay byte-identical.
     AfterAnyTakeAccumulationCountGain {
         tiers: Vec<(u32, Vec<(Good, u32)>)>,
+    },
+    /// D134 牡蠣食べ (Oyster Eater): each time ANY player (the owner included)
+    /// uses `space` (printed: the Fishing 「漁」 accumulation space), the card
+    /// owner gains `amount` (printed: 1) bonus point on `Player::bonus_points`
+    /// (counted at final scoring, the B132 pattern; `card_points` must stay
+    /// equal to the printed-points sum).
+    /// The printed companion duty - the owner must skip their next person
+    /// placement that round and may place that person on a later turn - has no
+    /// engine wiring yet (the `DeferredSkip` turn-order exception in
+    /// `worker_placement_ops` is never consulted by the live work phase), so
+    /// it is tracked in `data/bga-card-specs/D134.json` `unresolved_fields`
+    /// instead of being faked here. Resolved by the dedicated all-players
+    /// after-worker scan `dispatch_after_worker_any_player`, after the
+    /// actor's own effects (the `AfterAnyWorkerGain` position); the generic
+    /// phase scan no-ops it. Appended at the enum tail so existing serde
+    /// variants, saved-game bytes and `CardSet::content_hash` stay
+    /// byte-identical for unaffected cards.
+    AfterAnyWorkerBonusPoints {
+        space: Space,
+        amount: u32,
     },
     /// B130 汎農 (Full Peasant): each time the owner uses one of `spaces`
     /// (printed: Grain Utilization / Build Fences), AFTER that use they may
