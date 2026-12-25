@@ -56,6 +56,7 @@ pub fn card_definition() -> CardDefinition {
                         costs: vec![(Good::Food, ResourceAmount::Fixed(1))],
                         gain_goods: vec![(Good::Grain, ResourceAmount::Fixed(1))],
                         gain_animal: None,
+                        gain_animals: Vec::new(),
                         gain_points: 0,
                     },
                     // Pay 3 food, buy 1 vegetable.
@@ -63,6 +64,7 @@ pub fn card_definition() -> CardDefinition {
                         costs: vec![(Good::Food, ResourceAmount::Fixed(3))],
                         gain_goods: vec![(Good::Vegetable, ResourceAmount::Fixed(1))],
                         gain_animal: None,
+                        gain_animals: Vec::new(),
                         gain_points: 0,
                     },
                 ],
