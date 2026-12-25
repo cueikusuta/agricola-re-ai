@@ -304,22 +304,19 @@ mod tests {
         let (mut game, _set) = d139_engine_game();
         play_d139(&mut game);
         // A035 requires two played occupations; seat 1 holds A035 but has
-        // played none, so seed two of its dealt occupations as played to
-        // keep the probe focused on the Chairman food timing.
-        let probe_occupations: Vec<String> = game.public.players[1]
-            .hand
+        // played none, so seed two occupations from the set as already
+        // played to keep the probe focused on the Chairman food timing.
+        let probe_occupations: Vec<String> = _set
+            .definitions
             .iter()
-            .filter(|id| {
-                _set.definition(id)
-                    .is_some_and(|c| c.kind == CardKind::Occupation)
-            })
+            .filter(|card| card.kind == CardKind::Occupation)
             .take(2)
-            .cloned()
+            .map(|card| card.id.clone())
             .collect();
         assert_eq!(
             probe_occupations.len(),
             2,
-            "seat 1 holds at least two occupations to satisfy the A035 prerequisite"
+            "the 3-player set holds at least two occupations for the A035 prerequisite"
         );
         game.public.players[1]
             .played_cards
