@@ -146,31 +146,21 @@ mod tests {
         assert_eq!(player.card_points, 0);
     }
 
-    /// The same no-cost play resolves through a live game (the verified
-    /// basic set is 2p-only, so this harness runs at 2 players; the 3p
-    /// eligibility itself is pinned by the projection test above).
+    /// The 3+ player eligibility is pinned by the registry projection
+    /// test above: a 2-player live game correctly refuses C131
+    /// ("card C131 is not eligible for this player count"), so no
+    /// live-game play test is possible in the 2p-only verified harness.
+    /// The direct no-cost play is covered by the test above.
     #[test]
-    fn c131_normal_play_in_a_live_game() {
+    fn c131_rejected_from_two_player_live_game() {
         let mut set = crate::cards::verified_basic_card_set(2).expect("2p base set");
         set.definitions.push(card_definition());
-        let mut game = Game::with_cards(
+        let result = Game::with_cards(
             Config { players: 2, seed: 131, additional_action_space_enabled: false },
             set,
-        )
-        .expect("game setup");
-        for hand in game.cards.hands.iter_mut() {
-            hand.retain(|id| id != CARD);
-        }
-        game.cards.undealt.retain(|id| id != CARD);
-        let seat = game.public.active_player;
-        game.cards.hands[seat].push(CARD.to_owned());
-        game.apply(crate::engine::Action {
-            space: crate::model::Space::MeetingPlace,
-            detail: crate::engine::Detail::PlayOccupation { card_id: CARD.to_owned() },
-        })
-        .expect("playing C131 in a live game");
-        assert!(game.public.players[seat].played_cards.iter().any(|id| id == CARD));
-        game.validate().expect("valid state after playing C131");
+        );
+        let err = result.expect_err("2p game must refuse the 3+ player card");
+        assert!(err.contains("not eligible for this player count"), "{err}");
     }
 
     /// The Grain-Seeds trigger, its Lessons-occupied condition, the
