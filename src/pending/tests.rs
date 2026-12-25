@@ -1776,3 +1776,28 @@ fn headless_day_laborer_declines_c082_general_store_exchange() {
         "declined interactive play and the headless default agree"
     );
 }
+
+#[test]
+fn work_phase_end_optional_action_roundtrip() {
+    use crate::work_phase_end_triggers::FreeWorkPhaseEndAction;
+    let decision = PendingDecision::new(
+        42,
+        1,
+        PendingKind::WorkPhaseEndOptionalAction {
+            source_card: "D130".into(),
+            action: FreeWorkPhaseEndAction::BuildRoom,
+        },
+        "hash".into(),
+        serde_json::json!({}),
+    );
+    let json = serde_json::to_string(&decision).unwrap();
+    let restored: PendingDecision = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, decision);
+    restored
+        .validate_resolution(&PendingResolution::WorkPhaseEndOptionalAction { accepted: true })
+        .unwrap();
+    // Wrong-kind resolution must be refused.
+    assert!(restored
+        .validate_resolution(&PendingResolution::BakeBread { confirmed: true })
+        .is_err());
+}
