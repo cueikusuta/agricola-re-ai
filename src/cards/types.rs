@@ -467,6 +467,17 @@ pub enum AnytimeActionKind {
     /// repeated purchases. Appended at the enum tail so existing serde
     /// variants, saved-game bytes and `CardSet::content_hash` stay identical.
     BuyFromCardCounter { rates: Vec<AnytimeExchangeRate> },
+    /// B083 泥溜り (Muddy Puddles): anytime pay `cost` from the owner's supply to
+    /// take the single top item of this card's own ordered stack
+    /// (`public.card_stacks`, loaded on play by `CardEffect::CardStackLoad`).
+    /// A good moves to the owner's supply; an animal is placed on the owner's
+    /// farm, so the action is offered only while `auto_animal_plan` can house it
+    /// without discarding. Taking the last item consumes the stack. Unlike
+    /// `BuyFromCardCounter` the owner chooses nothing: the stack order fixes the
+    /// item, so the payload is `AnytimePayload::Simple`. Appended at the enum
+    /// tail so existing serde variants, saved-game bytes and
+    /// `CardSet::content_hash` stay identical.
+    TakeTopFromCardStack { cost: Vec<(Good, u32)> },
 }
 
 /// Exchanges involving the owner's farm, beyond fixed supply rates.
@@ -539,6 +550,9 @@ pub enum PlowFieldTrigger {
         spaces: Vec<Space>,
         required_space: Space,
     },
+    /// After the owner builds any major improvement (`trigger: after_improvement`,
+    /// `predicate: improvement_matches(kind=major)`; e.g., E128 Saddler).
+    AfterMajorImprovement,
 }
 
 /// Reusable predicate for `predicate: round_in` — checks whether the current

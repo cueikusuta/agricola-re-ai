@@ -12,7 +12,10 @@ fn apply(game: &mut Game, space: Space, detail: Detail) {
 
 fn game_with_a141(players: usize) -> Game {
     let set = card_set_for_game(players, true);
-    (1..=256)
+    // C140 包装の達人 (3+/4p occupation) joining the deal pool reshuffled the
+    // 3p/4p decks, exhausting the old 256-seed window (the a054 precedent):
+    // widen the search, keep the normally-dealt contract.
+    (1..=2048)
         .find_map(|seed| {
             let game = Game::with_cards(
                 Config {
