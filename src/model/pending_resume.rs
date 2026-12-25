@@ -4618,7 +4618,6 @@ impl Game {
     /// before any mutation, so a stale or tampered answer leaves the game
     /// untouched and returns an error.
     fn apply_d093_return_placed_person_home(
-
         &mut self,
         pending: &crate::pending::PendingDecision,
         offers: &serde_json::Value,
