@@ -1263,9 +1263,22 @@ mod boundary_trigger_tests {
             crate::cards::card_set_for_game(4, true),
         )
         .unwrap();
-        let owner = &mut game.public.players[2];
-        owner.played_cards = vec!["B160".into(), "A096".into(), "A076".into()];
-        owner.supply.clay = 1;
+        while game.hidden_round_deck.last() != Some(&RoundCard::WesternQuarry) {
+            game.start_round().unwrap();
+        }
+        // Leave the owner no hand minor to play from A096's optional offer.
+        game.cards.undealt.append(&mut game.cards.hands[2]);
+        let played = ["B160", "A096", "A076"];
+        let unplayed = |id: &String| !played.contains(&id.as_str());
+        for hand in &mut game.cards.hands {
+            hand.retain(unplayed);
+        }
+        game.cards.undealt.retain(unplayed);
+        game.public.players[2].played_cards = played.map(String::from).to_vec();
+        game.public.players[2].supply.clay = 1;
+        game.cards
+            .validate_location_invariant(&game.card_set, &game.public.players)
+            .unwrap();
         game.public.used = BTreeSet::from([Space::Forest, Space::ClayPit, Space::ReedBank]);
 
         // B160 sees the completed round's spaces. The opening effects wait.
@@ -1288,7 +1301,6 @@ mod boundary_trigger_tests {
         assert_eq!((stock.grain, stock.wood, stock.clay), (1, 0, 1));
 
         // A096 sees the new reveal. Only A076's clay counts as work-phase income.
-        game.hidden_round_deck.push(RoundCard::WesternQuarry);
         game.start_round().unwrap();
         let stock = &game.public.players[2].supply;
         assert_eq!((stock.grain, stock.wood, stock.clay), (0, 1, 3));
