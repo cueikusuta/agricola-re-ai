@@ -1808,17 +1808,13 @@ fn preferred_card(
             // make the whole detail policy decline for the chosen space
             // ("detail policy declined") even though another playable card
             // in hand has a producible detail. Require the detail too.
-            if card_play_detail(
+            card_play_detail(
                 obs,
                 space,
                 id.clone(),
                 kind == crate::cards::CardKind::Occupation,
                 fee,
-            )
-            .is_none()
-            {
-                return None;
-            }
+            )?;
             Some((id, card_priority(set, card, player, fee, play_context)?))
         })
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
