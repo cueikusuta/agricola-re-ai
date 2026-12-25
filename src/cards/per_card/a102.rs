@@ -199,11 +199,11 @@ mod tests {
     }
 
     /// Game where seat 0 has played A102 through the Lessons action (so the
-    /// engine's on-play stack loader ran), with `food` food in supply. Playing
-    /// a worker rotates `active_player` to seat 1, so the fixture restores
-    /// seat 0 as active to place the contract's anytime purchases in the
-    /// owner's own-turn window (same shared V10 window as D114).
-    fn game_with_a102_played(food: u32) -> Game {
+    /// engine's on-play stack loader ran), with no synthetic state edits: the
+    /// worker move rotates `active_player` to seat 1. Stays replay-consistent
+    /// for save/load tests; contract tests enter seat 0's own-turn window via
+    /// `in_owner_window`.
+    fn game_with_a102_played() -> Game {
         let mut game = game_with_a102_in_hand(2);
         game.apply(Action {
             space: Space::Lessons,
@@ -212,7 +212,20 @@ mod tests {
             },
         })
         .expect("A102 has no cost and no prerequisite");
+        game
+    }
+
+    /// Enter seat 0's own-turn anytime window for effect-only contract checks.
+    /// This fixture-only seat restore is never used before a save/replay check.
+    fn in_owner_window(game: &mut Game) {
         game.public.active_player = 0;
+    }
+
+    /// Effect-only contract fixture: A102 played, `food` food and empty
+    /// building-resource/crop stocks in seat 0's supply, owner active.
+    fn contract_game(food: u32) -> Game {
+        let mut game = game_with_a102_played();
+        in_owner_window(&mut game);
         game.public.players[0].supply.food = food;
         game.public.players[0].supply.grain = 0;
         game.public.players[0].supply.vegetable = 0;
@@ -391,7 +404,7 @@ mod tests {
     fn a102_buys_the_top_good_for_one_food() {
         // Contract A102-normal: 1 food buys the wood on top, leaving the other
         // 7 goods stacked in their original order.
-        let mut game = game_with_a102_played(1);
+        let mut game = contract_game(1);
         assert!(has_buy_offer(&game), "1 food and a full pile offer the purchase");
         game.apply_free(0, buy_action())
             .expect("the top-good purchase");
@@ -413,7 +426,7 @@ mod tests {
         // Contract A102-order: with 8 food, eight purchases yield wood, grain,
         // reed, stone, vegetable, clay, reed, vegetable in that exact order,
         // costing 8 food, and then prune the empty stack.
-        let mut game = game_with_a102_played(8);
+        let mut game = contract_game(8);
         let mut gained = Vec::new();
         for step in 0..8 {
             assert!(
@@ -478,7 +491,7 @@ mod tests {
     /// forged free action changes nothing even when the owner can pay.
     #[test]
     fn a102_empty_stack_offers_no_purchase() {
-        let mut game = game_with_a102_played(1);
+        let mut game = contract_game(1);
         crate::card_stack::remove_stack(&mut game.public.card_stacks, 0, CARD);
         assert!(!has_buy_offer(&game), "no top good means no purchase");
         let before = game.public.players[0].clone();
@@ -490,7 +503,7 @@ mod tests {
 
     #[test]
     fn a102_insufficient_food_offers_no_purchase() {
-        let mut game = game_with_a102_played(0);
+        let mut game = contract_game(0);
         assert!(!has_buy_offer(&game));
         let before = game.public.players[0].clone();
         let stacks_before = game.public.card_stacks.clone();
@@ -506,7 +519,7 @@ mod tests {
     /// on fields, so they never score.
     #[test]
     fn a102_unbought_crops_do_not_count_toward_scoring() {
-        let game = game_with_a102_played(0);
+        let game = contract_game(0);
         let player = &game.public.players[0];
         assert_eq!(player.supply.grain, 0);
         assert_eq!(player.supply.vegetable, 0);
@@ -521,7 +534,7 @@ mod tests {
 
     #[test]
     fn a102_anytime_is_rejected_on_another_players_turn() {
-        let mut game = game_with_a102_played(5);
+        let mut game = contract_game(5);
         game.public.active_player = 1;
         assert!(!game.legal_anytime_actions(0).contains(&buy_action()));
         assert!(game.apply_free(0, buy_action()).is_err());
@@ -531,7 +544,7 @@ mod tests {
 
     #[test]
     fn a102_anytime_is_rejected_while_a_decision_is_pending() {
-        let mut game = game_with_a102_played(5);
+        let mut game = contract_game(5);
         game.pending = Some(PendingDecision::new(
             1,
             0,
@@ -547,17 +560,36 @@ mod tests {
 
     #[test]
     fn a102_stack_and_purchase_survive_save_and_load() {
-        let mut game = game_with_a102_played(3);
-        game.apply_free(0, buy_action())
-            .expect("buy the top wood");
+        // The saved position is strictly replay-consistent (only the Lessons
+        // play is logged, no synthetic supply/seat edits), so load_json's
+        // logged-action replay check succeeds.
+        let mut game = game_with_a102_played();
+        let food_before = game.public.players[0].supply.food;
+        assert_eq!(stack_items(&game), pile_bottom_to_top());
         let saved = game.save_json().expect("save JSON");
-        let loaded = Game::load_json(&saved).expect("load JSON");
+        let mut loaded = Game::load_json(&saved).expect("load JSON");
         assert_eq!(loaded.public, game.public);
         assert_eq!(loaded.public.card_stacks, game.public.card_stacks);
         assert_eq!(loaded.state_hash(), game.state_hash());
         assert_eq!(loaded.integrity_hash(), game.integrity_hash());
-        assert_eq!(stack_items(&loaded), pile_bottom_to_top()[..7].to_vec());
+
+        // The same owner-window purchase runs on both the original and the
+        // loaded game; the resulting public state, hashes and remaining stack
+        // must stay identical.
+        in_owner_window(&mut game);
+        in_owner_window(&mut loaded);
         assert!(has_buy_offer(&loaded));
+        game.apply_free(0, buy_action())
+            .expect("buy the top wood on the original");
+        loaded
+            .apply_free(0, buy_action())
+            .expect("buy the top wood after load");
+        assert_eq!(loaded.public, game.public);
+        assert_eq!(loaded.state_hash(), game.state_hash());
+        assert_eq!(loaded.integrity_hash(), game.integrity_hash());
+        assert_eq!(game.public.players[0].supply.food, food_before - 1);
+        assert_eq!(game.public.players[0].supply.wood, 1);
+        assert_eq!(stack_items(&loaded), pile_bottom_to_top()[..7].to_vec());
         assert_eq!(
             loaded.public.card_stacks.get(&CardStackKey {
                 player: 0,
