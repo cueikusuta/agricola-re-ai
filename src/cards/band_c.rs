@@ -1818,26 +1818,9 @@ pub fn verified_band_c_cards() -> Vec<CardDefinition> {
             ],
             post_play: crate::cards::PostPlayDestination::PlayedArea,
         },
-        CardDefinition {
-            use_limit: None,
-            id: "C156".to_owned(),
-            kind: CardKind::Occupation,
-            cost: vec![],
-            points: 0,
-            effects: vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(4),
-                },
-                CardEffect::OnPlayAddAnimalToSpaceAndGainPerSpaceAnimal {
-                    space: Space::CattleMarket,
-                    animal: Animal::Cattle,
-                    add_amount: 1,
-                    gain_grain: 1,
-                    gain_food_per_animal: 1,
-                },
-            ],
-            post_play: crate::cards::PostPlayDestination::PlayedArea,
-        },
+        // C156 装蹄師 (Hoof Caregiver) moved to src/cards/per_card/c156.rs
+        // (Issue #3498); build.rs auto-collects it into
+        // all_per_card_definitions(), which verified_band_c_cards() chains.
 
         // C127 愛人 (Lover): occupation, no cost, 0 points. On play, pay
         // `unstarted_rounds(round)` food to grow family without room.

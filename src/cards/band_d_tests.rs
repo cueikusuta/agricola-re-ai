@@ -24,7 +24,7 @@ mod verified_band_d_tests {
         ));
         for count in [1, 2] {
             let mut game = Game::new(Config::default());
-            game.card_set = std::sync::Arc::new(set());
+            game.replace_card_set(set());
             game.cards.hands[0] = vec!["D075".into()];
             let mut ctx = CardMoveCtx {
                 cards: &mut game.cards,
