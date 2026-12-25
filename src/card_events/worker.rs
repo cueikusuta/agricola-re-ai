@@ -4500,6 +4500,73 @@ pub(super) fn handle_after_worker_space_place_on_other_and_extra_worker(
     Ok(EffectResult::Pending(Box::new(decision)))
 }
 
+/// C042 激しい空腹 (Ravenous Hunger): after the owner uses one of `spaces`
+/// (printed: Vegetable Seeds), offer the printed "may place another person
+/// on an accumulation space" as an `after_worker_optional` decision. The
+/// decision names every accumulation space that is still unused in this
+/// player count; confirmation (with an optional chosen `"space"` in the
+/// resolution payload) places the person and pays the accumulation plus
+/// the printed additional good/animal in `model::pending_resume`
+/// (`apply_c042_extra_accumulation_placement`), which re-validates the
+/// target against the live board. Like C093/C130, the one-shot headless
+/// path declines the offer through
+/// `PendingDecision::default_resolution`.
+pub(super) fn handle_after_worker_space_extra_accumulation_placement(
+    ctx: &mut DispatchContext<'_>,
+    card_id: &str,
+    spaces: &[Space],
+    trigger: &PhaseTriggerData,
+) -> Result<EffectResult, String> {
+    let Some(space) = trigger.space else {
+        return Ok(EffectResult::Resolved);
+    };
+    if !spaces.contains(&space) {
+        return Ok(EffectResult::Resolved);
+    }
+    const ACCUMULATION_SPACES: [Space; 13] = [
+        Space::Forest,
+        Space::ClayPit,
+        Space::ReedBank,
+        Space::Fishing,
+        Space::SheepMarket,
+        Space::WesternQuarry,
+        Space::PigMarket,
+        Space::CattleMarket,
+        Space::EasternQuarry,
+        Space::Copse,
+        Space::Grove,
+        Space::Hollow,
+        Space::TravelingPlayers,
+    ];
+    let candidate_spaces: Vec<Space> = ACCUMULATION_SPACES
+        .into_iter()
+        .filter(|candidate| {
+            candidate.is_accumulation_space(ctx.player_count, true)
+                && !ctx.used_spaces.contains(candidate)
+        })
+        .collect();
+    if candidate_spaces.is_empty() {
+        return Ok(EffectResult::Resolved);
+    }
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        crate::pending::PendingKind::Custom {
+            source_card: card_id.to_string(),
+            payload: serde_json::json!({
+                "type": "after_worker_optional",
+                "card": card_id,
+                "action": "c042_extra_accumulation_placement",
+                "space": space,
+                "candidate_spaces": candidate_spaces,
+            }),
+        },
+        String::new(),
+        serde_json::json!({}),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
 pub(super) fn handle_after_worker_space_place_and_build_fences(
     ctx: &mut DispatchContext<'_>,
     card_id: &str,
