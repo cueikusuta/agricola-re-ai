@@ -13,6 +13,7 @@ on:
       - 'data/bga-card-base-ledger.csv'
       - 'data/bga-card-specs/**'
       - 'scripts/sync_card_ledger.py'
+      - 'scripts/per_card_audit_sources.py'
       - 'scripts/card_impl_diff.py'
       - 'scripts/analyze_card_unlocks.py'
       - 'scripts/check_bga_card_status_consistency.py'

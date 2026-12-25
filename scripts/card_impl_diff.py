@@ -15,7 +15,9 @@ nothing compared that statement with the code. This tool does only that:
   registers from those only reachable through another preset;
 * compares each card with the audit ledger, the preliminary catalog, the BGA
   spec JSON (`data/bga-card-specs/<ID>.json`) and the base ledger, and writes
-  the differences to `docs/card-implementation-diff.json` / `.md`.
+  the differences to `target/card-audit/card-implementation-diff.json` / `.md`.
+  The Card implementation report workflow publishes both files as a GitHub
+  Actions artifact named for the audited commit SHA.
 
 It never decides which side is right. A difference is a finding for review, not
 a rule change: the preliminary classification, the spec JSON and the code can
@@ -29,6 +31,7 @@ Usage::
     python3 scripts/card_impl_diff.py --stdout             # JSON to stdout
     python3 scripts/card_impl_diff.py --check              # exit 1 on id drift
     python3 scripts/card_impl_diff.py --check-reports      # verify both reports without writing
+    python3 scripts/card_impl_diff.py --check-runtime-report card_pool_report.json
     python3 scripts/card_impl_diff.py --sample-size 16     # stratified sample
 """
 from __future__ import annotations
@@ -47,6 +50,8 @@ if str(ROOT) not in sys.path:
 
 from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
 from scripts.per_card_audit_sources import (  # noqa: E402
+    CARD_ID_EXPRESSION,
+    card_id_constants,
     is_per_card_source,
     registered_per_card_routes,
 )
@@ -58,8 +63,9 @@ PRELIMINARY = ROOT / "docs" / "card-catalog-ae-preliminary.csv"
 AUDIT = ROOT / "docs" / "card-catalog-ae-audit.csv"
 BASE_LEDGER = ROOT / "data" / "bga-card-base-ledger.csv"
 SPECS_DIR = ROOT / "data" / "bga-card-specs"
-DEFAULT_JSON = ROOT / "docs" / "card-implementation-diff.json"
-DEFAULT_MARKDOWN = ROOT / "docs" / "card-implementation-diff.md"
+REPORT_DIR = ROOT / "target" / "card-audit"
+DEFAULT_JSON = REPORT_DIR / "card-implementation-diff.json"
+DEFAULT_MARKDOWN = REPORT_DIR / "card-implementation-diff.md"
 
 UNIMPLEMENTED = "未実装または未照合"
 IMPLEMENTED_REFERENCES = {
@@ -305,7 +311,7 @@ SPEC_POINTS_PENDING_OFFICIAL_SOURCE = {
 # duplicate variants or loop back into the caller.
 SKIP_CALLS = {"vec", "CardEffect", "CardRequirement", "Some", "matches", "if"}
 CARD_FIELD_NAMES = ("id", "kind", "cost", "points", "effects")
-CARD_ID_RE = re.compile(r'"([A-E]\d{3})"(?:\.(?:to_owned|to_string|into)\(\))?')
+CARD_ID_RE = re.compile(r'"([A-E][0-9]{3})"')
 REPORT_NOTE = (
     "自動突合レポート。片側が正しいと断定せず、`verified` へ昇格させない。"
 )
@@ -893,6 +899,13 @@ class SourceIndex:
 
         for file, code in self.sources.items():
             bindings = self.bindings[file]
+            constants = card_id_constants(code)
+
+            def resolve_id(expression: str) -> str | None:
+                match = re.fullmatch(CARD_ID_EXPRESSION, expression.strip())
+                if not match:
+                    return None
+                return match["literal"] or constants.get(match["constant"])
 
             def record(
                 *,
@@ -942,11 +955,11 @@ class SourceIndex:
                 helper: str | None,
             ) -> None:
                 resolved = {key: substitute(value, mapping) for key, value in fields.items()}
-                identifier = CARD_ID_RE.fullmatch(resolved.get("id", "").strip())
+                identifier = resolve_id(resolved.get("id", ""))
                 if identifier is None:
                     return
                 record(
-                    card_id=identifier.group(1),
+                    card_id=identifier,
                     offset=offset,
                     helper=helper,
                     kind_expression=resolved.get("kind", ""),
@@ -967,7 +980,7 @@ class SourceIndex:
                 if helper_file != file:
                     continue
                 for offset, arguments in find_calls(code, helper_name):
-                    if not any(CARD_ID_RE.fullmatch(argument) for argument in arguments):
+                    if not any(resolve_id(argument) for argument in arguments):
                         continue
                     helper = by_arity.get(len(arguments))
                     if helper is None:
@@ -1714,12 +1727,12 @@ def render_markdown(report: dict) -> str:
     lines = [
         "# 実装×台帳 一対一差分レポート（Issue #115 / M10-DATA）",
         "",
-        "再生成:",
+        "正本は GitHub Actions の `Card implementation report` が保存する "
+        "Artifact `card-implementation-diff-<SHA>`。同じ SHA で次のコマンドを実行すると、"
+        "`target/card-audit/` に JSON と Markdown を再生成できる。",
         "",
         "```sh",
-        "python3 scripts/card_impl_diff.py \\",
-        "  --json docs/card-implementation-diff.json \\",
-        "  --markdown docs/card-implementation-diff.md",
+        "python3 scripts/card_impl_diff.py",
         "```",
         "",
         f"**{REPORT_NOTE}**",
@@ -1951,6 +1964,28 @@ def render_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
+def load_runtime_ids(path: Path) -> set[str]:
+    """Read the M10 definition list without silently collapsing duplicates."""
+    def unique_fields(pairs: list[tuple[str, object]]) -> dict:
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"duplicate JSON field: {key}")
+            fields[key] = value
+        return fields
+
+    payload = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    ids = payload.get("defined_card_ids") if isinstance(payload, dict) else None
+    if not isinstance(ids, list) or any(
+        not isinstance(cid, str) or not re.fullmatch(r"[A-E][0-9]{3}", cid) for cid in ids
+    ):
+        raise ValueError("defined_card_ids must be a list of A-E card IDs (e.g. B138)")
+    duplicates = sorted(cid for cid, count in Counter(ids).items() if count > 1)
+    if duplicates:
+        raise ValueError(f"duplicate defined_card_ids: {duplicates}")
+    return set(ids)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", type=Path, default=DEFAULT_JSON)
@@ -1972,6 +2007,12 @@ def main(argv: list[str] | None = None) -> int:
         help="verify the existing JSON and Markdown reports without writing to them",
     )
     parser.add_argument(
+        "--check-runtime-report",
+        type=Path,
+        metavar="PATH",
+        help="compare default registry IDs with card_pool_report JSON without writing reports",
+    )
+    parser.add_argument(
         "--stdout",
         action="store_true",
         help="print the JSON report instead of writing the default files",
@@ -1982,12 +2023,33 @@ def main(argv: list[str] | None = None) -> int:
     if args.sample_size < 0:
         print("card implementation diff failed: sample-size must be >= 0", file=sys.stderr)
         return 2
+    if args.check_runtime_report:
+        try:
+            runtime_ids = load_runtime_ids(args.check_runtime_report)
+        except (OSError, ValueError) as exc:
+            print(f"invalid runtime report {args.check_runtime_report}: {exc}", file=sys.stderr)
+            return 2
     try:
         report = build_report(sample_size=args.sample_size)
     except (OSError, ParseError, KeyError, ValueError) as exc:
         print(f"card implementation diff failed: {exc}", file=sys.stderr)
         return 2
-    text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+    if args.check_runtime_report:
+        implemented = {row["card_id"] for row in report["cards"] if row["implemented"]}
+        static_ids = implemented.difference(report["consistency"]["code_ids_not_in_default_registry"])
+        if static_ids != runtime_ids:
+            print(
+                f"default registry mismatch: static_only={sorted(static_ids - runtime_ids)} "
+                f"runtime_only={sorted(runtime_ids - static_ids)}",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"default registry parity: static={len(static_ids)} runtime={len(runtime_ids)}",
+            file=sys.stderr if args.stdout else sys.stdout,
+        )
+    if args.stdout or args.check_reports or not args.check_runtime_report:
+        text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     stale_reports = False
     if args.stdout:
         sys.stdout.write(text)
@@ -2002,7 +2064,7 @@ def main(argv: list[str] | None = None) -> int:
             if actual != expected:
                 print(f"stale generated report: {path}", file=sys.stderr)
                 stale_reports = True
-    else:
+    elif not args.check_runtime_report:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(text, encoding="utf-8", newline="\n")
         args.markdown.parent.mkdir(parents=True, exist_ok=True)
@@ -2016,7 +2078,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if stale_reports:
         print(
-            "regenerate the reports without --check-reports and commit the results",
+            "regenerate the reports without --check-reports for the same revision",
             file=sys.stderr,
         )
         return 1
