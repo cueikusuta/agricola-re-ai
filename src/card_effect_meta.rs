@@ -1643,6 +1643,14 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::HarvestStartFreeOccupation => {
             row(TriggerPhase::After, "harvest_start_free_occupation", &[])
         }
+        // D150 信仰深い配偶者: resolved by the engine's inline post-work hook;
+        // the registry still indexes it under WorkerPlaced so the generic
+        // after-worker scan reaches the card.
+        CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => row(
+            TriggerPhase::After,
+            "return_first_person_on_second_family_growth",
+            &[WorkerPlaced],
+        ),
         CardEffect::StartRoundPlowFieldIfHouse { .. } => row(
             TriggerPhase::After,
             "start_round_plow_field_if_house",
@@ -1651,6 +1659,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::StockProtectorFencing { .. } => row(
             TriggerPhase::After,
             "stock_protector_fencing",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterWorkerMoveSamePersonToOtherSpace { .. } => row(
+            TriggerPhase::After,
+            "after_worker_move_same_person_to_other_space",
             &[WorkerPlaced],
         ),
         CardEffect::WorkPhaseStartGain { .. } => row(
@@ -1684,6 +1697,11 @@ pub fn meta(effect: &CardEffect) -> EffectMeta {
         CardEffect::AfterAnyTakeGainFromCardStack { .. } => row(
             TriggerPhase::After,
             "after_any_take_gain_from_card_stack",
+            &[WorkerPlaced],
+        ),
+        CardEffect::AfterAnyTakeAccumulationCountGain { .. } => row(
+            TriggerPhase::After,
+            "after_any_take_accumulation_count_gain",
             &[WorkerPlaced],
         ),
         CardEffect::HarvestFeedingGainIfHouse { .. } => {

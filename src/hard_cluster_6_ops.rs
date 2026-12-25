@@ -207,17 +207,19 @@ pub fn e123_spend_from_top(pile: &mut Vec<Good>, count: usize) -> Vec<Good> {
     spent
 }
 
-/// E133 Champion Breeder (ゆうしゅうなブリーダー) breeding bonus
-/// (E133.json effects[0]): during each harvest breeding phase, for each animal
-/// type with 2 or more newly born animals placed on the farm, the owner gains
-/// 0.5 points per newly born animal of such types.
+/// E133 チャンピオンブリーダー (Champion Breeder) breeding bonus
+/// (E133.json effects[0]): in each harvest's breeding phase the owner gains
+/// 1 bonus point once 2 newborn animals are newly kept on the farm and 2 bonus
+/// points at 3 or more. The tier counts the newborns kept in that phase as a
+/// whole (not per species, and not a 0.5-point rate per animal), matching the
+/// ledger card_text pairing 2/3 with 1/2 and the unofficial Compendium v4.1
+/// reading recorded in docs/rule-decisions.md.
 ///
-/// Takes the number of newborn animals placed per type (sheep, boar, cattle)
-/// and returns the bonus in half-point units so the value stays integral
-/// (e.g. 2 sheep -> 2 half-points = 1 point; 3 boars -> 3 half-points = 1.5
-/// points).
-pub fn e133_breeding_bonus_half_points(newborns_per_type: &[u32; 3]) -> u32 {
-    newborns_per_type.iter().filter(|&&count| count >= 2).sum()
+/// The canonical reading and the harvest wiring live with the card definition
+/// (`src/cards/per_card/E133.rs`, Issue #3442); this is the hard-cluster entry
+/// point and delegates so the tier cannot drift into a second copy.
+pub fn e133_breeding_bonus_points(kept_newborns: u32) -> i32 {
+    crate::cards::per_card_generated::e133::bonus_points_for_newborns(kept_newborns)
 }
 
 /// An item stored on E134 Omnifarmer (ばんのうのうか / Omnifarmer):
@@ -412,12 +414,13 @@ mod tests {
     }
 
     #[test]
-    fn e133_half_point_per_qualifying_newborn() {
-        assert_eq!(e133_breeding_bonus_half_points(&[0, 0, 0]), 0);
-        assert_eq!(e133_breeding_bonus_half_points(&[1, 1, 0]), 0);
-        assert_eq!(e133_breeding_bonus_half_points(&[2, 0, 0]), 2);
-        assert_eq!(e133_breeding_bonus_half_points(&[0, 3, 0]), 3);
-        assert_eq!(e133_breeding_bonus_half_points(&[2, 2, 4]), 8);
+    fn e133_tiered_bonus_per_breeding_phase() {
+        assert_eq!(e133_breeding_bonus_points(0), 0);
+        assert_eq!(e133_breeding_bonus_points(1), 0);
+        assert_eq!(e133_breeding_bonus_points(2), 1);
+        assert_eq!(e133_breeding_bonus_points(3), 2);
+        // Four or more stays on the printed 3+ tier.
+        assert_eq!(e133_breeding_bonus_points(4), 2);
     }
 
     #[test]
