@@ -1363,12 +1363,12 @@ impl Game {
         in_flight_space: Option<Space>,
         owner_spaces: Option<&std::collections::BTreeSet<Space>>,
     ) -> Result<()> {
-        let mut worker_spaces = owner_spaces.cloned().or_else(|| {
-            self.public.used_by_player.get(player).cloned().or_else(|| {
-                in_flight_space
-                    .map(|space| std::collections::BTreeSet::from([space]))
-            })
-        });
+        let mut worker_spaces =
+            owner_spaces.cloned().or_else(|| {
+                self.public.used_by_player.get(player).cloned().or_else(|| {
+                    in_flight_space.map(|space| std::collections::BTreeSet::from([space]))
+                })
+            });
         if let (Some(spaces), Some(space)) = (worker_spaces.as_mut(), in_flight_space) {
             spaces.insert(space);
         }

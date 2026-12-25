@@ -3431,12 +3431,7 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
         return handle_d028_writing_desk_after_worker(ctx, space);
     }
     if card_id == "E131" {
-        return handle_e131_market_master_after_worker(
-            ctx,
-            space,
-            trigger,
-            owner_used_spaces,
-        );
+        return handle_e131_market_master_after_worker(ctx, space, trigger, owner_used_spaces);
     }
     // The printed cost is 2 wood from the owner's supply, and the granted
     // free occupation play needs an occupation in hand that is actually
@@ -3526,11 +3521,9 @@ fn handle_e131_market_master_after_worker(
     if !owner_spaces.contains(&space) {
         return Ok(EffectResult::Resolved);
     }
-    let play_context = crate::cards::CardPlayContext::with_worker_spaces(
-        ctx.round,
-        Some(owner_spaces),
-    )
-    .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(owner_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
     let player: &crate::model::Player = ctx.player;
     let card_set: &crate::cards::CardSet = ctx.card_set;
     let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {

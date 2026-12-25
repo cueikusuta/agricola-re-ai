@@ -229,8 +229,7 @@ pub(crate) fn e131_owner_spaces(
                 if !saved_spaces.is_empty()
                     || (prior_placed != 0
                         && (in_flight_space.is_none()
-                            || prior_placed
-                                != history.hosted_worker_count_for_player(player)))
+                            || prior_placed != history.hosted_worker_count_for_player(player)))
                 {
                     return None;
                 }
