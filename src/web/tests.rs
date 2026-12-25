@@ -6025,3 +6025,141 @@ fn a_save_name_is_a_safe_file_name() {
     assert!(name.starts_with("agricola-2p-seed48-round1"), "{name}");
     assert!(!name.contains('/') && !name.contains('\\'), "{name}");
 }
+
+#[test]
+fn held_minor_oven_web_has_real_source_hints_and_validated_work_commit() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    let game = crate::baking_capability::tests::real_oven_game(4, false);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    let hints = session.view()["baking_source_hints"].as_array().unwrap().clone();
+    assert_eq!(hints.len(), 2);
+    assert!(hints.contains(&json!({
+        "source": {"minor":"iron_oven"}, "max_grain":1, "food_per_grain":6
+    })));
+    let baking = vec![BakingSourceAllocation {
+        source: BakingSource::Minor(MinorBakingSlot::IronOven), grain: 1,
+    }];
+    let request = json!({
+        "kind":"work","space":Space::GrainUtilization,
+        "detail": Detail::BakeWithSources { baking }
+    });
+    let saved = session.game.save_json().unwrap();
+    let food = session.game.public.players[0].supply.food;
+    assert_eq!(session.preview_action(&request).unwrap(), json!({"legal":true}));
+    let mut invalid = request.clone();
+    invalid["detail"]["BakeWithSources"]["baking"][0]["grain"] = json!(2);
+    assert_eq!(session.preview_action(&invalid).unwrap(), json!({"legal":false}));
+    assert_eq!(session.game.save_json().unwrap(), saved);
+    session.play(&request).unwrap();
+    assert_eq!(session.game.public.players[0].supply.grain, 0);
+    assert_eq!(session.game.public.players[0].supply.food, food + 6);
+    assert_eq!(session.game.public.workers_placed[0], 1);
+    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public, session.game.public);
+}
+
+#[test]
+fn held_minor_oven_detail_policy_produces_actual_typed_bake() {
+    use crate::policy::DetailPolicy;
+    let mut game = crate::baking_capability::tests::real_oven_game_for_owner(4, false, 1);
+    let obs = game.observation(1).unwrap();
+    let action = SimpleDetails.produce(&obs, Space::GrainUtilization).unwrap();
+    assert!(matches!(&action.detail, Detail::BakeWithSources { baking } if baking.len() == 1
+        && baking[0].source == crate::baking_capability::BakingSource::Minor(
+            crate::baking_capability::MinorBakingSlot::IronOven
+        )));
+    let before = game.public.players[1].supply.food;
+    game.apply(action).unwrap();
+    assert_eq!(game.public.players[1].supply.food, before + 6);
+    assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public, game.public);
+}
+
+#[test]
+fn last_human_oven_and_e115_grants_preserve_manual_harvest_and_replay() {
+    use crate::baking_capability::{BakingSource, BakingSourceAllocation, MinorBakingSlot};
+    use crate::baking_capability::tests::final_oven_choice_game;
+    for (occupation, grain_grant) in [("E115", false), ("E115", true), ("E122", false)] {
+        let game = final_oven_choice_game(0, occupation, grain_grant);
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        let before = session.game.public.clone();
+        let action = if grain_grant {
+            Action {space: Space::GrainSeeds, detail: Detail::None}
+        } else {
+            Action {space: Space::MajorImprovement, detail: Detail::PlayMinor {card_id:"E063".into()}}
+        };
+        session.play(&json!({"space": action.space, "detail":action.detail})).unwrap();
+        if occupation == "E122" {
+            let d = session.view()["decision"].clone();
+            assert_eq!(d["type"], "oven_cottar");
+            session.resolve_decision(&json!({"decision_id":d["decision_id"],"gain_index":0})).unwrap();
+        }
+        let d = session.view()["decision"].clone();
+        assert_eq!(d["type"], "registered_bake_grant");
+        assert_eq!(d["source_card"], if grain_grant {"E115"} else {"E063"});
+        assert_eq!(d["can_accept"], true);
+        assert!(session.view()["harvest"].is_null());
+        let id = d["decision_id"].as_u64().unwrap();
+        let baking = vec![BakingSourceAllocation {
+            source: BakingSource::Minor(MinorBakingSlot::IronOven), grain: 1,
+        }];
+        assert!(session.resolve_decision(&json!({"decision_id":id.wrapping_add(1),"baking_sources":baking})).is_err());
+        assert_eq!(session.game.public, before);
+        let mut preview_food = Vec::new();
+        for accepted in [false,true] {
+            let mut branch = session.clone();
+            branch.resolve_decision(&json!({"decision_id":id,
+                "baking_sources":if accepted {json!(baking)} else {Value::Null}
+            })).unwrap();
+            let Some(PendingHarvest::Feeding(work)) = &branch.pending else {
+                panic!("grant must lead to manual feeding");
+            };
+            let projected = work.preview(&branch.game, None).unwrap();
+            assert_eq!(branch.game.public, before);
+            assert_eq!(projected.workers_placed, vec![2, 2]);
+            assert!(!projected.used_by_player[0].contains(&Space::GrainUtilization));
+            assert_eq!(projected.players[0].supply.grain,
+                before.players[0].supply.grain + u32::from(grain_grant) - u32::from(accepted));
+            preview_food.push(projected.players[0].supply.food);
+            branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+            let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+                panic!("manual breeding follows feeding");
+            };
+            let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+            branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+            assert_eq!(branch.game.public.round, 5);
+            assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public, branch.game.public);
+        }
+        assert_eq!(preview_food[1], preview_food[0] + 6);
+    }
+}
+
+#[test]
+fn last_cpu_oven_and_e115_grants_decline_through_manual_harvest_projection() {
+    use crate::baking_capability::tests::final_oven_choice_game;
+    for grain_grant in [false,true] {
+        let game = final_oven_choice_game(1, "E115", grain_grant);
+        let grain = game.public.players[1].supply.grain;
+        let mut session = Session::new(game.config.clone()).unwrap();
+        session.game = game;
+        let action = if grain_grant {
+            Action {space: Space::GrainSeeds, detail: Detail::None}
+        } else {
+            Action {space: Space::MajorImprovement, detail: Detail::PlayMinor {card_id:"E063".into()}}
+        };
+        session.queue_or_apply(action).unwrap();
+        let Some(PendingHarvest::Feeding(work)) = &session.pending else {
+            panic!("CPU last grant should leave manual feeding");
+        };
+        let projected = work.preview(&session.game, None).unwrap();
+        assert_eq!(projected.players[1].supply.grain, grain + u32::from(grain_grant));
+        assert_eq!(projected.workers_placed, vec![2, 2]);
+        session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+            panic!("manual breeding follows feeding");
+        };
+        let fed = work.preview(&session.game, Some(feeding)).unwrap();
+        session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public, session.game.public);
+    }
+}
