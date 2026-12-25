@@ -2450,9 +2450,27 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
     // once before the priority passes so preserved breeding pairs and the
     // extra-crafting pass reuse the same figure.
     let adult_cost = 2u32.saturating_sub(p.feeding_discount_per_person);
-    let newborn_cost = 1u32.saturating_sub(p.feeding_discount_per_person);
+    // E030 子供のおもちゃ (Child's Toy): each newborn requires 2 food instead
+    // of 1 while the card is played (ledger card_text 「…食料1ではなく食料2が
+    // 必要となる」). The shared per-person discount still reduces the
+    // EFFECTIVE newborn requirement, so the base is inflated before the
+    // discount is subtracted (see the ops helper).
+    let newborn_cost = crate::housing_family_exceptions_ops::e030_newborn_feeding_cost(
+        p.played_cards.iter().any(|id| id == "E030"),
+        p.feeding_discount_per_person,
+    );
     let mut owed = (p.family - p.newborns) as u32 * adult_cost + p.newborns as u32 * newborn_cost;
     let mut used_workshops = BTreeSet::new();
+    // C053 三つ足やかん (Gypsy's Crock): snapshot the convertible stocks so
+    // the goods converted through the cooking improvement during this
+    // feeding (fireplace-rate vegetables and slaughtered animals) can be
+    // settled as one simultaneous batch after the priority passes below.
+    // (Vegetables and animals only ever decrease inside `feed`.)
+    let vegetables_at_feed_start = p.supply.vegetable;
+    let sheep_at_feed_start = p.animal_count(Animal::Sheep);
+    let boar_at_feed_start = p.animal_count(Animal::Boar);
+    let cattle_at_feed_start = p.animal_count(Animal::Cattle);
+
     for source in &plan.priorities {
         if owed == 0 {
             break;
@@ -2521,6 +2539,21 @@ fn feed(p: &mut Player, plan: &FeedingPlan) -> Result<()> {
                 _ => (),
             }
         }
+    }
+    // C053 三つ足やかん: 1 additional food per pair of goods converted
+    // through the cooking improvement during this feeding joins the feeding
+    // yield, so it can also cover a remaining meal (the D056 feeding
+    // pattern). Raw conversions and workshop processing never counted
+    // toward the batch.
+    let crock_bonus = crate::d_round_and_cooking_ops::gypsy_crock_feeding_bonus(
+        p,
+        vegetables_at_feed_start,
+        sheep_at_feed_start,
+        boar_at_feed_start,
+        cattle_at_feed_start,
+    );
+    if crock_bonus > 0 {
+        use_food(p, &mut owed, crock_bonus);
     }
     // A workshop may process one resource per harvest whether or not the
     // family still needs feeding. It may not process a second time.

@@ -63,6 +63,9 @@ pub enum OtherPlayerInterruptCardKind {
     /// `crate::card_events::grant_placement_income` commit), which lands
     /// both gains before the action's costs are charged.
     D139Chairman,
+    /// Miller may buy a baking improvement at normal cost on play.
+    /// Another player's Grain Seeds action grants the owner Bake Bread.
+    E095Miller,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

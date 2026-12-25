@@ -762,7 +762,7 @@ impl Game {
             &self.card_set,
             &mut self.public,
             before.id,
-            action.space,
+            (!matches!(action.detail, Detail::UseCardActionSpace { .. })).then_some(action.space),
             &mut self.event_budget,
             &self.card_use_limits,
         )?;
@@ -1021,8 +1021,13 @@ impl Game {
         Ok(())
     }
 
-    /// Execute a card-provided action space (A039, A162, D116, E161).
-    fn execute_card_action_space(&mut self, actor_seat: usize, card_id: &str) -> Result<()> {
+    /// Execute a card-provided action space.
+    fn execute_card_action_space(
+        &mut self,
+        actor_seat: usize,
+        card_id: &str,
+        choice: Option<usize>,
+    ) -> Result<()> {
         use crate::card_action_space_ops::BoardOccupancySnapshot;
 
         // Build the board occupancy snapshot for A162's conditional availability.
@@ -1068,12 +1073,13 @@ impl Game {
         // ordinary worker commit. Legacy registry-only spaces keep use_space's
         // original immediate-occupancy behavior.
         let outcome = if typed_space.is_some() {
-            self.public.card_action_spaces.resolve_space(
+            self.public.card_action_spaces.resolve_space_with_choice(
                 card_id,
                 actor_seat,
                 &mut supplies,
                 &mut bonus_points,
                 &board,
+                choice,
             )
         } else {
             self.public.card_action_spaces.use_space(
@@ -1329,6 +1335,9 @@ impl Game {
             }
             _ => (detail, &[][..], false, None),
         };
+        if detail.card_space_choice().is_some() && !space.is_card_action_space() {
+            return Err("exchange requires a card space".into());
+        }
         // Handle card action spaces before space-specific logic. A typed space
         // never falls through to an unrelated board-space implementation.
         if let Detail::UseCardActionSpace { card_id } = detail {
@@ -1343,18 +1352,17 @@ impl Game {
                         "card action space {card_id} requires {registered:?}, not {space:?}"
                     ));
                 }
-                return self.execute_card_action_space(id, card_id);
             }
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, None);
         }
         if space.is_card_action_space() {
             let card_id = match detail {
-                Detail::None => space
+                Detail::None | Detail::CardActionSpaceChoice { .. } => space
                     .card_action_space_id()
                     .expect("typed card space has a card ID"),
-                _ => return Err("card action spaces require Detail::None".into()),
+                _ => return Err("invalid card space detail".into()),
             };
-            return self.execute_card_action_space(id, card_id);
+            return self.execute_card_action_space(id, card_id, detail.card_space_choice());
         }
         if matches!(detail, Detail::DayLaborerGain(_)) && space != Space::DayLaborer {
             return Err("worker gain requires Day Laborer".into());
@@ -1946,6 +1954,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyDetailed {
                         improvement,
@@ -1984,6 +1999,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     Detail::BuyWithMode {
                         improvement,
@@ -2023,6 +2045,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     }
                     _ => return Err("invalid starting-player details".into()),
                 }
@@ -2158,6 +2187,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &imp.cost(),
+                        )?;
                     }
                 }
                 _ => return Err("Hardworking Man (D127) rejects this detail".into()),
@@ -2813,6 +2849,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyDetailed {
                     improvement,
@@ -2846,6 +2889,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 Detail::BuyWithMode {
                     improvement,
@@ -2880,6 +2930,13 @@ impl Game {
                         ),
                         None,
                     );
+                    // E156 粘土坑所有者: the built improvement is a 「建設」
+                    // event for other players' Claypit Owner (printed cost).
+                    crate::card_events::trigger_claypit_owner_improvement(
+                        id,
+                        &mut self.public.players,
+                        &improvement.cost(),
+                    )?;
                 }
                 // B103: declining the Major Improvement (Major-or-Minor) action.
                 Detail::None if self.b103_owner(id) => {
@@ -2930,6 +2987,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &i.cost(),
+                        )?;
                     } else if *instant_bake > 0 {
                         return Err("instant bake without oven".into());
                     }
@@ -2989,6 +3053,13 @@ impl Game {
                             ),
                             None,
                         );
+                        // E156 粘土坑所有者: the built improvement is a 「建設」
+                        // event for other players' Claypit Owner (printed cost).
+                        crate::card_events::trigger_claypit_owner_improvement(
+                            id,
+                            &mut self.public.players,
+                            &improvement.cost(),
+                        )?;
                     } else if !instant_baking.is_empty() || *purchase_mode != PurchaseMode::Auto {
                         return Err(
                             "improvement detail supplied without a bonus improvement".into()
