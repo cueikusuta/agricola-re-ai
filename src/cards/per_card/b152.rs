@@ -276,7 +276,6 @@ mod tests {
     /// Spec case `B152-normal`: using Day Laborer, paying the food, and
     /// taking Small Theater with the same person. The origin is vacated and
     /// stays unused; the moved person commits exactly once on the target.
-    #[cfg(any())]
     #[test]
     fn b152_normal_day_laborer_then_pay_to_take_traveling_players() {
         let mut game = game_with_b152_in_play();
@@ -346,7 +345,6 @@ mod tests {
 
     /// Spec case `B152-not-triggered`: declining the payment leaves the
     /// ordinary Day Laborer placement untouched.
-    #[cfg(any())]
     #[test]
     fn b152_declined_keeps_the_person_on_day_laborer() {
         let mut game = game_with_b152_in_play();
@@ -380,7 +378,6 @@ mod tests {
 
     /// The Lessons target plays an occupation for its normal fee on top of
     /// the B152 food (the printed move does not waive the Lessons cost).
-    #[cfg(any())]
     #[test]
     fn b152_lessons_target_plays_an_occupation_for_its_normal_fee() {
         let mut game = game_with_b152_in_play();
