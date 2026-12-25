@@ -2782,16 +2782,7 @@ pub enum CardEffect {
     /// isolated in `cluster_two_cards()`; not in the default pool. Implementation
     /// incomplete: some effects are no-op placeholders pending future wiring.
     /// B119 杣人 migrated to src/cards/per_card/b119.rs (Issue #3194) and
-<<<<<<< HEAD
-    /// rejoins the default pool through the band-A per-card chain. E090 肥料収集家
-    /// migrated to src/cards/per_card/e090.rs the same way.
-||||||| df321f356
-    /// rejoins the default pool through the band-A per-card chain.
-=======
-    /// rejoins the default pool through the band-A per-card chain; B096
-    /// 養樹園の指物師 followed the same route in Issue #3341
-    /// (src/cards/per_card/b096.rs).
->>>>>>> origin2/main
+    /// (both migrated to per-card files; see src/cards/per_card/b096.rs and e090.rs).
     HardCluster2Card {
         kind: crate::hard_cluster_2_ops::HardCluster2CardKind,
     },
