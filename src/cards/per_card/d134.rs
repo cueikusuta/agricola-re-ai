@@ -424,12 +424,13 @@ mod tests {
         // DayLaborer space is used up after its first placement, so rotate
         // through fixed legal spaces for whoever happens to move. Round 1
         // has 2 workers per seat in 3p, six placements in total.
+        // Detail-free spaces only: Farmland would demand plow details.
         let filler_spaces = [
             Space::DayLaborer,
             Space::GrainSeeds,
-            Space::Farmland,
             Space::Forest,
             Space::ReedBank,
+            Space::ClayPit,
         ];
         for space in filler_spaces {
             let active = game.public.active_player;
