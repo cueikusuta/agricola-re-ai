@@ -1078,6 +1078,33 @@ impl Game {
             };
             return Ok((result, Some(step)));
         }
+        // E040 蜂の彫像 (Bee Statue): each time the owner uses the Day Laborer
+        // space, take the top good of the five-token pile the card loaded on
+        // play (bottom to top: vegetable, stone, grain, stone, grain). The
+        // printed "each time" makes the take mandatory, so there is no offer
+        // and no per-use cap; an exhausted pile simply takes nothing.
+        //
+        // The typed `CardEffect` vocabulary has no "after I use this space,
+        // take the top of my own ordered pile" variant - its neighbours are
+        // `AfterAnyTakeGainFromCardStack` (any player's take from an
+        // accumulation space, unordered multiset) and
+        // `AnytimeActionKind::TakeTopFromCardStack` (a voluntary purchase) - so
+        // the card declares only `CardStackLoad` and this hook owns the take,
+        // the same split D126 畑の耕作者 records for its harvest take. The hook
+        // sits in the post-After slot (before the placement-completion offers),
+        // so one placement takes exactly one token.
+        let e040_day_laborer = action.space == Space::DayLaborer
+            && self.card_set.enabled()
+            && self.public.players.get(player).is_some_and(|owner| {
+                owner
+                    .played_cards
+                    .iter()
+                    .any(|id| id == crate::e040_bee_statue_ops::E040_CARD_ID)
+            });
+        if e040_day_laborer {
+            let _ =
+                crate::e040_bee_statue_ops::on_after_worker_space_e040(self, player, action.space)?;
+        }
         // D165 猪追い (Pig Stalker): when the owner uses an animal accumulation
         // space and occupies an immediately above/below space on the 2016 Revised
         // board, grant `amount` of `animal` (1 boar; at most once per use).
