@@ -5,6 +5,9 @@ on:
     paths:
       - 'scripts/**'
       - 'tests/**'
+      - 'tests_harness/*.rs'
+      - 'build.rs'
+      - 'Cargo.toml'
       - '.github/workflows/**'
       # Card definitions and data feed the committed audit reports, so a
       # card-only PR can make docs/card-implementation-diff.* stale.
