@@ -121,110 +121,164 @@ mod tests {
         );
     }
 
-    /// Build a two-player game where seat 0 holds E097 in hand and has
-    /// exactly `already_played` occupations in front. Each seat starts with
-    /// the required 7 occupations and 7 minors; the pre-played occupations
-    /// are then moved from seat 0's hand to the played area (preserving the
-    /// card-location partition and the initial 7+7 distribution).
+    /// Build an isolated two-player game with E097 and zero-effect filler
+    /// cards. The set has exactly the 14 occupations and 14 minors needed for
+    /// two full hands; moving filler occupations to the played area preserves
+    /// both the card-location partition and the initial 7+7 distribution.
     fn e097_game(seed: u64, already_played: usize) -> Game {
-        let set = card_set_for_game(2, true);
-        assert!(
-            set.definition(CARD).is_some(),
-            "E097 joins the pool through the per-card collection"
-        );
-        let mut minors: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::MinorImprovement && card.id != CARD)
-            .map(|card| card.id.clone())
-            .collect();
-        minors.sort();
-        let mut occupations: Vec<String> = set
-            .definitions
-            .iter()
-            .filter(|card| card.kind == CardKind::Occupation && card.id != CARD)
-            .map(|card| card.id.clone())
-            .collect();
-        occupations.sort();
-        // Seat 0: E097 + 6 other occupations = 7 occupations, 7 minors.
-        // Seat 1: 7 occupations + 7 minors.
-        let mut hands = vec![Vec::new(); 2];
-        hands[0].push(CARD.to_owned());
-        hands[0].extend(minors.iter().take(7).cloned());
-        hands[0].extend(occupations.iter().take(6).cloned());
-        hands[1].extend(minors.iter().skip(7).take(7).cloned());
-        hands[1].extend(occupations.iter().skip(6).take(7).cloned());
+        assert!(already_played <= 6);
+        let mut definitions = vec![card_definition()];
+        let mut seat0_hand = vec![CARD.to_owned()];
+        let mut seat1_hand = Vec::new();
+        for i in 0..14 {
+            let id = format!("E097_M_{i}");
+            // The first minor has a known normal cost; the others are free.
+            let cost = if i == 0 {
+                vec![(Good::Food, 1)]
+            } else {
+                vec![]
+            };
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::MinorImprovement,
+                cost,
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+            if i < 7 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
+        for i in 0..13 {
+            let id = format!("E097_O_{i}");
+            // O_2 has a printed individual food cost, distinguishing it from
+            // the additional 1-food occupation cost granted by E097.
+            let cost = if i == 2 {
+                vec![(Good::Food, 2)]
+            } else {
+                vec![]
+            };
+            definitions.push(crate::cards::CardDefinition {
+                use_limit: None,
+                id: id.clone(),
+                kind: CardKind::Occupation,
+                cost,
+                points: 0,
+                effects: vec![],
+                post_play: PostPlayDestination::PlayedArea,
+            });
+            if i < 6 {
+                seat0_hand.push(id);
+            } else {
+                seat1_hand.push(id);
+            }
+        }
         let mut game = Game::with_cards_and_hands_with_start_player(
             Config {
                 players: 2,
                 seed,
                 additional_action_space_enabled: false,
             },
-            set,
-            hands,
+            crate::cards::CardSet { definitions },
+            vec![seat0_hand, seat1_hand],
             0,
         )
         .expect("E097 scenario game setup");
-        // Move `already_played` non-E097 occupations from seat 0's hand to
-        // the played area. The card stays in exactly one zone (played area),
-        // and the initial 7+7 distribution still holds (hand + played).
-        let pre_played: Vec<String> = game.cards.hands[0]
-            .iter()
-            .filter(|id| *id != CARD)
-            .filter(|id| {
-                game.card_set
-                    .definition(id)
-                    .is_some_and(|c| c.kind == CardKind::Occupation)
-            })
-            .take(already_played)
-            .cloned()
-            .collect();
-        for occ in pre_played {
-            game.cards.hands[0].retain(|id| id != &occ);
+        for i in 0..already_played {
+            let occ = format!("E097_O_{i}");
+            let index = game.cards.hands[0]
+                .iter()
+                .position(|id| id == &occ)
+                .expect("pre-played occupation starts in seat 0's hand");
+            game.cards.hands[0].remove(index);
             game.public.players[0].played_cards.push(occ);
         }
+        game.cards
+            .validate_in_game(&game.card_set, &game.public.players)
+            .expect("E097 fixture preserves the card-location partition and scores");
+        game.cards
+            .validate_initial_distribution(&game.card_set, &game.public.players)
+            .expect("E097 fixture preserves the initial 7+7 distribution");
         game
     }
 
-    /// A plain occupation without an on-play choice requirement, so the
-    /// accepted answer can use `Detail::PlayOccupation`.
-    fn pick_plain_occupation(game: &Game) -> String {
-        game.cards.hands[0]
+    fn offered_candidates(game: &Game, key: &str) -> Vec<String> {
+        let pending = game.pending.as_ref().expect("E097 offer must be paused");
+        serde_json::from_value(pending.context[key].clone()).expect("candidate list decodes")
+    }
+
+    /// Pick a simple offered occupation, preferring the one with a printed
+    /// individual food cost so the additive-cost assertion is meaningful.
+    fn pick_offered_occupation(game: &Game) -> String {
+        let candidates = offered_candidates(game, "occupation_candidates");
+        candidates
             .iter()
-            .find(|held| {
-                game.card_set.definition(held).is_some_and(|card| {
-                    card.kind == CardKind::Occupation
-                        && !card.effects.iter().any(|effect| {
-                            matches!(
-                                effect,
-                                CardEffect::OnPlayDoubleChosenSupplyIfRoundAtMost { .. }
-                                    | CardEffect::OnPlayChoiceGain { .. }
-                            )
+            .find(|id| {
+                game.card_set.definition(id).is_some_and(|card| {
+                    card.effects.is_empty()
+                        && card.cost.iter().any(|&(good, amount)| {
+                            good == Good::Food && amount > 0
                         })
                 })
             })
             .cloned()
-            .expect("a plain occupation must exist in the hand")
+            .expect("the offered occupation with a printed food cost must exist")
     }
 
-    fn pick_plain_minor(game: &Game) -> String {
-        game.cards.hands[0]
+    /// Pick a simple offered minor with a known food cost.
+    fn pick_offered_minor(game: &Game) -> String {
+        let candidates = offered_candidates(game, "minor_candidates");
+        candidates
             .iter()
-            .find(|held| {
-                game.card_set.definition(held).is_some_and(|card| {
-                    card.kind == CardKind::MinorImprovement
-                        && card.cost.iter().all(|&(_, n)| n > 0)
+            .find(|id| {
+                game.card_set.definition(id).is_some_and(|card| {
+                    card.effects.is_empty()
+                        && card.cost.iter().any(|&(good, amount)| {
+                            good == Good::Food && amount > 0
+                        })
                 })
             })
             .cloned()
-            .expect("a payable minor must exist in the hand")
+            .expect("the offered minor with a printed food cost must exist")
+    }
+
+    fn food_cost(game: &Game, card_id: &str) -> u32 {
+        game.card_set
+            .definition(card_id)
+            .expect("chosen card definition")
+            .cost
+            .iter()
+            .map(|(good, amount)| {
+                if *good == Good::Food {
+                    *amount
+                } else {
+                    0
+                }
+            })
+            .sum()
     }
 
     /// Play E097 through Lessons as seat 0's action. Seat 0 must already
     /// have `already_played` occupations so E097 becomes the 3rd.
     fn play_e097_via_lessons(game: &mut Game) -> Transition {
         game.public.active_player = 0;
-        game.public.players[0].supply.set(Good::Food, 5);
+        // Fund every good before the action so the paused decision's state
+        // hash remains valid when the test resolves it.
+        for good in [
+            Good::Wood,
+            Good::Clay,
+            Good::Reed,
+            Good::Stone,
+            Good::Food,
+            Good::Grain,
+            Good::Vegetable,
+        ] {
+            game.public.players[0].supply.set(good, 10);
+        }
         game.apply_with_decisions(Action {
             space: Space::Lessons,
             detail: Detail::PlayOccupation {
@@ -285,10 +339,11 @@ mod tests {
     #[test]
     fn e097_accept_occupation_only_pays_one_food_plus_individual_cost() {
         let mut game = e097_game(303, 2);
-        let occupation = pick_plain_occupation(&game);
         let Transition::Paused(_) = play_e097_via_lessons(&mut game) else {
             panic!("expected the follow-up offer")
         };
+        let occupation = pick_offered_occupation(&game);
+        let individual_cost = food_cost(&game, &occupation);
         let food_before = game.public.players[0].supply.food;
         let occ_before = game.public.players[0].played_cards.len();
         game.resolve_pending_and_resume(PendingResolution::Custom {
@@ -306,11 +361,10 @@ mod tests {
             "exactly one extra occupation is played"
         );
         assert!(player.played_cards.contains(&occupation));
-        // The occupation cost is 1 food ON TOP of the printed individual
-        // cost; at minimum 1 food is spent (the occupation cost).
-        assert!(
-            player.supply.food < food_before,
-            "the occupation cost of 1 food is paid"
+        assert_eq!(
+            player.supply.food,
+            food_before - 1 - individual_cost,
+            "the 1-food occupation cost is added to the printed individual cost"
         );
         assert!(!game.has_pending(), "no nested decision remains");
     }
@@ -318,20 +372,13 @@ mod tests {
     #[test]
     fn e097_accept_minor_only_pays_normal_cost() {
         let mut game = e097_game(404, 2);
-        let minor = pick_plain_minor(&game);
         let Transition::Paused(_) = play_e097_via_lessons(&mut game) else {
             panic!("expected the follow-up offer")
         };
-        // Give enough goods to pay the minor's cost.
-        for &(good, amount) in &game
-            .card_set
-            .definition(&minor)
-            .expect("minor definition")
-            .cost
-        {
-            game.public.players[0].supply.set(good, amount + 1);
-        }
-        let occ_before = game.public.players[0].played_cards.len();
+        let minor = pick_offered_minor(&game);
+        let normal_cost = food_cost(&game, &minor);
+        let food_before = game.public.players[0].supply.food;
+        let cards_before = game.public.players[0].played_cards.len();
         game.resolve_pending_and_resume(PendingResolution::Custom {
             payload: serde_json::json!({
                 "type": "e097_beneficiary_play",
@@ -343,10 +390,47 @@ mod tests {
         let player = &game.public.players[0];
         assert_eq!(
             player.played_cards.len(),
-            occ_before + 1,
+            cards_before + 1,
             "exactly one minor is played"
         );
         assert!(player.played_cards.contains(&minor));
+        assert_eq!(
+            player.supply.food,
+            food_before - normal_cost,
+            "the minor pays its normal printed cost"
+        );
+        assert!(!game.has_pending());
+    }
+
+    #[test]
+    fn e097_accept_both_halves_plays_both_cards() {
+        let mut game = e097_game(454, 2);
+        let Transition::Paused(_) = play_e097_via_lessons(&mut game) else {
+            panic!("expected the follow-up offer")
+        };
+        let occupation = pick_offered_occupation(&game);
+        let minor = pick_offered_minor(&game);
+        let occupation_cost = 1 + food_cost(&game, &occupation);
+        let minor_cost = food_cost(&game, &minor);
+        let food_before = game.public.players[0].supply.food;
+        let cards_before = game.public.players[0].played_cards.len();
+        game.resolve_pending_and_resume(PendingResolution::Custom {
+            payload: serde_json::json!({
+                "type": "e097_beneficiary_play",
+                "occupation": { "card_id": occupation, "option": null },
+                "minor": { "card_id": minor },
+            }),
+        })
+        .expect("both follow-up plays resolve");
+        let player = &game.public.players[0];
+        assert_eq!(player.played_cards.len(), cards_before + 2);
+        assert!(player.played_cards.contains(&occupation));
+        assert!(player.played_cards.contains(&minor));
+        assert_eq!(
+            player.supply.food,
+            food_before - occupation_cost - minor_cost,
+            "both independent halves pay their own costs"
+        );
         assert!(!game.has_pending());
     }
 
