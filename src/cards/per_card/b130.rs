@@ -169,8 +169,20 @@ mod tests {
     /// Fund seat 0 for a one-grain bake (Grain Utilization's legal minimal
     /// use), the 1-food B130 payment, and one fence.
     fn fund_owner(game: &mut Game, food: u32) {
+        // Move (not copy) Fireplace2 from the market so the full validator's
+        // exactly-one-location major-improvement invariant remains intact.
+        if let Some(pos) = game
+            .public
+            .improvement_market
+            .iter()
+            .position(|improvement| *improvement == Improvement::Fireplace2)
+        {
+            game.public.improvement_market.remove(pos);
+        }
         let player = &mut game.public.players[0];
-        player.improvements.push(Improvement::Fireplace2);
+        if !player.improvements.contains(&Improvement::Fireplace2) {
+            player.improvements.push(Improvement::Fireplace2);
+        }
         player.supply.grain = 1;
         player.supply.food = food;
         player.supply.wood = 10;
