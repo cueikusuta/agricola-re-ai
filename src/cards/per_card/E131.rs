@@ -41,7 +41,7 @@ mod tests {
         PostPlayDestination,
     };
     use crate::engine::{Action, Detail};
-    use crate::model::{Config, Game, Good, Space};
+    use crate::model::{Config, Game, Good, House, Space, Tile};
     use crate::pending::{PendingKind, PendingResolution, Transition};
     use crate::space_use_extra_action_ops::{is_e131_trigger_space, E131_OCCUPATION_FOOD_COST};
 
@@ -646,9 +646,22 @@ mod tests {
 
     #[test]
     fn e131_first_resume_allows_an_earlier_visit_to_the_same_space() {
-        let mut game = history_game_with_paid_space(4, 115, Space::TravelingPlayers, None);
+        // Use the existing synthetic occupation to supply B151's occupancy
+        // exception, so two ordinary placements on Traveling Players are legal.
+        let mut game = history_game_with_paid_space(
+            4,
+            115,
+            Space::TravelingPlayers,
+            Some(CardEffect::Passive {
+                rule: crate::cards::PassiveRule::IgnoreOccupationExceptMeetingPlace,
+            }),
+        );
         give_played_card(&mut game, 0, "E131");
+        give_played_card(&mut game, 0, FREE_OCC);
         game.public.players[0].supply.food = 20;
+        game.public.players[0].house = House::Wood;
+        game.public.players[0].farm[0].tile = Tile::Room;
+        game.public.players[0].farm[1].tile = Tile::Room;
         // This earlier legal visit is unrelated to the current worker's commit.
         apply_plain(&mut game, Space::TravelingPlayers, Detail::None);
         assert!(game.public.used_by_player[0].contains(&Space::TravelingPlayers));
