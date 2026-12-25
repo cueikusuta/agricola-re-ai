@@ -1035,7 +1035,7 @@ mod tests {
         };
 
         let mut game = Game::new(Config::default());
-        game.card_set = std::sync::Arc::new(card_set);
+        game.replace_card_set(card_set);
         if !game
             .public
             .revealed

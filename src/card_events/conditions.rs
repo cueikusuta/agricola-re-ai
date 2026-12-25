@@ -408,6 +408,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::AfterWorkerGainIfStockAtMost { .. }
         | CardEffect::AfterWorkerGainPerMarketAnimal { .. }
         | CardEffect::AfterWorkerGainPerBakingImprovement { .. }
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
         // C081: never fires via the generic phase scan; the engine's
         // dedicated after-worker scan owns it.
         | CardEffect::AfterAnyTakeGainFromCardStack { .. } => {
@@ -978,7 +979,8 @@ fn worker_condition_holds(
         CardEffect::AfterWorkerUnusedAccumulationAtLeastGain { .. } => {
             trigger.site == EventKind::WorkerPlaced
         }
-        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. } => false,
+        CardEffect::AfterWorkerAnimalMarketAdjacentGain { .. }
+        | CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => false,
         // C081 資源拠点: the dedicated after-worker scan
         // (`dispatch_after_any_take_card_stacks`) resolves this effect, so
         // the generic scan must never fire it.

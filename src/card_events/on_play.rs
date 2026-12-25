@@ -1133,8 +1133,9 @@ pub(super) fn handle_on_play_add_animal_to_space_and_gain_per_space_animal(
             total_on_space = *entry;
         }
     }
-    if gain_grain > 0 {
-        ctx.player.supply.gain(Good::Grain, gain_grain);
+    let grain = total_on_space.saturating_mul(gain_grain);
+    if grain > 0 {
+        ctx.player.supply.gain(Good::Grain, grain);
     }
     let food = total_on_space.saturating_mul(gain_food_per_animal);
     if food > 0 {
