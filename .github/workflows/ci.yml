@@ -139,14 +139,7 @@ jobs:
             echo "Cargo offline cache incomplete; retaining online fallback"
             cat /tmp/cargo-offline-probe.log
           fi
-      - run: |
-          set +e
-          cargo clippy --locked --all-targets --all-features -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
-          clippy_status=${PIPESTATUS[0]}
-          if (( clippy_status != 0 )); then
-            grep -E "^error" "$RUNNER_TEMP/clippy.log" | head -25 | while IFS= read -r line; do echo "::error title=diag::$line"; done
-          fi
-          exit "$clippy_status"
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     name: cargo test
@@ -250,14 +243,7 @@ jobs:
         with:
           tool: nextest@0.9.151
       - name: Build Rust unit test binary (nextest ci-test-unit --lib)
-        run: |
-          set +e
-          cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib 2>&1 | tee "$RUNNER_TEMP/unit-build.log"
-          build_status=${PIPESTATUS[0]}
-          if (( build_status != 0 )); then
-            grep -E "^error" "$RUNNER_TEMP/unit-build.log" | head -25 | while IFS= read -r line; do echo "::error title=diag::$line"; done
-          fi
-          exit "$build_status"
+        run: cargo nextest run --no-run --timings --cargo-profile ci-test-unit --locked --lib
       - name: Summarize Cargo build timings
         run: python3 scripts/ci_adaptive_shards.py timings
       - name: Run Rust unit tests (--lib)
