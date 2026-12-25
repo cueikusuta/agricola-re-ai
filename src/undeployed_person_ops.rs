@@ -87,7 +87,10 @@ pub fn deploy_undeployed_person(
         player,
         &action,
         &before_player,
-        PostWorkMode::Commit(false), // false = don't allow pause
+        PostWorkMode::Commit {
+            offer_order: false,
+            defer_a142: false,
+        },
         &before_accumulations,
         &before_animal_accumulations,
     )?;

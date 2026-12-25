@@ -198,6 +198,64 @@ impl Game {
                 })
             }
             crate::pending::Continuation::None => Transition::Completed,
+            crate::pending::Continuation::OwnerChoiceAfterWork { .. } => {
+                let resumed = (|| {
+                    let PendingResolution::Custom { payload } = &resolution else {
+                        return Err("invalid A158 resolution".into());
+                    };
+                    let plans =
+                        payload.get("feeding").is_some() || payload.get("breeding").is_some();
+                    let manual = payload["manual_harvest"] == true;
+                    if let Some(transition) = self.pause_at_night_school()? {
+                        if plans {
+                            return Err("A158 plans may not precede returning-home choices".into());
+                        }
+                        return Ok(transition);
+                    }
+                    if self.a158_needs_harvest() {
+                        if manual && plans {
+                            return Err("A158 manual harvest cannot include preset plans".into());
+                        }
+                        if manual {
+                            return self.open_night_school_harvest();
+                        }
+                        if plans {
+                            let feeding: Vec<crate::harvest::FeedingPlan> =
+                                serde_json::from_value(payload["feeding"].clone())
+                                    .map_err(|e| e.to_string())?;
+                            let breeding: Vec<crate::breeding::BreedingPlan> =
+                                serde_json::from_value(payload["breeding"].clone())
+                                    .map_err(|e| e.to_string())?;
+                            if feeding.len() != self.public.players.len()
+                                || breeding.len() != feeding.len()
+                            {
+                                return Err("A158 harvest plan count mismatch".into());
+                            }
+                            for plan in &feeding {
+                                plan.validate()?;
+                            }
+                            self.next_worker_or_round(Some(&feeding), Some(&breeding))?;
+                        } else {
+                            self.finish_night_school_round()?;
+                        }
+                    } else {
+                        if plans || manual {
+                            return Err("A158 harvest data on a nonharvest placement".into());
+                        }
+                        self.next_worker_or_round(None, None)?;
+                    }
+                    Ok(self.pending.as_ref().map_or(Transition::Completed, |p| {
+                        Transition::Paused(Box::new(p.clone()))
+                    }))
+                })();
+                match resumed {
+                    Ok(transition) => transition,
+                    Err(err) => {
+                        *self = state_snapshot;
+                        return Err(err);
+                    }
+                }
+            }
             crate::pending::Continuation::RoundBoundary(cont) => {
                 let transition = crate::round_boundary::resume_round_boundary(self, *cont)
                     .and_then(|transition| {

@@ -189,6 +189,8 @@ pub enum Continuation {
     },
     /// Resume a paused returning-home / round-end effect queue (Issues #633 & #685).
     ReturningHome(Box<crate::returning_home::ReturningHomeContinuation>),
+    /// A worker placement is committed; the other seat owns this answer.
+    OwnerChoiceAfterWork { actor: usize },
     /// Resume queued harvest-phase decision windows and finish the remaining
     /// harvest, round-end dispatch, and round transition (Issue #871).
     HarvestWindow(Box<crate::harvest_window_and_adjacency::HarvestWindowContinuation>),
@@ -1150,6 +1152,34 @@ impl PendingDecision {
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
+    pub(crate) fn is_a158_exchange(&self) -> bool {
+        matches!(self.continuation, Continuation::OwnerChoiceAfterWork { .. })
+            && matches!(&self.kind, PendingKind::Custom { source_card, payload }
+                if source_card == "A158" && payload["type"] == "a158_exchange")
+    }
+
+    pub(crate) fn is_a142_exchange(&self) -> bool {
+        matches!(self.continuation, Continuation::OwnerChoiceAfterWork { .. })
+            && matches!(&self.kind, PendingKind::Custom { source_card, payload }
+                if source_card == "A142" && payload["type"] == "a142_exchange")
+    }
+
+    pub(crate) fn is_owner_choice_after_work(&self) -> bool {
+        self.is_a142_exchange() || self.is_a158_exchange()
+    }
+
+    pub(crate) fn owner_choice_default(&self) -> Option<serde_json::Value> {
+        if self.is_a158_exchange() {
+            return Some(serde_json::Value::Null);
+        }
+        if let PendingKind::Custom { payload, .. } = &self.kind {
+            if self.is_a142_exchange() {
+                return payload["options"].as_array()?.last().cloned();
+            }
+        }
+        None
+    }
+
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
     }
@@ -1203,6 +1233,11 @@ impl PendingDecision {
                         .map(|chosen| PendingResolution::ChooseGain { chosen });
                 }
             }
+        }
+        if let Some(exchange) = self.owner_choice_default() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"exchange":exchange}),
+            });
         }
         if crate::returning_home::is_pre_harvest_offer(self)
             || crate::returning_home::is_copy_offer(self)

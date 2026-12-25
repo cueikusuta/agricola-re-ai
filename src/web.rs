@@ -1654,6 +1654,7 @@ pub(crate) fn finish_web_followups(
         }
         if crate::round_boundary::keep_live_web_round_boundary(&pending)
             || crate::returning_home::keep_live_web_home_offer(&pending)
+            || pending.is_owner_choice_after_work()
         {
             return Ok(());
         }
@@ -1997,6 +1998,45 @@ impl Session {
     }
 
     fn queue_harvest(&mut self, work: HarvestWork) -> Result<(), String> {
+        // A149 is answered in the construction editor before the ordinary
+        // harvest form. Commit that recorded answer without feeding plans
+        // only when a separate A158 owner actually has a subsequent choice.
+        if matches!(&work, HarvestWork::Construction { action, .. }
+            if action.space == Space::TravelingPlayers
+                && self.game.public.players.iter().skip(1)
+                    .any(|p| p.played_cards.iter().any(|id| id == "A158")))
+        {
+            if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
+                if staged
+                    .pending()
+                    .is_some_and(|offer| offer.is_a158_exchange())
+                {
+                    self.game = *staged;
+                    self.pending = None;
+                    return Ok(());
+                }
+            }
+        }
+        if matches!(&work, HarvestWork::Ordinary(action)
+        if self.game.public.players.iter().enumerate().any(|(seat, player)| {
+            (action.space == Space::TravelingPlayers && seat != self.game.public.active_player
+                && player.played_cards.iter().any(|id| id == "A158"))
+                || (action.space == Space::ReedBank
+                    && player.played_cards.iter().any(|id| id == "A142"))
+        })) {
+            let mut staged = self.game.clone();
+            if staged
+                .apply_web_round_boundary(work.action().clone(), &SimpleHarvestDetails)
+                .is_ok()
+                && staged
+                    .pending()
+                    .is_some_and(|offer| offer.is_owner_choice_after_work())
+            {
+                self.game = staged;
+                self.pending = None;
+                return Ok(());
+            }
+        }
         let might_offer = crate::returning_home::may_open_pre_harvest_offer(&self.game);
         if self.has_cube_cutter_rule() || might_offer {
             if let Some(staged) = self.replay_final_work_to_card_offer(&work)? {
@@ -2168,6 +2208,16 @@ impl Session {
                         .resolve_pending_and_resume(PendingResolution::Custom {
                             payload: json!({"confirmed":false}),
                         })?;
+                    continue;
+                }
+                if pending.player != 0 && pending.is_owner_choice_after_work() {
+                    let exchange = pending
+                        .owner_choice_default()
+                        .ok_or("missing default owner choice")?;
+                    let answer = PendingResolution::Custom {
+                        payload: json!({"exchange":exchange, "manual_harvest":self.game.a158_needs_harvest()}),
+                    };
+                    self.game.resolve_pending_and_resume(answer)?;
                     continue;
                 }
                 if pending.player != 0 && crate::returning_home::is_pre_harvest_offer(pending) {
@@ -2482,6 +2532,11 @@ impl Session {
                 {
                     web_furrows_decision(pending.id, options)
                 }
+                PendingKind::Custom { payload, .. }
+                    if pending.player == 0 && pending.is_owner_choice_after_work() =>
+                {
+                    json!({"type":payload["type"],"decision_id":pending.id,"options":payload["options"]})
+                },
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.asset_value_options().is_some() =>
                 {
@@ -4511,6 +4566,47 @@ impl Session {
             *self = next;
             return Ok(());
         }
+        if let Some(value) = input.get("a142_exchange") {
+            let pending = self
+                .game
+                .pending()
+                .filter(|p| p.player == 0 && p.is_a142_exchange())
+                .ok_or("現在は紐編みの選択ではありません。画面を再表示してください")?;
+            if input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在は紐編みの選択ではありません。画面を再表示してください".to_string());
+            }
+            let mut next = self.clone();
+            let manual_harvest = next.game.a158_needs_harvest();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"exchange":value,"manual_harvest":manual_harvest}),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+        if let Some(value) = input.get("a158_exchange") {
+            let pending = self
+                .game
+                .pending()
+                .filter(|offer| offer.player == 0 && offer.is_a158_exchange())
+                .ok_or("現在は台所の芸術家の選択ではありません。画面を再表示してください")?;
+            if input["decision_id"].as_u64() != Some(pending.id) {
+                return Err("現在は台所の芸術家の選択ではありません。画面を再表示してください".to_string());
+            }
+            let exchange: Option<crate::other_player_interrupt_t3_ops::A158Exchange> =
+                serde_json::from_value(value.clone()).map_err(|err| err.to_string())?;
+            let mut next = self.clone();
+            let manual_harvest = next.game.a158_needs_harvest();
+            next.game
+                .resolve_pending_and_resume(PendingResolution::Custom {
+                    payload: json!({"exchange":exchange,"manual_harvest":manual_harvest}),
+                })?;
+            next.advance_cpu()?;
+            *self = next;
+            return Ok(());
+        }
+
         if let Some(value) = input.get("d091_stable_entry") {
             let pending = self
                 .game

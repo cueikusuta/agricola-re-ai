@@ -111,7 +111,10 @@ impl Game {
             player,
             &second,
             &before,
-            PostWorkMode::Commit(false),
+            PostWorkMode::Commit {
+                offer_order: false,
+                defer_a142: false,
+            },
             &goods,
             &animals,
         )?;
@@ -191,7 +194,10 @@ impl Game {
             player,
             second,
             &before,
-            PostWorkMode::Commit(false),
+            PostWorkMode::Commit {
+                offer_order: false,
+                defer_a142: false,
+            },
             &goods,
             &animals,
         )?;

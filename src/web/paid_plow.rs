@@ -195,8 +195,17 @@ impl Session {
                 return Ok(());
             }
         }
-        self.queue_harvest(work)?;
-        self.bind_stage_id();
+        let mut next = self.clone();
+        next.queue_harvest(work)?;
+        if next
+            .game
+            .pending()
+            .is_some_and(|offer| offer.player != 0 && offer.is_owner_choice_after_work())
+        {
+            next.advance_cpu()?;
+        }
+        next.bind_stage_id();
+        *self = next;
         Ok(())
     }
 

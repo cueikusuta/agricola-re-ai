@@ -293,6 +293,7 @@ impl Game {
             | crate::pending::Continuation::HarvestWindow(_)
             | crate::pending::Continuation::HarvestReplan(_)
             | crate::pending::Continuation::FreeRenovation { .. }
+            | crate::pending::Continuation::OwnerChoiceAfterWork { .. }
             | crate::pending::Continuation::ReturningHome(_) => None,
         };
         // Build dispatch context for the card owner
@@ -870,7 +871,10 @@ impl Game {
             player,
             &second,
             &before,
-            crate::engine::PostWorkMode::Commit(false),
+            crate::engine::PostWorkMode::Commit {
+                offer_order: false,
+                defer_a142: false,
+            },
             &goods,
             &animals,
         )?;
@@ -1016,6 +1020,91 @@ impl Game {
         pending: &PendingDecision,
         resolution: &PendingResolution,
     ) -> Result<(), String> {
+        if pending.is_a142_exchange() {
+            let (PendingKind::Custom { payload: offer, .. }, PendingResolution::Custom { payload }) =
+                (&pending.kind, resolution)
+            else {
+                return Err("invalid A142 answer".into());
+            };
+            let option = payload["exchange"]
+                .as_str()
+                .ok_or("choose the A142 exchange")?;
+            if !offer["options"]
+                .as_array()
+                .is_some_and(|options| options.contains(&serde_json::json!(option)))
+            {
+                return Err("A142 option was not offered".into());
+            }
+            let reed_taken = offer["reed_taken"]
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("missing A142 reed amount")?;
+            let owner = &mut self.public.players[pending.player];
+            if !owner.played_cards.iter().any(|id| id == "A142") {
+                return Err("A142 is no longer owned by the answering seat".into());
+            }
+            let choice = if option == "grain" {
+                crate::other_player_interrupt_t3_ops::A142Choice::GainGrain
+            } else if option == "vegetable" {
+                crate::other_player_interrupt_t3_ops::A142Choice::BuyVegetableForTwoFood
+            } else {
+                return Err("invalid A142 choice".into());
+            };
+            crate::other_player_interrupt_t3_ops::a142_on_reed_bank_taken(
+                owner,
+                Space::ReedBank,
+                reed_taken,
+                choice,
+            )?;
+            if option == "grain" {
+                crate::card_events::settle_game_grain_receipt(
+                    self,
+                    pending.player,
+                    1,
+                    crate::trigger_phase::GainSource::CardEffect,
+                )?;
+            }
+            return Ok(());
+        }
+        if pending.is_a158_exchange() {
+            use crate::other_player_interrupt_t3_ops::A158Exchange;
+
+            let crate::pending::Continuation::OwnerChoiceAfterWork { actor } =
+                &pending.continuation
+            else {
+                return Err("missing A158 actor".into());
+            };
+            let PendingResolution::Custom { payload } = resolution else {
+                return Err("invalid A158 resolution".into());
+            };
+            let exchange: Option<A158Exchange> = serde_json::from_value(
+                payload
+                    .get("exchange")
+                    .cloned()
+                    .ok_or("A158 exchange answer missing")?,
+            )
+            .map_err(|e| e.to_string())?;
+            let PendingKind::Custom { payload: offer, .. } = &pending.kind else {
+                return Err("missing A158 options".into());
+            };
+            if exchange.is_some_and(|selected| {
+                !offer["options"]
+                    .as_array()
+                    .is_some_and(|options| options.contains(&serde_json::json!(selected)))
+            }) {
+                return Err("A158 exchange was not offered".into());
+            }
+            let owner = &mut self.public.players[pending.player];
+            if !owner.played_cards.iter().any(|card| card == "A158") {
+                return Err("A158 is no longer owned by the responding seat".into());
+            }
+            return crate::other_player_interrupt_t3_ops::a158_on_other_traveling_players(
+                owner,
+                *actor,
+                Space::TravelingPlayers,
+                exchange,
+            );
+        }
         match (&pending.kind, resolution) {
             (
                 PendingKind::BeforeWorkerExchange {

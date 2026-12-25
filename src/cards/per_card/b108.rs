@@ -181,7 +181,10 @@ mod tests {
                 0,
                 &action,
                 &before.players[0],
-                crate::engine::PostWorkMode::Commit(true),
+                crate::engine::PostWorkMode::Commit {
+                    offer_order: true,
+                    defer_a142: false,
+                },
                 &before.accumulations,
                 &before.animal_accumulations,
             )

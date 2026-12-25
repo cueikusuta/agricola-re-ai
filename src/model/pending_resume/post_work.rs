@@ -1034,7 +1034,23 @@ impl Game {
             *self = next;
             return Ok(Transition::Completed);
         }
-        if let Some(transition) = next.pause_at_night_school()? {
+        let choice = next.pause_owner_choice_after_work(
+            player,
+            &completion.action,
+            completion.harvest_plans.is_some() || completion.breeding_plans.is_some(),
+            completion
+                .placement
+                .as_ref()
+                .and_then(|snapshot| snapshot.accumulations.get(&Space::ReedBank))
+                .copied()
+                .unwrap_or(0),
+        )?;
+        let choice = if choice.is_some() {
+            choice
+        } else {
+            next.pause_at_night_school()?
+        };
+        if let Some(transition) = choice {
             crate::validation::check_full(&next)?;
             if completion.harvest_plans.is_some() || completion.breeding_plans.is_some() {
                 return Err("harvest plans precede the Night-School Student decision".into());
