@@ -381,6 +381,17 @@ pub enum ConstructionPayment {
         #[serde(default)]
         with_wood: bool,
     },
+    /// B150 大規模農家 (Large-Scale Farmer): after the first action on the
+    /// Farm Expansion / Major Improvement space resolves, pay 1 food, move
+    /// the same person onto the other (empty) space, and execute `second`
+    /// there. The wrapper rides the same two-space commit path as
+    /// `SwagmanBuild` (A129); `second` is a plain action whose space must be
+    /// the other member of the pair and whose detail must not itself carry a
+    /// B150 move (the printed once-per-turn cap). Appended at the enum tail
+    /// so existing serialized payments stay unchanged.
+    B150MoveToOther {
+        second: Box<Action>,
+    },
 }
 
 /// Materials that may result from renovating: a wooden destination is invalid.
