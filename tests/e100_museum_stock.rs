@@ -6,16 +6,10 @@ use agricola_re_ai::model::{Config, Game, Good, Space};
 fn museum_caretaker_awards_only_on_work_phase_start_with_all_six_goods_in_stock() {
     for players in 2..=4 {
         let deck = card_set_for_game(players, true);
-        // The experimental deal pool grows with every implemented card, so the
-        // seeded search for a deal that puts E100 in the starting player's hand
-        // needs a wide enough window: any added card reshuffles every seed and
-        // the per-seed hit rate is only a few percent (7 occupations out of the
-        // whole pool). 2048 seeds keep the miss probability negligible while the
-        // loop still stops at the first hit.
-        let mut game = (1..=2048)
         // C140 包装の達人 (3+/4p occupation) joining the deal pool reshuffled
         // the 3p/4p decks, exhausting the old 256-seed window (the a054
         // precedent): widen the search, keep the normally-dealt contract.
+        let mut game = (1..=2048)
             .find_map(|seed| {
                 let game = Game::with_cards(
                     Config {
