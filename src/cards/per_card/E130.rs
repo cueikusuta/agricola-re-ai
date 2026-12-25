@@ -240,7 +240,7 @@ mod tests {
 
 #[cfg(test)]
 mod live_tests {
-    use crate::engine::action_grant_tests::{draft, roundtrip};
+    use crate::engine::action_grant_tests::draft;
     use crate::engine::{Action, Detail};
     use crate::model::{Good, Improvement, RoundCard, Space, Supply, Tile};
     use crate::pending::{MajorOrMinorOption, PendingKind, PendingResolution, Transition};
@@ -295,6 +295,28 @@ mod live_tests {
         e130_played_setup(RoundCard::FamilyGrowthWithRoom)
     }
 
+    /// Save/reload round-trip for a hand-rigged fixture (d150/B025 pattern):
+    /// the setup edits (extra rooms, clay, revealed round card) are baked into
+    /// the recorded events' prestate hashes, so `Game::load_json`'s organic
+    /// replay from the deal-time initial state cannot reconstruct them
+    /// (`replay prestate hash mismatch`). Assert the canonical save path
+    /// (save_json then deserialize) preserves both hashes instead.
+    fn assert_save_roundtrip(game: &crate::model::Game) {
+        let saved = game.save_json().expect("save");
+        let restored = serde_json::from_str::<crate::model::Game>(&saved)
+            .expect("deserialize the save");
+        assert_eq!(
+            restored.state_hash(),
+            game.state_hash(),
+            "save/reload preserves state hash"
+        );
+        assert_eq!(
+            restored.integrity_hash(),
+            game.integrity_hash(),
+            "save/reload preserves the integrity hash"
+        );
+    }
+
     /// Position of the offer for `improvement`, with its discounted cost.
     fn offer_for(
         kind: &PendingKind,
@@ -322,7 +344,7 @@ mod live_tests {
     /// family still grows.
     #[test]
     fn e130_offers_one_clay_less_on_a_major_before_the_family_grows() {
-        let (initial, mut game) = wish_for_children_setup();
+        let (_initial, mut game) = wish_for_children_setup();
         let step = game
             .apply_with_decisions(Action {
                 space: Space::FamilyGrowthWithRoom,
@@ -368,14 +390,14 @@ mod live_tests {
         assert_eq!(owner.family, 3, "the space's own family growth still runs");
         assert_eq!(owner.newborns, 1);
         assert_eq!(game.public.workers_placed[0], 2);
-        roundtrip(initial, &game);
+        assert_save_roundtrip(&game);
     }
 
     /// Declining the printed 「〜できる」 leaves the supply untouched and still
     /// resolves the space itself.
     #[test]
     fn e130_decline_keeps_the_supply_and_still_grows_the_family() {
-        let (initial, mut game) = wish_for_children_setup();
+        let (_initial, mut game) = wish_for_children_setup();
         assert!(matches!(
             game.apply_with_decisions(Action {
                 space: Space::FamilyGrowthWithRoom,
@@ -392,14 +414,14 @@ mod live_tests {
         assert!(owner.improvements.is_empty(), "nothing was built");
         assert_eq!(owner.supply.clay, 2, "nothing was paid");
         assert_eq!(owner.family, 3);
-        roundtrip(initial, &game);
+        assert_save_roundtrip(&game);
     }
 
     /// Contract case `E130-urgent-wish`: the Urgent Wish for Children space
     /// (no room needed) opens the same offer.
     #[test]
     fn e130_offers_the_discount_on_the_urgent_wish_space_too() {
-        let (initial, mut game) = e130_played_setup(RoundCard::FamilyGrowthNoRoom);
+        let (_initial, mut game) = e130_played_setup(RoundCard::FamilyGrowthNoRoom);
         let step = game
             .apply_with_decisions(Action {
                 space: Space::FamilyGrowthNoRoom,
@@ -423,7 +445,7 @@ mod live_tests {
         })
         .unwrap();
         assert_eq!(game.public.players[0].family, 3);
-        roundtrip(initial, &game);
+        assert_save_roundtrip(&game);
     }
 
     /// No legal candidate even with the reduction means nothing to decide: the
