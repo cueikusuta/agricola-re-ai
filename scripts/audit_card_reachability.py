@@ -47,16 +47,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.analyze_card_unlocks import strip_cfg_test_and_comments  # noqa: E402
+from scripts.analyze_card_unlocks import (  # noqa: E402
+    find_out_of_line_cfg_test_paths,
+    strip_cfg_test_and_comments,
+)
 from scripts.per_card_audit_sources import (  # noqa: E402
+    CARD_ID_EXPRESSION,
     PER_CARD_DEFINITION,
+    card_id_constants,
     is_per_card_source,
     registered_per_card_routes,
     rustfmt_public_function_body,
 )
 
 CARD_ID = re.compile(r'"([A-E]\d{3})"')
-DEFINITION = re.compile(r'(?:^\s+|\{\s*)id:\s*"([A-E]\d{3})"', re.M)
+DEFINITION = re.compile(rf"(?:^\s+|\{{\s*)id:\s*{CARD_ID_EXPRESSION}(?=\s*[,}}])", re.M)
 FUNCTION = re.compile(r"\bfn (\w+)")
 COLLECTOR_CALL = re.compile(r"crate::cards::(verified_\w+)\s*\(")
 COLLECTOR_DEF = re.compile(r"\bfn (verified_\w+)\s*\(")
@@ -69,7 +74,11 @@ PRODUCTION_DRIVERS = ("Game::apply", "start_round", "Action {")
 
 
 def _production(files: dict[str, str]) -> dict[str, str]:
-    return {name: strip_cfg_test_and_comments(text) for name, text in files.items()}
+    test_only = find_out_of_line_cfg_test_paths(files)
+    return {
+        name: "" if name in test_only else strip_cfg_test_and_comments(text)
+        for name, text in files.items()
+    }
 
 
 def _rust_function_body(source: str, name: str) -> str | None:
@@ -147,14 +156,18 @@ def scan(sources: dict[str, str], tests: dict[str, str], ledger: dict[str, str])
 
     definition_sites: dict[str, list[tuple[str, str]]] = {}
     for path, text in sources.items():
+        constants = card_id_constants(text)
         functions = [(match.start(), match.group(1)) for match in FUNCTION.finditer(text)]
         for match in DEFINITION.finditer(text):
+            card_id = match["literal"] or constants.get(match["constant"])
+            if card_id is None:
+                continue
             owner = ""
             for start, name in functions:
                 if start > match.start():
                     break
                 owner = name
-            definition_sites.setdefault(match.group(1), []).append((path, owner))
+            definition_sites.setdefault(card_id, []).append((path, owner))
     defined = {
         cid for cid, sites in definition_sites.items()
         if any(is_registered(path, owner, cid) for path, owner in sites)

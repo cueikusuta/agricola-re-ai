@@ -67,9 +67,9 @@
   "review": {
     "status": "needs_resolution",
     "unresolved_fields": [
-      "play.cost_expr: V08 return_improvement (fireplace_2/fireplace_3 のみ、調理場は不可) を構造化記録済みだが、エンジン側の返却実行・市場ボード復帰処理が未実装",
-      "identity.kind: 公式出典（Farmers of the Moor RE Rules / Compendium v4.1）で小進歩デッキ配布・小進歩または大進歩アクションでプレイ可・場では小進歩1枚または大進歩1枚（2枚同時不可）と確定済みだが、multi_type のエンジン表現が未実装",
-      "effects: 語彙・基盤不足（V04+V10 / N01） — いつでも変換（野菜1→食料3、羊1→食料2、猪1→食料3、牛1→食料3）およびパン焼き変換（小麦1→食料2）の施設フックが未定義"
+      "play.cost_expr: V08 return_improvement (fireplace_2/fireplace_3 のみ、調理場は不可) はカード定義側で前提 HasImprovementAnyOf(かまど2/かまど3) として所有要求まで実装したが、エンジン側の返却実行（手元から供給ボードへの復帰）は未実装",
+      "identity.kind: 小進歩または大進歩アクションでのプレイと場での数え上げ（小進歩1枚または大進歩1枚、2枚同時不可）の multi_type エンジン表現が未実装。レジストリは MultiType を配布プールから除外し、返却コストを支払えない配布を防いでいる",
+      "effects: パン焼き変換（小麦1→食料2）の施設フックが未定義（V04）。いつでも変換（野菜1→食料3、羊1→食料2、猪1→食料3、牛1→食料3）は V10 Anytime で実装済み（src/cards/per_card/d059.rs、Issue #3443）"
     ],
     "test_case_ids": [
       "D059-cost-prereq",
@@ -79,6 +79,6 @@
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-14",
     "implementation_status": "not_started",
-    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF および Compendium v4.1 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど（Fireplace のみ、調理場不可）を返却してプレイ（追加資源コストなし、3VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時不可）。残課題は multi_type・V08返却・V04/V10変換施設のエンジン基盤不足、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
+    "notes": "Lane-C Batch C0 (2026-12-14): Lookout 公式 Farmers of the Moor RE ルールPDF および Compendium v4.1 によりルール意味論を確定。Dulcinaria デッキの小進歩枠として配布され、小進歩または大進歩アクションでかまど（Fireplace のみ、調理場不可）を返却してプレイ（追加資源コストなし、3VP）。場では小進歩1枚または大進歩1枚として数える（2枚同時不可）。2026-12-25 (Issue #3443): いつでも変換4本と印刷得点を src/cards/per_card/d059.rs に実装し、返却コストは前提 HasImprovementAnyOf(かまど2/かまど3) として所有を要求、パン焼き変換は施設フック未定義のため未実装のまま記録。残課題は V08 返却実行・multi_type のエンジン表現・V04 パン焼き施設フック、および公式印刷カード実物確認（docs/card-catalog-ae-audit.csv は unverified 維持）。"
   }
 }

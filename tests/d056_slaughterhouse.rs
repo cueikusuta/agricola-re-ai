@@ -4,8 +4,14 @@
 //!
 //! The engine's cooking conversion routes are the anytime cook
 //! (`FreeAction::CookAnimal`), cooking while accommodating market animals
-//! (`place_animals` with `plan.cook`), and the harvest feeding slaughter
+//! (`place_animals` with `plan.cook`), the cooking while paying an animal play
+//! cost (`pay_animal_play_cost`) and the harvest feeding slaughter
 //! (`feed_animals`). Contract: data/bga-card-tests/D056.json.
+//!
+//! The ruling boundaries are pinned too: ovens are not cooking improvements
+//! (so they never trigger), one action converting two animals pays 2 extra
+//! food, the cooking hearth's 3-food boar yields 4, and a player without the
+//! card gains nothing from their own conversion.
 use agricola_re_ai::cards::{
     card_set_for_game, play, update_card_points_on_play, verified_band_d_cards, CardKind, CardSet,
 };
@@ -468,6 +474,170 @@ fn d056_cooking_an_animal_play_cost_gains_the_bonus() {
         owner.supply.food, 2,
         "without D056 only the fireplace yield"
     );
+}
+
+/* ------------------------------- ovens are not cooking improvements */
+
+/// Ruling (unofficial Compendium, Meat Seller note 4, checked 2026-12-25):
+/// ovens are not cooking improvements. A D056 owner holding only a Clay Oven
+/// cannot convert an animal at all, so the card never triggers through one.
+#[test]
+fn d056_never_triggers_through_an_oven() {
+    let mut game = carded_game();
+    let owner = game.public.active_player;
+    give_played_card(&mut game, owner, "D056");
+    give_improvement(&mut game, owner, Improvement::ClayOven);
+    {
+        let p = &mut game.public.players[owner];
+        p.supply.food = 0;
+    }
+    add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Sheep), 1);
+    let cook = FreeAction::CookAnimal {
+        animal: Animal::Sheep,
+        source: AnimalLocation::Pasture(0),
+        quantity: 1,
+    };
+    // No cooking improvement means no conversion, hence no D056 grant.
+    assert!(game.apply_free(owner, cook).is_err());
+    let p = &game.public.players[owner];
+    assert_eq!(p.supply.food, 0);
+    assert_eq!(p.animal_count(Animal::Sheep), 1);
+    game.validate().unwrap();
+}
+
+/* -------------------------------------- one action, several conversions */
+
+/// Printed 「たび」 (and the pot-icon precedent for the analogous cards, see the
+/// per-card header): every converted sheep or boar pays 1 extra food, so one
+/// action that cooks two sheep gains 2 extra food.
+#[test]
+fn d056_cooking_two_sheep_in_one_action_grants_two_bonus_food() {
+    fn setup(with_d056: bool) -> (Game, usize) {
+        let mut game = carded_game();
+        let owner = game.public.active_player;
+        if with_d056 {
+            give_played_card(&mut game, owner, "D056");
+        }
+        give_improvement(&mut game, owner, Improvement::Fireplace2);
+        {
+            let p = &mut game.public.players[owner];
+            p.supply.food = 0;
+        }
+        add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Sheep), 2);
+        (game, owner)
+    }
+
+    // Fireplace: 2 sheep x 2 food, plus D056 2 x 1 food.
+    let (mut game, owner) = setup(true);
+    let cook = FreeAction::CookAnimal {
+        animal: Animal::Sheep,
+        source: AnimalLocation::Pasture(0),
+        quantity: 2,
+    };
+    game.apply_free(owner, cook).unwrap();
+    let p = &game.public.players[owner];
+    assert_eq!(p.supply.food, 6);
+    assert_eq!(p.animal_count(Animal::Sheep), 0);
+    game.validate().unwrap();
+
+    let (mut control, owner) = setup(false);
+    let cook = FreeAction::CookAnimal {
+        animal: Animal::Sheep,
+        source: AnimalLocation::Pasture(0),
+        quantity: 2,
+    };
+    control.apply_free(owner, cook).unwrap();
+    assert_eq!(control.public.players[owner].supply.food, 4);
+}
+
+/* ------------------------------------------ cooking-hearth feeding rates */
+
+/// The bonus also applies on top of the cooking hearth's higher rates: a boar
+/// yields 3 + 1 food, so a family owing 4 meals slaughters one boar instead of
+/// two and keeps the pair.
+#[test]
+fn d056_cooking_hearth_feeding_keeps_a_boar() {
+    fn setup(with_d056: bool) -> (Game, usize) {
+        let mut game = carded_game();
+        while game.public.revealed.len() < 4 {
+            let next = game.hidden_round_deck.remove(0);
+            game.public.revealed.push(next);
+        }
+        game.public.round = 4;
+        game.public.used = [Space::DayLaborer, Space::Fishing, Space::Forest]
+            .into_iter()
+            .collect();
+        game.public.workers_placed = vec![1, 2];
+        game.public.active_player = 0;
+        let owner = game.public.active_player;
+        if with_d056 {
+            give_played_card(&mut game, owner, "D056");
+        }
+        give_improvement(&mut game, owner, Improvement::Hearth4);
+        {
+            let p = &mut game.public.players[owner];
+            p.supply.food = 0;
+            p.supply.grain = 0;
+            p.supply.vegetable = 0;
+        }
+        add_pasture(&mut game, owner, 0, &[2, 3], Some(Animal::Boar), 2);
+        assert!(game.will_harvest_after_work());
+        (game, owner)
+    }
+
+    // Round-4 harvest: the family owes 4 food, and one hearth boar yields
+    // exactly 4 (3 + 1), so the second boar survives.
+    let (mut game, owner) = setup(true);
+    game.apply(Action {
+        space: Space::ClayPit,
+        detail: Detail::None,
+    })
+    .unwrap();
+    let p = &game.public.players[owner];
+    assert_eq!(p.supply.food, 0);
+    assert_eq!(p.begging, 0);
+    assert_eq!(p.animal_count(Animal::Boar), 1);
+    game.validate().unwrap();
+
+    // Without D056 both boars are slaughtered (3 + 3 food) and 2 food remains.
+    let (mut control, owner) = setup(false);
+    control
+        .apply(Action {
+            space: Space::ClayPit,
+            detail: Detail::None,
+        })
+        .unwrap();
+    let p = &control.public.players[owner];
+    assert_eq!(p.supply.food, 2);
+    assert_eq!(p.begging, 0);
+    assert_eq!(p.animal_count(Animal::Boar), 0);
+}
+
+/* ------------------------------------------------- non-owner conversions */
+
+/// Only the card owner gets the extra food: an opponent cooking a sheep in the
+/// same game keeps the plain fireplace rate.
+#[test]
+fn d056_opponent_conversions_gain_nothing() {
+    let mut game = carded_game();
+    let owner = game.public.active_player;
+    let other = (owner + 1) % game.public.players.len();
+    give_played_card(&mut game, owner, "D056");
+    give_improvement(&mut game, other, Improvement::Fireplace2);
+    let owner_food = game.public.players[owner].supply.food;
+    {
+        let p = &mut game.public.players[other];
+        p.supply.food = 0;
+    }
+    add_pasture(&mut game, other, 0, &[2, 3], Some(Animal::Sheep), 1);
+    let cook = FreeAction::CookAnimal {
+        animal: Animal::Sheep,
+        source: AnimalLocation::Pasture(0),
+        quantity: 1,
+    };
+    game.apply_free(other, cook).unwrap();
+    assert_eq!(game.public.players[other].supply.food, 2);
+    assert_eq!(game.public.players[owner].supply.food, owner_food);
 }
 
 /* ------------------------------------------------------------- negatives */
