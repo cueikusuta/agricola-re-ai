@@ -494,7 +494,7 @@ mod tests {
     fn hand_occupation(game: &Game, seat: usize) -> String {
         let id = PLAIN_OCC.to_owned();
         assert!(
-            game.public.players[seat].hand.contains(&id),
+            game.cards.hands[seat].contains(&id),
             "the plain occupation is still in seat {seat}'s hand"
         );
         id
