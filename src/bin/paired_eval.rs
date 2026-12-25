@@ -40,7 +40,7 @@ use agricola_re_ai::policy::{
     play_to_end_with_budget, BudgetedDecisions, CardChoiceDetails, DetailPolicy, GreedyPolicy,
     RandomPolicy, SimpleDetails,
 };
-use agricola_re_ai::score::{standings, standings_with_cards};
+use agricola_re_ai::score::{standings, standings_for_game};
 use agricola_re_ai::{Config, Game};
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
@@ -830,7 +830,9 @@ fn run(options: &Options) -> Result<(), String> {
                     return Err(format!("seed {seed}: game did not finish"));
                 }
                 let summary = if card_set.enabled() {
-                    standings_with_cards(&game.public.players, &game.card_set)
+                    standings_for_game(&game).map_err(|error| {
+                        format!("seed {seed} arm {arm_id} seat {seat} scoring: {error}")
+                    })?
                 } else {
                     standings(&game.public.players)
                 };

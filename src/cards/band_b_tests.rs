@@ -712,7 +712,7 @@ mod verified_band_b_tests {
             let mut p = Player::new(0, 0);
             p.played_cards.push("B153".into());
             p.improvements = vec![Improvement::Fireplace2; count];
-            end_game_bonus(&set, &p)
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0))
         };
         assert_eq!(bonus(0), 0, "no major improvement -> no bonus");
         assert_eq!(bonus(3), 0, "doubled total 4 < 5");
@@ -739,7 +739,11 @@ mod verified_band_b_tests {
             Improvement::StoneOven,
             Improvement::Well,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 4, "doubled total 11 -> +4");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            4,
+            "doubled total 11 -> +4"
+        );
     }
 
     /// A tied lowest score is doubled exactly once (BGA plays it that way:
@@ -756,7 +760,11 @@ mod verified_band_b_tests {
             Improvement::ClayOven,
             Improvement::Basketry,
         ]);
-        assert_eq!(end_game_bonus(&set, &p), 3, "4+4+2 = 10 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
+            3,
+            "4+4+2 = 10 -> +3"
+        );
         // Two tied lowest scores: ClayOven 2 + Basketry 2 tie, StoneOven 3;
         // only one of the tied 2s doubles, so 4+2+3 = 9 -> +3. Doubling
         // both tied scores would give 4+4+3 = 11 -> +4, which BGA does not
@@ -768,14 +776,22 @@ mod verified_band_b_tests {
             Improvement::Basketry,
             Improvement::StoneOven,
         ]);
-        assert_eq!(end_game_bonus(&set, &q), 3, "4+2+3 = 9 -> +3");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&q, 0)),
+            3,
+            "4+2+3 = 9 -> +3"
+        );
         // A lone 1-point major doubles to 2: Well 4 + Fireplace2 -> 4+2 = 6,
         // which clears only the 5 threshold (6 < 7).
         let mut r = Player::new(0, 0);
         r.played_cards.push("B153".into());
         r.improvements
             .extend([Improvement::Well, Improvement::Fireplace2]);
-        assert_eq!(end_game_bonus(&set, &r), 1, "4+2 = 6 -> +1");
+        assert_eq!(
+            end_game_bonus(&set, crate::score::ScoringInput::new(&r, 0)),
+            1,
+            "4+2 = 6 -> +1"
+        );
     }
 
     #[test]
@@ -893,235 +909,10 @@ mod verified_band_b_tests {
         }
     }
 
-    /// B147 緑衣の狩人 (Green Huntsman): occupation, no cost, 0 points, the
-    /// MinimumPlayers(3) prerequisite (spec eligibility "2": "no") and one
-    /// AfterWorkerOptionalPayGoodGainAnimal row per wood accumulation space
-    /// (Forest / Copse / Grove), each paying 1 grain for 1 boar.
-    #[test]
-    fn b147_is_three_plus_player_occupation_with_three_wood_space_rows() {
-        let set = CardSet {
-            definitions: verified_band_b_cards(),
-        };
-        let card = set.definition("B147").unwrap();
-        assert_eq!(card.kind, CardKind::Occupation);
-        assert_eq!(card.cost, vec![]);
-        assert_eq!(card.points, 0);
-        assert_eq!(
-            card.effects,
-            vec![
-                CardEffect::Prerequisite {
-                    rule: CardRequirement::MinimumPlayers(3),
-                },
-                CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
-                    space: Space::Forest,
-                    pay_good: Good::Grain,
-                    pay_amount: 1,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
-                    space: Space::Copse,
-                    pay_good: Good::Grain,
-                    pay_amount: 1,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-                CardEffect::AfterWorkerOptionalPayGoodGainAnimal {
-                    space: Space::Grove,
-                    pay_good: Good::Grain,
-                    pay_amount: 1,
-                    animal: Animal::Boar,
-                    amount: 1,
-                },
-            ]
-        );
-    }
-
-    /// Drive the after-worker dispatch for B147 on `space` with `grain`
-    /// in supply and return the paused decision (if any).
-    fn b147_after_worker_decision(
-        space: Space,
-        grain: u32,
-    ) -> Option<crate::pending::PendingDecision> {
-        use crate::card_events::dispatch_after_worker;
-        use crate::cards::CardState;
-        use std::collections::BTreeMap;
-        let set = CardSet {
-            definitions: verified_band_b_cards(),
-        };
-        let mut p = Player::new(0, 0);
-        p.played_cards.push("B147".into());
-        p.supply.grain = grain;
-        let mut cards = CardState::default();
-        let mut players = vec![p];
-        let mut market = Vec::new();
-        let mut well: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
-        let used_spaces = std::collections::BTreeSet::new();
-        let mut event_budget = 100;
-        let mut card_uses: BTreeMap<String, u32> = BTreeMap::new();
-        let card_use_limits: BTreeMap<String, u32> = BTreeMap::new();
-        let mut pending = None;
-        dispatch_after_worker(
-            &set,
-            0,
-            space,
-            None,
-            &mut cards,
-            &mut players,
-            &mut market,
-            &mut well,
-            5, // round 5
-            0,
-            &used_spaces,
-            &mut BTreeMap::new(),
-            &BTreeMap::new(),
-            &mut event_budget,
-            &mut card_uses,
-            &mut BTreeMap::new(),
-            &card_use_limits,
-            &mut pending,
-            true,
-            &mut BTreeMap::new(),
-        )
-        .unwrap();
-        pending
-    }
-
-    /// Contract data/bga-card-tests/B147.json B147-normal: using a wood
-    /// cumulative space with pay_grain true spends exactly 1 grain and gains
-    /// exactly 1 boar.
-    #[test]
-    fn b147_normal_pays_one_grain_for_one_boar() {
-        use std::collections::BTreeMap;
-        let decision = b147_after_worker_decision(Space::Grove, 2)
-            .expect("an affordable owner pauses on the pay decision");
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 2;
-        crate::card_events::apply_after_worker_optional_decision(
-            &decision,
-            &mut p,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            None,
-            5,
-            true,
-        )
-        .expect("optional decision resolution applies");
-        assert_eq!(p.supply.grain, 1, "exactly 1 grain is paid");
-        assert_eq!(p.animal_count(Animal::Boar), 1, "exactly 1 boar is gained");
-    }
-
-    /// Contract data/bga-card-tests/B147.json B147-not-triggered: without
-    /// paying grain no boar is gained and nothing is spent.
-    #[test]
-    fn b147_declined_gains_nothing_and_spends_nothing() {
-        use std::collections::BTreeMap;
-        let decision = b147_after_worker_decision(Space::Forest, 1)
-            .expect("an affordable owner pauses on the pay decision");
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 1;
-        crate::card_events::apply_after_worker_optional_decision(
-            &decision,
-            &mut p,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            None,
-            5,
-            false,
-        )
-        .expect("declining the optional decision succeeds");
-        assert_eq!(p.supply.grain, 1, "decline spends nothing");
-        assert_eq!(p.animal_count(Animal::Boar), 0, "decline gains no boar");
-    }
-
-    /// An owner without grain gets no decision (same board result as a
-    /// decline), and a non-wood space never triggers the effect.
-    #[test]
-    fn b147_not_triggered_without_grain_or_on_other_spaces() {
-        assert!(b147_after_worker_decision(Space::Grove, 0).is_none());
-        assert!(b147_after_worker_decision(Space::Fishing, 2).is_none());
-        assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
-    }
-
-    /// Copse (林) is the second wood accumulation space row; the headless
-    /// one-shot default declines the optional pay (B017/B060 precedent).
-    #[test]
-    fn b147_copse_row_pays_and_headless_default_declines() {
-        use std::collections::BTreeMap;
-        let decision = b147_after_worker_decision(Space::Copse, 1)
-            .expect("an affordable owner pauses on the pay decision");
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 1;
-        crate::card_events::apply_after_worker_optional_decision(
-            &decision,
-            &mut p,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            None,
-            5,
-            true,
-        )
-        .expect("optional decision resolution applies");
-        assert_eq!(p.supply.grain, 0);
-        assert_eq!(p.animal_count(Animal::Boar), 1);
-        // Headless one-shot default: the optional payment is declined.
-        let resolution = decision
-            .kind
-            .default_resolution()
-            .expect("B147 is on the headless decline list");
-        assert!(matches!(
-            resolution,
-            crate::pending::PendingResolution::Custom { .. }
-        ));
-    }
-
-    /// Issue #2346: paying grain after using a wood accumulation space
-    /// resolves the optional effect (1 grain -> 1 boar) and the dispatch
-    /// completes (space use is not blocked).
-    #[test]
-    fn b147_pays_wheat_after_wood_space_resolves() {
-        use std::collections::BTreeMap;
-        let decision = b147_after_worker_decision(Space::Grove, 2)
-            .expect("an affordable owner pauses on the pay decision");
-        let mut p = Player::new(0, 0);
-        p.supply.grain = 2;
-        crate::card_events::apply_after_worker_optional_decision(
-            &decision,
-            &mut p,
-            &mut BTreeMap::new(),
-            &mut BTreeMap::new(),
-            None,
-            5,
-            true,
-        )
-        .expect("optional decision resolution applies");
-        assert_eq!(p.supply.grain, 1, "exactly 1 grain is paid");
-        assert_eq!(p.animal_count(Animal::Boar), 1, "exactly 1 boar is gained");
-    }
-
-    /// Issue #2346: when the owner has zero grain, no decision is offered
-    /// (the optional effect does not trigger), and the after-worker
-    /// dispatch completes without pausing — the space use itself is not
-    /// blocked by the card.
-    #[test]
-    fn b147_no_trigger_when_wheat_is_zero_and_space_use_still_completes() {
-        // No pending decision is created when grain is zero.
-        assert!(
-            b147_after_worker_decision(Space::Grove, 0).is_none(),
-            "no decision when grain is zero"
-        );
-        assert!(
-            b147_after_worker_decision(Space::Forest, 0).is_none(),
-            "no decision when grain is zero on Forest"
-        );
-        assert!(
-            b147_after_worker_decision(Space::Copse, 0).is_none(),
-            "no decision when grain is zero on Copse"
-        );
-        // Non-wood spaces never trigger the effect regardless of grain.
-        assert!(b147_after_worker_decision(Space::Fishing, 2).is_none());
-        assert!(b147_after_worker_decision(Space::ClayPit, 2).is_none());
-    }
+    // B147 Green Huntsman moved to src/cards/per_card/b147.rs (Issue #3552):
+    // its definition and single-card tests now live there. The per-card
+    // definition rejoins through verified_band_a_cards (build.rs
+    // auto-collection), so band-B consumers must not look for B147 here.
 
     // ---------------- B039 機織り機 (Loom) ----------------
 
@@ -1415,7 +1206,7 @@ mod verified_band_b_tests {
                 });
             }
             assert_eq!(
-                end_game_bonus(&set, &p),
+                end_game_bonus(&set, crate::score::ScoringInput::new(&p, 0)),
                 expected_bonus,
                 "end-game bonus mismatch for {sheep} sheep"
             );
@@ -2618,19 +2409,22 @@ mod verified_b_afterworker_simple_tests {
         let mut p = Player::new(0, 2);
         p.played_cards.push("B133".into());
         // 0 majors, 0 minors, 1 occupation => 0 sets => 0 vegetables (-1 pt)
-        assert_eq!(score_with_cards(&p, &set).categories["vegetables"], -1);
+        assert_eq!(
+            score_with_cards(crate::score::ScoringInput::new(&p, 0), &set).categories["vegetables"],
+            -1
+        );
 
         // 1 major, 1 minor, 1 occupation (B133) => 1 set => +1 vegetable (+1 pt)
         p.improvements.push(Improvement::Fireplace2);
         p.played_cards.push(minors[0].clone());
-        let s1 = score_with_cards(&p, &set);
+        let s1 = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(s1.categories["vegetables"], 1);
 
         // 2 majors, 2 minors, 2 occupations => 2 sets => +2 vegetables (+2 pts)
         p.improvements.push(Improvement::Well);
         p.played_cards.push(minors[1].clone());
         p.played_cards.push(occs[0].clone());
-        let s2 = score_with_cards(&p, &set);
+        let s2 = score_with_cards(crate::score::ScoringInput::new(&p, 0), &set);
         assert_eq!(s2.categories["vegetables"], 2);
     }
 
@@ -4411,7 +4205,11 @@ mod b136_house_steward_tests {
             vec![3, 3, 0],
             "both most-rooms leaders score even when only one owns B136"
         );
-        let standings = crate::score::standings_with_cards(&players, &set);
+        let standings = crate::score::standings_with_cards(
+            &crate::score::ScoringInput::with_uniform_hand_len(&players, 0),
+            &set,
+        )
+        .unwrap();
         for score in &standings.scores[..2] {
             assert_eq!(score.categories.get("card_bonus"), Some(&3));
         }

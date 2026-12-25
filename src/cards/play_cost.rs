@@ -3,6 +3,13 @@
 
 use super::*;
 
+/// Card upgrades live in the played area, outside the ten market pieces.
+pub(crate) fn has_any_improvement(player: &Player, options: &[Improvement]) -> bool {
+    let upgraded = options.contains(&Improvement::LargePottery)
+        && player.played_cards.iter().any(|id| id == "D060");
+    upgraded || options.iter().any(|imp| player.improvements.contains(imp))
+}
+
 /// Verify card affordability using aggregate costs (including occupation fees).
 pub(crate) fn card_costs(
     card: &CardDefinition,
@@ -618,6 +625,16 @@ pub(crate) fn projected_card_supply(
             }
         }
     }
+    // C165 獲物捕り: the mandatory on-play payment of 1 food per remaining
+    // harvest comes on top of the normal occupation cost (Compendium v4.1,
+    // BGA bug #200695). Gate play legality and payment here so the card cannot
+    // be played for free when the owner lacks the food.
+    if card.id == "C165" {
+        let required = crate::on_play_immediate_batch_ops::remaining_harvests(context.round());
+        if supply.get(Good::Food) < required {
+            return Err("cannot pay C165 remaining-harvest food".into());
+        }
+    }
     Ok(supply)
 }
 
@@ -681,11 +698,22 @@ pub(crate) fn sow_first_empty_field(
         crate::model::Crop::Vegetable => Good::Vegetable,
     };
     let mut planted = 0u8;
-    for cell in &mut player.farm {
+    for (cell_index, cell) in player.farm.iter_mut().enumerate() {
         if planted >= max_fields {
             break;
         }
         if matches!(cell.tile, Tile::Field { crop: None, .. }) && cell.field_stones == 0 {
+            // B068 マメ畑: the vegetable-only field accepts only vegetables, so
+            // an automatic grain sow must skip it — the same guard the chosen
+            // target path enforces (engine::sow, farm_geometry
+            // sow_into_specific_field). A direct write here would bypass that
+            // choke point and leave grain on a vegetable-only field, which
+            // validate_state rejects ("grain on a vegetable-only field").
+            if crop == crate::model::Crop::Grain
+                && player.vegetable_only_fields.contains(&cell_index)
+            {
+                continue;
+            }
             player.supply.pay(crop_good, 1)?;
             let tokens = match crop {
                 crate::model::Crop::Grain => 3,
@@ -1182,6 +1210,7 @@ pub(crate) fn can_play_in_context(
     projected_card_supply(&set.definitions, card, player, extra_food, context, None).is_ok()
         && prerequisites_met_in_context(set, card, player, context)
         && on_play_plows_executable(player, card)
+        && on_play_sows_executable(player, card)
 }
 
 /// D028 replaces the selected occupation's printed and special costs with a
@@ -1270,6 +1299,29 @@ fn on_play_plows_executable(player: &Player, card: &CardDefinition) -> bool {
     true
 }
 
+/// D008 シダの胞子 (Fern Seeds): the gained grain must be sown immediately
+/// onto an empty field the owner chooses (`docs/rule-decisions.md` 2026-12-14
+/// D008 semantics). `OnPlaySowCrop` resolves through
+/// [`sow_first_empty_field`], which aborts the whole play with
+/// `Err("no empty field available to sow")` when no empty field accepts the
+/// crop — e.g. the only unplanted field is a B068 マメ畑 vegetable-only field,
+/// which rejects grain. A card whose mandatory on-play sow cannot resolve is
+/// therefore not playable in this context, mirroring
+/// [`on_play_plows_executable`]: the check runs the engine's own resolution on
+/// a throwaway clone, so the judgement can never drift from the real play path.
+fn on_play_sows_executable(player: &Player, card: &CardDefinition) -> bool {
+    let mut projected = player.clone();
+    for effect in &card.effects {
+        let CardEffect::OnPlaySowCrop { crop, max_fields } = effect else {
+            continue;
+        };
+        if sow_first_empty_field(&mut projected, *crop, *max_fields).is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 pub(crate) fn pasture_spaces_cover_completed_rounds(player: &Player, round: u8) -> bool {
     player
         .pastures
@@ -1295,6 +1347,23 @@ fn prerequisites_met_in_context(
     player: &Player,
     context: CardPlayContext<'_>,
 ) -> bool {
+    // D048 has a minimum-room prerequisite; ExactRoomCount would reject 4+ rooms.
+    if card.id == "D048" && !crate::d_round_and_cooking_ops::civic_facade_can_play(player) {
+        return false;
+    }
+    // E030 子供のおもちゃ: the printed prerequisite 「ちょうど大人2人」 counts
+    // ADULTS only — newborns do not (docs/rule-decisions.md 2026-12-14
+    // Lane-C Batch C4-3; spec predicate `family_exactly count:2
+    // adults_only:true`). No CardRequirement vocabulary expresses an
+    // adults-only exact family count, so the check rides the same
+    // card-specific gate shape as D048 through the E030 ops helper, which
+    // keeps payment, hints and legal actions on one reading.
+    if card.id == "E030" {
+        let adults = u32::from(player.family.saturating_sub(player.newborns));
+        if !crate::housing_family_exceptions_ops::e030_adult_prerequisite_met(adults) {
+            return false;
+        }
+    }
     let occupations = occupation_count(set, player);
     card.effects.iter().all(|effect| {
         let CardEffect::Prerequisite { rule } = effect else {
@@ -1377,9 +1446,9 @@ fn prerequisites_met_in_context(
             CardRequirement::HasImprovement(imp) => player.improvements.contains(imp),
             // B031 製陶所の敷地: 前提「製陶所またはその改良進歩」 — any
             // one of the listed improvements satisfies the OR.
-            CardRequirement::HasImprovementAnyOf { improvements } => improvements
-                .iter()
-                .any(|imp| player.improvements.contains(imp)),
+            CardRequirement::HasImprovementAnyOf { improvements } => {
+                has_any_improvement(player, improvements)
+            }
             CardRequirement::MinimumCardsInFront(min) => {
                 occupations as u32 + improvement_count_in_front(set, player) >= u32::from(*min)
             }
@@ -1444,6 +1513,11 @@ fn prerequisites_met_in_context(
                 player.supply.get(*good) >= *number
             }
             CardRequirement::PlayViaMajorImprovementOnly => true,
+            // D021 男児希望: the ledger prerequisite 「家に人物がいない」 — a
+            // room without a person, i.e. built rooms strictly exceed the
+            // family size at play time (the same empty-room reading the
+            // printed effect condition uses).
+            CardRequirement::HasEmptyRoom => player.rooms() > usize::from(player.family),
         }
     })
 }

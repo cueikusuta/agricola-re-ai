@@ -18,7 +18,7 @@ use crate::eval_harness::first_credit;
 use crate::evaluation::EvaluationPolicy;
 use crate::model::{Config, Good, House, Observation, Space};
 use crate::policy::{play_to_end, CardChoiceDetails, GreedyPolicy, RandomPolicy, SpacePolicy};
-use crate::score::standings_with_cards;
+use crate::score::standings_for_game;
 use rand_chacha::ChaCha8Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -705,7 +705,7 @@ fn run_single_arm(
         opponent_policy: opponent_play,
     };
     play_to_end(&mut game, &policy, &CardChoiceDetails)?;
-    let standings = standings_with_cards(&game.public.players, &game.card_set);
+    let standings = standings_for_game(&game).map_err(|e| e.to_string())?;
     let score = standings
         .scores
         .get(focus_seat)
@@ -749,7 +749,7 @@ fn run_baseline_seed(
         opponent_policy: baseline_play,
     };
     play_to_end(&mut game, &policy, &CardChoiceDetails)?;
-    let standings = standings_with_cards(&game.public.players, &game.card_set);
+    let standings = standings_for_game(&game).map_err(|e| e.to_string())?;
     let mut results = Vec::with_capacity(player_count);
     for focus_seat in 0..player_count {
         let hand_synergy = hand_synergy_for_seat(&draft_state, focus_seat, ctx.catalog_by_id)?;
