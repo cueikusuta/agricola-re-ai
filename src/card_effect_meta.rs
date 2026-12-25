@@ -88,7 +88,8 @@ fn plow_phase(trigger: &PlowFieldTrigger) -> TriggerPhase {
         | PlowFieldTrigger::AfterWorkerSpaces { .. }
         | PlowFieldTrigger::AfterWorkerSpacesIfUsed { .. }
         | PlowFieldTrigger::BeforeUnconditionalSow
-        | PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated => TriggerPhase::After,
+        | PlowFieldTrigger::AfterAccumulatedAnimalsAccommodated
+        | PlowFieldTrigger::AfterMajorImprovement => TriggerPhase::After,
     }
 }
 

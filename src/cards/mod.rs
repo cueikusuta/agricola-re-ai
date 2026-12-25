@@ -3747,6 +3747,9 @@ pub(crate) fn apply_on_play_with_receipts(
         after_gain(player, good, amount)
     }
     let card = set.definition(id).ok_or("unknown card")?;
+    if let Some(round) = round {
+        crate::bonus_scoring_ops::record_play_round_for_scoring(card, player, id, round);
+    }
     if round.is_none()
         && card.effects.iter().any(|effect| {
             matches!(

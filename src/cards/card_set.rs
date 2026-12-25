@@ -1326,7 +1326,14 @@ impl CardState {
                 return Err("discard zone must belong to a player with discard history".into());
             }
         }
-        let mut all = BTreeSet::new();
+        let mut remaining: std::collections::HashSet<&str> = set
+            .definitions
+            .iter()
+            .map(|card| card.id.as_str())
+            .collect();
+        // Duplicate definitions used to fail the final count check, but an
+        // unknown or repeated location must still take precedence.
+        let duplicate_definitions = remaining.len() != set.definitions.len();
         for id in self
             .undealt
             .iter()
@@ -1334,11 +1341,11 @@ impl CardState {
             .chain(players.iter().flat_map(|player| player.played_cards.iter()))
             .chain(self.discarded.values().flatten())
         {
-            if set.definition(id).is_none() || !all.insert(id.as_str()) {
+            if !remaining.remove(id.as_str()) {
                 return Err("card missing, duplicate or unknown".into());
             }
         }
-        if all.len() != set.definitions.len() {
+        if duplicate_definitions || !remaining.is_empty() {
             return Err("card partition is missing an implemented card".into());
         }
         Ok(())
@@ -1408,5 +1415,158 @@ impl CardState {
         self.validate_location_invariant(set, players)?;
         self.validate_initial_distribution(set, players)?;
         self.validate_card_points(set, players)
+    }
+}
+
+#[cfg(test)]
+mod location_tests {
+    use super::*;
+    use crate::card_zones::{
+        discard_from_hand, handle_post_play_destination, play_from_hand, CardMoveCtx,
+    };
+
+    // Pre-#3405 implementation, including the order of errors on malformed inputs.
+    fn reference(state: &CardState, set: &CardSet, players: &[Player]) -> Result<(), String> {
+        if state.hands.len() != players.len() {
+            return Err("card hand count mismatch".into());
+        }
+        for (&seat, discarded) in &state.discarded {
+            if discarded.is_empty() || players.get(seat).is_none_or(|p| !p.has_discarded_from_hand)
+            {
+                return Err("discard zone must belong to a player with discard history".into());
+            }
+        }
+        let mut all = BTreeSet::new();
+        for id in state
+            .undealt
+            .iter()
+            .chain(state.hands.iter().flatten())
+            .chain(players.iter().flat_map(|player| player.played_cards.iter()))
+            .chain(state.discarded.values().flatten())
+        {
+            if set.definition(id).is_none() || !all.insert(id.as_str()) {
+                return Err("card missing, duplicate or unknown".into());
+            }
+        }
+        if all.len() != set.definitions.len() {
+            return Err("card partition is missing an implemented card".into());
+        }
+        Ok(())
+    }
+
+    #[track_caller]
+    fn check(state: &CardState, set: &CardSet, players: &[Player], expected: Result<(), &str>) {
+        let old = reference(state, set, players);
+        assert_eq!(old, expected.map_err(str::to_owned));
+        assert_eq!(state.validate_location_invariant(set, players), old);
+    }
+
+    fn card(id: &str, kind: CardKind) -> CardDefinition {
+        CardDefinition {
+            id: id.into(),
+            kind,
+            cost: vec![],
+            points: 0,
+            effects: vec![],
+            post_play: PostPlayDestination::PlayedArea,
+            use_limit: None,
+        }
+    }
+
+    #[test]
+    fn empty_and_dealt_partitions_match_reference() {
+        let mut set = CardSet::default();
+        for i in 0..30 {
+            set.definitions
+                .push(card(&format!("occ{i}"), CardKind::Occupation));
+            set.definitions
+                .push(card(&format!("minor{i}"), CardKind::MinorImprovement));
+        }
+        set.definitions.push(card("multi", CardKind::MultiType));
+
+        for seats in 2..=4 {
+            let players: Vec<_> = (0..seats).map(|seat| Player::new(seat, 0)).collect();
+            let empty = CardSet::default();
+            check(
+                &CardState::deal(&empty, 3405, seats),
+                &empty,
+                &players,
+                Ok(()),
+            );
+
+            let state = CardState::deal(&set, 3405, seats);
+            assert!(state.undealt.iter().any(|id| id == "multi"));
+            check(&state, &set, &players, Ok(()));
+            state.validate(&set, &players).unwrap();
+        }
+    }
+
+    #[test]
+    fn played_passed_and_discarded_cards_match_reference() {
+        let set = CardSet {
+            definitions: vec![
+                pass_left(card("pass", CardKind::MinorImprovement)),
+                card("discard", CardKind::Occupation),
+            ],
+        };
+        let mut state = CardState::deal(&set, 3405, 3);
+        let mut players: Vec<_> = (0..3).map(|seat| Player::new(seat, 0)).collect();
+        let mut ctx = CardMoveCtx {
+            cards: &mut state,
+            players: &mut players,
+            improvement_market: &mut Vec::new(),
+        };
+        play_from_hand(&mut ctx, 0, "pass").unwrap();
+        check(ctx.cards, &set, ctx.players, Ok(()));
+        handle_post_play_destination(&mut ctx, &set, 0, "pass", 3).unwrap();
+        assert_eq!(ctx.cards.hands[1], ["pass"]);
+        check(ctx.cards, &set, ctx.players, Ok(()));
+        discard_from_hand(&mut ctx, 0, "discard").unwrap();
+        check(ctx.cards, &set, ctx.players, Ok(()));
+        ctx.cards.validate_in_game(&set, ctx.players).unwrap();
+
+        let bad_history = Err("discard zone must belong to a player with discard history");
+        ctx.players[0].has_discarded_from_hand = false;
+        check(ctx.cards, &set, ctx.players, bad_history);
+        ctx.players[0].has_discarded_from_hand = true;
+        ctx.cards.discarded.insert(0, vec![]);
+        check(ctx.cards, &set, ctx.players, bad_history);
+        ctx.cards.discarded.clear();
+        ctx.cards.discarded.insert(3, vec!["discard".into()]);
+        check(ctx.cards, &set, ctx.players, bad_history);
+        check(
+            ctx.cards,
+            &set,
+            &ctx.players[..2],
+            Err("card hand count mismatch"),
+        );
+    }
+
+    #[test]
+    fn missing_unknown_and_duplicate_ids_match_reference() {
+        let players = [Player::new(0, 0), Player::new(1, 0)];
+        let definition = card("known", CardKind::Occupation);
+        let mut set = CardSet {
+            definitions: vec![definition.clone()],
+        };
+        let mut state = CardState::deal(&set, 3405, 2);
+        let missing = Err("card partition is missing an implemented card");
+        let invalid = Err("card missing, duplicate or unknown");
+        state.hands[0].clear();
+        check(&state, &set, &players, missing);
+        state.undealt.push("unknown".into());
+        check(&state, &set, &players, invalid);
+        state.hands[0].push("known".into());
+        state.undealt[0] = "known".into();
+        check(&state, &set, &players, invalid);
+
+        // With duplicate definitions, one location per distinct ID is still
+        // short of the original definition count. Zone errors win first.
+        set.definitions.push(definition);
+        check(&state, &set, &players, invalid);
+        state.undealt[0] = "unknown".into();
+        check(&state, &set, &players, invalid);
+        state.undealt.clear();
+        check(&state, &set, &players, missing);
     }
 }
