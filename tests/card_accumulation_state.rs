@@ -39,6 +39,7 @@ fn card_accumulations_field_exists_and_serializes() {
         workers_placed: vec![0, 0],
         consecutive_bonus_remaining: vec![],
         additional_action_space_enabled: false,
+        draft_variant_enabled: false,
         finished: false,
         well_food_schedule: std::collections::BTreeMap::new(),
         card_uses: std::collections::BTreeMap::new(),

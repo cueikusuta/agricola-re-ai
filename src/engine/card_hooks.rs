@@ -201,8 +201,39 @@ impl Game {
         self.public
             .players
             .get(player_id)
-            .map(|p| crate::persistent_effects::effective_housing_capacity(p, self.public.round))
+            .map(|p| self.effective_housing_capacity_for(p))
             .unwrap_or(0)
+    }
+
+    /// D085 読書家 (Reader) live residence slots for `player`: 1 once the
+    /// owner has the threshold number of played occupations in front of
+    /// them (6 in a non-draft random-hand game, 7 in a draft-variant
+    /// game), else 0. Person capacity only — never a house room.
+    pub fn d085_residence_slots(&self, player: &Player) -> usize {
+        crate::housing_family_exceptions_ops::d085_reader_residence_slots_for_player(
+            player,
+            &self.card_set.definitions,
+            self.public.draft_variant_enabled,
+        ) as usize
+    }
+
+    /// Effective housing capacity for `player` in the current round: the
+    /// persistent-effects capacity (rooms and card housing modifiers) plus
+    /// the live D085 residence slot, which needs the game's card
+    /// definitions and selection mode and therefore lives at this level.
+    pub fn effective_housing_capacity_for(&self, player: &Player) -> usize {
+        crate::persistent_effects::effective_housing_capacity(player, self.public.round)
+            + self.d085_residence_slots(player)
+    }
+
+    /// Game-aware room-requiring family-growth check: the shared
+    /// persistent-effects gate plus the live D085 slot.
+    pub fn can_grow_family_with_room(&self, player: &Player) -> bool {
+        !crate::persistent_effects::is_action_prohibited(
+            player,
+            crate::persistent_effects::ActionProhibitionKind::ForbidFamilyGrowth,
+        ) && player.family < 5
+            && self.effective_housing_capacity_for(player) > usize::from(player.family)
     }
 
     /// Returns `true` if `player_id` is persistently prohibited from renovating
