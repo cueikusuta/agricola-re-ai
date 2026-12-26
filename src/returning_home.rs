@@ -2557,18 +2557,33 @@ pub fn apply_returning_home_resolution(
                 }
             } else if target == Space::MajorImprovement {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
-                    Ok(detail @ crate::engine::Detail::Buy { instant_bake: 0, .. })
+                    Ok(
+                        detail @ crate::engine::Detail::Buy {
+                            instant_bake: 0, ..
+                        },
+                    )
                     | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
-                    _ => return Err("Archway improvement requires an explicit purchase or minor".into()),
+                    _ => {
+                        return Err(
+                            "Archway improvement requires an explicit purchase or minor".into()
+                        )
+                    }
                 }
             } else if target == Space::MeetingPlace {
                 match payload.get("detail") {
                     None | Some(serde_json::Value::Null) => crate::engine::Detail::None,
-                    Some(value) => match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
-                        Ok(detail @ crate::engine::Detail::None)
-                        | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
-                        _ => return Err("Archway Meeting Place requires a minor or no improvement".into()),
-                    },
+                    Some(value) => {
+                        match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
+                            Ok(detail @ crate::engine::Detail::None)
+                            | Ok(detail @ crate::engine::Detail::PlayMinor { .. }) => detail,
+                            _ => {
+                                return Err(
+                                    "Archway Meeting Place requires a minor or no improvement"
+                                        .into(),
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
                 if payload.get("detail").is_some_and(|value| {
