@@ -7096,11 +7096,7 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
     };
     for round in 1..=11 {
         assert_eq!(game.public.round, round);
-        for (seat, space) in [
-            (0, Space::Forest),
-            (1, Space::Grove),
-            (2, Space::Copse),
-        ] {
+        for (seat, space) in [(0, Space::Forest), (1, Space::Grove), (2, Space::Copse)] {
             work(&mut game, seat, space, Detail::None);
         }
         if round == 1 {
@@ -7115,11 +7111,7 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
         } else {
             work(&mut game, 3, Space::DayLaborer, Detail::None);
         }
-        for (seat, space) in [
-            (0, Space::Fishing),
-            (1, Space::ClayPit),
-            (2, Space::Hollow),
-        ] {
+        for (seat, space) in [(0, Space::Fishing), (1, Space::ClayPit), (2, Space::Hollow)] {
             work(&mut game, seat, space, Detail::None);
         }
         if round == 11 {
@@ -7128,7 +7120,11 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
         work(
             &mut game,
             3,
-            if round == 1 { Space::DayLaborer } else { Space::GrainSeeds },
+            if round == 1 {
+                Space::DayLaborer
+            } else {
+                Space::GrainSeeds
+            },
             Detail::None,
         );
     }
@@ -7158,14 +7154,29 @@ fn c147_actual_cpu_final_market_retains_native_auto_animal_through_manual_harves
     assert_eq!(projected.players[3].pet, Some(Animal::Cattle));
     assert_eq!(projected.players[3].animal_count(Animal::Cattle), 1);
     assert_eq!(session.game.public, before);
-    session.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
     let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
         panic!("manual breeding follows feeding");
     };
     let fed = work.preview(&session.game, Some(feeding)).unwrap();
-    session.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
     assert_eq!(session.game.public.round, 12);
-    assert_eq!(session.game.public.players[3].pet, native.public.players[3].pet);
-    assert_eq!(session.game.public.players[3].animal_count(Animal::Cattle), native.public.players[3].animal_count(Animal::Cattle));
-    assert_eq!(Game::load_json(&session.game.save_json().unwrap()).unwrap().public, session.game.public);
+    assert_eq!(
+        session.game.public.players[3].pet,
+        native.public.players[3].pet
+    );
+    assert_eq!(
+        session.game.public.players[3].animal_count(Animal::Cattle),
+        native.public.players[3].animal_count(Animal::Cattle)
+    );
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
 }
