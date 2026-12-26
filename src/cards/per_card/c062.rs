@@ -24,9 +24,9 @@
 //
 // Mechanism: engine-level like D056/C053, so effects stays empty on
 // purpose. c_cooking_and_bundle_ops::c062_doubled_food computes the
-// extra (one additional base yield per cooking improvement owned, best
-// rate wins: hearth slots when a hearth is owned, otherwise fireplace
-// slots shared across the whole feeding phase). src/harvest.rs feed
+// extra (one additional base yield per cooking improvement owned; every
+// cooking improvement, hearth or fireplace, brings its own slot, with
+// the base rate taken from the engine's best cooking rate). src/harvest.rs feed
 // applies it to fireplace-rate vegetable conversions and feed_animals
 // to slaughtered animals; the extra joins the yield before the owed
 // split, so it can cover meals. Anytime cooking outside harvest does
@@ -60,7 +60,7 @@ pub fn card_definition() -> CardDefinition {
 mod tests {
     use super::card_definition;
     use crate::breeding::BreedingPlan;
-    use crate::c_cooking_and_bundle_ops::c062_doubled_food;
+    use crate::c_cooking_and_bundle_ops::{c062_doubled_food, c062_doubling_slots};
     use crate::cards::{
         all_per_card_definitions, can_play, card_set_for_game, verified_band_c_cards, CardKind,
         CardSet,
@@ -133,6 +133,12 @@ mod tests {
         assert_eq!(c062_doubled_food(&owner, 3, 1, 2), 0, "slot already used this harvest");
         owner.improvements.push(Improvement::Fireplace3);
         assert_eq!(c062_doubled_food(&owner, 3, 1, 2), 2, "second improvement has its own slot");
+        let mut mixed = Player::new(3, 0);
+        mixed.played_cards.push(CARD.into());
+        mixed.improvements.push(Improvement::Hearth4);
+        mixed.improvements.push(Improvement::Fireplace2);
+        assert_eq!(c062_doubling_slots(&mixed), 2, "hearth and fireplace each bring a slot");
+        assert_eq!(c062_doubled_food(&mixed, 2, 0, 2), 4, "hearth+fireplace each double once");
         let bare = Player::new(1, 0);
         let mut bare = bare;
         bare.played_cards.push(CARD.into());
