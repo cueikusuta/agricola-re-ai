@@ -1014,6 +1014,31 @@ impl Game {
             }
         }
 
+        // C080 may have become eligible only after an earlier field choice
+        // (e.g. B091 Day Laborer) resolved. Keep the previously supported
+        // higher-priority FinishPlacement choices ahead of it. The
+        // FinishPlacement guard prevents a declined/accepted purchase from
+        // reopening on its own second resume.
+        if resume.step != crate::pending::ChainStep::FinishPlacement
+            && next.pending.is_none()
+            && (will_harvest || next.stock_protector_offer(player, space, true).is_none())
+            && next.full_peasant_offer(player, space).is_none()
+            && next.junior_artist_offer(player, space).is_none()
+        {
+            use crate::cards::per_card_generated::c080;
+            if let Some(offer) =
+                c080::plow_purchase_offer(&next.public.players[player], &completion.previous_player)
+            {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
+        }
+
         if let Some(expected_space) = stop_before_harvest {
             if !will_harvest || space != expected_space {
                 return Err("expected the specified final worker before harvest".into());

@@ -3075,6 +3075,18 @@ impl Game {
         {
             return Err("saved Paper Knife decision differs from logged action replay".into());
         }
+        let c080_purchase = |pending: &Option<crate::pending::PendingDecision>| {
+            pending.as_ref().is_some_and(|decision| {
+                matches!(&decision.kind, crate::pending::PendingKind::SpendResource {
+                    source_card, ..
+                } if source_card == "C080")
+            })
+        };
+        if (c080_purchase(&result.pending) || c080_purchase(&replayed.pending))
+            && result.pending != replayed.pending
+        {
+            return Err("saved C080 purchase differs from logged action replay".into());
+        }
         let free_renovation = |pending: &Option<crate::pending::PendingDecision>| {
             pending.as_ref().is_some_and(|p| {
                 matches!(

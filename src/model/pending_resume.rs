@@ -226,6 +226,22 @@ impl Game {
     }
 
     /// Leave staged Farmland work at the real pre-harvest boundary.
+    pub(crate) fn preview_resume_c080_sequence(
+        &mut self,
+        resolution: PendingResolution,
+        space: Space,
+    ) -> Result<Transition, String> {
+        if !self.pending().is_some_and(|pending| {
+            crate::cards::per_card_generated::c080::web_sequence_pending(self, pending)
+        }) {
+            return Err("expected the C080 purchase or preceding B091 plow".into());
+        }
+        self.resume_pending_with_room_event(
+            resolution,
+            RoomEventSource::PostWorkBeforeHarvest(space),
+        )
+    }
+
     pub(crate) fn preview_resume_farmland_plows(
         &mut self,
         resolution: PendingResolution,

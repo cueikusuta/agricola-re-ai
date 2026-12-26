@@ -125,8 +125,35 @@ pub(crate) fn plow_purchase_offer(player: &Player, previous: &Player) -> Option<
             optional: true,
         },
         String::new(),
-        serde_json::json!({ "card": CARD_ID, "fields_plowed": fields }),
+        serde_json::json!({
+            "card": CARD_ID, "fields_plowed": fields,
+            "phase": "After", "card_index": 0, "effect_index": 0,
+        }),
     ))
+}
+
+/// The scoped C080 Web chain: an actual purchase or the preceding B091
+/// Day Laborer plow that can create it. No unrelated plow choices are routed.
+pub(crate) fn web_sequence_pending(game: &crate::model::Game, pending: &PendingDecision) -> bool {
+    use crate::pending::Continuation;
+    let Continuation::PostWork { completion, .. } = &pending.continuation else {
+        return false;
+    };
+    if game.public.players.get(pending.player).is_none()
+        || !completion.previous_player.played_cards.iter().any(|id| id == CARD_ID)
+    {
+        return false;
+    }
+    match &pending.kind {
+        PendingKind::SpendResource { source_card, .. } => {
+            source_card == CARD_ID && pending.context["card"] == CARD_ID
+        }
+        PendingKind::PlowFields { source_card, trigger_space, .. } => {
+            source_card == "B091" && *trigger_space == crate::model::Space::DayLaborer
+                && completion.action.space == *trigger_space
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -471,4 +498,64 @@ mod tests {
         assert_eq!(done, Transition::Completed, "no field was plowed");
         assert_eq!(game.public.players[0].supply.stone, stone_before);
     }
+
+    #[test]
+    fn c080_after_b091_optional_plow_offers_once_and_replays() {
+        let mut set = card_set_for_game(2,true);
+        let named=["B091","C080"];
+        set.definitions.sort_by_key(|card| !named.contains(&card.id.as_str()));
+        let mut hands=vec![Vec::new();2];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut definitions=set.definitions.iter().filter(|card|card.kind==kind);
+            for hand in &mut hands {
+                hand.extend(definitions.by_ref().take(7).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:2,seed:3600,additional_action_space_enabled:false},
+            set,hands,0).unwrap();
+        for (space,detail) in [
+            (Space::Lessons,Detail::PlayOccupation {card_id:"B091".into()}),
+            (Space::Fishing,Detail::None),
+            (Space::MeetingPlace,Detail::PlayMinor {card_id:"C080".into()}),
+            (Space::Forest,Detail::None),
+        ] {
+            game.apply(Action {space,detail}).unwrap();
+        }
+        assert_eq!(game.public.round,2);
+        let step=game.apply_with_decisions(Action {space:Space::DayLaborer,detail:Detail::None}).unwrap();
+        assert!(matches!(&step,Transition::Paused(p)
+            if matches!(&p.kind,PendingKind::PlowFields {source_card,..} if source_card=="B091")));
+        let original=game.save_json().unwrap();
+        let mut decline=Game::load_json(&original).unwrap();
+        assert!(matches!(decline.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices:vec![]
+        }).unwrap(),Transition::Completed));
+        assert_eq!(decline.public.players[0].farm_fields(),0);
+        let step=game.resolve_pending_and_resume(PendingResolution::PlowFields {
+            site_indices:vec![0]
+        }).unwrap();
+        assert!(matches!(&step,Transition::Paused(p)
+            if matches!(&p.kind,PendingKind::SpendResource {source_card,..} if source_card=="C080")));
+        assert_eq!(game.public.players[0].farm_fields(),1);
+        assert_eq!(game.public.workers_placed[0],1);
+        let food=game.public.players[0].supply.food;
+        let stone=game.public.players[0].supply.stone;
+        let saved=game.save_json().unwrap();
+        let mut forged=game.clone();
+        forged.pending_mut().unwrap().context["fields_plowed"]=serde_json::json!(2);
+        assert!(Game::load_json(&forged.save_json().unwrap()).is_err());
+        for accepted in [false,true] {
+            let mut restored=Game::load_json(&saved).unwrap();
+            assert!(matches!(restored.resolve_pending_and_resume(PendingResolution::SpendResource {
+                option_index: if accepted {Some(0)} else {None}
+            }).unwrap(),Transition::Completed));
+            assert_eq!(restored.public.players[0].farm_fields(),1);
+            assert_eq!(restored.public.workers_placed[0],1);
+            assert_eq!(restored.public.players[0].supply.food,food-u32::from(accepted));
+            assert_eq!(restored.public.players[0].supply.stone,stone+u32::from(accepted));
+            assert_eq!(Game::load_json(&restored.save_json().unwrap()).unwrap().public,restored.public);
+        }
+    }
+
 }
