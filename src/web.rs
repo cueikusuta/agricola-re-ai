@@ -642,6 +642,10 @@ impl HarvestWork {
                 if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { card_id } if card_id == "D003"))
             || matches!(self, Self::A073Sow { action, .. }
                 if action.space == Space::Fencing && matches!(&action.detail, Detail::Fence { .. }))
+            || matches!(self, Self::Construction { action, choice, .. }
+                if crate::space_use_extra_action_ops::is_lessons_space(action.space)
+                    && matches!(&action.detail, Detail::PlayOccupation { card_id } if card_id == "A139")
+                    && matches!(choice.as_ref(), PendingResolution::ImprovementAction { .. }))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
