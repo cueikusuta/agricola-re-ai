@@ -528,7 +528,8 @@ pub(super) fn effect_condition_holds(
         }
         CardEffect::AfterWorkerOptionalBuyBuildingResource { .. }
         | CardEffect::AfterWorkerOptionalBuySpecificAnimal { .. }
-        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. } => {
+        | CardEffect::AfterWorkerOptionalBuyAnimalFromTable { .. }
+        | CardEffect::AfterWorkerDayLaborerChoice { .. } => {
             worker_condition_holds(effect, trigger, ctx, card_id, player_count)
         }
         CardEffect::AfterAnimalMarketOptionalBuySameAnimal { .. }
@@ -660,6 +661,7 @@ pub(super) fn effect_condition_holds(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home machinery owns the offer;
@@ -668,6 +670,7 @@ pub(super) fn effect_condition_holds(
         // C097 種子研究者: the returning-home machinery owns both halves, so
         // the generic phase scan never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { .. }
@@ -1075,6 +1078,9 @@ fn worker_condition_holds(
             trigger.site == EventKind::WorkerPlaced
                 && worker::after_worker_optional_buy_table_ready(card_id, *space, trigger)
         }
+        CardEffect::AfterWorkerDayLaborerChoice { .. } => {
+            trigger.site == EventKind::WorkerPlaced && trigger.space == Some(Space::DayLaborer)
+        }
         CardEffect::AfterWorkerGainPerAnimal { space, .. } => {
             trigger.site == EventKind::WorkerPlaced && trigger.space == Some(*space)
         }
@@ -1444,16 +1450,16 @@ fn round_phase_condition_holds(
         CardEffect::StartRoundGainIfLessonsOccupants { .. } => {
             trigger.site == EventKind::RoundStart
         }
-        CardEffect::StartRoundGainIfAccumulationGrew { .. } => {
-            trigger.site == EventKind::RoundStart
-        }
-        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
-            trigger.site == EventKind::RoundStart
-        }
         // C157 資源分析者: the cross-player stock comparison is judged in the
         // handler against the round-start all-players snapshot, so the
         // condition scan only gates the round-start event.
         CardEffect::StartRoundGainIfMoreBuildingResourcesThanAll { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        CardEffect::StartRoundGainIfAccumulationGrew { .. } => {
+            trigger.site == EventKind::RoundStart
+        }
+        CardEffect::StartRoundGainIfAccumulationAtLeast { .. } => {
             trigger.site == EventKind::RoundStart
         }
         // C159 漁師の友人: the two-space accumulation comparison is judged in
@@ -1514,6 +1520,7 @@ fn round_phase_condition_holds(
         | CardEffect::ReturningHomeOptionalPayment { .. }
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
+        | CardEffect::ReturningHomeApiarySowOneField
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
         | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: the returning-home phase machinery owns the
@@ -1522,6 +1529,7 @@ fn round_phase_condition_holds(
         // C097 種子研究者: the returning-home phase machinery owns the
         // trigger check, so the generic dispatcher never fires it.
         | CardEffect::ReturningHomeFreeOccupationIfBothSpacesOccupied { .. }
+        | CardEffect::ReturningHomeFreeFarmlandUseIfOwnerBothSpacesOccupied { .. }
         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { .. } => false,
         CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { spaces, .. } => {
             trigger.site == EventKind::WorkPhaseEnd
