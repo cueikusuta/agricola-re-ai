@@ -113,8 +113,7 @@ mod tests {
                 clay_animal: Animal::Boar,
                 stone_animal: Animal::Cattle,
             }],
-            "one round-start gain: sheep per wood room, boar per clay
-            "room, cattle per stone room, per unoccupied room"
+            "one round-start gain per unoccupied room"
         );
     }
 
