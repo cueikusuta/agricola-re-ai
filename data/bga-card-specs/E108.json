@@ -77,19 +77,16 @@
     "destination": "played_area"
   },
   "review": {
-    "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].steps[0].params.rounds: the count source 'fences_built_this_event' (fences built in the current fence-building event) has no vocabulary precedent; 'fence' counts fences owned and fence_count_at_least_round (A068) only compares an event count with the round number, so the per-event count source needs a vocabulary decision",
-      "effects[0]: both sources phrase the cap as the fences built in the event ('just built' / '建設した柵'), but whether multiple fence-building events in the same round place food independently is not stated by the source"
-    ],
+    "status": "bga_checked",
+    "unresolved_fields": [],
     "test_case_ids": [
       "E108-three-fences-place-three-food",
       "E108-one-fence-place-one-food",
       "E108-fences-exceed-remaining-rounds"
     ],
     "checked_by": "AI source comparison",
-    "checked_on": "2026-11-30",
+    "checked_on": "2026-12-25",
     "implementation_status": "not_started",
-    "notes": "Each time you build fences, place 1 food on each remaining round space, up to the number of fences just built; take them at those rounds' starts. Stays in played area. BGA weak ban per the base ledger."
+    "notes": "Each time you build fences, place 1 food on each remaining round space, up to the number of fences just built; take them at those rounds' starts. Stays in played area. BGA weak ban per the base ledger. [2026-12-25 impl check] Both former vocabulary open points are resolved for implementation: the per-event fence count is current.fences.len() - previous_player.fences.len() at WorkerPlaced (project rule-decisions D-1/D-7 and the existing card_events::fences_built_this_event helper; fail closed without a pre-action snapshot), and repeated fence-building events schedule independently and stack in round_space_deliveries (printed \"tavini\" each-time semantics and docs/vocab-design/future-round-deliveries.md trigger-driven stacking design), collected by StartRoundCollectOwnRoundSpace. Rust definition: src/cards/per_card/e108.rs. Source cross-check 2026-12-25 (unofficial third-party BGA wiki, not an official Lookout ruling): https://agricola.cloudfree.jp/?p=2645 — agrees with ledger card_text on cost (none), prerequisite (none), printed points (0) and the fence-build scheduling effect. U-1 scope note: outside a WorkerPlaced worker-action dispatch (e.g. a standalone on-play fence grant) no fence-build placement fires; ledger implementation_status intentionally left aligned with the base CSV."
   }
 }

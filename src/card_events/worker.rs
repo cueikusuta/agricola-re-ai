@@ -2949,6 +2949,9 @@ pub(super) fn handle_after_worker_space_place_wood_play_occupation(
     if card_id == "D028" {
         return handle_d028_writing_desk_after_worker(ctx, space);
     }
+    if card_id == "C028" {
+        return handle_c028_teachers_desk_after_worker(ctx, space);
+    }
     if card_id == "E131" {
         return handle_e131_market_master_after_worker(ctx, space, trigger);
     }
@@ -3116,6 +3119,70 @@ fn handle_d028_writing_desk_after_worker(
         kind,
         String::new(),
         serde_json::json!({ "card": "D028", "space": space }),
+    );
+    Ok(EffectResult::Pending(Box::new(decision)))
+}
+
+// C028 教師机 (Teacher's Desk): after the owner uses the printed 「大きい進歩」
+// (Major Improvement) or 「家の建て直し」 (House Redevelopment) action space,
+// they may pay 1 food to play 1 occupation from hand (ledger `card_text`;
+// `data/bga-card-specs/C028.json`: `spend_resource` food 1 then
+// `grant_action` play_occupation, `optional: true`, frequency `every_use`).
+// The decision shape is shared with B028's after-worker occupation offer; this
+// handler charges C028's fixed food fee and resolution dispatches on
+// `source_card` in `model::pending_resume` (D028/E131 pattern), while B028's
+// wood-return/free-play branch stays unchanged.
+fn handle_c028_teachers_desk_after_worker(
+    ctx: &mut DispatchContext<'_>,
+    space: Space,
+) -> Result<EffectResult, String> {
+    let food_cost = crate::space_use_extra_action_ops::C028_OCCUPATION_FOOD_COST;
+
+    // C028's food is additive: the canonical helper pays the selected
+    // occupation's printed/special costs plus this fee (the E131 市場長 shape,
+    // whose printed wording is the same 「食料1のコストで職業1を出すことができる」).
+    // The offer only opens when an occupation in hand is playable with the fee
+    // paid; resolution re-checks against the live state.
+    let play_context =
+        crate::cards::CardPlayContext::with_worker_spaces(ctx.round, Some(ctx.used_spaces))
+            .with_card_counters(ctx.card_accumulations.get(&ctx.card_owner));
+    let player: &crate::model::Player = ctx.player;
+    let card_set: &crate::cards::CardSet = ctx.card_set;
+    let can_play = ctx.cards.hands.get(ctx.card_owner).is_some_and(|hand| {
+        hand.iter().any(|held| {
+            card_set.definition(held).is_some_and(|card| {
+                card.kind == crate::cards::CardKind::Occupation
+                    && crate::cards::can_play_in_context(
+                        card_set,
+                        card,
+                        player,
+                        play_context,
+                        food_cost,
+                    )
+            })
+        })
+    });
+    // E115/B016 precedent: when this dispatch cannot represent a pause
+    // (one-shot headless apply, `pause_permitted == false`) the optional
+    // effect resolves without a decision instead of forcing the
+    // auto-decline round-trip through the post-work pause machinery. A
+    // decline is a no-op either way, so headless trajectories never stall or
+    // spend on it, and interactive callers (pause permitted) still pause for
+    // the owner's accept/decline.
+    if !can_play || !ctx.pause_permitted {
+        return Ok(EffectResult::Resolved);
+    }
+
+    let kind = crate::pending::PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+        source_card: "C028".to_owned(),
+        trigger_space: space,
+    };
+    let decision = PendingDecision::new(
+        0,
+        ctx.card_owner,
+        kind,
+        String::new(),
+        serde_json::json!({ "card": "C028", "space": space }),
     );
     Ok(EffectResult::Pending(Box::new(decision)))
 }

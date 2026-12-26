@@ -824,6 +824,12 @@ impl Game {
         // spaces revealed in rounds 12-14.
         list.retain(|&s| !self.round_action_space_forbidden(self.public.active_player, s));
         list.retain(|&s| {
+            !(matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player))
+        });
+        list.retain(|&s| {
             if s.is_card_action_space() {
                 return self.card_space_available_for(s, self.public.active_player);
             }
@@ -834,6 +840,7 @@ impl Game {
                 // D024: while the 4th person of a declared simultaneous
                 // pair is pending, the 3rd person's space stays available
                 // to its owner even though it is already used.
+                || self.c150_shared_space(self.public.active_player) == Some(s)
                 || self.d024_second_placement_space(self.public.active_player) == Some(s))
                 && !(s.additional_for(players) && group_occupied(&self.public.used, players))
                 && crate::cards::per_card_generated::b138::can_use_space(
@@ -1002,6 +1009,13 @@ impl Game {
             // D050 対外援助: the share/ignore re-adds above must not reopen
             // the round 12-14 spaces to their owner.
             if self.round_action_space_forbidden(self.public.active_player, s) {
+                return false;
+            }
+            if matches!(
+                s,
+                Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+            ) && self.e155_family_growth_blocked(self.public.active_player)
+            {
                 return false;
             }
             if s.is_card_action_space() {
@@ -1333,6 +1347,19 @@ impl Game {
     /// in a forbidden round (12-14). `revealed` gains one card per round
     /// starting at round 1, so its index + 1 is the reveal round; base
     /// spaces and card-provided spaces never appear there and stay usable.
+    /// E155 Visionary: true when `player` owns a played
+    /// `BlockedFamilyGrowthUntilRound11` passive, the current round is at
+    /// or before its `until_round`, and not every other player has grown
+    /// their family yet (family > 2). From round 11 onward the owner may
+    /// always grow; before that, the escape is all others having grown.
+    pub(crate) fn e155_family_growth_blocked(&self, player: usize) -> bool {
+        crate::cards::per_card_generated::e155::family_growth_blocked(
+            &self.card_set,
+            &self.public,
+            player,
+        )
+    }
+
     fn round_action_space_forbidden(&self, player: usize, space: Space) -> bool {
         let Some(index) = self
             .public
@@ -1389,6 +1416,66 @@ impl Game {
         self.public.players[player].bassinet_first_occupied_used = true;
     }
 
+    /// C150 Parrot Breeder: the space the player to the right just used,
+    /// reusable on the owner's turn for 1 grain. Empty accumulation spaces
+    /// and the Meeting Place are excluded; a right neighbor with no
+    /// placement this round yields no target.
+    pub(crate) fn c150_shared_space(&self, player: usize) -> Option<Space> {
+        let n = self.config.players;
+        if n < 2 || player >= n {
+            return None;
+        }
+        if self.public.players[player].supply.grain < 1 {
+            return None;
+        }
+        if !self.player_has_passive(
+            player,
+            crate::cards::PassiveRule::ReuseRightNeighborLastSpace,
+        ) {
+            return None;
+        }
+        let right = crate::post_play_destination::right_neighbor_seat(player, n)?;
+        if right != (player + n - 1) % n {
+            return None;
+        }
+        let space = self
+            .public
+            .round_placement_history
+            .previous_turn_player_last_space(player, n)?;
+        if space == Space::MeetingPlace || !self.public.used.contains(&space) {
+            return None;
+        }
+        if space.is_accumulation_space(n, self.card_set.enabled()) {
+            let empty = if matches!(
+                space,
+                Space::SheepMarket | Space::PigMarket | Space::CattleMarket
+            ) {
+                self.public
+                    .animal_accumulations
+                    .get(&space)
+                    .copied()
+                    .unwrap_or(0)
+                    == 0
+            } else {
+                self.public.accumulations.get(&space).copied().unwrap_or(0) == 0
+            };
+            if empty {
+                return None;
+            }
+        }
+        Some(space)
+    }
+
+    /// C150: pay 1 grain when entering the right neighbor's just-used space.
+    /// Must run BEFORE commit_worker_placement.
+    pub(crate) fn consume_c150_share(&mut self, player: usize, space: Space) {
+        if self.c150_shared_space(player) == Some(space) {
+            let _ = self.public.players[player]
+                .supply
+                .pay(crate::model::Good::Grain, 1);
+        }
+    }
+
     fn field_doctor_growth_available(&self, p: &Player) -> bool {
         !self.public.card_uses_game.contains_key("E092") && field_doctor_allows(p)
     }
@@ -1438,6 +1525,9 @@ impl Game {
         if space == Space::ModestFamilyGrowth && self.public.round < 5 {
             return false;
         }
+        if self.e155_family_growth_blocked(p.id) {
+            return false;
+        }
         crate::persistent_effects::can_grow_family_with_room(p, self.public.round)
             || self.field_doctor_growth_available(p)
             || self.delivery_nurse_growth_available(p, space)
@@ -1449,6 +1539,9 @@ impl Game {
         before: &Player,
         action: &Action,
     ) -> Result<()> {
+        if self.e155_family_growth_blocked(before.id) {
+            return Err("family growth not permitted".into());
+        }
         if matches!(
             action.space,
             Space::FamilyGrowthWithRoom | Space::ModestFamilyGrowth
@@ -2185,6 +2278,13 @@ impl Game {
         if self.round_action_space_forbidden(player, space) {
             return false;
         }
+        if matches!(
+            space,
+            Space::FamilyGrowthWithRoom | Space::FamilyGrowthNoRoom | Space::ModestFamilyGrowth
+        ) && self.e155_family_growth_blocked(player)
+        {
+            return false;
+        }
         // B138 森の守護者: sharing/ignoring occupancy never bypasses the
         // mandatory pre-use food tax on a wood accumulation space with >= 5 wood.
         if !crate::cards::per_card_generated::b138::can_use_space(
@@ -2249,6 +2349,9 @@ impl Game {
             return true;
         }
         if space == Space::FamilyGrowthNoRoom && self.c129_can_share_urgent_wish(player) {
+            return true;
+        }
+        if self.c150_shared_space(player) == Some(space) {
             return true;
         }
         self.player_has_passive(player, crate::cards::PassiveRule::BassinetFirstOccupied)
@@ -3127,6 +3230,7 @@ impl Game {
                 // the shared-entry exception, then run the shared space/worker
                 // bookkeeping (chronological-first record, occupants, used set).
                 next.consume_bassinet_share(player, action.space);
+                next.consume_c150_share(player, action.space);
                 next.commit_work_action(player, &action)?;
                 next.record_work_phase_commit(player, action.space, &self.public.players[player]);
             }
@@ -3774,6 +3878,7 @@ impl Game {
                 next.commit_card_action_space_placement(player, card_id);
             } else {
                 next.consume_bassinet_share(player, completion.action.space);
+                next.consume_c150_share(player, completion.action.space);
                 next.commit_work_action(player, &completion.action)?;
                 next.record_work_phase_commit(player, completion.action.space, &pre_work_player);
             }
@@ -4122,6 +4227,7 @@ impl Game {
             } else {
                 // A025 Bassinet: same shared logic as in apply_with_plans_impl.
                 next.consume_bassinet_share(id, action.space);
+                next.consume_c150_share(id, action.space);
                 next.commit_work_action(id, action)?;
                 next.record_work_phase_commit(id, action.space, &self.public.players[id]);
             }
