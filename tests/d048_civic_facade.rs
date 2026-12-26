@@ -57,12 +57,11 @@ fn first_playable_occupation(game: &Game, seat: usize) -> String {
         .filter(|(_, def)| {
             def.kind == CardKind::Occupation
                 && def.cost.is_empty()
-                && def.effects.is_empty()
                 && can_play(set, def, player, game.public.round, 0)
         })
         .map(|(id, _)| id)
         .next()
-        .expect("seat 0 must hold a cost-free, effect-free playable occupation")
+        .expect("seat 0 must hold a cost-free playable occupation")
 }
 
 fn work(game: &mut Game, seat: usize, space: Space, detail: Detail) {
