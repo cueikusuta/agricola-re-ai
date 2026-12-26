@@ -1806,6 +1806,33 @@ fn d051_archway_build_hints(
     payable.then(|| json!({"room_cells":hints.room_cells,"stable_cells":hints.stable_cells}))
 }
 
+/// Reuse canonical fencing proposals including splits. Keep only proposals
+/// that the actual relocation transaction can complete; the submitted plan
+/// is independently checked by that same transaction.
+fn d051_archway_fence_hints(game: &Game, pending: &PendingDecision) -> Option<Value> {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"].as_array()?
+            .iter().any(|space| *space == json!(Space::Fencing))
+    {
+        return None;
+    }
+    let mut hints = Game::fence_hints_for_payer(&game.public.players[0]);
+    hints.proposals.retain(|proposal| {
+        let detail = match &proposal.occupancy {
+            Some(occupancy) => Detail::FenceDetailed {
+                pastures: proposal.pastures.clone(), occupancy: occupancy.clone(),
+            },
+            None => Detail::Fence { pastures: proposal.pastures.clone() },
+        };
+        let mut probe = game.clone();
+        probe.resolve_pending_and_resume(PendingResolution::Custom {
+            payload:json!({"action":"accept","space":Space::Fencing,"detail":detail,"manual_harvest":true}),
+        }).is_ok()
+    });
+    (!hints.proposals.is_empty()).then(|| json!(hints))
+}
+
 /// These actual animal-market routes support the native explicit placement
 /// editor. Quote a legal canonical discard plan (not a forced policy):
 /// the owner may keep/cook/return using the normal placement validator.
@@ -2888,6 +2915,7 @@ impl Session {
                     json!({"type":"d051_archway","source_card":"D051","player":0,
                         "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending),
                         "build_hints":d051_archway_build_hints(&self.game,pending),
+                        "fence_hints":d051_archway_fence_hints(&self.game,pending),
                         "animal_markets":d051_archway_animal_markets(&self.game,pending)})
                 }
                 PendingKind::Custom { .. }
@@ -5345,6 +5373,27 @@ impl Session {
         if crate::returning_home::is_archway_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の門の移動選択ではありません。".into());
+            }
+            if ["d051_archway", "d051_archway_build", "d051_archway_animal", "d051_archway_fence"]
+                .iter().filter(|key| input.get(**key).is_some()).count() != 1
+            {
+                return Err("移動先は一つだけ指定してください。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_fence") {
+                if d051_archway_fence_hints(&self.game, pending).is_none() {
+                    return Err("現在の門の柵建設選択ではありません。".into());
+                }
+                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::Fence { pastures } | Detail::FenceDetailed { pastures, .. } if !pastures.is_empty()) {
+                    return Err("建てる牧場を指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::Fencing,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
             }
             if let Some(raw) = input.get("d051_archway_animal") {
                 if input.get("d051_archway").is_some() || input.get("d051_archway_build").is_some()

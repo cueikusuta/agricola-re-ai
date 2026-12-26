@@ -1233,6 +1233,9 @@ if(decision.type==="b097_play"){
   if(decision.build_hints){
    const build=document.createElement("button");build.type="button";build.textContent="農場拡張：部屋・厩を建てる";build.onclick=openD051Build;$("actions").append(build);
   }
+  if(decision.fence_hints){
+   const fence=document.createElement("button");fence.type="button";fence.textContent="柵：牧場を指定する";fence.onclick=openD051Fence;$("actions").append(fence);
+  }
   const b=document.createElement("button");b.type="button";b.textContent="辞退する";
   b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:null});$("actions").append(b);
  }else if(decision.type==="asset_value_purchase"){
@@ -1957,6 +1960,12 @@ function openD051Animal(space){
  appendHint(space,{});
  attachFarmPicker(space);
 }
+function openD051Fence(){
+ const hints=state?.decision?.fence_hints;if(!hints)return;
+ openEditor("門：柵","通常支払いで牧場と必要な家畜再配置を指定してください。","d051_fence","fencing");
+ fenceFields(hints);
+ attachFarmPicker("fencing");
+}
 function openD051Build(){
  const hints=state?.decision?.build_hints;if(!hints)return;
  openEditor("門：農場拡張","通常支払いで建てる部屋・厩を指定してください。","d051_build","farm_expansion");
@@ -2231,6 +2240,11 @@ function editorPayload(){
     if(decision?.type!=="d051_archway"||!decision.animal_markets?.includes(selectedSpace))throw Error("現在の移動先ではありません。");
     return {decision_id:decision.decision_id,d051_archway_animal:{space:selectedSpace,detail:workDetail(selectedSpace)}};
   }
+  if(mode==="d051_fence"){
+    const decision=state?.decision;
+    if(decision?.type!=="d051_archway"||!decision.fence_hints)throw Error("現在の移動先ではありません。");
+    return {decision_id:decision.decision_id,d051_archway_fence:workDetail("fencing")};
+  }
   if(mode==="d051_build"){
     const decision=state?.decision,detail=workDetail("farm_expansion");
     if(decision?.type!=="d051_archway"||!decision.build_hints||!(detail.Build.rooms.length||detail.Build.stables.length))throw Error("建てる部屋・厩を指定してください。");
@@ -2394,7 +2408,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal","d051_fence"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

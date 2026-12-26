@@ -2592,6 +2592,12 @@ pub fn apply_returning_home_resolution(
                         return Err("Archway animal market requires an explicit animal plan".into())
                     }
                 }
+            } else if target == Space::Fencing {
+                match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
+                    Ok(detail @ crate::engine::Detail::Fence { .. })
+                    | Ok(detail @ crate::engine::Detail::FenceDetailed { .. }) => detail,
+                    _ => return Err("Archway fencing requires explicit pasture regions".into()),
+                }
             } else if target == Space::FarmExpansion {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(detail @ crate::engine::Detail::Build { .. }) => detail,
@@ -2690,6 +2696,7 @@ pub fn apply_returning_home_resolution(
                     matches!(
                         target,
                         Space::FarmExpansion
+                            | Space::Fencing
                             | Space::SheepMarket
                             | Space::PigMarket
                             | Space::CattleMarket
