@@ -1598,6 +1598,12 @@ impl Game {
                     &mut self.public.players,
                     &imp.cost(),
                 )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    imp,
+                )?;
             }
             crate::cards::AnytimeActionKind::PlaceOnFutureRoundSpaces {
                 cost,

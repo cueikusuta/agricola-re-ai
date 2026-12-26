@@ -2396,8 +2396,10 @@ impl Game {
                     let pay_gain_animal = matches!(
                         &pending.kind,
                         crate::pending::PendingKind::Custom { payload, .. }
-                            if payload.get("action").and_then(|v| v.as_str())
-                                == Some("optional_pay_good_gain_animal")
+                            if matches!(
+                                payload.get("action").and_then(|v| v.as_str()),
+                                Some("optional_pay_good_gain_animal" | "c168_day_laborer_animals")
+                            )
                     );
                     let player_count = self.public.players.len();
                     crate::card_events::apply_after_worker_optional_decision_with_board(
@@ -3273,6 +3275,12 @@ impl Game {
                     &mut self.public.players,
                     &item.cost(),
                 )?;
+                // C137 炭焼き: a baking major build is a 「建設」 event for every
+                // seat holding the card; the builder's own seat fires too.
+                crate::card_events::trigger_charcoal_burner_for_major(
+                    &mut self.public.players,
+                    item,
+                )?;
                 Ok(())
             }
             // D027 再教育: `None` declines the printed 「〜できる」; a chosen
@@ -3378,6 +3386,12 @@ impl Game {
                             pending.player,
                             &mut self.public.players,
                             &item.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            item,
                         )?;
                         Ok(())
                     }
@@ -3585,6 +3599,12 @@ impl Game {
                             owner,
                             &mut self.public.players,
                             &item.cost(),
+                        )?;
+                        // C137 炭焼き: a baking major build is a 「建設」 event for every
+                        // seat holding the card; the builder's own seat fires too.
+                        crate::card_events::trigger_charcoal_burner_for_major(
+                            &mut self.public.players,
+                            item,
                         )?;
                         Ok(())
                     }
@@ -4332,6 +4352,69 @@ impl Game {
                     if self.pending.is_some() {
                         return Err(
                             "nested decision from the E131 occupation play is not supported".into(),
+                        );
+                    }
+                    Ok(())
+                })();
+                if result.is_err() {
+                    *self = original;
+                }
+                result
+            }
+            (
+                PendingKind::AfterWorkerPlaceWoodPlayOccupation {
+                    source_card,
+                    trigger_space,
+                },
+                PendingResolution::AfterWorkerPlaceWoodPlayOccupation { detail },
+            ) if source_card == "C028" => {
+                let Some(detail) = detail else {
+                    // C028 is optional: declining changes nothing.
+                    return Ok(());
+                };
+                let player_idx = pending.player;
+                let owner = self
+                    .public
+                    .players
+                    .get(player_idx)
+                    .ok_or("C028 decision names an invalid player")?;
+                if !owner.played_cards.iter().any(|id| id == source_card) {
+                    return Err("C028 owner no longer holds the card".into());
+                }
+                let trigger_ok =
+                    crate::space_use_extra_action_ops::is_major_or_renovation_space(*trigger_space);
+                if !trigger_ok {
+                    return Err(
+                        "C028 trigger is not the Major Improvement or House Redevelopment space"
+                            .into(),
+                    );
+                }
+                let (card_id, chosen_option) = match detail {
+                    crate::engine::Detail::PlayOccupation { card_id } => (card_id.clone(), None),
+                    crate::engine::Detail::PlayOccupationChoice { card_id, option } => {
+                        (card_id.clone(), Some(*option))
+                    }
+                    _ => return Err("C028 resolution must be an occupation-play detail".into()),
+                };
+
+                // C028's food 1 is additive: the canonical helper pays the
+                // selected occupation's printed/special costs plus this fee
+                // (the E131 市場長 shape, whose printed wording is the same).
+                // As with B028/D028/A131, a nested decision is refused and the
+                // complete snapshot is restored rather than half-applying it.
+                let original = self.clone();
+                let result = (|| -> Result<(), String> {
+                    self.play_occupation_with_fee(
+                        player_idx,
+                        &card_id,
+                        chosen_option,
+                        crate::space_use_extra_action_ops::C028_OCCUPATION_FOOD_COST,
+                        None,
+                        None,
+                    )?;
+                    if self.pending.is_some() {
+                        return Err(
+                            "nested decision from the C028 occupation play is not supported".into(),
                         );
                     }
                     Ok(())

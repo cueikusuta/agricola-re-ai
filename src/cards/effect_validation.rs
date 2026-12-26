@@ -53,6 +53,21 @@ pub(crate) fn has_invalid_card_structure(
                         // sanity check has nothing to measure and reports
                         // the neutral unit (same as A095/A115 above).
                         CardEffect::AfterWorkerSpaceAddUnderCrop => 1,
+                        // C168 動物捕り: the replacement set must name at
+                        // least one species and both food figures must be
+                        // positive; the measured amount is the species
+                        // count (the gained animals themselves).
+                        CardEffect::AfterWorkerDayLaborerReplaceFoodWithAnimals {
+                            animals,
+                            replaced_food,
+                            food_per_remaining_harvest,
+                            ..
+                        } => {
+                            if *replaced_food == 0 || *food_per_remaining_harvest == 0 {
+                                return true;
+                            }
+                            animals.len() as u32
+                        }
                         CardEffect::OnPlayGain { amount, .. }
                         // D097 無心する学生: begging markers taken on play.
                         | CardEffect::OnPlayGainBegging { amount }
@@ -233,6 +248,7 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::AfterAnyPlayerRenovationToHouseGainPerRoom { amount, .. }
                         | CardEffect::AfterOtherPlayerRenovationToHouseGain { amount, .. }
                         | CardEffect::AfterOtherPlayerRoomBuildGain { amount, .. }
+                        | CardEffect::AfterAnyPlayerRenovationGainWhileStoneHouse { amount, .. }
                         | CardEffect::OnPlayGainEachOtherPlayer { amount, .. } => *amount,
                         CardEffect::OnPlayGainAmountEqualRound { .. } => 1,
                         CardEffect::AfterWorkerSpacePlowFields { amount, .. } => *amount,
@@ -345,6 +361,11 @@ pub(crate) fn has_invalid_card_structure(
                         | CardEffect::EndOfWorkPhaseGainIfOwnerUsedSpaces { amount, .. }
                         | CardEffect::EndOfWorkPhaseGainIfSpacesOccupied { amount, .. }
                         | CardEffect::ReturningHomeGainIf { amount, .. } => *amount,
+                        // E143: the printed per-good amounts (1 stone,
+                        // 1 food) bound the sanity check.
+                        CardEffect::EndOfWorkPhaseGainIfSpacesUnoccupied { gains, .. } => {
+                            gains.iter().map(|(_, amount)| *amount).max().unwrap_or(1)
+                        }
                         // A035 水泳教室: the printed per-newborn points bound
                         // the gain; negative printed values are rejected by
                         // the same `== 0` bound below.
@@ -414,6 +435,7 @@ pub(crate) fn has_invalid_card_structure(
                         CardEffect::AfterRenovationOptionalExchange { receive_amount, .. } => *receive_amount,
                         CardEffect::AfterRenovationBuildStable { .. } => 1,
                         CardEffect::AfterStableBuildPlaceFoodOnRoundSpaces { amount, .. } => *amount,
+                        CardEffect::AfterFenceBuildPlaceFoodOnRoundSpaces { amount } => *amount,
                         CardEffect::AfterStableBuildPlaceGoodOnRoundSpaces { amount, .. } => *amount,
                         CardEffect::BeforeBakeGainPerAccumulationWorker { amount, .. } => *amount,
                         CardEffect::BeforeBakeOptionalExchange { gain_amount, .. } => *gain_amount,
@@ -663,7 +685,9 @@ pub(crate) fn has_invalid_card_structure(
                         // A048 削り馬: exchanges 1 wood for 3 food after a
                         // wood deposit meeting the threshold.
                         | CardEffect::AfterWoodDepositThresholdExchange => 3,
-                        // B028: the printed return is exactly 2 wood.
+                        // B028 林学教育 returns 2 wood; C028 教師机 (same
+                        // variant, same decision shape) pays 1 food. The
+                        // larger printed amount bounds the sanity check.
                         CardEffect::AfterWorkerSpacePlaceWoodPlayOccupation { .. } => 2,
                         CardEffect::AfterWorkerGainPerNewAnimal { amount, .. }
                         | CardEffect::AfterWorkerSpaceIfOtherSpaceAccumulationGain {
