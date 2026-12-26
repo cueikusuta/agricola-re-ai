@@ -995,6 +995,19 @@ impl Game {
                     &completion,
                 );
             }
+            // E053 ボアスピア: the conversion offer rides the same
+            // FinishPlacement tail as the wares salesman offer above, so an
+            // action that paused at an earlier chain step still offers the
+            // optional conversion of the boars gained by this action.
+            if let Some(offer) = next.e053_boar_spear_offer(player) {
+                return self.commit_second_pause(
+                    next,
+                    &offer,
+                    player,
+                    crate::pending::ChainStep::FinishPlacement,
+                    &completion,
+                );
+            }
         }
 
         if let Some(expected_space) = stop_before_harvest {

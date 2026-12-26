@@ -1193,6 +1193,15 @@ impl PendingDecision {
             if source_card == "B130" && payload["type"] == "full_peasant_followup")
     }
 
+    /// E053 ボアスピア (Boar Spear): true for the engine's optional
+    /// 「新たに得た猪を1頭につき食料4に変換」 offer (the E053 post-work hook
+    /// in `src/engine/card_hooks.rs`). The payload carries the number of
+    /// newly gained boars the owner may convert (`max_boars`).
+    pub(crate) fn is_e053_boar_spear_offer(&self) -> bool {
+        matches!(&self.kind, PendingKind::Custom { source_card, payload }
+            if source_card == "E053" && payload["type"] == "boar_spear_convert")
+    }
+
     pub(crate) fn is_cord_maker_offer(&self) -> bool {
         matches!(&self.kind, PendingKind::ChooseGain { source_card, .. } if source_card == "A142")
     }
@@ -1340,6 +1349,15 @@ impl PendingDecision {
         if self.is_full_peasant_offer() {
             return Some(PendingResolution::Custom {
                 payload: serde_json::json!({"confirmed":false}),
+            });
+        }
+        // E053 ボアスピア: the printed 「〜してもよい」 conversion is DECLINED
+        // (count 0) on the one-shot headless path (the B130 precedent), so
+        // simulations never convert boars to food without a decision.
+        // Interactive callers still receive the offer and may pick a count.
+        if self.is_e053_boar_spear_offer() {
+            return Some(PendingResolution::Custom {
+                payload: serde_json::json!({"count":0}),
             });
         }
 
