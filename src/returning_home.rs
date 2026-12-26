@@ -2616,12 +2616,12 @@ pub fn apply_returning_home_resolution(
                     Ok(detail @ crate::engine::Detail::Sow { bake: 0, .. }) if matches!(&detail, crate::engine::Detail::Sow { plantings, .. } if !plantings.is_empty()) => {
                         detail
                     }
-                    Ok(detail @ crate::engine::Detail::SowDetailed { .. }) if matches!(&detail, crate::engine::Detail::SowDetailed { plantings, baking } if (plantings.is_empty() && !baking.is_empty()) || (!plantings.is_empty() && baking.is_empty())) => {
+                    Ok(detail @ crate::engine::Detail::SowDetailed { .. }) if matches!(&detail, crate::engine::Detail::SowDetailed { plantings, baking } if !plantings.is_empty() || !baking.is_empty()) => {
                         detail
                     }
                     _ => {
                         return Err(
-                            "Archway grain utilization requires explicit sow-only or bake-only"
+                            "Archway grain utilization requires explicit sow or bake allocations"
                                 .into(),
                         )
                     }

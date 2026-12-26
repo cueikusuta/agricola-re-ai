@@ -8800,3 +8800,145 @@ fn d051_actual_web_archway_renovation_and_hearth_payment_or_exchange() {
         );
     }
 }
+
+#[test]
+fn d051_actual_web_archway_sows_and_bakes_in_one_relocated_action() {
+    use crate::cards::{card_set_for_game, CardKind};
+    use crate::engine::BakeAllocation;
+    let mut set = card_set_for_game(2, true);
+    set.definitions.sort_by_key(|card| card.id != "D051");
+    let mut hands = vec![Vec::new(); 2];
+    for kind in [CardKind::Occupation, CardKind::MinorImprovement] {
+        let mut pool = set.definitions.iter().filter(|card| card.kind == kind);
+        for hand in &mut hands {
+            hand.extend(pool.by_ref().take(7).map(|card| card.id.clone()));
+        }
+    }
+    let mut game = Game::with_cards_and_hands_with_start_player(
+        Config {
+            players: 2,
+            seed: 3724,
+            additional_action_space_enabled: false,
+        },
+        set,
+        hands,
+        0,
+    )
+    .unwrap();
+    let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::Farmland, Detail::Plow {cell}),
+        (Space::ReedBank, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D051".into(),
+            },
+        ),
+        (Space::Fishing, Detail::None),
+        (Space::GrainSeeds, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+        (Space::Fishing, Detail::None),
+    ] {
+        game.apply(Action { space, detail }).unwrap();
+    }
+    for round in 5..=6 {
+        assert_eq!(game.public.round, round);
+        for space in [
+            Space::GrainSeeds,
+            Space::Forest,
+            Space::DayLaborer,
+            Space::Fishing,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
+        }
+    }
+    assert_eq!(game.public.round, 7);
+    for space in [Space::Archway, Space::Forest, Space::DayLaborer] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
+    }
+    assert_eq!(game.public.active_player, 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None
+    }));
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d051_archway");
+    assert_eq!(offer["sow_and_bake_available"], true);
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    let good = BakeAllocation {
+        improvement: Improvement::Fireplace2,
+        grain: 1,
+    };
+    let correct = Detail::SowDetailed {
+        plantings: vec![Plant {cell,crop:crate::model::Crop::Grain,extra:false}],
+        baking: vec![good.clone()],
+    };
+    let wrong = Detail::SowDetailed {
+        plantings: vec![Plant {cell,crop:crate::model::Crop::Grain,extra:false}],
+        baking: vec![BakeAllocation {
+            improvement: Improvement::ClayOven,
+            grain: 1,
+        }],
+    };
+    for input in [
+        json!({"decision_id":id+1,"d051_archway_sow_and_bake":correct}),
+        json!({"decision_id":id,"d051_archway_sow_and_bake":wrong}),
+        json!({"decision_id":id,"d051_archway_sow_and_bake":Detail::SowDetailed {plantings:vec![Plant {cell,crop:crate::model::Crop::Grain,extra:false}],baking:vec![good.clone(),good.clone()]}}),
+    ] {
+        assert!(session.resolve_decision(&input).is_err());
+        assert_eq!(session.game.public, before);
+    }
+    session
+        .resolve_decision(&json!({"decision_id":id,"d051_archway_sow_and_bake":correct}))
+        .unwrap();
+    assert_eq!(session.game.public.workers_placed, before.workers_placed);
+    let owner = &session.game.public.players[0];
+    assert_eq!(owner.supply.grain, before.players[0].supply.grain - 2);
+    assert_eq!(owner.supply.food, before.players[0].supply.food + 2);
+    assert!(matches!(owner.farm[cell].tile,crate::model::Tile::Field {crop:Some(crate::model::Crop::Grain),remaining:3}));
+    assert_eq!(session.view()["harvest"]["phase"], "feeding");
+    session
+        .harvest(&json!({"feeding":FeedingPlan::default()}))
+        .unwrap();
+    let Some(PendingHarvest::Breeding(work, feeding)) = &session.pending else {
+        panic!("manual breeding");
+    };
+    let fed = work.preview(&session.game, Some(feeding)).unwrap();
+    session
+        .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+        .unwrap();
+    assert_eq!(session.game.public.round, 8);
+    assert_eq!(
+        Game::load_json(&session.game.save_json().unwrap())
+            .unwrap()
+            .public,
+        session.game.public
+    );
+}

@@ -1244,6 +1244,9 @@ if(decision.type==="b097_play"){
   if(decision.sow_available){
    const sow=document.createElement("button");sow.type="button";sow.textContent="穀物活用：種まき";sow.onclick=openD051Sow;$("actions").append(sow);
   }
+  if(decision.sow_and_bake_available){
+   const both=document.createElement("button");both.type="button";both.textContent="穀物活用：種まき・パン焼き";both.onclick=openD051SowAndBake;$("actions").append(both);
+  }
   if(decision.bake_available){
    const bake=document.createElement("button");bake.type="button";bake.textContent="穀物活用：パン焼き";bake.onclick=openD051Bake;$("actions").append(bake);
   }
@@ -1976,6 +1979,11 @@ function openD051Bake(){
  openEditor("門：パン焼き","所有する改善と麦の個数を指定してください。","d051_bake","grain_utilization");
  bakeFields();
 }
+function openD051SowAndBake(){
+ if(!state?.decision?.sow_and_bake_available)return;
+ openEditor("門：種まき・パン焼き","畑・作物と所有する改善・麦の個数を指定してください。","d051_sow_and_bake","grain_utilization");
+ plantFields();bakeFields();attachFarmPicker("grain_utilization");
+}
 function openD051Sow(){
  if(!state?.decision?.sow_available)return;
  openEditor("門：種まき","畑と作物を指定してください。","d051_sow","grain_utilization");
@@ -2276,6 +2284,11 @@ function editorPayload(){
     if(decision?.type!=="d051_archway"||!decision.redevelopment_hints)throw Error("現在の移動先ではありません。");
     return {decision_id:decision.decision_id,d051_archway_redevelopment:workDetail("fencing")};
   }
+  if(mode==="d051_sow_and_bake"){
+    const decision=state?.decision,plantings=parsePlant(),baking=parseBaking();
+    if(decision?.type!=="d051_archway"||!decision.sow_and_bake_available||!plantings.length||!baking.length)throw Error("種まき先とパンを焼く改善を両方指定してください。");
+    return {decision_id:decision.decision_id,d051_archway_sow_and_bake:{SowDetailed:{plantings,baking}}};
+  }
   if(mode==="d051_bake"){
     const decision=state?.decision,baking=parseBaking();
     if(decision?.type!=="d051_archway"||!decision.bake_available||!baking.length)throw Error("パンを焼く改善を指定してください。");
@@ -2449,7 +2462,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal","d051_fence","d051_sow","d051_redevelopment","d051_bake"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal","d051_fence","d051_sow","d051_redevelopment","d051_bake","d051_sow_and_bake"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");

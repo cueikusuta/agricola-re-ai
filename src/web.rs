@@ -2026,6 +2026,37 @@ fn d051_archway_bake_available(game: &Game, pending: &PendingDecision) -> bool {
     })
 }
 
+/// The two printed parts of Grain Utilization can be used together. Quote
+/// an actual joint plan, not merely two independently affordable choices.
+fn d051_archway_sow_and_bake_available(game: &Game, pending: &PendingDecision) -> bool {
+    if pending.player != 0
+        || !crate::returning_home::is_archway_offer(pending)
+        || !pending.context["effect"]["op"]["candidate_spaces"]
+            .as_array()
+            .is_some_and(|spaces| spaces.contains(&json!(Space::GrainUtilization)))
+    {
+        return false;
+    }
+    let owner = &game.public.players[0];
+    owner.supply.grain > 0 && owner.farm.iter().enumerate().any(|(cell,site)| {
+        matches!(site.tile, crate::model::Tile::Field { crop: None, remaining: 0 })
+            && [(Good::Grain, crate::model::Crop::Grain), (Good::Vegetable, crate::model::Crop::Vegetable)]
+                .into_iter().any(|(good,crop)| {
+                    if owner.supply.get(good) == 0 { return false; }
+                    owner.improvements.iter().any(|improvement| {
+                        let detail=Detail::SowDetailed {
+                            plantings:vec![Plant { cell,crop,extra:false }],
+                            baking:vec![crate::engine::BakeAllocation { improvement:*improvement,grain:1 }],
+                        };
+                        let mut probe=game.clone();
+                        probe.resolve_pending_and_resume(PendingResolution::Custom {
+                            payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                        }).is_ok()
+                    })
+                })
+    })
+}
+
 /// Reuse canonical fencing proposals including splits. Keep only proposals
 /// that the actual relocation transaction can complete; the submitted plan
 /// is independently checked by that same transaction.
@@ -3185,6 +3216,7 @@ impl Session {
                         "redevelopment_hints":d051_archway_redevelopment_hints(&self.game,pending),
                         "sow_available":d051_archway_sow_available(&self.game,pending),
                         "bake_available":d051_archway_bake_available(&self.game,pending),
+                        "sow_and_bake_available":d051_archway_sow_and_bake_available(&self.game,pending),
                         "animal_markets":d051_archway_animal_markets(&self.game,pending)})
                 }
                 PendingKind::Custom { .. }
@@ -5650,6 +5682,7 @@ impl Session {
                 "d051_archway_fence",
                 "d051_archway_sow",
                 "d051_archway_bake",
+                "d051_archway_sow_and_bake",
                 "d051_archway_redevelopment",
             ]
             .iter()
@@ -5658,6 +5691,22 @@ impl Session {
                 != 1
             {
                 return Err("移動先は一つだけ指定してください。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_sow_and_bake") {
+                if !d051_archway_sow_and_bake_available(&self.game, pending) {
+                    return Err("現在の門の種まき・パン焼き選択ではありません。".into());
+                }
+                let detail: Detail = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+                if !matches!(&detail, Detail::SowDetailed {plantings,baking} if !plantings.is_empty()&&!baking.is_empty()) {
+                    return Err("種まき先とパンを焼く改善を両方指定してください。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":Space::GrainUtilization,"detail":detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
             }
             if let Some(raw) = input.get("d051_archway_bake") {
                 if !d051_archway_bake_available(&self.game, pending) {
