@@ -1516,12 +1516,36 @@ impl PendingDecision {
                 if payload.offer.card_id == "C071"
                     && payload.offer.player == self.player
                     && payload.offer.stage == HarvestSubStage::BreedingPhase
+                    && payload.offer.optional
                     && payload.offer.follow_up == Some(HarvestFollowUpAction::Sow) =>
             {
                 Some(&payload.valid_sow_plantings)
             }
             _ => None,
         }
+    }
+
+    /// Decode the exact C071 owner answer against its frozen quote.
+    pub(crate) fn c071_sow_selection(
+        &self,
+        payload: &serde_json::Value,
+    ) -> Result<Option<Vec<crate::engine::Plant>>, String> {
+        let options = self.c071_sow_options().ok_or("C071 sow offer required")?;
+        if !payload
+            .as_object()
+            .is_some_and(|object| object.len() == 1 && object.contains_key("plantings"))
+        {
+            return Err("C071 requires an explicit planting list or decline".into());
+        }
+        let plantings: Option<Vec<crate::engine::Plant>> =
+            serde_json::from_value(payload["plantings"].clone()).map_err(|e| e.to_string())?;
+        if plantings
+            .as_ref()
+            .is_some_and(|selected| selected.iter().any(|planting| !options.contains(planting)))
+        {
+            return Err("chosen sow planting was not offered by the harvest decision".into());
+        }
+        Ok(plantings)
     }
 
     pub(crate) fn is_d132_exemption_offer(&self) -> bool {
@@ -2362,6 +2386,11 @@ impl PendingDecision {
                 PendingKind::FinalHarvestBonus { maximum, .. },
                 PendingResolution::FinalHarvestBonus { count },
             ) if count <= maximum => Ok(()),
+            (PendingKind::HarvestDecisionWindow(_), PendingResolution::Custom { payload })
+                if self.c071_sow_options().is_some() =>
+            {
+                self.c071_sow_selection(payload).map(|_| ())
+            }
             (
                 PendingKind::HarvestDecisionWindow(payload),
                 PendingResolution::HarvestBonusAndRefreshPlans { .. },
