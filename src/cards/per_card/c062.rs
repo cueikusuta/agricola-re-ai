@@ -205,14 +205,16 @@ mod tests {
         assert_eq!(p.animal_count(Animal::Sheep), 0);
     }
 
-    /// Without the played card the same sheep yields only 2: begging.
+    /// Without the played card the same sheep yields only 2. The engine
+    /// records every unmet food as a begging marker (`begging += owed`),
+    /// so 2 owed food leaves 2 markers.
     #[test]
     fn c062_not_played_sheep_yields_base_only() {
         let mut game = game_with(false, &[Improvement::Fireplace2]);
         add_pasture(&mut game, 1, &[0, 1], Animal::Sheep, 1);
         harvest(&mut game, FeedSource::Sheep);
         let p = &game.public.players[0];
-        assert_eq!(p.begging, 1, "base 2 leaves 2 owed");
+        assert_eq!(p.begging, 2, "base 2 leaves 2 owed");
         assert_eq!(p.supply.food, 0);
     }
 
@@ -262,6 +264,6 @@ mod tests {
         let p = &game.public.players[0];
         assert_eq!(p.supply.vegetable, 0);
         assert_eq!(p.supply.food, 0);
-        assert_eq!(p.begging, 1, "raw 1:1 conversions leave 2 owed");
+        assert_eq!(p.begging, 2, "raw 1:1 conversions leave 2 owed");
     }
 }
