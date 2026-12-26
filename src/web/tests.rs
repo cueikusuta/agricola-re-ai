@@ -8674,3 +8674,89 @@ fn e134_actual_r7_seed_almanac_paid_plow_preserves_crop_choice() {
         }
     }
 }
+
+#[test]
+fn e134_actual_e144_cpu_e122_prefix_and_crop_storage() {
+    use crate::cards::{card_set_for_game, CardKind};
+
+    let set = card_set_for_game(3, true);
+    let mut occupations = set.definitions.iter().filter(|card| {
+        card.kind == CardKind::Occupation && !matches!(card.id.as_str(), "E122" | "E144" | "E134")
+    });
+    let mut minors = set
+        .definitions
+        .iter()
+        .filter(|card| card.kind == CardKind::MinorImprovement && card.id != "B053");
+    let mut hands = vec![vec!["E144".to_owned(),"E134".to_owned()], vec!["E122".to_owned()], Vec::new()];
+    for (seat, hand) in hands.iter_mut().enumerate() {
+        hand.extend(
+            occupations
+                .by_ref()
+                .take(7 - hand.len())
+                .map(|card| card.id.clone()),
+        );
+        if seat == 1 {
+            hand.push("B053".to_owned());
+        }
+        hand.extend(
+            minors
+                .by_ref()
+                .take(14 - hand.len())
+                .map(|card| card.id.clone()),
+        );
+    }
+    let config=Config {seed:2465,players:3,additional_action_space_enabled:false};
+    let mut game=Game::with_cards_and_hands_with_start_player(config.clone(),set,hands,0).unwrap();
+    let field=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+    for (space,detail) in [
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E144".into()}),
+        (Space::ExtraLessons,Detail::PlayOccupation {card_id:"E122".into()}),
+        (Space::ClayPit,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::GrainSeeds,Detail::None),
+        (Space::Forest,Detail::None),
+        (Space::ReedBank,Detail::None),
+        (Space::GrainSeeds,Detail::None),
+        (Space::MeetingPlace,Detail::None),
+        (Space::Lessons,Detail::PlayOccupation {card_id:"E134".into()}),
+        (Space::Forest,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::Farmland,Detail::Plow {cell:field}),
+        (Space::Forest,Detail::None),
+        (Space::Fishing,Detail::None),
+        (Space::GrainSeeds,Detail::None),
+        (Space::DayLaborer,Detail::None),
+        (Space::ClayPit,Detail::None),
+        (Space::GrainUtilization,Detail::Sow {plantings:vec![Plant {cell:field,crop:crate::model::Crop::Grain,extra:false}],bake:0}),
+        (Space::GrainSeeds,Detail::None),
+        (Space::Fishing,Detail::None),
+        (Space::DayLaborer,Detail::None),
+    ] {
+        game.apply(Action {space,detail}).unwrap();
+    }
+    assert_eq!(game.public.round,4);
+    assert_eq!(game.public.active_player,1);
+    assert!(game.will_harvest_after_work());
+    let mut session=Session::new(config).unwrap();
+    session.game=game;
+    let before=session.game.public.players[0].supply.clone();
+    assert!(session.try_cpu_candidate(&Action {space:Space::MeetingPlace,detail:Detail::PlayMinor {card_id:"B053".into()}}));
+    let offer=session.view()["decision"].clone();
+    assert_eq!(offer["type"],"wares_salesman");
+    let id=offer["decision_id"].as_u64().unwrap();
+    session.resolve_decision(&json!({"decision_id":id,"wares_salesman_option":1})).unwrap();
+    assert_eq!(session.view()["harvest"]["e134_crop_options"],json!([Good::Grain]));
+    for accepted in [false,true] {
+        let mut branch=session.clone();
+        branch.harvest(&json!({"feeding":FeedingPlan {e134_store_crop:accepted.then_some(Good::Grain),..FeedingPlan::default()}})).unwrap();
+        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding");};
+        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
+        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
+        assert_eq!(branch.game.public.round,5);
+        assert_eq!(branch.game.public.players[0].supply.stone,before.stone+1);
+        assert_eq!(branch.game.public.players[0].supply.reed,before.reed+1);
+        assert_eq!(branch.game.public.card_storage(0,"E134").map_or(0,|s|s.stack.len()),usize::from(accepted));
+        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+    }
+}

@@ -636,6 +636,8 @@ impl HarvestWork {
                 if matches!(prior.as_ref(), Self::Ordinary(action) if action.space == Space::SheepMarket))
             || matches!(self, Self::PaidPlow { prior, source: OwnerPlowSource::SeedAlmanac, .. }
                 if matches!(prior.as_ref(), Self::Ordinary(action) if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { .. })))
+            || matches!(self, Self::WaresSalesman { action, .. }
+                if action.space == Space::MeetingPlace && matches!(&action.detail, Detail::PlayMinor { .. }))
             || matches!(self, Self::NightSchool(_))
                 && game
                     .pending()
