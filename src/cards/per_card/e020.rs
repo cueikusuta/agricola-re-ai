@@ -90,9 +90,9 @@ mod tests {
         let pending = game.pending().expect("pending");
         assert!(is_paid_farmland_offer(pending));
         assert_eq!(pending.player, 0);
-        let step = game.resolve_pending_and_resume(accept(3)).expect("accept plow");
+        let step = game.resolve_pending_and_resume(accept(4)).expect("accept plow");
         assert_eq!(step, Transition::Completed);
-        assert!(matches!(game.public.players[0].farm[3].tile, Tile::Field { .. }));
+        assert!(matches!(game.public.players[0].farm[4].tile, Tile::Field { .. }));
         let loaded = Game::load_json(&game.save_json().expect("save")).expect("load");
         assert_eq!(loaded.state_hash(), game.state_hash());
     }
