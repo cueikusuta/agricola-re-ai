@@ -322,6 +322,10 @@ impl CubeCutterHarvest {
         self.phase() == Some("breeding")
             && (self.work.is_ordinary()
                 || matches!(self.work, HarvestWork::NightSchool(_))
+                || matches!(&self.work, HarvestWork::Construction {action,choice,..}
+                    if matches!(action.space, Space::Lessons | Space::ExtraLessons)
+                        && matches!(&action.detail, Detail::PlayOccupation {card_id} if card_id=="A139")
+                        && matches!(choice.as_ref(), PendingResolution::ImprovementAction {..}))
                 || matches!(&self.work, HarvestWork::Mushroom(work)
                     if work.action.space == Space::Forest && matches!(&work.action.detail, Detail::None)
                         && work.is_single_exchange()
