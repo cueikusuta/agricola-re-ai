@@ -3072,6 +3072,14 @@ impl Game {
                 let candidate = options
                     .get(*position)
                     .ok_or("invalid major-or-minor improvement index")?;
+                // D102 厩の見本作り grants a Minor Improvement action only:
+                // a hand-made Major candidate under this source is refused,
+                // keeping the printed 「小さい進歩」scope tamper-proof.
+                if matches!(&pending.kind, PendingKind::MajorOrMinorImprovementAction { source_card, .. } if source_card == "D102")
+                    && matches!(candidate, crate::pending::MajorOrMinorOption::Major { .. })
+                {
+                    return Err("D102 granted action is a minor improvement only".into());
+                }
                 match candidate {
                     crate::pending::MajorOrMinorOption::Major { improvement_id, .. } => {
                         // Re-resolve the offered market entry from its stable

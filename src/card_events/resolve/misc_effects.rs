@@ -117,6 +117,7 @@ pub(super) fn resolve_misc_effects(
         | CardEffect::ReturningHomeOptionalFamilyGrowth { .. }
         | CardEffect::ReturningHomePaidFarmlandUse { .. }
         | CardEffect::ReturningHomeDiscardAllClayChoice { .. }
+        | CardEffect::ReturningHomeReturnStableForMinorAction { .. }
         // D097 無心する学生: scheduled and executed by the AfterReturningHome
         // machinery, never by the generic dispatcher.
         | CardEffect::HarvestStartFreeOccupation
