@@ -8667,68 +8667,136 @@ fn d051_actual_web_archway_renovation_and_hearth_payment_or_exchange() {
         0,
     )
     .unwrap();
-    for (space,detail) in [
-        (Space::Forest,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::ReedBank,Detail::None),
-        (Space::ClayPit,Detail::None),
-        (Space::Forest,Detail::None),
-        (Space::MeetingPlace,Detail::PlayMinor {card_id:"D051".into()}),
-        (Space::Fishing,Detail::None),
-        (Space::ReedBank,Detail::None),
-        (Space::Forest,Detail::None),
-        (Space::DayLaborer,Detail::None),
-        (Space::Fishing,Detail::None),
-        (Space::ClayPit,Detail::None),
-        (Space::Forest,Detail::None),
-        (Space::MajorImprovement,Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:0}),
-        (Space::Fishing,Detail::None),
+    for (space, detail) in [
+        (Space::Forest, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (
+            Space::MeetingPlace,
+            Detail::PlayMinor {
+                card_id: "D051".into(),
+            },
+        ),
+        (Space::Fishing, Detail::None),
+        (Space::ReedBank, Detail::None),
+        (Space::Forest, Detail::None),
+        (Space::DayLaborer, Detail::None),
+        (Space::Fishing, Detail::None),
+        (Space::ClayPit, Detail::None),
+        (Space::Forest, Detail::None),
+        (
+            Space::MajorImprovement,
+            Detail::Buy {
+                improvement: Improvement::Fireplace2,
+                instant_bake: 0,
+            },
+        ),
+        (Space::Fishing, Detail::None),
     ] {
-        game.apply(Action {space,detail}).unwrap();
+        game.apply(Action { space, detail }).unwrap();
     }
     for round in 5..=10 {
-        assert_eq!(game.public.round,round);
-        for space in [Space::ClayPit,Space::Forest,Space::DayLaborer,Space::Fishing] {
-            game.apply(Action {space,detail:Detail::None}).unwrap();
+        assert_eq!(game.public.round, round);
+        for space in [
+            Space::ClayPit,
+            Space::Forest,
+            Space::DayLaborer,
+            Space::Fishing,
+        ] {
+            game.apply(Action {
+                space,
+                detail: Detail::None,
+            })
+            .unwrap();
         }
     }
-    assert_eq!(game.public.round,11);
-    for space in [Space::Archway,Space::Forest,Space::DayLaborer] {
-        game.apply(Action {space,detail:Detail::None}).unwrap();
+    assert_eq!(game.public.round, 11);
+    for space in [Space::Archway, Space::Forest, Space::DayLaborer] {
+        game.apply(Action {
+            space,
+            detail: Detail::None,
+        })
+        .unwrap();
     }
-    assert_eq!(game.public.active_player,1);
-    let mut session=Session::new(game.config.clone()).unwrap();
-    session.game=game;
-    assert!(session.try_cpu_candidate(&Action {space:Space::Fishing,detail:Detail::None}));
-    let offer=session.view()["decision"].clone();
-    assert_eq!(offer["type"],"d051_archway");
-    let id=offer["decision_id"].as_u64().unwrap();
-    let before=session.game.public.clone();
-    assert!(before.players[0].supply.clay>=6);
-    assert!(before.players[0].supply.reed>=1);
-    for exchanged in [false,true] {
-        let mode=if exchanged {PurchaseMode::Exchange(Improvement::Fireplace2)} else {PurchaseMode::Pay};
-        let detail=Detail::RenovateDetailed {bonus_improvement:Some(Improvement::Hearth4),instant_baking:vec![],purchase_mode:mode,pastures:vec![],occupancy:None};
-        let index=offer["options"].as_array().unwrap().iter().position(|option|
-            option["space"]=="house_redevelopment"&&option["detail"]==json!(detail)
-        ).expect("both explicit legal Hearth acquisition modes");
-        let mut branch=session.clone();
-        branch.resolve_decision(&json!({"decision_id":id,"d051_archway":index})).unwrap();
-        let owner=&branch.game.public.players[0];
-        assert_eq!(owner.house,House::Clay);
-        assert_eq!(owner.supply.reed,before.players[0].supply.reed-1);
+    assert_eq!(game.public.active_player, 1);
+    let mut session = Session::new(game.config.clone()).unwrap();
+    session.game = game;
+    assert!(session.try_cpu_candidate(&Action {
+        space: Space::Fishing,
+        detail: Detail::None
+    }));
+    let offer = session.view()["decision"].clone();
+    assert_eq!(offer["type"], "d051_archway");
+    let id = offer["decision_id"].as_u64().unwrap();
+    let before = session.game.public.clone();
+    assert!(before.players[0].supply.clay >= 6);
+    assert!(before.players[0].supply.reed >= 1);
+    for exchanged in [false, true] {
+        let mode = if exchanged {
+            PurchaseMode::Exchange(Improvement::Fireplace2)
+        } else {
+            PurchaseMode::Pay
+        };
+        let detail = Detail::RenovateDetailed {
+            bonus_improvement: Some(Improvement::Hearth4),
+            instant_baking: vec![],
+            purchase_mode: mode,
+            pastures: vec![],
+            occupancy: None,
+        };
+        let index = offer["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|option| {
+                option["space"] == "house_redevelopment" && option["detail"] == json!(detail)
+            })
+            .expect("both explicit legal Hearth acquisition modes");
+        let mut branch = session.clone();
+        branch
+            .resolve_decision(&json!({"decision_id":id,"d051_archway":index}))
+            .unwrap();
+        let owner = &branch.game.public.players[0];
+        assert_eq!(owner.house, House::Clay);
+        assert_eq!(owner.supply.reed, before.players[0].supply.reed - 1);
         assert!(owner.improvements.contains(&Improvement::Hearth4));
-        assert_eq!(owner.improvements.contains(&Improvement::Fireplace2),!exchanged);
-        assert_eq!(branch.game.public.improvement_market.contains(&Improvement::Fireplace2),exchanged);
-        assert_eq!(owner.supply.clay,before.players[0].supply.clay-2-4*u32::from(!exchanged));
-        assert_eq!(branch.game.public.workers_placed,before.workers_placed);
-        assert_eq!(branch.view()["harvest"]["phase"],"feeding");
-        branch.harvest(&json!({"feeding":FeedingPlan::default()})).unwrap();
-        let Some(PendingHarvest::Breeding(work,feeding))=&branch.pending else {panic!("manual breeding");};
-        let fed=work.preview(&branch.game,Some(feeding)).unwrap();
-        branch.harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])})).unwrap();
-        assert_eq!(branch.game.public.round,12);
-        assert_eq!(Game::load_json(&branch.game.save_json().unwrap()).unwrap().public,branch.game.public);
+        assert_eq!(
+            owner.improvements.contains(&Improvement::Fireplace2),
+            !exchanged
+        );
+        assert_eq!(
+            branch
+                .game
+                .public
+                .improvement_market
+                .contains(&Improvement::Fireplace2),
+            exchanged
+        );
+        assert_eq!(
+            owner.supply.clay,
+            before.players[0].supply.clay - 2 - 4 * u32::from(!exchanged)
+        );
+        assert_eq!(branch.game.public.workers_placed, before.workers_placed);
+        assert_eq!(branch.view()["harvest"]["phase"], "feeding");
+        branch
+            .harvest(&json!({"feeding":FeedingPlan::default()}))
+            .unwrap();
+        let Some(PendingHarvest::Breeding(work, feeding)) = &branch.pending else {
+            panic!("manual breeding");
+        };
+        let fed = work.preview(&branch.game, Some(feeding)).unwrap();
+        branch
+            .harvest(&json!({"breeding":BreedingPlan::simple(&fed.players[0])}))
+            .unwrap();
+        assert_eq!(branch.game.public.round, 12);
+        assert_eq!(
+            Game::load_json(&branch.game.save_json().unwrap())
+                .unwrap()
+                .public,
+            branch.game.public
+        );
     }
 }
