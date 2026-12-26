@@ -69,6 +69,7 @@ pub fn card_definition() -> CardDefinition {
                     gain_animal: None,
                     gain_animals: Vec::new(),
                     gain_points: 0,
+                    fence_cost: 0,
                 }],
                 optional: true,
             },
@@ -95,7 +96,8 @@ mod tests {
         SpendResourceTrigger,
     };
     use crate::harvest::FeedingPlan;
-    use crate::model::{Action, Config, Detail, Game, Good, Improvement, Space};
+    use crate::engine::{Action, Detail};
+    use crate::model::{Config, Game, Good, Improvement, Space};
 
     const CARD: &str = "E109";
     const SPEC: &str = include_str!(concat!(
