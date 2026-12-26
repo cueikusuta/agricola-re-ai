@@ -282,7 +282,9 @@ mod tests {
         // even though the 1:1 DFS is skipped.
         let mut p = crate::model::Player::new(0, 0);
         crate::alt_action_access::register_occupation_cost_substitution(&mut p, crate::alt_action_access::OccupationCostSubstitution::e060_working_gloves());
-        p.supply.food = 0; p.supply.clay = 1; p.supply.wood = 1;
+        // Keep 1 food on hand so covered=1 plans (1 remaining food paid in
+        // food) resolve as well as covered=2 plans.
+        p.supply.food = 1; p.supply.clay = 1; p.supply.wood = 1;
         let base = BTreeMap::from([(Good::Food, 2)]);
         let plans = p.enumerate_cost_substitution_plans(crate::model::CostSubstitutionScope::OccupationCost, &base);
         let has_ratio = |to: Good, amount: u32| {
