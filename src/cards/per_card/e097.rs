@@ -489,6 +489,11 @@ mod tests {
         use crate::pending::{PendingKind, PendingResolution, Transition};
 
         let mut set=card_set_for_game(2,true);
+        // Chapel is an explicitly selected held card in this fixture; do
+        // not infer its presence from the normal random-deal registry.
+        if set.definition("A039").is_none() {
+            set.definitions.push(crate::cards::per_card_generated::a039::card_definition());
+        }
         let named=["A104","A105","E097","A039"];
         set.definitions.sort_by_key(|card| !named.contains(&card.id.as_str()));
         let mut hands=vec![Vec::new();2];
@@ -519,6 +524,10 @@ mod tests {
         assert!(matches!(&step,Transition::Paused(p)
             if matches!(&p.kind,PendingKind::Custom {source_card,..} if source_card=="E097")));
         let before=game.public.players[0].supply.clone();
+        assert!(game.cards.hands[0].contains(&"A039".to_owned()));
+        assert!(before.wood>=3 && before.clay>=2);
+        assert!(game.pending().unwrap().context["minor_candidates"]
+            .as_array().unwrap().contains(&serde_json::json!("A039")));
         game.resolve_pending_and_resume(PendingResolution::Custom {payload:serde_json::json!({
             "type":"e097_beneficiary_play","occupation":null,"minor":{"card_id":"A039"}
         })}).unwrap();
