@@ -442,4 +442,73 @@ mod tests {
         }
         panic!("Western quarry must be revealed by round 7");
     }
+
+    #[test]
+    fn b140_receives_actual_d112_granted_free_sow_in_work_turn() {
+        use crate::cards::card_set_for_game;
+        use crate::engine::{Action, Detail, FreeAction};
+        use crate::model::{Improvement, RoundCard, Tile};
+        let mut set=card_set_for_game(4,true);
+        if set.definition("B140").is_none() { set.definitions.push(card_definition()); }
+        assert!(set.definition("D112").is_some());
+        let featured=["B140","D112"];
+        let mut hands=vec![featured.map(str::to_owned).to_vec(),Vec::new(),Vec::new(),Vec::new()];
+        for kind in [CardKind::Occupation,CardKind::MinorImprovement] {
+            let mut pool=set.definitions.iter().filter(|card|card.kind==kind&&!featured.contains(&card.id.as_str()));
+            for hand in &mut hands {
+                let have=hand.iter().filter(|id|set.definition(id).is_some_and(|card|card.kind==kind)).count();
+                hand.extend(pool.by_ref().take(7-have).map(|card|card.id.clone()));
+            }
+        }
+        let mut game=Game::with_cards_and_hands_with_start_player(
+            Config {players:4,seed:19,additional_action_space_enabled:false},set,hands,0
+        ).unwrap();
+        let cell=crate::sow_hooks::valid_plow_sites_for_player(&game.public.players[0])[0];
+        let work=|g:&mut Game,space,detail| g.apply(Action{space,detail}).unwrap();
+        for (first,second,detail,tail) in [
+            ("B140",Space::Farmland,Detail::Plow {cell},[Space::Hollow,Space::ClayPit,Space::Forest]),
+            ("D112",Space::Hollow,Detail::None,[Space::ClayPit,Space::Forest,Space::ReedBank]),
+        ] {
+            work(&mut game,Space::Lessons,Detail::PlayOccupation {card_id:first.into()});
+            for other in [Space::Fishing,Space::Copse,Space::Grove] {work(&mut game,other,Detail::None);}
+            work(&mut game,second,detail);
+            for other in tail {work(&mut game,other,Detail::None);}
+        }
+        for round in 3..=4 {
+            assert_eq!(game.public.round,round);
+            let major=game.public.revealed.contains(&RoundCard::MajorImprovement);
+            let food=game.public.players[0].supply.food;
+            if major {
+                assert!(game.public.players[0].supply.clay>=2);
+                work(&mut game,Space::MajorImprovement,Detail::Buy {improvement:Improvement::Fireplace2,instant_bake:0});
+            } else {
+                work(&mut game,Space::GrainSeeds,Detail::None);
+            }
+            for other in [Space::Fishing,Space::Copse,Space::Grove] {work(&mut game,other,Detail::None);}
+            if major {
+                assert_eq!(game.public.active_player,0);
+                assert!(game.public.players[0].granted_actions.iter().any(|grant|grant.kind=="sow"&&grant.source_card=="D112"));
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+                let quota=game.public.workers_placed.clone();
+                let grain=game.public.players[0].supply.grain;
+                game.apply_free(0,FreeAction::Sow {plantings:vec![Plant {cell,crop:Crop::Grain,extra:false}]}).unwrap();
+                assert_eq!(game.public.workers_placed,quota);
+                let owner=&game.public.players[0];
+                assert_eq!(owner.supply.grain,grain-1);
+                assert!(matches!(owner.farm[cell].tile,Tile::Field{crop:Some(Crop::Grain),remaining:3}));
+                assert_eq!(owner.work_phase_farmyard_goods_placed,1);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+            }
+            work(&mut game,Space::DayLaborer,Detail::None);
+            for other in [Space::ClayPit,Space::Forest,Space::Hollow] {work(&mut game,other,Detail::None);}
+            if major {
+                let meals=if crate::model::HARVEST_ROUNDS.contains(&round) {4} else {0};
+                assert_eq!(game.public.players[0].supply.food,food+2+2-meals);
+                assert_eq!(game.public.players[0].work_phase_farmyard_goods_placed,0);
+                assert_eq!(Game::load_json(&game.save_json().unwrap()).unwrap().public,game.public);
+                return;
+            }
+        }
+        panic!("Major Improvement must be revealed by round 4");
+    }
 }

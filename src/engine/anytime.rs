@@ -1073,7 +1073,16 @@ impl Game {
                 if plantings.is_empty() || !can_sow(p) {
                     return Err("cannot sow".into());
                 }
+                let before = p.farmyard_goods_count().0;
                 sow(p, plantings)?;
+                if own_work_turn_window {
+                    // A granted Sow is a separate free action, so no ordinary
+                    // worker commit will count its new physical crop slots.
+                    // Card fields are excluded from farmyard_goods_count.
+                    let placed = p.farmyard_goods_count().0.saturating_sub(before);
+                    p.work_phase_farmyard_goods_placed =
+                        p.work_phase_farmyard_goods_placed.saturating_add(placed);
+                }
                 p.granted_actions.remove(idx);
                 let payload =
                     crate::sow_hooks::SowPayload::from_plantings(p, None, false, plantings, &[]);
