@@ -1777,11 +1777,13 @@ impl PendingKind {
             // simulations never stall on the owner choice; interactive
             // callers still receive the decision. The choice travels as a
             // real `pending_resolution` event, so replay stays exact.
-            Self::PlaceResourcePairsOnCard { candidate_pairs, count, .. } => {
-                Some(PendingResolution::PlaceResourcePairsOnCard {
-                    pairs: candidate_pairs.iter().take(*count).copied().collect(),
-                })
-            }
+            Self::PlaceResourcePairsOnCard {
+                candidate_pairs,
+                count,
+                ..
+            } => Some(PendingResolution::PlaceResourcePairsOnCard {
+                pairs: candidate_pairs.iter().take(*count).copied().collect(),
+            }),
             // C146 工房の助手: the optional retrieval is DECLINED on the
             // one-shot headless path (the B016/A037 precedent), so
             // simulations never move placed pairs without a decision.
@@ -2344,7 +2346,9 @@ impl PendingDecision {
                 Ok(())
             }
             (
-                PendingKind::ClaimPlacedResourcePair { available_pairs, .. },
+                PendingKind::ClaimPlacedResourcePair {
+                    available_pairs, ..
+                },
                 PendingResolution::ClaimPlacedResourcePair { pair },
             ) => match pair {
                 None => Ok(()),
