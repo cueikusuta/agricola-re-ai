@@ -473,7 +473,7 @@ mod tests {
         p.house = crate::model::House::Clay;
         p.supply.gain(Good::Clay, 4);
         p.supply.gain(Good::Reed, 2);
-        let site = crate::engine::default_room_build_sites(&game.public.players[0], 0, None)
+        let site = crate::engine::room_build_candidates(&game.public.players[0])
             .into_iter()
             .next()
             .expect("legal room site");
@@ -507,7 +507,7 @@ mod tests {
         play_e123(&mut game).expect("E123 playable");
         seat0_turn(&mut game);
         let before = game.clone();
-        let site = crate::engine::default_room_build_sites(&game.public.players[0], 0, None)
+        let site = crate::engine::room_build_candidates(&game.public.players[0])
             .into_iter()
             .next()
             .expect("legal room site");
