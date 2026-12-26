@@ -67,16 +67,21 @@ mod tests {
         let p = &mut game.public.players[owner];
         p.house = housel;
         p.family = family;
-        let mut placed = 0usize;
+        let mut placed = p.rooms();
         for cell in p.farm.iter_mut() {
             if placed >= rooms {
                 break;
             }
-            if cell.tile == Tile::Room || matches!(cell.tile, Tile::Empty) {
+            if matches!(cell.tile, Tile::Empty) {
                 cell.tile = Tile::Room;
                 placed += 1;
             }
         }
+        assert_eq!(
+            p.rooms(),
+            rooms,
+            "setup must leave exactly the requested room count"
+        );
         // One empty 2-cell pasture (capacity 4) on the last farm cells.
         let cells: Vec<usize> = (0..p.farm.len())
             .rev()
