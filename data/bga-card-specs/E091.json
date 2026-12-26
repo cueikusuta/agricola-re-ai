@@ -97,7 +97,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-11-20",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "May build Joinery (Carpenter's Workshop) as minor improvement. During harvest when using Joinery, may pay 1 food to plow 1 field. Stays in played area."
   }
 }

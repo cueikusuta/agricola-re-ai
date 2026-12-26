@@ -68,6 +68,13 @@ pub(super) fn resolve_start_round(
         } => handle_start_round_gain_if_accumulation_at_least(
             ctx, player, *space, *min, good, *amount,
         )?,
+        // C159 漁師の友人: the food standing on `higher` exceeds the food on
+        // `lower` -> gain the positive difference in `good`.
+        CardEffect::StartRoundGainAccumulationDifference {
+            higher,
+            lower,
+            good,
+        } => handle_start_round_gain_accumulation_difference(ctx, *higher, *lower, good)?,
         // C067 ミネラルフィーダー: non-harvest round + pasture animals.
         CardEffect::StartRoundGainIfNoHarvestAndAnimals {
             animal,
@@ -176,6 +183,19 @@ pub(super) fn resolve_start_round(
         CardEffect::StartRoundGainIfStoneSpaceRevealed { good, amount } => {
             handle_start_round_gain_if_stone_space_revealed(ctx, good, *amount, trigger_data)?
         }
+        CardEffect::StartRoundFamilyGrowthIfStoneSpaceRevealed => {
+            handle_start_round_family_growth_if_stone_space_revealed(ctx, trigger_data)?
+        }
+        CardEffect::StartRoundGainAnimalPerUnoccupiedRoomByHouse {
+            wood_animal,
+            clay_animal,
+            stone_animal,
+        } => handle_start_round_gain_animal_per_unoccupied_room_by_house(
+            ctx,
+            *wood_animal,
+            *clay_animal,
+            *stone_animal,
+        )?,
         CardEffect::StartRoundGainIfReedBedReceivedReed { good, amount } => {
             handle_start_round_gain_if_reed_bed_received_reed(ctx, good, *amount)?
         }

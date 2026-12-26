@@ -107,7 +107,7 @@
     ],
     "checked_by": "AI source comparison",
     "checked_on": "2026-12-13",
-    "implementation_status": "not_started",
+    "implementation_status": "in_progress",
     "notes": "Rule semantics resolved via Compendium v4.1 (p.33) and BGA wiki (?p=2996): after each use of Forest or Clay Pit, the owner may place 1 stone from the general supply onto the other space of that pair; if they do, they may immediately place another unplaced person (and may chain the ability twice in the same turn by taking the other space next). Cost: none. Prereq: none. Printed points: 0. Ban: none. Kept needs_resolution solely due to V03 mixed-good accumulation placement and V02/V05 immediate extra-person placement window blockers."
   }
 }

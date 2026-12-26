@@ -149,15 +149,26 @@ impl RegisteredCard {
                 rule: crate::cards::PassiveRule::ActionTiming(rule),
             } = effect
             {
-                use crate::action_timing_ops::{ActionTimingRule, AdjacentRoundSpaceLayout};
+                use crate::action_timing_ops::{
+                    ActionTimingEffect, ActionTimingRule, AdjacentRoundSpaceLayout,
+                };
+                // E130 やり手 (Overachiever): the discounted additional
+                // Major-or-Minor Improvement offer is opened from live
+                // before-work dispatch (`card_events::dispatch_before_work_step`
+                // -> `PendingKind::DiscountedImprovementAction`), so this rule
+                // shape is wired even though it is not the Sweep income.
+                if let ActionTimingEffect::GrantDiscountedImprovement { .. } = &rule.effect {
+                    return false;
+                }
                 // Only Sweep has a live placement-income path for this timing rule.
                 return self.external_id != "B120"
                     || *rule != ActionTimingRule::b120_sweep(AdjacentRoundSpaceLayout::BgaAbove);
             }
             if let OtherPlayerInterruptCard { kind } = effect {
                 use crate::other_player_interrupt_t3_ops::OtherPlayerInterruptCardKind;
-                // A142 Cord Maker and C152 Puppeteer are called from live
-                // worker-placement dispatch (`cord_maker_offer` / the C152
+                // A142 Cord Maker, A159 Joiner of the Sea and C152 Puppeteer are
+                // called from live worker-placement dispatch
+                // (`cord_maker_offer` / `dispatch_a159_joiner_offer` / the C152
                 // interrupt scan), and D139 Chairman from the pre-placement
                 // income point (`placement_income` /
                 // `grant_placement_income`); every other interrupt card
@@ -166,6 +177,7 @@ impl RegisteredCard {
                 return !matches!(
                     kind,
                     OtherPlayerInterruptCardKind::A142CordMaker
+                        | OtherPlayerInterruptCardKind::A159JoinerOfTheSea
                         | OtherPlayerInterruptCardKind::C152Puppeteer
                         | OtherPlayerInterruptCardKind::D139Chairman
                         | OtherPlayerInterruptCardKind::E095Miller
@@ -180,7 +192,6 @@ impl RegisteredCard {
                     // a real decision and resume window exists.
                     | StartRoundPlowFieldIfHouse { .. }
                     | StartRoundCopyUnusedRoundSpace { .. }
-                    | StartRoundPlayCardIfStoneHouse { .. }
                     | StartRoundExchangeForFoodAndPoints { .. }
                     | StartRoundPlaceFoodOnNextRoundSpaces { .. }
             )

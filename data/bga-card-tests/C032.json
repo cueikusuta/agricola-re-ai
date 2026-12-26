@@ -7,9 +7,18 @@
       "scope": "legal_play",
       "setup": {
         "player": {
-          "supply": {},
+          "supply": {
+            "clay": 2
+          },
           "played_cards": []
-        }
+        },
+        "other_players": [
+          {
+            "played_cards": ["A001", "A002", "A003"],
+            "improvements": ["fireplace_2"],
+            "cards_in_front": 4
+          }
+        ]
       },
       "action": {
         "type": "play_card",
@@ -18,29 +27,39 @@
       },
       "expected": {
         "effect_applies": true,
-        "notes": "Card should be playable when cost/prerequisites met"
+        "printed_points": 3,
+        "notes": "Every seat is at 4 cards in front, so the play window is open; the 2 clay is paid and the card scores its printed 3 points."
       },
-      "notes": "Primary source verified test case for C032"
+      "notes": "Boundary: 4 cards in front of the other seat (3 occupation cards + 1 purchased major improvement)."
     },
     {
       "id": "C032-illegal-play-over-limit",
       "scope": "legal_play",
       "setup": {
         "player": {
-          "supply": {},
+          "supply": {
+            "clay": 2
+          },
           "played_cards": []
-        }
+        },
+        "other_players": [
+          {
+            "played_cards": ["A001", "A002", "A003", "A004"],
+            "improvements": ["fireplace_2"],
+            "cards_in_front": 5
+          }
+        ]
       },
       "action": {
         "type": "play_card",
         "card_id": "C032",
-        "cost_paid": true
+        "cost_paid": false
       },
       "expected": {
-        "effect_applies": true,
-        "notes": "Card should be playable when cost/prerequisites met"
+        "effect_applies": false,
+        "notes": "Another player already has 5 cards in front, so the card cannot be played: the play is rejected before payment, the clay stays in stock and the card stays in hand."
       },
-      "notes": "Primary source verified test case for C032"
+      "notes": "Boundary: 5 cards in front (4 occupation cards + 1 purchased major improvement) close the window for every seat."
     },
     {
       "id": "C032-printed-points",
@@ -61,7 +80,7 @@
         "points_gained": 3,
         "notes": "Printed points: 3"
       },
-      "notes": "Primary source verified test case for C032"
+      "notes": "The card has no effect of its own; the printed 3 points are the only scoring contribution."
     }
   ]
 }
