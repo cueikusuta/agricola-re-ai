@@ -550,7 +550,7 @@ impl Game {
                         || follow_up)
                         && matches!(transition, Transition::Completed)
                     {
-                        if copy {
+                        if copy || archway {
                             if let Some(next) = self.pause_at_night_school()? {
                                 return Ok(next);
                             }
