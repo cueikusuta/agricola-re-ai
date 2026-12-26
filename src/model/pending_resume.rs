@@ -3910,7 +3910,11 @@ impl Game {
                 Ok(())
             }
             (
-                PendingKind::PlaceResourcePairsOnCard { source_card, candidate_pairs, count },
+                PendingKind::PlaceResourcePairsOnCard {
+                    source_card,
+                    candidate_pairs,
+                    count,
+                },
                 PendingResolution::PlaceResourcePairsOnCard { pairs },
             ) => {
                 // C146 工房の助手: place the chosen distinct pairs from

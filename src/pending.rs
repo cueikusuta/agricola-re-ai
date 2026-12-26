@@ -2315,7 +2315,11 @@ impl PendingDecision {
                 PendingResolution::RenovationExchange { .. },
             ) => Ok(()),
             (
-                PendingKind::PlaceResourcePairsOnCard { candidate_pairs, count, .. },
+                PendingKind::PlaceResourcePairsOnCard {
+                    candidate_pairs,
+                    count,
+                    ..
+                },
                 PendingResolution::PlaceResourcePairsOnCard { pairs },
             ) => {
                 // C146: exactly `count` pairs, every one an offered

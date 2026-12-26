@@ -465,7 +465,10 @@ pub(crate) fn dispatch_other_player_renovation_claim_pair(
                 continue;
             };
             let has_claim_effect = card.effects.iter().any(|effect| {
-                matches!(effect, CardEffect::AfterOtherPlayerRenovationClaimPlacedPair)
+                matches!(
+                    effect,
+                    CardEffect::AfterOtherPlayerRenovationClaimPlacedPair
+                )
             });
             if !has_claim_effect {
                 continue;
