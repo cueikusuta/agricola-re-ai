@@ -217,7 +217,8 @@ fn card_priority(
                                                                 // enables one same-round re-placement; value it far
                                                                 // below a full placement, in the same spirit as the
                                                                 // sibling conditional arms.
-                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth => {
+                                                                CardEffect::ReturnFirstPersonOnSecondFamilyGrowth
+                                                                | CardEffect::ReturnFirstPersonOnSecondBuildRoom => {
                                                                     card_good_value(Good::Food) * horizon / 2
                                                                 }
                                                                 // D093 羊調査員: a paid once-per-work-phase recall

@@ -28,6 +28,12 @@
         "language": "en",
         "checked_on": "2026-11-20",
         "note": "English list page row used to cross-check the card id and name"
+      },
+      {
+        "url": "https://www.reedstonefood.com/agricola/compendium",
+        "language": "en",
+        "checked_on": "2026-12-26",
+        "note": "unofficial Agricola compendium; used to cross-check the printed effect wording"
       }
     ]
   },
@@ -55,8 +61,8 @@
           "target": "owner",
           "params": {
             "kind": "place_unplaced_person",
-            "action": "return_first_person_from_meeting_place",
-            "notes": "そのラウンドの2人目で部屋を建てると、集会所にいない1人目を家へ戻す"
+            "action": "return_first_person_unless_meeting_place",
+            "notes": "そのラウンドの2人目で部屋を建てると、集会所以外にいる1人目を家へ戻す（集会所にいる1人目の人物は帰宅させない）"
           }
         }
       ],
@@ -70,23 +76,20 @@
   ],
   "post_play": {
     "destination": "played_area",
-    "notes": "継続効果: 2人目の人物で部屋建設時に1人目を集会所から帰宅"
+    "notes": "継続効果: 2人目の人物で部屋建設時に集会所以外の1人目を帰宅"
   },
   "review": {
     "status": "needs_resolution",
-    "unresolved_fields": [
-      "effects[0].conditions: worker_on_space に 'second_person_this_round' という述語は語彙に無い。ラウンド内の行動順序（1人目/2人目）をどう判定するか",
-      "effects[0].steps[0].params.kind=other: place_unplaced_person / return_first_person_from_meeting_place の詳細仕様（集会所にいる人物の特定・他プレイヤーの影響・部屋建設アクションの種類）が未確定",
-      "classification: 段階3（部屋・建設イベント）だが、『そのラウンドの2人目』という条件の実装要件（人物配置順序の記録）が語彙外"
-    ],
+    "unresolved_fields": [],
     "test_case_ids": [
       "D094-second-person-build-room-returns-first",
+      "D094-second-person-build-room-first-at-meeting-place-no-effect",
       "D094-first-person-build-room-no-effect",
       "D094-third-person-build-room-no-effect"
     ],
-    "checked_by": "AI source comparison",
+    "checked_by": "AI source comparison; ledger card_text cross-checked against BGA wiki and Agricola compendium",
     "checked_on": "2026-11-20",
     "implementation_status": "not_started",
-    "notes": "Cost: none. Prereq: none. Points: 0. Effect: When building a room with your 2nd person this round, return your 1st person from the meeting place home. Trigger: after_room_construction with condition on action order. Unresolved: how to track '1st/2nd person this round', meeting place definition, scope of room-building actions."
+    "notes": "Cost: none. Prereq: none. Points: 0. Eligible 2/3/4. Effect: When building a room with the 2nd person placed this round, return the 1st person placed this round home UNLESS that 1st person is on the Meeting Place action space. This matches the ledger card_text (「集会所以外にいる1番目の人物」) and BGA/compendium wording (\"unless it is on the Meeting Place\"). The earlier spec draft said \"from the Meeting Place\" which was the opposite of the printed text and is corrected here. The 'second_person_this_round' condition is resolved by tracking the owner's placement ordinal this round (workers_placed + 1 == 2) in the engine's post-work hook; MeetingPlace recall is blocked by worker_relocation::can_retrieve_worker_from(.., allow_meeting_place = false). Sources: ledger data/bga-card-base-ledger.csv row D094; agricola.cloudfree.jp/?p=2827 and /cardlist_en/ (checked 2026-11-20, third-party); reedstonefood.com/agricola/compendium (checked 2026-12-26, unofficial)."
   }
 }

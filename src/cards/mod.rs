@@ -3846,6 +3846,19 @@ pub enum CardEffect {
     /// Appended at the enum tail so existing serde variants, saved-game
     /// bytes and `CardSet::content_hash` stay byte-identical.
     OnPlayBeneficiaryPlay,
+    /// D094 恐妻家 (Henpecked Husband): each time the owner's 2nd worker
+    /// placed this round performs a Build Rooms action (`Space::FarmExpansion`),
+    /// return the 1st worker placed this round to home (VacateSpace — the
+    /// space empties once no longer occupied and can be re-used the same
+    /// round). Recall from MeetingPlace is forbidden: the ledger card_text
+    /// returns only the 1st person at action spaces *other than* Meeting
+    /// Place ("unless it is on the Meeting Place"), confirmed by BGA's D094
+    /// entry and the Agricola compendium. Fires at most once per round per
+    /// owner; the cap lives in `public.card_uses` (cleared at round start).
+    /// Resolved by the engine's inline post-work hook in
+    /// `engine/card_hooks.rs`; the generic after-worker dispatch never fires
+    /// it. Appended at the enum tail.
+    ReturnFirstPersonOnSecondBuildRoom,
 }
 
 impl CardEffect {
