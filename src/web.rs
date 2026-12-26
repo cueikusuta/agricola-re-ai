@@ -1802,6 +1802,36 @@ fn d051_archway_build_hints(
     payable.then(|| json!({"room_cells":hints.room_cells,"stable_cells":hints.stable_cells}))
 }
 
+/// These actual animal-market routes support the native explicit placement
+/// editor. Quote a legal canonical discard plan (not a forced policy):
+/// the owner may keep/cook/return using the normal placement validator.
+fn d051_archway_animal_markets(game: &Game, pending: &crate::pending::PendingDecision) -> Vec<Space> {
+    if pending.player != 0 || !crate::returning_home::is_archway_offer(pending) {
+        return Vec::new();
+    }
+    pending.context["effect"]["op"]["candidate_spaces"].as_array().into_iter().flatten()
+        .filter_map(|raw| serde_json::from_value::<Space>(raw.clone()).ok())
+        .filter(|space| {
+            let species: &[Animal] = match space {
+                Space::SheepMarket => &[Animal::Sheep],
+                Space::PigMarket => &[Animal::Boar],
+                Space::CattleMarket => &[Animal::Cattle],
+                Space::AnimalMarket => &[Animal::Sheep, Animal::Boar, Animal::Cattle],
+                _ => return false,
+            };
+            let count = if *space == Space::AnimalMarket { 1 } else {
+                game.public.animal_accumulations.get(space).copied().unwrap_or(0)
+            };
+            species.iter().any(|animal| {
+                let mut probe = game.clone();
+                let detail = Detail::Animals(crate::engine::AnimalPlan::discard_all(*animal, count));
+                probe.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":space,"detail":detail,"manual_harvest":true}),
+                }).is_ok()
+            })
+        }).collect()
+}
+
 /// CPU-only final bonus offers are resolved without touching the human's
 /// offer, regardless of which seat placed the final worker.
 fn finish_cpu_final_bonus(game: &mut Game) -> Result<(), String> {
@@ -2850,7 +2880,8 @@ impl Session {
                 {
                     json!({"type":"d051_archway","source_card":"D051","player":0,
                         "decision_id":pending.id,"options":d051_archway_web_options(&self.game,pending),
-                        "build_hints":d051_archway_build_hints(&self.game,pending)})
+                        "build_hints":d051_archway_build_hints(&self.game,pending),
+                        "animal_markets":d051_archway_animal_markets(&self.game,pending)})
                 }
                 PendingKind::Custom { .. }
                     if pending.player == 0 && pending.asset_value_options().is_some() =>
@@ -5307,6 +5338,25 @@ impl Session {
         if crate::returning_home::is_archway_offer(pending) {
             if pending.player != 0 || input["decision_id"].as_u64() != Some(pending.id) {
                 return Err("現在の門の移動選択ではありません。".into());
+            }
+            if let Some(raw) = input.get("d051_archway_animal") {
+                if input.get("d051_archway").is_some() || input.get("d051_archway_build").is_some() {
+                    return Err("移動先は一つだけ指定してください。".into());
+                }
+                let action: Action = serde_json::from_value(raw.clone())
+                    .map_err(|e| e.to_string())?;
+                if !d051_archway_animal_markets(&self.game,pending).contains(&action.space)
+                    || !matches!(&action.detail, Detail::Animals(_))
+                {
+                    return Err("現在の門の家畜市場選択ではありません。".into());
+                }
+                let mut next = self.clone();
+                next.game.resolve_pending_and_resume(PendingResolution::Custom {
+                    payload:json!({"action":"accept","space":action.space,"detail":action.detail,"manual_harvest":true}),
+                })?;
+                next.advance_cpu()?;
+                *self = next;
+                return Ok(());
             }
             if let Some(raw) = input.get("d051_archway_build") {
                 if input.get("d051_archway").is_some()

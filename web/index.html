@@ -1227,6 +1227,9 @@ if(decision.type==="b097_play"){
    b.textContent=(names[option.space]??option.space)+(cell===undefined?"":"：マス"+cell+"を耕す")+(occupation? "："+cardLabel(occupation):major?"："+(improvements[major]??major):"");
    b.onclick=()=>request("/api/decision",{decision_id:decision.decision_id,d051_archway:index});$("actions").append(b);
   }
+  for(const space of decision.animal_markets??[]){
+   const animal=document.createElement("button");animal.type="button";animal.textContent=(names[space]??space)+"：家畜の配置";animal.onclick=()=>openD051Animal(space);$("actions").append(animal);
+  }
   if(decision.build_hints){
    const build=document.createElement("button");build.type="button";build.textContent="農場拡張：部屋・厩を建てる";build.onclick=openD051Build;$("actions").append(build);
   }
@@ -1947,6 +1950,13 @@ if(hints.stable_cells&&hints.stable_cells.length)parts.push("厩を建てられ�
 if(hints.sow_fields&&hints.sow_fields.length)parts.push("種をまける畑: "+hints.sow_fields.map(cell=>cell>=15?cell+":木材":cell).join(","));
 if(["sheep_market","pig_market","cattle_market","animal_market"].includes(space)){const acc=(state.public.animal_accumulations||{})[space]||0;parts.push("市場の累積家畜: "+acc+"頭（配置・調理・返却の合計で指定）");}
 if(parts.length){const p=document.createElement("p");p.className="minor";p.id="detailHint";p.textContent=parts.join(" / ");$("fields").append(p);}}
+function openD051Animal(space){
+ if(!state?.decision?.animal_markets?.includes(space))return;
+ openEditor("門："+(names[space]??space),"家畜を置く・調理する・返す数を指定してください。","d051_animal",space);
+ workFields(space,{});
+ appendHint(space,{});
+ attachFarmPicker(space);
+}
 function openD051Build(){
  const hints=state?.decision?.build_hints;if(!hints)return;
  openEditor("門：農場拡張","通常支払いで建てる部屋・厩を指定してください。","d051_build","farm_expansion");
@@ -2216,6 +2226,11 @@ function editorPayload(){
   if(mode==="work")return {space:selectedSpace,detail:workDetailWithPayments(selectedSpace),
    ...(editorWorkRevision===null?{}:{work_revision:editorWorkRevision})};
   if(mode==="free")return {action:freeAction()};
+  if(mode==="d051_animal"){
+    const decision=state?.decision;
+    if(decision?.type!=="d051_archway"||!decision.animal_markets?.includes(selectedSpace))throw Error("現在の移動先ではありません。");
+    return {decision_id:decision.decision_id,d051_archway_animal:{space:selectedSpace,detail:workDetail(selectedSpace)}};
+  }
   if(mode==="d051_build"){
     const decision=state?.decision,detail=workDetail("farm_expansion");
     if(decision?.type!=="d051_archway"||!decision.build_hints||!(detail.Build.rooms.length||detail.Build.stables.length))throw Error("建てる部屋・厩を指定してください。");
@@ -2379,7 +2394,7 @@ if(c.active_player===0&&mine===0&&performance.now()-clockRefreshAt>3000){clockRe
 else if(performance.now()-clockSyncAt>5000){clockSyncAt=performance.now();request("/api/state");}
 }
 $("detailForm").onsubmit=async e=>{e.preventDefault();try{const payload=editorPayload();
-const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
+const path=mode==="work"?"/api/play":mode==="free"?"/api/free":["build_rooms","furrows_sow","c016_fences","a073_sow","dwelling_plan_renovation","hollow_warden_fireplace","site_manager_purchase","paid_plow","a023_improvement_action","d051_build","d051_animal"].includes(mode)?"/api/decision":"/api/harvest";if(await request(path,payload))$("editor").close();}catch(err){$("editorHint").textContent=err.message;}};
 $("cancel").onclick=()=>$("editor").close();
 $("free").onclick=openFree;
 $("new").onclick=async()=>{viewPlayer=0;let card_set;const cards=val("cards");
