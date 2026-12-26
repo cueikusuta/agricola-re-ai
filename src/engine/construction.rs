@@ -1545,7 +1545,6 @@ mod renovation_target_quote_tests {
     }
 }
 
-
 #[cfg(test)]
 mod uncapped_physical_room_tests {
     use super::*;
@@ -1553,33 +1552,59 @@ mod uncapped_physical_room_tests {
     #[test]
     fn six_rooms_built_with_actual_resources_are_legal_and_replayable() {
         let mut game = Game::new(Config {
-            seed:82, players:2, additional_action_space_enabled:false,
+            seed: 82,
+            players: 2,
+            additional_action_space_enabled: false,
         });
         let seat = game.public.active_player;
         for round in 1..=7 {
-            assert_eq!(game.public.round,round);
-            for space in [Space::Forest, Space::Fishing, Space::ReedBank, Space::DayLaborer] {
-                game.apply(Action {space,detail:Detail::None}).unwrap();
+            assert_eq!(game.public.round, round);
+            for space in [
+                Space::Forest,
+                Space::Fishing,
+                Space::ReedBank,
+                Space::DayLaborer,
+            ] {
+                game.apply(Action {
+                    space,
+                    detail: Detail::None,
+                })
+                .unwrap();
             }
         }
-        assert_eq!(game.public.round,8);
-        game.apply(Action {space:Space::ReedBank,detail:Detail::None}).unwrap();
-        game.apply(Action {space:Space::Fishing,detail:Detail::None}).unwrap();
-        let owner=&game.public.players[seat];
-        assert_eq!(owner.rooms(),2);
-        assert_eq!(owner.supply.wood,21);
-        assert_eq!(owner.supply.reed,8);
+        assert_eq!(game.public.round, 8);
         game.apply(Action {
-            space:Space::FarmExpansion,
-            detail:Detail::Build {rooms:vec![1,6,2,7],stables:vec![]},
-        }).unwrap();
-        let owner=&game.public.players[seat];
-        assert_eq!(owner.rooms(),6);
-        assert_eq!(owner.family,2);
-        assert_eq!(owner.supply.wood,1);
-        assert_eq!(owner.supply.reed,0);
+            space: Space::ReedBank,
+            detail: Detail::None,
+        })
+        .unwrap();
+        game.apply(Action {
+            space: Space::Fishing,
+            detail: Detail::None,
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 2);
+        assert_eq!(owner.supply.wood, 21);
+        assert_eq!(owner.supply.reed, 8);
+        game.apply(Action {
+            space: Space::FarmExpansion,
+            detail: Detail::Build {
+                rooms: vec![1, 6, 2, 7],
+                stables: vec![],
+            },
+        })
+        .unwrap();
+        let owner = &game.public.players[seat];
+        assert_eq!(owner.rooms(), 6);
+        assert_eq!(owner.family, 2);
+        assert_eq!(owner.supply.wood, 1);
+        assert_eq!(owner.supply.reed, 0);
         game.validate().unwrap();
-        let save=game.save_json().unwrap();
-        assert_eq!(Game::load_json(&save).unwrap().state_hash(),game.state_hash());
+        let save = game.save_json().unwrap();
+        assert_eq!(
+            Game::load_json(&save).unwrap().state_hash(),
+            game.state_hash()
+        );
     }
 }
