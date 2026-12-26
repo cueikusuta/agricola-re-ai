@@ -148,7 +148,7 @@ mod tests {
     /// contract's `card_played: true`), a 2-cell pasture on cells 1-2 for the
     /// gained boars, and the Pig Market round card revealed.
     fn game_with_e053(seed: u64) -> Game {
-        let mut set = card_set_for_game(2, true);
+        let set = card_set_for_game(2, true);
         assert!(
             set.definition(ID).is_some(),
             "E053 must be registered in the 2-player deal pool"
@@ -528,6 +528,7 @@ mod tests {
 
         let registry = build_default_registry().expect("default registry builds");
         let card_id = registry.card_id(ID).expect("E053 has a CardId");
+        assert!(card_id.is_valid(), "E053's CardId is a valid card id");
         let card = registry.get_by_external(ID).expect("E053 is registered");
         assert_eq!(card.to_card_definition(), card_definition());
         assert_eq!(registered_definition(ID).as_ref(), Some(&card_definition()));
