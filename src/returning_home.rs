@@ -2592,6 +2592,15 @@ pub fn apply_returning_home_resolution(
                         return Err("Archway animal market requires an explicit animal plan".into())
                     }
                 }
+            } else if target == Space::DayLaborer {
+                match payload.get("detail") {
+                    None | Some(serde_json::Value::Null) => crate::engine::Detail::None,
+                    Some(value) => match serde_json::from_value::<crate::engine::Detail>(value.clone()) {
+                        Ok(detail @ crate::engine::Detail::None)
+                        | Ok(detail @ crate::engine::Detail::DayLaborerGain(Good::Grain | Good::Vegetable)) => detail,
+                        _ => return Err("Archway Day Laborer requires an available native gain".into()),
+                    },
+                }
             } else if target == Space::GrainUtilization {
                 match serde_json::from_value::<crate::engine::Detail>(payload["detail"].clone()) {
                     Ok(detail @ crate::engine::Detail::Sow { bake: 0, .. }) if matches!(&detail, crate::engine::Detail::Sow { plantings, .. } if !plantings.is_empty()) => {
